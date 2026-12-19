@@ -1,0 +1,8 @@
+[package]
+name = "nerva-token"
+version = "0.1.0"
+edition = "2024"
+description = "NERVA Token: a small trainable autoregressive language model over the iterative NERVA execution mode"
+
+[dependencies]
+nerva = { path = "../../NERVA", features = ["tensor", "training"] }
