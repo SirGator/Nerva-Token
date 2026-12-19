@@ -5,6 +5,36 @@ bestehenden NERVA-Frameworks. Es ist ein Forschungsprototyp: er zeigt, dass die
 iterative, zyklische Ausführung des Frameworks ein Sprachmodell trägt, und
 misst, was dabei herauskommt. Er ist kein fertiges Sprachmodell.
 
+## Zieldefinition
+
+Das Ziel ist ein vollwertiges, theoretisch skalierbares LLM mit alternativer
+neuronaler Architektur — kein zweites NERVA Sensory mit Sprachausgabe. Festgelegt
+ist, was das Modell ist; offen sind die neuronale Architektur und die
+Trainingsmethode. Der Modellvertrag steht in
+`NERVA_Math/Token/Foundations/Goal.lean`, die Grundvariablen `M(N, L, d, K, C, V)`
+in `NERVA_Math/Token/Scaling/ModelSize.lean`.
+
+| Eigenschaft | Festlegung | Stand im Prototyp |
+| --- | --- | --- |
+| Langzeitwissen | in den trainierten Parametern | erfüllt: Embedding, Head, Backbone-Gewichte |
+| Kurzzeitgedächtnis | Token-Kontext | **offen**: der Prototyp trägt den Zustand über die Tokens einer Sequenz fort, statt ein Kontextfenster zu lesen |
+| Kontextlänge | konfigurierbar | offen: die Sequenzlänge ist durch den Korpus gegeben |
+| Neuronenanzahl | nach dem Pretraining fest | erfüllt: der Prototyp wächst nicht; der Phasen-Scheduler des Frameworks ist hier nicht verdrahtet |
+| Netzwerkstruktur | nach der Konsolidierung fest | erfüllt: feste Topologie |
+| Gewichte | während der Inferenz fest | erfüllt: `greedy` und `sample` trainieren nicht |
+| Autonome Aktivität | keine | erfüllt: jede Sequenz startet mit zurückgesetztem Backbone |
+| Kontinuierliches Lernen | nein | erfüllt |
+| Generierung | autoregressiv | erfüllt |
+| Neuronenwiederverwendung | ja | erfüllt: 4 interne Schritte pro Token |
+| Interne Berechnung | garantiert begrenzt | erfüllt: `HaltingConfig::fixed(config.steps)` |
+| Skalierbarkeit | grundlegende Anforderung | teilweise: Skalierungsleiter vorhanden, Skalierungsgesetz offen |
+
+Die zentrale Forschungshypothese: Kann ein festes generatives Sprachmodell durch
+die mehrfache Verwendung einzelner Neuronen, optimierte Synapsenstrukturen und
+dynamisches Pretraining bei gleicher Modellqualität weniger Parameter und
+Rechenressourcen benötigen als ein klassischer Transformer? Der Prototyp misst
+bisher Kosten und Stabilität, keine Qualität — diese Frage ist offen.
+
 ## Lage und Abhängigkeit
 
 ```
