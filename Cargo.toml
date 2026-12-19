@@ -5,4 +5,4 @@ edition = "2024"
 description = "NERVA Token: a small trainable autoregressive language model over the iterative NERVA execution mode"
 
 [dependencies]
-nerva = { path = "../../NERVA", features = ["tensor", "training"] }
+nerva = { path = "../NERVA", features = ["tensor", "training"] }

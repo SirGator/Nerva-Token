@@ -29,8 +29,18 @@ fn main() -> TokenResult<()> {
     let neurons = model.execution().edges().rows();
     let tokens: usize = sequences.iter().map(|sequence| sequence.len() - 1).sum();
 
+    let measurement = *model.measurement();
     println!("vocabulary   {} characters", tokenizer.vocab_size());
     println!("backbone     {neurons} neurons, {edges} edges");
+    println!(
+        "calibration  drive {:.3} mV, input {:.3} mV, features {:.4} mV, {} spikes",
+        measurement.drive, measurement.input_deviation, measurement.feature_rms, measurement.spikes
+    );
+    println!(
+        "scales       embedding {:.4}, readout {:.4}",
+        model.embedding_scale(),
+        model.readout_scale()
+    );
     println!(
         "training     {epochs} epochs, {tokens} predicted tokens per epoch, {} steps per token",
         model.config().steps

@@ -7,10 +7,11 @@
 use nerva::{
     config::NeuronConfig,
     core::{Network, NeuronId, Polarity, SimTime, Synapse, SynapseId},
-    framework::{ConnectionPlan, LayeredPlan, LayerSpec},
+    framework::{ConnectionPlan, LayeredPlan, LayerSpec, select_targets},
     primitives::Weight,
     runtime::iterative::{
-        HaltingConfig, IterativeConfig, IterativeExecution, OutputReadout, RoutingConfig,
+        EdgeTable, HaltingConfig, IterativeConfig, IterativeExecution, OutputReadout,
+        RoutingConfig,
     },
     training::{
         AdamW, BackwardKernel, Gradients, Optimizer, OutputGradient, ParameterBuffers,
@@ -18,7 +19,11 @@ use nerva::{
     },
 };
 
-use crate::{rng::SplitMix64, TokenResult};
+use crate::{
+    rng::SplitMix64,
+    scaling::{self, Measurement},
+    TokenResult,
+};
 
 /// Shape, scaling and step size of one token model.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,20 +42,61 @@ pub struct TokenConfig {
     pub cell: NeuronConfig,
     /// Trainable gate routing of the backbone.
     pub routing: RoutingConfig,
-    /// Lower bound of every weight magnitude.
+    /// Outgoing connections per source and connection kind.
+    ///
+    /// `None` builds every possible connection of a kind, which grows
+    /// quadratically with the layer width. A bounded value keeps the edge
+    /// count linear and is the lever against that blow-up.
+    pub connections_per_neuron: Option<usize>,
+    /// Lower bound of every weight magnitude during training.
     pub min_weight: f32,
-    /// Upper bound of every weight magnitude.
+    /// Upper bound of every weight magnitude during training.
+    ///
+    /// A safety net, not a scaling constant: the initial magnitudes follow
+    /// from [`TokenConfig::drive_target`]. The construction fails if the
+    /// calibrated weights would exceed this bound.
     pub max_weight: f32,
-    /// Factor between an embedding entry and the amplitude it injects.
-    pub embedding_scale: f32,
-    /// Largest absolute embedding entry; keeps the input layer below threshold.
+    /// Strongest mean incoming drive any neuron may receive per step, in mV.
+    ///
+    /// The initial weights are scaled until the measured drive hits this value,
+    /// so the drive stays the same when the network grows. This replaces a
+    /// hand-tuned weight bound with a quantity that is measured.
+    pub drive_target: f32,
+    /// Largest deviation the input layer may reach, in millivolts.
+    ///
+    /// The embedding scale is derived from it, so the input layer keeps the
+    /// same distance to the firing threshold at every model size.
+    pub input_target: f32,
+    /// Largest absolute embedding entry.
     pub embedding_bound: f32,
+    /// How far the incoming weight sum of a neuron may grow beyond its
+    /// calibrated value.
+    ///
+    /// The calibration fixes the start, not the end: training can push the
+    /// weights of a neuron until its recurrent loop gain exceeds one. Bounding
+    /// the sum of incoming weight magnitudes per neuron keeps that loop
+    /// contractive, at the price of a bound that has to be checked against the
+    /// measured results.
+    pub stability_factor: f32,
+    /// Whether the readout scale follows the measured feature amplitude.
+    ///
+    /// With calibration the head sees features of roughly unit amplitude at
+    /// every model size; without it `readout_scale` is used unchanged.
+    pub calibrate_readout: bool,
     /// Divisor between a readout deviation in millivolts and a feature.
     ///
-    /// The backbone output is a few hundredths of a millivolt, so this keeps
-    /// the head's input in a range where a linear head learns quickly. It has
-    /// to be re-tuned whenever the amplitudes or the connectivity change.
+    /// Only used when `calibrate_readout` is false.
     pub readout_scale: f32,
+    /// Embedding rows used by one measurement of the calibration.
+    pub calibration_tokens: usize,
+    /// Rounds of the calibration; one round searches the embedding scale and
+    /// then the weight scale.
+    pub calibration_rounds: usize,
+    /// Bisection steps per search.
+    pub calibration_iterations: usize,
+    /// Relative distance between a measured quantity and its target that ends
+    /// a search early.
+    pub calibration_tolerance: f32,
     /// Whether the routing scalars are trained with the weights.
     ///
     /// Off by default: on a small corpus the gates pushed the recurrent loop
@@ -81,10 +127,12 @@ pub struct TokenConfig {
 impl Default for TokenConfig {
     /// A small model that stays below the firing threshold.
     ///
-    /// The magnitudes and scales are chosen so that a neuron integrates far
-    /// less than the 15 mV between resting potential and threshold: spiking
-    /// resets a membrane and would remove the signal a gradient needs. The
-    /// routing gates stay frozen; see [`TokenConfig::train_routing`].
+    /// The amplitudes are not tuned by hand: the calibration scales weights
+    /// and embedding until the measured drive and input deviation hit
+    /// [`TokenConfig::drive_target`] and [`TokenConfig::input_target`], both far
+    /// below the 15 mV between resting potential and threshold. Spiking would
+    /// reset a membrane and remove the signal a gradient needs. The routing
+    /// gates stay frozen; see [`TokenConfig::train_routing`].
     fn default() -> Self {
         Self {
             embedding_dim: 8,
@@ -94,11 +142,19 @@ impl Default for TokenConfig {
             step_us: 5_000,
             cell: NeuronConfig::default(),
             routing: RoutingConfig::soft(0.0, 0.5),
+            connections_per_neuron: None,
             min_weight: 0.0,
-            max_weight: 0.04,
-            embedding_scale: 0.4,
+            max_weight: 1.0,
+            drive_target: 0.02,
+            input_target: 1.8,
             embedding_bound: 1.0,
+            stability_factor: 2.0,
+            calibrate_readout: true,
             readout_scale: 0.02,
+            calibration_tokens: 16,
+            calibration_rounds: 4,
+            calibration_iterations: 16,
+            calibration_tolerance: 0.1,
             routing_bound: 2.0,
             train_routing: false,
             backbone_learning_rate: 1e-4,
@@ -122,8 +178,10 @@ impl TokenConfig {
             return Err("weight bounds must satisfy 0 <= min < max".into());
         }
         for (name, value) in [
-            ("embedding_scale", self.embedding_scale),
+            ("drive_target", self.drive_target),
+            ("input_target", self.input_target),
             ("embedding_bound", self.embedding_bound),
+            ("stability_factor", self.stability_factor),
             ("readout_scale", self.readout_scale),
             ("routing_bound", self.routing_bound),
             ("backbone_learning_rate", self.backbone_learning_rate),
@@ -135,6 +193,25 @@ impl TokenConfig {
         }
         if !self.gradient_clip.is_finite() || self.gradient_clip <= 0.0 {
             return Err("gradient_clip must be finite and positive".into());
+        }
+        let threshold_distance = self.cell.threshold - self.cell.resting_potential;
+        if self.input_target >= threshold_distance {
+            return Err(format!(
+                "input_target must stay below the {threshold_distance} mV between resting potential and threshold"
+            )
+            .into());
+        }
+        if self.calibration_tokens == 0
+            || self.calibration_rounds == 0
+            || self.calibration_iterations == 0
+        {
+            return Err(
+                "calibration_tokens, calibration_rounds and calibration_iterations must be at least one"
+                    .into(),
+            );
+        }
+        if !self.calibration_tolerance.is_finite() || self.calibration_tolerance <= 0.0 {
+            return Err("calibration_tolerance must be finite and positive".into());
         }
         Ok(())
     }
@@ -177,6 +254,14 @@ pub struct TokenModel {
     embedding: Vec<f32>,
     head: Vec<f32>,
     head_bias: Vec<f32>,
+    /// Factor between an embedding entry and the amplitude it injects.
+    embedding_scale: f32,
+    /// Divisor between a readout deviation and a feature.
+    readout_scale: f32,
+    /// Largest sum of incoming weight magnitudes a neuron may reach.
+    weight_budget: f32,
+    /// What the calibration measured for the built backbone.
+    measurement: Measurement,
     /// Pristine graph: every rebuild starts from it, so an update never carries
     /// the previous sequence's membrane potentials into the next one.
     template: Network,
@@ -208,8 +293,8 @@ impl TokenModel {
                 backward: true,
                 self_recurrent: true,
                 skip: true,
-                fan_out: None,
-                weight: Weight::new(config.max_weight * 0.5)?,
+                fan_out: config.connections_per_neuron,
+                weight: Weight::new(0.5)?,
                 delay_us: 1,
                 plastic: true,
             },
@@ -227,20 +312,26 @@ impl TokenModel {
 
         // Residual edges from the input layer straight to the readout. The
         // plan's skip connections span two layers, so without them the readout
-        // would only see the embedding after two attenuating hops.
+        // would only see the embedding after two attenuating hops. They reuse
+        // the framework's target selection, so a bounded fan-out bounds them
+        // as well instead of adding a second selection rule.
         let mut next_synapse = network
             .synapses()
             .map(|synapse| synapse.id().0)
             .max()
             .unwrap_or(0)
             + 1;
-        for source in &input_ids {
-            for target in &readout_ids {
+        for (source_index, source) in input_ids.iter().enumerate() {
+            for target_index in select_targets(
+                source_index,
+                readout_ids.len(),
+                config.connections_per_neuron,
+            ) {
                 network.add_synapse(Synapse::new(
                     SynapseId(next_synapse),
                     *source,
-                    *target,
-                    Weight::new(config.max_weight * 0.5)?,
+                    readout_ids[target_index],
+                    Weight::new(0.5)?,
                     1,
                     true,
                 )?)?;
@@ -249,23 +340,19 @@ impl TokenModel {
         }
 
         // Symmetric magnitudes would make identical neurons diverge only through
-        // their inputs, so the start values are spread over the allowed range.
+        // their inputs, so the start values are spread over a range. Their
+        // absolute size does not matter: the calibration scales them until the
+        // measured drive hits its target.
         let synapse_ids: Vec<SynapseId> = network.synapses().map(|synapse| synapse.id()).collect();
         for id in synapse_ids {
-            let magnitude = rng.range(0.25 * config.max_weight, 0.75 * config.max_weight);
+            let magnitude = rng.range(0.5, 1.0);
             network
                 .synapse_mut(id)
                 .ok_or("synapse disappeared during initialisation")?
                 .set_weight(Weight::new(magnitude)?)?;
         }
 
-        let template = network.clone();
-        let routing = config.routing;
-        let execution = IterativeExecution::new(network, iterative_config(&config, routing))?;
-        let input_rows = rows_of(execution.neuron_ids(), &input_ids)?;
-        let readout_rows = rows_of(execution.neuron_ids(), &readout_ids)?;
-
-        let embedding = (0..vocab_size * config.embedding_dim)
+        let embedding: Vec<f32> = (0..vocab_size * config.embedding_dim)
             .map(|_| rng.range(-1.0, 1.0))
             .collect();
         let head = (0..vocab_size * config.readout_width)
@@ -273,12 +360,24 @@ impl TokenModel {
             .collect();
         let head_bias = vec![0.0_f32; vocab_size];
 
+        let routing = config.routing;
+        let calibrated = calibrate(
+            &config,
+            &network,
+            routing,
+            &embedding,
+            &input_ids,
+            &readout_ids,
+        )?;
+        let input_rows = rows_of(calibrated.execution.neuron_ids(), &input_ids)?;
+        let readout_rows = rows_of(calibrated.execution.neuron_ids(), &readout_ids)?;
+
         Ok(Self {
             graph_optimizer: optimizer(config.backbone_learning_rate)?,
             host_optimizer: optimizer(config.head_learning_rate)?,
             config,
             vocab_size,
-            execution,
+            execution: calibrated.execution,
             routing,
             input_ids,
             readout_ids,
@@ -287,7 +386,11 @@ impl TokenModel {
             embedding,
             head,
             head_bias,
-            template,
+            embedding_scale: calibrated.embedding_scale,
+            readout_scale: calibrated.readout_scale,
+            weight_budget: calibrated.weight_budget,
+            measurement: calibrated.measurement,
+            template: calibrated.network,
             rng,
         })
     }
@@ -315,6 +418,31 @@ impl TokenModel {
     /// Identities of the readout neurons in feature order.
     pub fn readout_ids(&self) -> &[NeuronId] {
         &self.readout_ids
+    }
+
+    /// What the calibration measured for the built backbone.
+    pub fn measurement(&self) -> &Measurement {
+        &self.measurement
+    }
+
+    /// Largest sum of incoming weight magnitudes a neuron may reach.
+    pub fn weight_budget(&self) -> f32 {
+        self.weight_budget
+    }
+
+    /// Largest sum of incoming weight magnitudes any neuron currently has.
+    pub fn largest_incoming_weight_sum(&self) -> TokenResult<f32> {
+        incoming_weight_sums(self.execution.network(), &self.execution)
+    }
+
+    /// Factor between an embedding entry and the amplitude it injects.
+    pub fn embedding_scale(&self) -> f32 {
+        self.embedding_scale
+    }
+
+    /// Divisor between a readout deviation and a feature.
+    pub fn readout_scale(&self) -> f32 {
+        self.readout_scale
     }
 
     /// Returns every neuron to its initial dynamical state.
@@ -421,7 +549,7 @@ impl TokenModel {
             let mut seed_rows = vec![0.0_f32; self.execution.edges().rows()];
             for (feature, row) in self.readout_rows.iter().enumerate() {
                 seed_rows[*row] =
-                    (feature_seeds[feature] - seed_mean) / self.config.readout_scale;
+                    (feature_seeds[feature] - seed_mean) / self.readout_scale;
             }
             let seed = OutputGradient::new(seed_rows);
 
@@ -435,7 +563,7 @@ impl TokenModel {
             for step_seed in &row_seeds {
                 for (index, row) in self.input_rows.iter().enumerate() {
                     batch.host.edge_weights_mut()[embedding_base + index] +=
-                        step_seed[*row] * self.config.embedding_scale;
+                        step_seed[*row] * self.embedding_scale;
                 }
             }
 
@@ -470,7 +598,7 @@ impl TokenModel {
             .input_ids
             .iter()
             .zip(row)
-            .map(|(id, value)| (*id, value * self.config.embedding_scale))
+            .map(|(id, value)| (*id, value * self.embedding_scale))
             .collect();
 
         let initial = self.execution.outputs().to_vec();
@@ -487,7 +615,7 @@ impl TokenModel {
         let offset = raw.iter().sum::<f32>() / raw.len() as f32;
         let features: Vec<f32> = raw
             .iter()
-            .map(|value| (value - offset) / self.config.readout_scale)
+            .map(|value| (value - offset) / self.readout_scale)
             .collect();
 
         let mut logits = self.head_bias.clone();
@@ -536,6 +664,7 @@ impl TokenModel {
             Weight::new(self.config.min_weight)?,
             Weight::new(self.config.max_weight)?,
         )?;
+        clamp_incoming_weights(&mut network, &edges, self.weight_budget)?;
         let bound = self.config.routing_bound;
         self.routing.gate_bias = self.routing.gate_bias.clamp(-bound, bound);
         self.routing.gate_gain = self.routing.gate_gain.clamp(-bound, bound);
@@ -596,6 +725,222 @@ impl Batch {
             host: Gradients::zeros(host_parameters),
         }
     }
+}
+
+/// A calibrated backbone: the graph it runs on and what was measured.
+struct Calibrated {
+    network: Network,
+    execution: IterativeExecution,
+    embedding_scale: f32,
+    readout_scale: f32,
+    weight_budget: f32,
+    measurement: Measurement,
+}
+
+/// Smallest and largest weight scale the calibration searches.
+const WEIGHT_SCALE_BOUNDS: (f32, f32) = (1e-4, 1e2);
+/// Smallest and largest embedding scale the calibration searches.
+const EMBEDDING_SCALE_BOUNDS: (f32, f32) = (1e-4, 1e2);
+
+/// Everything a calibration needs besides the backbone it measures.
+struct Calibration<'a> {
+    config: &'a TokenConfig,
+    template: &'a Network,
+    routing: RoutingConfig,
+    embedding: &'a [f32],
+    input_ids: &'a [NeuronId],
+    readout_ids: &'a [NeuronId],
+}
+
+impl Calibration<'_> {
+    /// Builds a backbone whose weights are the template's scaled by `weight_scale`.
+    fn build(&self, weight_scale: f32) -> TokenResult<(Network, IterativeExecution)> {
+        let mut network = self.template.clone();
+        let ids: Vec<SynapseId> = network.synapses().map(|synapse| synapse.id()).collect();
+        for id in ids {
+            let synapse = network
+                .synapse_mut(id)
+                .ok_or("synapse disappeared while scaling")?;
+            let magnitude = synapse.weight().get() * weight_scale;
+            synapse.set_weight(Weight::new(magnitude)?)?;
+        }
+        let execution =
+            IterativeExecution::new(network.clone(), iterative_config(self.config, self.routing))?;
+        Ok((network, execution))
+    }
+
+    /// Measures one backbone over the calibration tokens.
+    fn measure(
+        &self,
+        execution: &mut IterativeExecution,
+        embedding_scale: f32,
+    ) -> TokenResult<Measurement> {
+        let inputs = scaling::Inputs {
+            embedding: self.embedding,
+            embedding_dim: self.config.embedding_dim,
+            input_ids: self.input_ids,
+            input_rows: &rows_of(execution.neuron_ids(), self.input_ids)?,
+            readout_rows: &rows_of(execution.neuron_ids(), self.readout_ids)?,
+            tokens: self.config.calibration_tokens,
+        };
+        scaling::measure(execution, &inputs, embedding_scale)
+    }
+
+    /// Builds and measures one candidate pair of scales.
+    fn measure_at(&self, weight_scale: f32, embedding_scale: f32) -> TokenResult<Measurement> {
+        let (_, mut execution) = self.build(weight_scale)?;
+        self.measure(&mut execution, embedding_scale)
+    }
+}
+
+/// Scales weights and embedding until the measured drive and input deviation
+/// hit their targets.
+///
+/// Both quantities grow with both parameters and the response is steep: near
+/// the stability limit a small weight change multiplies the drive. A fixed
+/// point iteration oscillates across that knee, so every search is a bisection
+/// in log space, and the two parameters are searched one after the other. The
+/// returned backbone is built from the final scales and measured again, so the
+/// returned [`Measurement`] describes the backbone the model actually runs.
+fn calibrate(
+    config: &TokenConfig,
+    template: &Network,
+    routing: RoutingConfig,
+    embedding: &[f32],
+    input_ids: &[NeuronId],
+    readout_ids: &[NeuronId],
+) -> TokenResult<Calibrated> {
+    let calibration = Calibration {
+        config,
+        template,
+        routing,
+        embedding,
+        input_ids,
+        readout_ids,
+    };
+    let mut weight_scale = WEIGHT_SCALE_BOUNDS.0;
+    let mut embedding_scale = EMBEDDING_SCALE_BOUNDS.1;
+
+    for _ in 0..config.calibration_rounds {
+        embedding_scale = bisect(
+            config,
+            |candidate| {
+                Ok(calibration
+                    .measure_at(weight_scale, candidate)?
+                    .input_deviation)
+            },
+            EMBEDDING_SCALE_BOUNDS,
+            config.input_target,
+        )?;
+        weight_scale = bisect(
+            config,
+            |candidate| Ok(calibration.measure_at(candidate, embedding_scale)?.drive),
+            WEIGHT_SCALE_BOUNDS,
+            config.drive_target,
+        )?;
+    }
+
+    let (network, mut execution) = calibration.build(weight_scale)?;
+    let measurement = calibration.measure(&mut execution, embedding_scale)?;
+    execution.reset()?;
+
+    let largest = network
+        .synapses()
+        .map(|synapse| synapse.weight().get())
+        .fold(0.0_f32, f32::max);
+    if largest > config.max_weight {
+        return Err(format!(
+            "the calibrated weights reach {largest:.4}, above max_weight {:.4}: lower drive_target or raise max_weight",
+            config.max_weight
+        )
+        .into());
+    }
+
+    let readout_scale = if config.calibrate_readout {
+        measurement.feature_rms.max(f32::MIN_POSITIVE)
+    } else {
+        config.readout_scale
+    };
+    let weight_budget = config.stability_factor * incoming_weight_sums(&network, &execution)?;
+
+    Ok(Calibrated {
+        network,
+        execution,
+        embedding_scale,
+        readout_scale,
+        weight_budget,
+        measurement,
+    })
+}
+
+/// Bisects a scale in log space until the measured quantity hits `target`.
+fn bisect<F>(
+    config: &TokenConfig,
+    mut measure: F,
+    bounds: (f32, f32),
+    target: f32,
+) -> TokenResult<f32>
+where
+    F: FnMut(f32) -> TokenResult<f32>,
+{
+    let (mut low, mut high) = bounds;
+    let mut candidate = (low * high).sqrt();
+    for _ in 0..config.calibration_iterations {
+        candidate = (low * high).sqrt();
+        let measured = measure(candidate)?;
+        if !measured.is_finite() {
+            return Err("calibration measured a non-finite quantity".into());
+        }
+        if (measured - target).abs() <= config.calibration_tolerance * target {
+            return Ok(candidate);
+        }
+        if measured < target {
+            low = candidate;
+        } else {
+            high = candidate;
+        }
+    }
+    Ok(candidate)
+}
+
+/// Largest sum of incoming weight magnitudes over all neurons.
+fn incoming_weight_sums(network: &Network, execution: &IterativeExecution) -> TokenResult<f32> {
+    let edges = execution.edges();
+    let mut sums = vec![0.0_f32; edges.rows()];
+    for (index, id) in edges.synapse_ids().iter().enumerate() {
+        let synapse = network
+            .synapse(*id)
+            .ok_or("an edge of the table is missing from the graph")?;
+        sums[edges.targets()[index] as usize] += synapse.weight().get();
+    }
+    Ok(sums.iter().copied().fold(0.0_f32, f32::max))
+}
+
+/// Scales the incoming weights of every neuron whose sum exceeds `budget`.
+fn clamp_incoming_weights(
+    network: &mut Network,
+    edges: &EdgeTable,
+    budget: f32,
+) -> TokenResult<()> {
+    let mut sums = vec![0.0_f32; edges.rows()];
+    for (index, id) in edges.synapse_ids().iter().enumerate() {
+        let synapse = network
+            .synapse_mut(*id)
+            .ok_or("an edge of the table is missing from the graph")?;
+        sums[edges.targets()[index] as usize] += synapse.weight().get();
+    }
+    for (index, id) in edges.synapse_ids().iter().enumerate() {
+        let row = edges.targets()[index] as usize;
+        if sums[row] <= budget {
+            continue;
+        }
+        let synapse = network
+            .synapse_mut(*id)
+            .ok_or("an edge of the table is missing from the graph")?;
+        let magnitude = synapse.weight().get() * budget / sums[row];
+        synapse.set_weight(Weight::new(magnitude)?)?;
+    }
+    Ok(())
 }
 
 /// Execution configuration of one backbone.

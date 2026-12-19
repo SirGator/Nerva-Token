@@ -20,11 +20,13 @@
 mod generation;
 mod model;
 mod rng;
+mod scaling;
 mod tokenizer;
 
 pub use generation::{greedy, sample};
 pub use model::{SequenceReport, TokenConfig, TokenModel, TokenStep};
 pub use rng::SplitMix64;
+pub use scaling::Measurement;
 pub use tokenizer::Tokenizer;
 
 /// Result type of the token model.

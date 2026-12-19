@@ -73,6 +73,23 @@ fn training_reduces_the_loss_of_a_tiny_corpus() -> TokenResult<()> {
 }
 
 #[test]
+fn training_stays_inside_the_weight_budget() -> TokenResult<()> {
+    let (tokenizer, sequences) = corpus()?;
+    let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
+    let budget = model.weight_budget();
+
+    for _ in 0..50 {
+        model.train_batch(&sequences)?;
+    }
+
+    assert!(
+        model.largest_incoming_weight_sum()? <= budget * 1.0001,
+        "the incoming weight sum must stay inside the budget {budget}"
+    );
+    Ok(())
+}
+
+#[test]
 fn generation_stays_inside_the_vocabulary() -> TokenResult<()> {
     let (tokenizer, _) = corpus()?;
     let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
@@ -132,8 +149,88 @@ fn a_configuration_without_width_or_steps_is_rejected() {
         readout_scale: 0.0,
         ..TokenConfig::default()
     };
+    let without_drive = TokenConfig {
+        drive_target: 0.0,
+        ..TokenConfig::default()
+    };
+    let without_calibration = TokenConfig {
+        calibration_tokens: 0,
+        ..TokenConfig::default()
+    };
+    let above_threshold = TokenConfig {
+        input_target: 20.0,
+        ..TokenConfig::default()
+    };
 
     assert!(without_width.validate().is_err());
     assert!(without_steps.validate().is_err());
     assert!(without_scale.validate().is_err());
+    assert!(without_drive.validate().is_err());
+    assert!(without_calibration.validate().is_err());
+    assert!(above_threshold.validate().is_err());
+}
+
+#[test]
+fn the_calibration_hits_its_targets() -> TokenResult<()> {
+    let config = TokenConfig::default();
+    let model = TokenModel::new(8, config.clone())?;
+    let measurement = model.measurement();
+
+    assert!(
+        (measurement.drive - config.drive_target).abs() <= 0.25 * config.drive_target,
+        "drive {} should be close to {}",
+        measurement.drive,
+        config.drive_target
+    );
+    assert!(
+        (measurement.input_deviation - config.input_target).abs() <= 0.25 * config.input_target,
+        "input deviation {} should be close to {}",
+        measurement.input_deviation,
+        config.input_target
+    );
+    assert_eq!(measurement.spikes, 0);
+    Ok(())
+}
+
+#[test]
+fn a_bounded_fan_out_reduces_the_edge_count() -> TokenResult<()> {
+    let dense = TokenModel::new(8, TokenConfig::default())?;
+    let sparse = TokenModel::new(
+        8,
+        TokenConfig {
+            connections_per_neuron: Some(2),
+            ..TokenConfig::default()
+        },
+    )?;
+
+    assert!(sparse.execution().edges().len() < dense.execution().edges().len());
+    assert_eq!(sparse.measurement().spikes, 0);
+    Ok(())
+}
+
+#[test]
+fn the_drive_target_holds_when_the_model_grows() -> TokenResult<()> {
+    let small = TokenModel::new(8, TokenConfig::default())?;
+    let large = TokenModel::new(
+        8,
+        TokenConfig {
+            hidden_width: 24,
+            connections_per_neuron: Some(8),
+            ..TokenConfig::default()
+        },
+    )?;
+
+    assert!(large.execution().edges().rows() > small.execution().edges().rows());
+    for model in [&small, &large] {
+        let target = model.config().drive_target;
+        let measurement = model.measurement();
+        assert!(
+            (measurement.drive - target).abs() <= 0.25 * target,
+            "drive {} should stay close to {} at every size",
+            measurement.drive,
+            target
+        );
+        assert_eq!(measurement.spikes, 0);
+    }
+    Ok(())
 }
