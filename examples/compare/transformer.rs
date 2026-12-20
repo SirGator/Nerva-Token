@@ -1,0 +1,378 @@
+//! Single-block pre-norm causal Transformer reference for the comparison.
+
+use std::ops::Range;
+
+use nerva::{
+    compute::tensor::{
+        attention::{Attention, AttentionMask},
+        normalization::Normalization,
+        positions::{rotary, rotary_backward},
+    },
+    training::{AdamW, Gradients, Optimizer, ParameterBuffers},
+};
+use nerva_token::{SplitMix64, TokenResult};
+
+const EPSILON: f32 = 1e-5;
+const ROPE_BASE: f64 = 10_000.0;
+
+#[derive(Clone)]
+pub struct Transformer {
+    width: usize,
+    feed_forward: usize,
+    vocabulary: usize,
+    layout: Layout,
+    weights: ParameterBuffers,
+    optimizer: AdamW,
+    unit_scale: Vec<f32>,
+}
+
+#[derive(Clone)]
+struct Layout {
+    embedding: Range<usize>,
+    query: Range<usize>,
+    key: Range<usize>,
+    value: Range<usize>,
+    attention: Range<usize>,
+    expand: Range<usize>,
+    contract: Range<usize>,
+    head: Range<usize>,
+    bias: Range<usize>,
+}
+
+impl Layout {
+    fn new(width: usize, feed_forward: usize, vocabulary: usize) -> Self {
+        let mut next = 0;
+        let mut take = |count| {
+            let start = next;
+            next += count;
+            start..next
+        };
+        Self {
+            embedding: take(vocabulary * width),
+            query: take(width * width),
+            key: take(width * width),
+            value: take(width * width),
+            attention: take(width * width),
+            expand: take(feed_forward * width),
+            contract: take(feed_forward * width),
+            head: take(vocabulary * width),
+            bias: take(vocabulary),
+        }
+    }
+}
+
+impl Transformer {
+    pub fn parameters(width: usize, feed_forward: usize, vocabulary: usize) -> usize {
+        Layout::new(width, feed_forward, vocabulary).bias.end
+    }
+
+    pub fn new(
+        width: usize,
+        feed_forward: usize,
+        vocabulary: usize,
+        seed: u64,
+    ) -> TokenResult<Self> {
+        let layout = Layout::new(width, feed_forward, vocabulary);
+        let mut rng = SplitMix64::new(seed);
+        let scale = (width as f32).sqrt().recip();
+        let mut weights = (0..layout.bias.start)
+            .map(|_| rng.range(-scale, scale))
+            .collect::<Vec<_>>();
+        // The bias and the positional optimizer's unused routing slots start at zero.
+        weights.resize(layout.bias.end + 3, 0.0);
+        Ok(Self {
+            width,
+            feed_forward,
+            vocabulary,
+            weights: ParameterBuffers::from_values(weights, layout.bias.end),
+            layout,
+            optimizer: AdamW::new(0.003, 0.9, 0.999, 1e-8, 0.0)?,
+            unit_scale: vec![1.0; width],
+        })
+    }
+
+    pub fn train(&mut self, data: &[Vec<usize>]) -> TokenResult<f64> {
+        self.train_suffix(data, 0)
+    }
+
+    pub fn train_suffix(&mut self, data: &[Vec<usize>], first: usize) -> TokenResult<f64> {
+        if data.is_empty() || data.iter().any(|sequence| first >= sequence.len().saturating_sub(1)) {
+            return Err("each training sequence requires a supervised target".into());
+        }
+        let mut gradients = Gradients::zeros(self.layout.bias.end);
+        let mut loss = 0.0;
+        let mut tokens = 0;
+        for sequence in data {
+            loss += self.sequence(sequence, Some(gradients.edge_weights_mut()), first)?.1;
+            tokens += sequence.len() - 1 - first;
+        }
+        gradients.scale(1.0 / tokens as f32);
+        gradients.clip_global_norm(50.0);
+        self.optimizer.step(&mut self.weights, &gradients)?;
+        Ok(loss / tokens as f64)
+    }
+
+    pub fn evaluate(&self, data: &[Vec<usize>]) -> TokenResult<(f64, f64)> {
+        self.evaluate_with_tail(data, super::COPY_WIDTH)
+    }
+
+    pub fn evaluate_with_tail(
+        &self, data: &[Vec<usize>], tail_start: usize,
+    ) -> TokenResult<(f64, f64)> {
+        let mut loss = 0.0;
+        let mut copy_loss = 0.0;
+        let mut tokens = 0;
+        for sequence in data {
+            let (total, suffix) = self.sequence(sequence, None, tail_start)?;
+            loss += total;
+            copy_loss += suffix;
+            tokens += sequence.len() - 1;
+        }
+        Ok((
+            loss / tokens as f64,
+            copy_loss / (tokens - data.len() * tail_start) as f64,
+        ))
+    }
+
+    fn sequence(&self, tokens: &[usize], gradient: Option<&mut [f32]>, tail_start: usize) -> TokenResult<(f64, f64)> {
+        let d = self.width;
+        let feed_forward = self.feed_forward;
+        let w = self.weights.values();
+        let l = &self.layout;
+        let norm = Normalization::RmsNorm;
+
+        let mut embedding = Vec::new();
+        for &token in &tokens[..tokens.len() - 1] {
+            let start = l.embedding.start + token * d;
+            embedding.extend_from_slice(&w[start..start + d]);
+        }
+        let normalized = norm.forward(&embedding, &self.unit_scale, None, EPSILON)?;
+        let q = rotary(
+            &linear(&normalized, &w[l.query.clone()], d),
+            d,
+            0,
+            ROPE_BASE,
+        )?;
+        let k = rotary(&linear(&normalized, &w[l.key.clone()], d), d, 0, ROPE_BASE)?;
+        let v = linear(&normalized, &w[l.value.clone()], d);
+        let attention =
+            Attention::forward(&q, &k, &v, d, d, AttentionMask::Causal { query_offset: 0 })?;
+        let mut hidden = linear(attention.output(), &w[l.attention.clone()], d);
+        add(&mut hidden, &embedding);
+
+        let normalized_hidden = norm.forward(&hidden, &self.unit_scale, None, EPSILON)?;
+        let expanded = linear(&normalized_hidden, &w[l.expand.clone()], d);
+        let activation: Vec<f32> = expanded.iter().map(|value| value.max(0.0)).collect();
+        let mut state = linear(&activation, &w[l.contract.clone()], feed_forward);
+        add(&mut state, &hidden);
+        let mut logits = linear(&state, &w[l.head.clone()], d);
+
+        let mut loss = 0.0_f64;
+        let mut copy_loss = 0.0_f64;
+        for (position, (row, &target)) in logits
+            .chunks_exact_mut(self.vocabulary)
+            .zip(&tokens[1..])
+            .enumerate()
+        {
+            add(row, &w[l.bias.clone()]);
+            let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let logit = row[target];
+            for v in row.iter_mut() {
+                *v = (*v - max).exp();
+            }
+            let sum = row.iter().sum::<f32>();
+            let token_loss = f64::from(max - logit + sum.ln());
+            loss += token_loss;
+            if position >= tail_start {
+                copy_loss += token_loss;
+            }
+            if gradient.is_some() && position < tail_start {
+                row.fill(0.0);
+            } else {
+                for v in row.iter_mut() {
+                    *v /= sum;
+                }
+                row[target] -= 1.0;
+            }
+        }
+        if let Some(g) = gradient {
+            for row in logits.chunks_exact(self.vocabulary) {
+                add(&mut g[l.bias.clone()], row);
+            }
+            let state_seed = linear_backward(
+                &state,
+                &w[l.head.clone()],
+                d,
+                &logits,
+                &mut g[l.head.clone()],
+            );
+            let mut expansion_seed = linear_backward(
+                &activation,
+                &w[l.contract.clone()],
+                feed_forward,
+                &state_seed,
+                &mut g[l.contract.clone()],
+            );
+            for (seed, &pre_activation) in expansion_seed.iter_mut().zip(&expanded) {
+                if pre_activation <= 0.0 {
+                    *seed = 0.0;
+                }
+            }
+            let normalized_seed = linear_backward(
+                &normalized_hidden,
+                &w[l.expand.clone()],
+                d,
+                &expansion_seed,
+                &mut g[l.expand.clone()],
+            );
+            let mut hidden_seed = norm
+                .backward(&hidden, &self.unit_scale, None, EPSILON, &normalized_seed)?
+                .input;
+            add(&mut hidden_seed, &state_seed);
+
+            let attention_seed = linear_backward(
+                attention.output(),
+                &w[l.attention.clone()],
+                d,
+                &hidden_seed,
+                &mut g[l.attention.clone()],
+            );
+            let seeds = attention.backward(&attention_seed)?;
+            let q_seed = rotary_backward(&seeds.query, d, 0, ROPE_BASE)?;
+            let k_seed = rotary_backward(&seeds.key, d, 0, ROPE_BASE)?;
+            let mut normalized_seed = linear_backward(
+                &normalized,
+                &w[l.query.clone()],
+                d,
+                &q_seed,
+                &mut g[l.query.clone()],
+            );
+            add(
+                &mut normalized_seed,
+                &linear_backward(
+                    &normalized,
+                    &w[l.key.clone()],
+                    d,
+                    &k_seed,
+                    &mut g[l.key.clone()],
+                ),
+            );
+            add(
+                &mut normalized_seed,
+                &linear_backward(
+                    &normalized,
+                    &w[l.value.clone()],
+                    d,
+                    &seeds.value,
+                    &mut g[l.value.clone()],
+                ),
+            );
+            let mut embedding_seed = norm
+                .backward(
+                    &embedding,
+                    &self.unit_scale,
+                    None,
+                    EPSILON,
+                    &normalized_seed,
+                )?
+                .input;
+            add(&mut embedding_seed, &hidden_seed);
+            for (row, &token) in embedding_seed.chunks_exact(d).zip(tokens) {
+                let start = l.embedding.start + token * d;
+                add(&mut g[start..start + d], row);
+            }
+        }
+        Ok((loss, copy_loss))
+    }
+}
+
+fn linear(input: &[f32], weights: &[f32], width: usize) -> Vec<f32> {
+    let mut output = Vec::with_capacity(input.len() / width * (weights.len() / width));
+    for row in input.chunks_exact(width) {
+        for weight in weights.chunks_exact(width) {
+            output.push(row.iter().zip(weight).map(|(x, w)| x * w).sum());
+        }
+    }
+    output
+}
+
+fn linear_backward(
+    input: &[f32],
+    weights: &[f32],
+    width: usize,
+    seed: &[f32],
+    gradient: &mut [f32],
+) -> Vec<f32> {
+    let mut input_seed = vec![0.0; input.len()];
+    let output_width = weights.len() / width;
+    for ((row, row_seed), input_gradient) in input
+        .chunks_exact(width)
+        .zip(seed.chunks_exact(output_width))
+        .zip(input_seed.chunks_exact_mut(width))
+    {
+        for ((weight, dw), &delta) in weights
+            .chunks_exact(width)
+            .zip(gradient.chunks_exact_mut(width))
+            .zip(row_seed)
+        {
+            for ((dx, dw), (&x, &w)) in input_gradient
+                .iter_mut()
+                .zip(dw)
+                .zip(row.iter().zip(weight))
+            {
+                *dx += delta * w;
+                *dw += delta * x;
+            }
+        }
+    }
+    input_seed
+}
+
+fn add(values: &mut [f32], delta: &[f32]) {
+    debug_assert_eq!(values.len(), delta.len());
+    for (value, delta) in values.iter_mut().zip(delta) {
+        *value += delta;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transformer_gradient_matches_finite_differences() -> TokenResult<()> {
+        let mut model = Transformer::new(4, 8, 4, 7)?;
+        let tokens = [0, 1, 0, 2, 3, 0, 1, 0, 2];
+        let mut gradient = vec![0.0; model.layout.bias.end];
+        model.sequence(&tokens, Some(&mut gradient), 0)?;
+        for range in [
+            model.layout.embedding.clone(),
+            model.layout.query.clone(),
+            model.layout.key.clone(),
+            model.layout.value.clone(),
+            model.layout.attention.clone(),
+            model.layout.expand.clone(),
+            model.layout.contract.clone(),
+            model.layout.head.clone(),
+            model.layout.bias.clone(),
+        ] {
+            let index = range
+                .max_by(|a, b| gradient[*a].abs().total_cmp(&gradient[*b].abs()))
+                .unwrap();
+            let value = model.weights.values()[index];
+            let epsilon = 1e-3;
+            model.weights.values_mut()[index] = value + epsilon;
+            let plus = model.sequence(&tokens, None, super::super::COPY_WIDTH)?.0;
+            model.weights.values_mut()[index] = value - epsilon;
+            let minus = model.sequence(&tokens, None, super::super::COPY_WIDTH)?.0;
+            model.weights.values_mut()[index] = value;
+            let numeric = (plus - minus) / f64::from(2.0 * epsilon);
+            assert!(
+                (numeric - f64::from(gradient[index])).abs() < 2e-3,
+                "parameter {index}: {numeric} vs {}",
+                gradient[index]
+            );
+        }
+        Ok(())
+    }
+}

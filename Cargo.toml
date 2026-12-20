@@ -4,5 +4,12 @@ version = "0.1.0"
 edition = "2024"
 description = "NERVA Token: a small trainable autoregressive language model over the iterative NERVA execution mode"
 
+[features]
+cuda = ["nerva/cuda"]
+checkpoint = ["nerva/checkpoint", "dep:serde", "dep:postcard"]
+
 [dependencies]
 nerva = { path = "../NERVA", features = ["tensor", "training"] }
+
+serde = { version = "1", features = ["derive"], optional = true }
+postcard = { version = "=1.1.3", default-features = false, features = ["use-std"], optional = true }

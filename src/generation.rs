@@ -7,12 +7,42 @@ use crate::{model::TokenModel, TokenResult};
 /// The backbone state is reset first and then warmed up with the prompt, so
 /// the first generated token already sees the whole prompt.
 pub fn greedy(model: &mut TokenModel, prompt: &[usize], count: usize) -> TokenResult<Vec<usize>> {
+    if prompt.is_empty() {
+        return Err("generation needs at least one prompt token".into());
+    }
+    model.reset_state()?;
+    greedy_from_prompt(prompt, count, |token| model.forward(token))
+}
+
+/// Greedy generation with a session-local causal attention window.
+pub fn greedy_with_attention(
+    model: &mut TokenModel,
+    prompt: &[usize],
+    count: usize,
+    options: crate::AttentionReadout,
+) -> TokenResult<Vec<usize>> {
+    if prompt.is_empty() {
+        return Err("generation needs at least one prompt token".into());
+    }
+    let mut session = model.attention_session(options)?;
+    greedy_from_prompt(prompt, count, |token| session.forward(token))
+}
+
+fn greedy_from_prompt(
+    prompt: &[usize],
+    count: usize,
+    mut forward: impl FnMut(usize) -> TokenResult<crate::TokenStep>,
+) -> TokenResult<Vec<usize>> {
+    let (&last, prefix) = prompt.split_last().ok_or("generation needs at least one prompt token")?;
+    for &token in prefix {
+        forward(token)?;
+    }
     let mut tokens = prompt.to_vec();
-    let mut logits = warm_up(model, prompt)?;
+    let mut logits = forward(last)?.logits;
     for _ in 0..count {
         let next = argmax(&logits);
         tokens.push(next);
-        logits = model.forward(next)?.logits;
+        logits = forward(next)?.logits;
     }
     Ok(tokens)
 }

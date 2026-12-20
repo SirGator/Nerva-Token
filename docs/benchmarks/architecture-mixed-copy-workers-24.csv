@@ -1,0 +1,7 @@
+workers,architecture,seed,epochs,width_or_neurons,feed_forward_width,parameters,train_loss,test_loss,test_copy_loss,test_perplexity,train_seconds,test_tokens_per_second
+1,nerva_mixed_copy_position_bias,7,24,96,,1042,7.550537,7.562347,0.792060,1924.356149,14.132148,49189
+1,nerva_mixed_copy_position_bias,19,24,96,,1042,10.238928,10.242734,1.119054,28077.785809,14.762362,47536
+1,nerva_mixed_copy_position_bias,41,24,96,,1042,8.905602,8.907025,1.118396,7383.659819,14.325163,49149
+4,nerva_mixed_copy_position_bias,7,24,96,,1042,7.550537,7.562347,0.792060,1924.356149,4.965098,47677
+4,nerva_mixed_copy_position_bias,19,24,96,,1042,10.238928,10.242734,1.119054,28077.785809,5.217983,49001
+4,nerva_mixed_copy_position_bias,41,24,96,,1042,8.905602,8.907025,1.118396,7383.659819,4.798850,47345

@@ -17,16 +17,22 @@
 //!
 //! Documented limits of this first version are listed in `README.md`.
 
+#[cfg(feature = "checkpoint")]
+mod archive;
+mod attention;
 mod generation;
 mod model;
 mod rng;
 mod scaling;
 mod tokenizer;
 
-pub use generation::{greedy, sample};
-pub use model::{SequenceReport, TokenConfig, TokenModel, TokenStep};
+#[cfg(feature = "checkpoint")]
+pub use archive::{export_model, export_model_with_quantized_synapses, load_exported_model, load_training_file, save_training_file};
+pub use attention::{AttentionReadout, TokenAttentionSession};
+pub use generation::{greedy, greedy_with_attention, sample};
+pub use model::{QuantizationReport, ReadoutNormalization, SequenceReport, SizedTokenModel, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint};
 pub use rng::SplitMix64;
-pub use scaling::Measurement;
+pub use scaling::{BackboneCost, Measurement, ModelSize};
 pub use tokenizer::Tokenizer;
 
 /// Result type of the token model.

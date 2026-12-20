@@ -5,6 +5,91 @@ bestehenden NERVA-Frameworks. Es ist ein Forschungsprototyp: er zeigt, dass die
 iterative, zyklische Ausführung des Frameworks ein Sprachmodell trägt, und
 misst, was dabei herauskommt. Er ist kein fertiges Sprachmodell.
 
+Mit `TokenModel::use_continuous_backbone` lässt sich der differenzierbare
+kontinuierliche Backbone für Experimente auswählen. Er nutzt denselben Graphen.
+Der Trainingspfad berechnet BPTT über die internen Schritte eines Tokens und
+optimiert den gemeinsamen Zustandsfaktor sowie den Bias. Der Zustand wird im
+Vorwärtslauf zwischen Tokens weitergegeben. Der Standard-Backbone bleibt
+das biologische Modell.
+
+`TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
+mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
+lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
+die lokale Plastizität der aktuellen Trainingsphase.
+
+Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
+nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
+`TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert
+die tatsächlich ausgeführten Übergänge. Trainingsdateien und
+Inferenzexporte speichern die Haltebedingung.
+
+Für einen Tanh-Backbone mit langsamem Zustand kann
+`calibrate_weighted_continuous_backbone` die Synapsen auf einen gewünschten
+Kontraktionsfaktor kalibrieren. Die übergebene Skala legt fest, wie stark
+die langsame Zustandsdifferenz in die Schranke eingeht.
+`calibrate_continuous_with_auto_scale` leitet die Skala aus dem
+Kontraktionsziel ab und gibt sie zusammen mit der geprüften Schranke zurück.
+
+An einer Batchgrenze kann `TokenModel::training_checkpoint` den
+Trainingsstand im Speicher sichern. `restore_training_checkpoint` stellt ihn
+in einem Modell mit gleicher Konfiguration und Vokabulargröße wieder her.
+Die nächste Sequenz beginnt mit zurückgesetzter Aktivität.
+
+Mit einem kontinuierlichen Backbone kann `train_batch_with_growth` pro
+Batch einen gradientengetriebenen Relaispfad hinzufügen. Das konfigurierte
+Neuronenlimit begrenzt das Wachstum. Der Trainingscheckpoint speichert
+auch die veränderte Topologie. Mit `train_batch_with_structure` lässt sich
+Wachstum mit gradientenbasiertem Pruning in einem Batch kombinieren. Eingabe-
+und Readout-Neuronen behalten ihre Identitäten.
+
+Ein installierter `PhaseScheduler` begrenzt Strukturänderungen und skaliert
+die Lernraten. `observe_training_quality` fügt eine Vergleichsmessung zum
+aktuellen Beobachtungsfenster hinzu. `enter_inference` fixiert Gewichte und
+Topologie bei weiterhin aktivem Routing.
+
+Für den kontinuierlichen Tanh-Backbone leitet
+`calibrate_continuous_backbone` Eingabe-, Gewichts- und Readout-Skalen aus
+einer externen Maximalamplitude und einer gewünschten Gain-Schranke ab.
+Die Kalibrierung startet die Optimizer neu. `ModelSize::backbone_cost`
+schätzt die theoretischen Backbone-Kosten, während
+`TokenModel::backbone_cost` den aktuellen Graphen zählt.
+
+Mit Cargo-Feature `cuda` und `TokenModel::use_cuda(0)` lassen sich
+Zellübergänge auf der NVIDIA-GPU ausführen. Training und Checkpoint-Restore
+behalten die Geräteauswahl bei. Der Rückwärtslauf verwendet die CPU-Referenz.
+
+`train_batch_parallel` verarbeitet unabhängige Sequenzen mit der
+angegebenen Worker-Anzahl und führt ihre Gradienten in Eingabereihenfolge
+zusammen. Unterschiedliche Worker-Anzahlen reproduzieren denselben
+Parallel-Batch aus demselben Checkpoint. Der sequenzielle Trainingspfad
+verwendet bei stochastischen Zellen einen fortlaufenden Zufallsstrom.
+
+Mit Cargo-Feature `checkpoint` stehen versionierte Trainingsarchive und
+Inferenzexporte zur Verfügung. Beim Laden wird das gespeicherte Vokabular
+übernommen. Trainingsdateien enthalten zusätzlich Optimizer und Phasenstand.
+Die geladenen Modelle beginnen an einer Sequenzgrenze auf der CPU.
+
+~~~bash
+cargo run --features checkpoint -- save 10 training.nt model.nt
+cargo run --features checkpoint -- resume training.nt 5 continued.nt
+cargo run --features checkpoint -- generate model.nt 'nerva ' 40
+~~~
+
+Die CLI trainiert auf dem eingebauten Demo-Korpus. Für eigene Daten stehen
+`save_training_file`, `load_training_file`, `export_model` und
+`load_exported_model` als Bibliotheks-API bereit.
+
+Für Inferenz kann `quantize_inference` Embedding und Readout-Matrix auf
+INT8 mit einer Skala pro Zeile umstellen. Die lineare Projektion verwendet
+die komprimierte Matrix direkt. Der wiederkehrende Backbone bleibt in
+FP32. `quantization_report` vergleicht den Speicherbedarf dieser beiden
+Matrizen. Die CLI erstellt einen kompakten Export aus einem FP32-Export.
+
+~~~bash
+cargo run --features checkpoint -- quantize model.nt model-int8.nt
+cargo run --features checkpoint -- generate model-int8.nt 'nerva ' 40
+~~~
+
 ## Zieldefinition
 
 Das Ziel ist ein vollwertiges, theoretisch skalierbares LLM mit alternativer
@@ -19,8 +104,8 @@ in `NERVA_Math/Token/Scaling/ModelSize.lean`.
 | Langzeitwissen | in den trainierten Parametern | erfüllt: Embedding, Head, Backbone-Gewichte |
 | Kurzzeitgedächtnis | Token-Kontext | **offen**: der Prototyp trägt den Zustand über die Tokens einer Sequenz fort, statt ein Kontextfenster zu lesen |
 | Kontextlänge | konfigurierbar | offen: die Sequenzlänge ist durch den Korpus gegeben |
-| Neuronenanzahl | nach dem Pretraining fest | erfüllt: der Prototyp wächst nicht; der Phasen-Scheduler des Frameworks ist hier nicht verdrahtet |
-| Netzwerkstruktur | nach der Konsolidierung fest | erfüllt: feste Topologie |
+| Neuronenanzahl | nach dem Pretraining fest | Wachstum ist in der Entwicklungsphase pro Batch zuschaltbar und budgetiert |
+| Netzwerkstruktur | nach der Konsolidierung fest | Der Phasen-Scheduler fixiert die Topologie im Fine-Tuning |
 | Gewichte | während der Inferenz fest | erfüllt: `greedy` und `sample` trainieren nicht |
 | Autonome Aktivität | keine | erfüllt: jede Sequenz startet mit zurückgesetztem Backbone |
 | Kontinuierliches Lernen | nein | erfüllt |
@@ -226,12 +311,102 @@ der gemessene Antrieb statt der Gewichtssumme.
   Gewichtsskala und die Schranke eines Aggregats
   (`NERVA_Math/Token/Scaling/LoopGain.lean`).
 
+## BPTT über Tokengrenzen
+
+Beim kontinuierlichen Backbone kann
+`train_batch_through_sequence` den Rückwärtspfad über die gesamte
+Trainingssequenz verlängern. Jeder Token steuert seinen eigenen Verlust bei.
+Der Rückwärtslauf addiert dazu die Gradienten späterer Tokens aus Aktivität
+und langsamem Zustand. Dieser Modus hält alle Tapes einer Sequenz bis zum
+Rückwärtslauf im Speicher. Die API für das tokenweise Training verarbeitet
+ein Tape zur Zeit.
+
+## Architekturbenchmark
+
+Der [Kopierbenchmark](docs/benchmarks/architecture-copy.md) vergleicht den
+kalibrierten zyklischen Tanh-Backbone und einen kleinen kausalen Transformer
+bei nahezu gleicher Parameterzahl auf einem getrennten Testsplit. Er erfasst
+Kreuzentropie, Verlust auf den Kopierpositionen und CPU-Durchsatz.
+
+Der [Dokumentationspilot](docs/benchmarks/architecture-prose.md) ergänzt
+einen zusammenhängenden Testabschnitt aus technischer Dokumentation und
+vergleicht drei Parameterbudgets bei zwei Trainingslängen.
+
 ## Nächste Schritte
 
 1. Antriebsschranke statt Gewichtsschranke: den Drive während des Trainings
    messen und begrenzen.
 2. Skalierungsregeln für Schwellen, Lernraten und Routingfaktoren ableiten und
    in Lean prüfen.
-3. Exakte Ableitung der Neuronendynamik statt Straight-Through.
-4. Bigramm-Referenz erreichen und übertreffen, erst dann über größere Korpora.
-5. Vergleich Forward gegen Zyklisch bei gleicher Parameterzahl.
+3. Gedächtnisvarianten auf einem eigenen Validierungssplit vergleichen.
+4. Architekturvergleich auf größere Korpora und Parameterbudgets ausweiten.
+5. Vorwärtsgraph und zyklischen Graph bei gleicher Parameterzahl vergleichen.
+
+`use_readout_normalization` kann die Standardzentrierung durch RMSNorm
+oder LayerNorm aus dem Framework ersetzen. Die Auswahl gilt für
+Training und Inferenz. Die optionale Normalisierung verwendet Gain 1
+und keinen affinen Bias. Trainingsarchive und Inferenzexporte
+speichern die Auswahl samt Epsilon.
+
+Eine `AttentionReadout`-Konfiguration aktiviert kausale Attention
+über ein begrenztes Fenster von Readout-Zeilen. Die optionale
+RoPE-Positionierung erfordert eine gerade Readout-Breite. Über
+`greedy_with_attention` und `predict_context_with_attention` lässt sich
+dieser Inferenzpfad mit demselben trainierten Backbone ausprobieren.
+Mit `train_batch_with_attention` kann derselbe Readout im
+Sequenztraining verwendet werden. Die Attention-Konfiguration wird
+je Trainingsaufruf oder Inferenzsitzung übergeben. Mit
+`enable_trainable_attention_scales` erhält jede Readout-Dimension je
+einen lernbaren Faktor für Query, Key und Value. Die Faktoren beginnen
+bei 1 und übernehmen die Lernrate des Readouts. Trainingsarchive und
+Inferenzexporte sichern diese Faktoren. Auch bei INT8-Exporten
+bleiben die Faktoren in FP32.
+Mit `enable_trainable_attention_relative_bias` lässt sich zusätzlich
+oder separat ein lernbarer Score-Bias nach kausalem Abstand
+aktivieren. Der erste Eintrag gilt für den aktuellen Token, der
+letzte auch für alle größeren Abstände. Die Tabelle startet bei
+null und wird mit der Readout-Lernrate trainiert. Trainingsarchive
+und INT8-Inferenzexporte sichern die Tabelle in FP32 ab Formatversion 8.
+`initialize_attention_relative_bias` akzeptiert eine explizite,
+endliche Starttabelle für kontrollierte Experimente.
+Beim Suffixtraining kann
+`train_batch_with_attention_on_suffix_and_bias_rate` die
+SGD-Lernrate der Tabelle für den jeweiligen Batch setzen. Die
+Trainingsphase skaliert diese Rate wie die übrigen Lernraten.
+`train_batch_with_attention_parallel` berechnet die Sequenzen mit
+einer vorgegebenen Anzahl Worker und reduziert ihre Gradienten in
+Eingabereihenfolge. Der Startindex 0 trainiert alle Token-Ziele.
+Auf CUDA bündeln die Worker die Backbone-Übergänge aktiver
+Sequenzen. Jede Sequenz behält ihren eigenen Attention- und
+BPTT-Zustand.
+Für lange Sequenzen hält
+`train_batch_with_attention_checkpointed` jeweils nur das
+Backbone-Protokoll eines Replay-Segments im Speicher.
+Dieselbe Segmentlänge begrenzt die Zahl der gleichzeitig
+aufgezeichneten Attention-Query-Zeilen. Die Attention
+berücksichtigt frühere Keys und Values innerhalb des Fensters,
+und rekurrente Gradienten passieren die Segmentgrenzen.
+
+`TokenModel::from_network` kann einen bestehenden NERVA-Graphen mit
+expliziten Eingabe- und Auslese-IDs als kontinuierlichen Backbone
+übernehmen. Topologie und Synapsengewichte werden beim Import
+beibehalten. Embedding und Readout werden neu initialisiert.
+
+### Komprimierter Synapsenblock im Inferenzarchiv
+
+Mit der Funktion `export_model_with_quantized_synapses` oder dem
+CLI-Befehl `quantize-synapses` lässt sich ein Inferenzarchiv mit
+INT8-Synapsenmagnituden schreiben.
+
+~~~bash
+cargo run --features checkpoint -- quantize-synapses model.nt model-synapses.nt
+cargo run --features checkpoint -- generate model-synapses.nt 'nerva ' 8
+~~~
+
+Der Export lässt sich auf ein bereits mit `quantize` exportiertes
+Modell anwenden, um zusätzlich Embedding und Readout in INT8 zu
+speichern. Der Netzwerkgraph hält seine FP32-Magnituden.
+Die iterative Laufzeit verwendet für ihre Kantenamplituden
+einen INT8-Puffer, wenn er kleiner als der FP32-Puffer ist.
+Die Aggregation rekonstruiert den einzelnen Wert erst bei
+seiner Verwendung.

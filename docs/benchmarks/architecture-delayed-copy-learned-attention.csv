@@ -1,0 +1,7 @@
+architecture,seed,epochs,width_or_neurons,feed_forward_width,parameters,train_loss,test_loss,test_copy_loss,test_perplexity,train_seconds,test_tokens_per_second
+nerva_delayed_copy_learned_attention,7,24,96,,1042,8.241122,8.243237,1.120482,3801.825946,6.742820,48336
+transformer,7,24,10,28,1044,3.318788,3.317813,1.129300,27.599932,0.183077,1085593
+nerva_delayed_copy_learned_attention,19,24,96,,1042,10.402828,10.406333,1.121568,33068.387198,6.569696,49188
+transformer,19,24,10,28,1044,3.676417,3.681615,1.117318,39.710488,0.175717,1092032
+nerva_delayed_copy_learned_attention,41,24,96,,1042,9.050461,9.051756,1.118011,8533.509564,6.595250,48898
+transformer,41,24,10,28,1044,4.366942,4.372813,1.113961,79.266266,0.173912,1165328

@@ -1,0 +1,4 @@
+seed,neurons,parameters,updates,segment,test_loss,train_seconds,run_peak_rss_kib
+7,384,8312,2,32,2.886397,2.171729,13112
+19,384,8312,2,32,2.873566,2.267633,13112
+41,384,8312,2,32,2.780008,2.216609,13112

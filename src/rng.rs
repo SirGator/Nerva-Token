@@ -2,6 +2,7 @@
 
 /// SplitMix64: small, dependency-free and reproducible across runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct SplitMix64 {
     state: u64,
 }

@@ -13,6 +13,7 @@ use crate::TokenResult;
 
 /// What one calibration pass measured.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct Measurement {
     /// Strongest mean incoming drive of any neuron, in millivolts per step.
     pub drive: f32,
@@ -48,8 +49,8 @@ pub(crate) struct Inputs<'a> {
 
 /// Measures one backbone over the first tokens of `inputs`.
 ///
-/// Every token starts from a reset backbone, so the measurement does not
-/// depend on the order of the calibration tokens.
+/// Every token starts from a reset neuronal state. In stochastic mode the
+/// caller controls reproducibility by setting the noise stream before the pass.
 pub(crate) fn measure(
     execution: &mut IterativeExecution,
     inputs: &Inputs<'_>,
@@ -131,4 +132,53 @@ pub(crate) fn measure(
         aggregated_edges: aggregated as f32 / samples,
         updates,
     })
+}
+
+/// The six variables of the theoretical NERVA model size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelSize {
+    pub neurons: u64,
+    pub layers: u64,
+    pub degree: u64,
+    pub steps: u64,
+    pub context_length: u64,
+    pub vocabulary_size: u64,
+}
+
+/// Backbone-only storage and work counts at a fixed iteration depth.
+/// An edge visit counts one aggregation candidate, including inactive routes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BackboneCost {
+    pub synapse_weights: u128,
+    pub edge_visits_per_token: u128,
+    pub neuron_updates_per_token: u128,
+    pub fp32_weight_bytes: u128,
+    pub fp16_weight_bytes: u128,
+}
+
+impl ModelSize {
+    /// Estimates `N × d` edges and up to `K` visits per edge per token.
+    /// Returns None if a count overflows. Context, embeddings and the head
+    /// are outside these backbone counts.
+    pub fn backbone_cost(self) -> Option<BackboneCost> {
+        BackboneCost::from_counts(
+            self.neurons,
+            u128::from(self.neurons) * u128::from(self.degree),
+            self.steps,
+        )
+    }
+}
+
+impl BackboneCost {
+    /// Uses an exact edge count, for instance from an irregular live graph.
+    pub fn from_counts(neurons: u64, synapses: u128, steps: u64) -> Option<Self> {
+        let steps = u128::from(steps);
+        Some(Self {
+            synapse_weights: synapses,
+            edge_visits_per_token: synapses.checked_mul(steps)?,
+            neuron_updates_per_token: u128::from(neurons) * steps,
+            fp32_weight_bytes: synapses.checked_mul(4)?,
+            fp16_weight_bytes: synapses.checked_mul(2)?,
+        })
+    }
 }

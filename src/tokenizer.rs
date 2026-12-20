@@ -29,6 +29,22 @@ impl Tokenizer {
         Self { symbols, index }
     }
 
+    #[cfg(feature = "checkpoint")]
+    pub(crate) fn symbols(&self) -> &[char] {
+        &self.symbols
+    }
+
+    #[cfg(feature = "checkpoint")]
+    pub(crate) fn from_symbols(symbols: Vec<char>) -> TokenResult<Self> {
+        let mut index = BTreeMap::new();
+        for (token, &symbol) in symbols.iter().enumerate() {
+            if index.insert(symbol, token).is_some() {
+                return Err("archive vocabulary contains duplicate symbols".into());
+            }
+        }
+        Ok(Self { symbols, index })
+    }
+
     /// Number of distinct tokens.
     pub fn vocab_size(&self) -> usize {
         self.symbols.len()
