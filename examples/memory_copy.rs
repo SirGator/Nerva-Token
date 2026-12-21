@@ -174,19 +174,20 @@ fn profile_declarative_paths(
             return Err("native and declarative evaluation disagree".into());
         }
     }
-    let mut timings = [[0.0; 5]; 3];
-    for trial in 0..5 {
+    let mut timings = [[0.0; 3]; 5];
+    for (trial, elapsed) in timings.iter_mut().enumerate() {
         for offset in 0..paths.len() {
             let path = (trial + offset) % paths.len();
             let start = Instant::now();
             let metrics = paths[path](model)?;
-            timings[path][trial] = start.elapsed().as_secs_f64() * 1_000.0;
+            elapsed[path] = start.elapsed().as_secs_f64() * 1_000.0;
             if metrics != expected {
                 return Err("evaluation drifted from its reference scores".into());
             }
         }
     }
-    let medians = timings.map(|mut durations| {
+    let medians = std::array::from_fn(|path| {
+        let mut durations = timings.map(|trial| trial[path]);
         durations.sort_by(f64::total_cmp);
         durations[2]
     });
