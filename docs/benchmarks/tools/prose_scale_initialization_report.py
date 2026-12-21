@@ -70,20 +70,19 @@ def audit(corpus):
     return training, tests, artifacts
 
 
-def generate(args):
+def generate(args, models):
     books = load_corpus(args.corpus, args.reports)
     cases = read_cases(args.corpus, args.reports)
     prompts = {key: pair for key, pair in prompts_for(books, cases).items() if key[2] == 48}
     lexicon = {word for split, text in books.values() if split == "train"
                for word in re.findall("[a-z]+", text)}
-    runs = ("small-gpu-128-17", "small-cpu-512-17")
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
         return [row for batch in pool.map(
             lambda case: sample_archive(
-                args.nerva_token, args.corpus / case[0] / "model.nt", (),
+                args.nerva_token, models[case[0]], (),
                 prompts, lexicon, (case[0], 17, case[1]),
             ),
-            product(runs, SAMPLE_SEEDS),
+            product(models, SAMPLE_SEEDS),
         ) for row in batch]
 
 
@@ -92,7 +91,18 @@ def main():
     parser.add_argument("corpus", type=Path)
     parser.add_argument("reports", type=Path)
     parser.add_argument("--nerva-token", type=Path)
+    parser.add_argument("--generation-model", nargs=2, action="append", metavar=("LABEL", "ARCHIVE"))
+    parser.add_argument("--generation-output", type=Path)
+    parser.add_argument("--workers", type=int, default=5)
     args = parser.parse_args()
+    if args.generation_model:
+        if args.nerva_token is None or args.generation_output is None:
+            parser.error("--generation-model requires --nerva-token and --generation-output")
+        models = {label: Path(path) for label, path in args.generation_model}
+        if len(models) != len(args.generation_model):
+            parser.error("generation model labels must be unique")
+        write_generation(args, models, args.generation_output)
+        return
     training, tests, artifacts = audit(args.corpus)
     prefix = "text-pilot-gutenberg-scale-initialization"
     write_table(args.reports / f"{prefix}-training.tsv",
@@ -103,15 +113,21 @@ def main():
                 tests)
     write_table(args.reports / f"{prefix}-artifacts.tsv", "run archive bytes sha256".split(), artifacts)
     if args.nerva_token is not None:
-        rows = generate(args)
-        write_table(args.reports / f"{prefix}-generation.tsv",
-                    ("arm seed sample_seed ebook target_offset prompt_characters target_word "
-                     "first_word exact_match repeated_4grams total_4grams max_4gram_count "
-                     "complete_words known_words unique_known_words continuation_prefix").split(), rows)
-        for arm in ("small-gpu-128-17", "small-cpu-512-17"):
-            group = [row for row in rows if row[0] == arm]
-            print(arm, "first words", sum(row[8] for row in group), len(group),
-                  "repeats", sum(row[9] for row in group), sum(row[10] for row in group))
+        models = {run: args.corpus / run / "model.nt"
+                  for run in ("small-gpu-128-17", "small-cpu-512-17")}
+        write_generation(args, models, args.reports / f"{prefix}-generation.tsv")
+
+
+def write_generation(args, models, output):
+    rows = generate(args, models)
+    write_table(output,
+                ("arm seed sample_seed ebook target_offset prompt_characters target_word "
+                 "first_word exact_match repeated_4grams total_4grams max_4gram_count "
+                 "complete_words known_words unique_known_words continuation_prefix").split(), rows)
+    for arm in models:
+        group = [row for row in rows if row[0] == arm]
+        print(arm, "first words", sum(row[8] for row in group), len(group),
+              "repeats", sum(row[9] for row in group), sum(row[10] for row in group))
 
 
 if __name__ == "__main__":

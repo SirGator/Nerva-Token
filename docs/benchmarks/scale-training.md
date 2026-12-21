@@ -452,3 +452,36 @@ Trainingsziele je Arm. Er stützt die Wahl der
 kleineren Head-Lernrate für eine längere
 Fortsetzung. Sprachqualität und Stabilität
 jenseits dieses Messpunkts bleiben zu prüfen.
+
+## Large-Textgenerierung nach 32 Updates
+
+Zwei exportierte Large-Checkpoints wurden auf
+denselben 24 zurückgehaltenen Prompts mit je drei
+Sampling-Seeds und Temperatur 0,8 ausgewertet.
+Der Vergleich berücksichtigt die ersten 64 Zeichen
+jeder erzeugten Fortsetzung. Die Checkpoints
+unterscheiden sich in Lernrate und Trainingsdauer.
+
+| Checkpoint | Exakte erste Wörter | Bekannte vollständige Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: |
+| Head-Lernrate 0,002, Update 4 | 2/72 | 418/584 | 71/4.392 |
+| Head-Lernrate 0,0002, Update 32 | 0/72 | 334/570 | 32/4.392 |
+
+Der neuere Checkpoint wiederholt weniger
+Zeichenfolgen. Gleichzeitig enthält er weniger
+bekannte Wörter und verfehlt alle erwarteten
+ersten Wörter. Die Stichprobe belegt keine
+Verbesserung der verständlichen Textgenerierung.
+Auf dem ersten Testbuch liegt der Verlust bei
+8,405459 Nats pro Token, gegenüber 6,797657
+für die Bigramm-Referenz.
+
+Die Auswertung lässt sich mit
+`prose_scale_initialization_report.py` reproduzieren.
+Pro Checkpoint wird `--generation-model LABEL ARCHIV`
+übergeben, zusammen mit `--nerva-token` und dem Pfad
+für `--generation-output`. Die Tabelle enthält
+Prompts als Buch und Zieloffset sowie die generierten
+Fortsetzungsausschnitte.
+
+[Einzelmessungen und Fortsetzungen](text-pilot-gutenberg-large-generation.tsv)
