@@ -1,0 +1,10 @@
+seed	document	predictions	nerva_loss	transformer_loss	bigram_loss
+17	NERVA/docs/development-field.md	4711	2.782755001	2.727269505	2.601747395
+17	NERVA/docs/competitive-recovery.md	7353	2.657356284	2.615024817	2.522226086
+17	NERVA/docs/contact-budget.md	2951	2.674489509	2.668207123	2.567417804
+37	NERVA/docs/development-field.md	4711	2.747777840	2.701186299	2.601747395
+37	NERVA/docs/competitive-recovery.md	7353	2.591544237	2.587794550	2.522226086
+37	NERVA/docs/contact-budget.md	2951	2.663326890	2.655899874	2.567417804
+91	NERVA/docs/development-field.md	4711	2.808076051	2.704909963	2.601747395
+91	NERVA/docs/competitive-recovery.md	7353	2.642159734	2.598483639	2.522226086
+91	NERVA/docs/contact-budget.md	2951	2.682204653	2.648300830	2.567417804

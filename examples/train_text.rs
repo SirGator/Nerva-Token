@@ -46,19 +46,29 @@ fn evaluation(model: &mut TokenModel, tokens: &[usize]) -> TokenResult<f64> {
 }
 
 fn bigram_loss(training: &[Vec<usize>], evaluation: &[usize], vocabulary: usize) -> f64 {
+    bigram_loss_for_pairs(
+        training,
+        evaluation_windows(evaluation).flat_map(|sequence| sequence.windows(2)),
+        vocabulary,
+    )
+}
+
+fn bigram_loss_for_pairs<'a>(
+    training: &[Vec<usize>],
+    pairs: impl Iterator<Item = &'a [usize]>,
+    vocabulary: usize,
+) -> f64 {
     let mut counts = vec![vec![1_usize; vocabulary]; vocabulary];
     let mut totals = vec![vocabulary; vocabulary];
     for pair in training.iter().flat_map(|document| document.windows(2)) {
         counts[pair[0]][pair[1]] += 1;
         totals[pair[0]] += 1;
     }
-    let sequences = evaluation_windows(evaluation);
-    let transitions = sequences.len() * CONTEXT;
-    sequences
-        .flat_map(|sequence| sequence.windows(2))
-        .map(|pair| (totals[pair[0]] as f64 / counts[pair[0]][pair[1]] as f64).ln())
-        .sum::<f64>()
-        / transitions as f64
+    let (loss, transitions) = pairs.fold((0.0, 0_usize), |(loss, transitions), pair| {
+        let term = (totals[pair[0]] as f64 / counts[pair[0]][pair[1]] as f64).ln();
+        (loss + term, transitions + 1)
+    });
+    loss / transitions as f64
 }
 
 fn training_window(documents: &[Vec<usize>], mut index: usize) -> Option<&[usize]> {
@@ -77,6 +87,23 @@ fn full_evaluation_windows(tokens: &[usize]) -> impl Iterator<Item = &[usize]> {
         let end = (start + CONTEXT).min(tokens.len());
         &tokens[start - 1..end]
     })
+}
+
+fn score_windows(
+    model: &mut TokenModel,
+    windows: &[Vec<usize>],
+) -> TokenResult<(usize, usize, f64)> {
+    let mut predictions = 0;
+    let mut correct = 0;
+    let mut loss = 0.0;
+    for batch in windows.chunks(16) {
+        for (report, hits) in model.evaluate_declarative_batch_packed(batch, 0, None)? {
+            predictions += report.tokens;
+            correct += hits;
+            loss += f64::from(report.loss) * report.tokens as f64;
+        }
+    }
+    Ok((predictions, correct, loss / predictions as f64))
 }
 
 fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
@@ -105,20 +132,8 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
                     .collect(),
             ),
         ] {
-            let mut predictions = 0;
-            let mut correct = 0;
-            let mut loss = 0.0;
-            for batch in windows.chunks(16) {
-                for (report, hits) in model.evaluate_declarative_batch_packed(batch, 0, None)? {
-                    predictions += report.tokens;
-                    correct += hits;
-                    loss += f64::from(report.loss) * report.tokens as f64;
-                }
-            }
-            println!(
-                "{document:?}\t{scope}\t{predictions}\t{correct}\t{:.9}",
-                loss / predictions as f64
-            );
+            let (predictions, correct, loss) = score_windows(&mut model, &windows)?;
+            println!("{document:?}\t{scope}\t{predictions}\t{correct}\t{loss:.9}");
         }
     }
     Ok(())
@@ -132,28 +147,40 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = 17;
     let mut compare = false;
+    let mut reference_from = None;
+    let mut extra_tests = Vec::new();
     let mut training_paths = vec![train.as_str()];
     for option in options {
         if let Some(value) = option.strip_prefix("--seed=") {
             seed = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
+        } else if let Some(path) = option.strip_prefix("--reference-from=") {
+            reference_from = Some(path);
+            compare = true;
+        } else if let Some(path) = option.strip_prefix("--test-extra=") {
+            extra_tests.push(path);
         } else if option == "--transformer" {
             compare = true;
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
     }
+    if !extra_tests.is_empty() && reference_from.is_none() {
+        return Err("--test-extra requires --reference-from".into());
+    }
+    let test_offset = 2 + training_paths.len();
     let mut paths_seen = BTreeSet::new();
     let mut documents = Vec::new();
     for path in [validation.as_str(), test.as_str()]
         .into_iter()
         .chain(training_paths)
+        .chain(extra_tests.iter().copied())
     {
         let path = fs::canonicalize(path)?;
         if !paths_seen.insert(path.clone()) {
@@ -170,14 +197,16 @@ fn main() -> TokenResult<()> {
     let tokenizer = Tokenizer::from_text(ALPHABET);
     let validation_tokens = tokenizer.encode(&documents[0])?;
     let test_tokens = tokenizer.encode(&documents[1])?;
-    let train_tokens = documents[2..]
+    let train_tokens = documents[2..test_offset]
         .iter()
         .map(|text| tokenizer.encode(text))
         .collect::<TokenResult<Vec<_>>>()?;
     let training_chars: usize = train_tokens.iter().map(Vec::len).sum();
     let training_windows = training_chars - CONTEXT * train_tokens.len();
     let output = PathBuf::from(output);
-    fs::create_dir(&output)?;
+    if reference_from.is_none() {
+        fs::create_dir(&output)?;
+    }
 
     let size = ModelSize {
         neurons: 3072,
@@ -187,7 +216,15 @@ fn main() -> TokenResult<()> {
         context_length: CONTEXT as u64,
         vocabulary_size: tokenizer.vocab_size() as u64,
     };
-    let mut model = TokenModel::from_size_with_seed(size, seed)?.into_model();
+    let mut model = if let Some(path) = reference_from {
+        let (model, loaded_tokenizer) = load_exported_model(path)?;
+        if tokenizer != loaded_tokenizer {
+            return Err("reference archive must use the pilot vocabulary".into());
+        }
+        model
+    } else {
+        TokenModel::from_size_with_seed(size, seed)?.into_model()
+    };
     let config = model.config();
     let coefficients = model.execution().edges().len()
         + tokenizer.vocab_size() * (config.embedding_dim + config.readout_width + 1);
@@ -197,10 +234,12 @@ fn main() -> TokenResult<()> {
         validation_tokens.len(),
         test_tokens.len()
     );
-    println!(
-        "validation_before={:.6}",
-        evaluation(&mut model, &validation_tokens)?
-    );
+    if reference_from.is_none() {
+        println!(
+            "validation_before={:.6}",
+            evaluation(&mut model, &validation_tokens)?
+        );
+    }
     let vocabulary = tokenizer.vocab_size();
     let width = 128;
     let fixed = Transformer::parameters(width, 0, vocabulary);
@@ -237,15 +276,22 @@ fn main() -> TokenResult<()> {
                     .to_vec()
             })
             .collect();
-        let start = Instant::now();
-        let report = model.train_batch_through_sequence_parallel(&batch, workers, None, None)?;
-        nerva_time += start.elapsed();
+        if reference_from.is_none() {
+            let start = Instant::now();
+            let report =
+                model.train_batch_through_sequence_parallel(&batch, workers, None, None)?;
+            nerva_time += start.elapsed();
+            if update == 1 || update % 8 == 0 || update == updates.get() {
+                println!("update={update} train_loss={:.6}", report.loss);
+            }
+        }
         if let Some(transformer) = &mut reference {
             let start = Instant::now();
             transformer.train(&batch)?;
             transformer_time += start.elapsed();
         }
-        if update % 256 == 0
+        if reference_from.is_none()
+            && update % 256 == 0
             && let Some(transformer) = &reference
         {
             println!(
@@ -253,9 +299,6 @@ fn main() -> TokenResult<()> {
                 evaluation(&mut model, &validation_tokens)?,
                 transformer.evaluate(&validation_windows)?.0
             );
-        }
-        if update == 1 || update % 8 == 0 || update == updates.get() {
-            println!("update={update} train_loss={:.6}", report.loss);
         }
     }
     println!("train_seconds={:.3}", nerva_time.as_secs_f64());
@@ -283,6 +326,29 @@ fn main() -> TokenResult<()> {
             "transformer_test_after={:.6}",
             transformer.evaluate(&test_windows)?.0
         );
+    }
+
+    if reference_from.is_some() {
+        let transformer = reference
+            .as_ref()
+            .expect("reference mode trains a Transformer");
+        for (path, text) in [test.as_str()]
+            .into_iter()
+            .chain(extra_tests)
+            .zip(std::iter::once(&documents[1]).chain(&documents[test_offset..]))
+        {
+            let tokens = tokenizer.encode(text)?;
+            let windows: Vec<_> = full_evaluation_windows(&tokens)
+                .map(<[_]>::to_vec)
+                .collect();
+            let (count, _, nerva_loss) = score_windows(&mut model, &windows)?;
+            let (transformer_loss, _) = transformer.evaluate_with_tail(&windows, 0)?;
+            let bigram = bigram_loss_for_pairs(&train_tokens, tokens.windows(2), vocabulary);
+            println!(
+                "full_document={path:?} predictions={count} nerva={nerva_loss:.9} transformer={transformer_loss:.9} bigram={bigram:.9}"
+            );
+        }
+        return Ok(());
     }
 
     save_training_file(&model, &tokenizer, output.join("training.nt"))?;

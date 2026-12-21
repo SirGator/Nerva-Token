@@ -244,3 +244,46 @@ Beide neu trainierten Modelle wiederholen bei Greedy-Ausgabe
 weiterhin kurze Folgen.
 [Messwerte Testpräfix](text-pilot-multi-doc-seeds.csv)
 [Messwerte vollständige Dokumente](text-pilot-multi-doc-full-seeds.tsv)
+
+## Transformer und Bigramm auf vollständigen Dokumenten
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  ../NERVA/docs/spatial-tissue.md ../NERVA/docs/tissue-stability.md \
+  ../NERVA/docs/development-field.md - 1024 --seed=17 \
+  --reference-from=./text-multi-doc-17/model.nt \
+  --train-extra=../NERVA/docs/aesm.md \
+  --train-extra=../NERVA/docs/neuromodulation.md \
+  --train-extra=../NERVA/docs/adaptive-sensory-tissue.md \
+  --train-extra=../NERVA/docs/retinal-field.md \
+  --test-extra=../NERVA/docs/competitive-recovery.md \
+  --test-extra=../NERVA/docs/contact-budget.md
+```
+
+Der Referenzmodus lädt das bereits exportierte NERVA-Modell
+und trainiert nur den parameterangepassten Transformer mit
+dem ursprünglichen Seed und der ursprünglichen Stichprobenfolge.
+Er schreibt keine neuen Modellarchive. Beide Modelle erhalten
+bei der vollständigen Auswertung dieselben Fenster, einschließlich
+der letzten Teilfenster. Das Bigramm bewertet dieselben
+Zeichenübergänge und wird wie zuvor auf den fünf Trainingsdokumenten
+mit Add-One-Glättung bestimmt.
+
+| Seed | NERVA vollständig | Transformer vollständig | Bigramm vollständig |
+| ---: | ---: | ---: | ---: |
+| 17 | 2,7001 | 2,6607 | 2,5561 |
+| 37 | 2,6547 | 2,6368 | 2,5561 |
+| 91 | 2,7021 | 2,6417 | 2,5561 |
+| Mittel | 2,6856 | 2,6464 | 2,5561 |
+
+Jeder Seed umfasst 15.015 Vorhersagen. Die Werte sind nach
+Vorhersagezahl gewichtete Verluste in Nats pro Zeichen.
+Die bisherigen Transformer-Validierungs- und Testpräfixwerte
+wurden bei der erneuten Berechnung auf sechs Dezimalstellen
+reproduziert. Die NERVA-Verluste stimmen mit der früheren
+vollständigen Auswertung überein. Auf dem vollständigen
+ursprünglichen Testdokument dreht sich die Rangfolge vom Präfix
+bei jedem Seed um. Auch über die drei Dokumente zusammen liegt
+der Transformer bei allen Seeds vorn. Die Bigramm-Referenz
+erreicht auf jedem vollständigen Dokument den niedrigsten Verlust.
+[Rohdaten](text-pilot-full-reference.tsv)
