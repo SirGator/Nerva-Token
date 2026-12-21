@@ -74,6 +74,32 @@ fn generate(
     Ok(result)
 }
 
+fn bias_margins(
+    model: &mut TokenModel,
+    sequences: &[Vec<usize>],
+    start: usize,
+    options: AttentionReadout,
+) -> TokenResult<(f64, f64, usize)> {
+    let mut min_bias_margin = f64::INFINITY;
+    let mut min_score_gap = f64::INFINITY;
+    let mut queries = 0;
+    for sequence in sequences {
+        let mut session = model.top_k_attention_session(options, NonZeroUsize::MIN)?;
+        for (position, &token) in sequence[..sequence.len() - 1].iter().enumerate() {
+            if position < start {
+                session.forward(token)?;
+                continue;
+            }
+            let (_, margin) = session.forward_with_host_attention_margin(token, start)?;
+            let margin = margin.ok_or("copy source has no score margin")?;
+            min_bias_margin = min_bias_margin.min(margin.bias_only_margin());
+            min_score_gap = min_score_gap.min(margin.min_score_gap);
+            queries += 1;
+        }
+    }
+    Ok((min_bias_margin, min_score_gap, queries))
+}
+
 fn print_score(
     delay: usize,
     seed: u64,
@@ -81,13 +107,18 @@ fn print_score(
     policy: &str,
     result: Score,
     generated: Option<GeneratedScore>,
+    margins: Option<(f64, f64, usize)>,
 ) {
     let (exact, correct) = generated.map_or_else(
         || (String::new(), String::new()),
         |score| (score.exact.to_string(), score.correct.to_string()),
     );
+    let (bias_gap, score_gap, queries) = margins.map_or_else(
+        || (String::new(), String::new(), String::new()),
+        |(bias, score, count)| (bias.to_string(), score.to_string(), count.to_string()),
+    );
     println!(
-        "{delay},{seed},{split},{policy},{},{},{},{},{exact},{correct}",
+        "{delay},{seed},{split},{policy},{},{},{},{},{exact},{correct},{bias_gap},{score_gap},{queries}",
         result.loss, result.correct, result.tokens, result.micros,
     );
 }
@@ -111,7 +142,7 @@ fn main() -> TokenResult<()> {
         )
     }));
     println!(
-        "delay,seed,split,policy,loss,correct,tokens,micros,generated_exact,generated_correct"
+        "delay,seed,split,policy,loss,correct,tokens,micros,generated_exact,generated_correct,min_bias_margin,min_score_gap,margin_queries"
     );
     for delay in [4, 16] {
         let data = shuffled_copy_sequences(delay);
@@ -184,7 +215,7 @@ fn main() -> TokenResult<()> {
                 )?;
                 totals.0 += report.loss;
                 totals.1 += report.correct;
-                print_score(delay, seed, "validation", name, report, None);
+                print_score(delay, seed, "validation", name, report, None, None);
             }
             models.push((seed, model, readout));
         }
@@ -208,7 +239,17 @@ fn main() -> TokenResult<()> {
                     *policy,
                 )?;
                 let generated = generate(&mut model, &data[VALIDATION_END..], start, &readout)?;
-                print_score(delay, seed, "test", name, report, Some(generated));
+                let margins = if let DeclarativeReadout::Attention { options, .. } = readout {
+                    Some(bias_margins(
+                        &mut model,
+                        &data[VALIDATION_END..],
+                        start,
+                        options,
+                    )?)
+                } else {
+                    None
+                };
+                print_score(delay, seed, "test", name, report, Some(generated), margins);
             }
         }
     }

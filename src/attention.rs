@@ -4,7 +4,7 @@ use std::num::NonZeroUsize;
 
 use nerva::compute::tensor::{
     attention::{
-        Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow, MassAttention,
+        Attention, AttentionGradients, AttentionMask, AttentionRow, AttentionScoreMargin, KeyValueWindow, MassAttention,
         TopKAttention,
     },
     positions::Rotary,
@@ -195,6 +195,30 @@ impl TokenModel {
 impl TokenAttentionSession<'_> {
     /// Processes a token and projects the contextualized readout to logits.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
+        self.forward_inner(token, None)
+    }
+
+    /// Process a token and diagnose the specified distance in the host window.
+    /// No margin is returned when the key is absent or has no visible rival.
+    pub fn forward_with_host_attention_margin(
+        &mut self,
+        token: usize,
+        distance: usize,
+    ) -> TokenResult<(TokenStep, Option<AttentionScoreMargin>)> {
+        #[cfg(feature = "cuda")]
+        if self.device_window.is_some() {
+            return Err("score margins require a host attention window".into());
+        }
+        let mut margin = None;
+        let step = self.forward_inner(token, Some((distance, &mut margin)))?;
+        Ok((step, margin))
+    }
+
+    fn forward_inner(
+        &mut self,
+        token: usize,
+        diagnostic: Option<(usize, &mut Option<AttentionScoreMargin>)>,
+    ) -> TokenResult<TokenStep> {
         let next = self
             .position
             .checked_add(1)
@@ -265,6 +289,9 @@ impl TokenAttentionSession<'_> {
             } else {
                 let segments = self.window.segments();
                 let bias = &self.model.attention_relative_bias;
+                if let Some((distance, margin)) = diagnostic {
+                    *margin = AttentionRow::score_margin(query, segments.keys, bias, distance)?;
+                }
                 match self.selection {
                     AttentionSelection::Dense => {
                         self.row.forward(query, segments.keys, segments.values, width, bias)?

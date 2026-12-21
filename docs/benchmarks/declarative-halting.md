@@ -130,3 +130,33 @@ den Kontrollvarianten keine erfolgreiche Kopie ergeben.
 [Mehrskalige Rohdaten](halting-copy-generated-multiscale.csv)
 [Top-1 ohne Hinweis](halting-copy-generated-attention.csv)
 [Top-1 mit Hinweis](halting-copy-generated-attention-prior.csv)
+
+## Score-Abstände am richtigen Kopier-Key
+
+Die Aufrufe für Top-1-Attention liefern zusätzlich minimale
+Score-Abstände für den richtigen Kopier-Key. Pro Verzögerung und
+Halteregel werden über die drei Seeds 180 beaufsichtigte
+Testabfragen im Host-KV-Fenster untersucht. Die Diagnose verwendet
+dieselben vorberechneten Query- und Key-Vektoren sowie dieselbe
+Distanzzuordnung für den Bias wie das eigentliche Attention-Scoring.
+Sie läuft außerhalb der ausgewiesenen Zeitmessung. Der
+Biasspielraum ist die kleinste Biasdifferenz zu einem Rivalen
+abzüglich des doppelten maximalen Betrags der Inhaltsscores.
+Der tatsächliche Abstand enthält die konkreten Inhaltsscores.
+
+| Positionshinweis | Verzögerung | Regel | Minimaler Biasspielraum | Minimaler tatsächlicher Abstand |
+| --- | ---: | --- | ---: | ---: |
+| Aus | 4 | Fest | −15,5392 | −4,2614 |
+| Aus | 4 | Adaptiv | −14,9846 | −3,6781 |
+| Aus | 16 | Fest | −15,5392 | −4,2614 |
+| Aus | 16 | Adaptiv | −14,9846 | −3,6703 |
+| An | 4 | Fest | −8,5924 | −0,7433 |
+| An | 4 | Adaptiv | −8,0054 | 0,1936 |
+| An | 16 | Fest | −8,5924 | −0,7433 |
+| An | 16 | Adaptiv | −8,0051 | 0,1925 |
+
+Der pauschale Biasspielraum bleibt in allen Konfigurationen negativ.
+Mit Positionshinweis und adaptiver Halteregel gewinnt der richtige
+Key dennoch bei sämtlichen gemessenen Abfragen strikt.
+[Rohdaten ohne Hinweis](halting-copy-margin-attention.csv)
+[Rohdaten mit Hinweis](halting-copy-margin-attention-prior.csv)
