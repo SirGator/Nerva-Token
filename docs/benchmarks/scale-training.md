@@ -1834,3 +1834,32 @@ Während des Profilprozesses erfasst die
 Messung dessen GPU-Speicherbelegung einmal
 pro Sekunde. Der größte erfasste Wert ist
 eine Stichprobe der Prozessbelegung.
+
+## Gemessene Inferenzkosten von Small, Medium und Large
+
+Alle drei Archive verarbeiteten dieselben 16
+Prompttexte und Token-IDs. In allen CPU- und
+CUDA-Messungen mit einer, vier und 16 Spuren
+stimmten die erzeugten Tokens exakt mit der
+jeweiligen seriellen CPU-Referenz überein.
+
+| Modell, 16 Spuren | CPU-Tokens/s | CUDA-Tokens/s | CPU-Median für den Batch | CUDA-Median für den Batch |
+| --- | ---: | ---: | ---: | ---: |
+| Small | 2.648,10 | 2.530,08 | 193,346 ms | 202,365 ms |
+| Medium | 436,77 | 453,86 | 1.172,247 ms | 1.128,112 ms |
+| Large | 105,92 | 105,80 | 4.833,763 ms | 4.839,122 ms |
+
+Die Tabelle zeigt jeweils den Median aus fünf
+Durchläufen mit 512 erzeugten Tokens pro Batch.
+Gemessen wurde auf einem Ryzen 9 7900X und einer
+RTX 3060 unter paralleler Trainingslast. Der
+größte im Sekundentakt beobachtete Wert der
+GPU-Prozessbelegung betrug bei jeder Größe
+138 MiB. Dieser Wert beschreibt die Abtastung
+des Gesamtprozesses während des gepaarten
+Profils. Kurzlebige Speicherbelegung zwischen
+zwei Abtastungen bleibt offen. Der geringe
+Unterschied der End-to-End-Zeiten motiviert
+eine getrennte Messung der Backbone-Schritte
+und der Vokabularprojektion.
+[Alle Spurzahlen, Laufzeiten und Modellprüfsummen](text-pilot-gutenberg-three-scale-inference.tsv)
