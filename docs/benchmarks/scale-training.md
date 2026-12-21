@@ -1375,3 +1375,33 @@ Transformer-Referenz wird für denselben Seed und
 dieselben 24 Prompts erneut trainiert, da der
 ursprüngliche Lauf nur das Vergleichslog gespeichert hat.
 Der neue Lauf speichert auch das Transformer-Archiv.
+
+## Wirksame Historie an festen Fenstergrenzen
+
+`--score-window-boundaries` akzeptiert mit
+`--histories=0,1,4,8,16,32,64,256,512,1024,2048`
+mehrere Längen für die Vorgeschichte. Alle Varianten
+bewerten dieselben acht Übergänge an jeder ausgewählten
+256er-Grenze. Die erste gemeinsame Grenze liegt bei
+2.048 Tokens. Die kürzeste Variante enthält das letzte
+Eingabetoken vor den acht Zielen. Die übrigen Varianten
+verarbeiten davor zusätzlich die angegebene Historie.
+Alle Sitzungen beginnen mit zurückgesetztem Zustand.
+
+Bei den Small-Exporten aus Update 4.096 und 7.168 ergibt
+das je 64 Ziele pro Buch und Modell. Der Verlust bei
+Historie 16 stimmt auf die neun ausgegebenen
+Nachkommastellen mit allen getesteten Historien bis
+2.048 überein. Bereits ein zusätzliches Token senkte
+den Verlust in drei der vier Buch-Modell-Kombinationen
+stärker als um 0,04 Nats pro Token. Auf Buch 16 bei
+Update 4.096 schnitt ein zusätzliches Token sogar
+etwas besser ab als die längeren Varianten.
+
+Der Backbone konnte den Zustand hier über lange
+Vorgeschichten führen. Ein zusätzlicher Nutzen älterer
+Tokens zeigte sich an diesen Zielpositionen nur innerhalb
+der ersten 16 Schritte. Die Messung gilt für den
+jeweiligen Backbone-Readout und die ausgewählten
+Testpositionen.
+[Alle Historien, Verluste und Modellprüfsummen](text-pilot-gutenberg-expanded-small-horizon.tsv)
