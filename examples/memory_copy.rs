@@ -8,8 +8,8 @@ use nerva::{
     training::Sgd,
 };
 use nerva_token::{
-    AssociativeReadout, AssociativeWriteRule, ModelSize, MultiScaleReadout, SequenceReport,
-    TokenMemorySession, TokenModel, TokenResult,
+    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, ModelSize,
+    MultiScaleReadout, SequenceReport, TokenMemorySession, TokenModel, TokenResult,
 };
 use std::{collections::BTreeMap, hint::black_box, num::NonZeroUsize, time::Instant};
 
@@ -30,11 +30,16 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 fn main() -> TokenResult<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--search") => return search(None),
-        Some("--associative") => return compare_associative(false, false),
-        Some("--projected-associative") => return compare_associative(false, true),
+        Some("--associative") => return compare_associative(false, ProjectionStudy::Full),
+        Some("--projected-associative") => {
+            return compare_associative(false, ProjectionStudy::Mean);
+        }
+        Some("--affine-associative") => {
+            return compare_associative(false, ProjectionStudy::MatchedAffine);
+        }
         Some("--associative-profile-cuda") => {
             #[cfg(feature = "cuda")]
-            return compare_associative(true, false);
+            return compare_associative(true, ProjectionStudy::Full);
             #[cfg(not(feature = "cuda"))]
             return Err("--associative-profile-cuda requires the cuda feature".into());
         }
@@ -152,7 +157,7 @@ fn score_with(
 #[derive(Clone)]
 enum CopyReadout {
     Diagonal(MultiScaleReadout),
-    Associative(AssociativeReadout, NonZeroUsize),
+    Associative(AssociativeReadout, AssociativeKeyProjection),
 }
 
 impl CopyReadout {
@@ -214,7 +219,7 @@ impl CopyReadout {
             ),
             Self::Associative(options, block) => (
                 1,
-                width * width.div_ceil(block.get()),
+                width * block.encoded_width(width),
                 Some(options.retention),
             ),
         }
@@ -240,45 +245,71 @@ fn associative_configs() -> [(&'static str, CopyReadout); 4] {
 }
 
 fn associative_config(write_rule: AssociativeWriteRule, block: usize) -> CopyReadout {
+    projected_config(
+        write_rule,
+        AssociativeKeyProjection::BlockMean(NonZeroUsize::new(block).unwrap()),
+    )
+}
+
+fn projected_config(
+    write_rule: AssociativeWriteRule,
+    projection: AssociativeKeyProjection,
+) -> CopyReadout {
     CopyReadout::Associative(
         AssociativeReadout {
             mix: 0.35,
             retention: 0.9,
             write_rule,
         },
-        NonZeroUsize::new(block).expect("configured block width is nonzero"),
+        projection,
     )
 }
 
-fn compare_associative(profile: bool, projected: bool) -> TokenResult<()> {
+#[derive(Clone, Copy)]
+enum ProjectionStudy {
+    Full,
+    Mean,
+    MatchedAffine,
+}
+
+fn compare_associative(profile: bool, study: ProjectionStudy) -> TokenResult<()> {
+    use AssociativeWriteRule::{Additive, Delta};
+
     let mut configs = associative_configs().to_vec();
-    if projected {
+    if matches!(
+        study,
+        ProjectionStudy::Mean | ProjectionStudy::MatchedAffine
+    ) {
         configs.extend([
-            (
-                "additive-block-2",
-                associative_config(AssociativeWriteRule::Additive, 2),
-            ),
-            (
-                "additive-block-4",
-                associative_config(AssociativeWriteRule::Additive, 4),
-            ),
-            (
-                "additive-block-8",
-                associative_config(AssociativeWriteRule::Additive, 8),
-            ),
-            (
-                "delta-block-2",
-                associative_config(AssociativeWriteRule::Delta, 2),
-            ),
-            (
-                "delta-block-4",
-                associative_config(AssociativeWriteRule::Delta, 4),
-            ),
-            (
-                "delta-block-8",
-                associative_config(AssociativeWriteRule::Delta, 8),
-            ),
+            ("additive-block-2", associative_config(Additive, 2)),
+            ("additive-block-4", associative_config(Additive, 4)),
+            ("delta-block-2", associative_config(Delta, 2)),
+            ("delta-block-4", associative_config(Delta, 4)),
         ]);
+    }
+    match study {
+        ProjectionStudy::Full => {}
+        ProjectionStudy::Mean => configs.extend([
+            ("additive-block-8", associative_config(Additive, 8)),
+            ("delta-block-8", associative_config(Delta, 8)),
+        ]),
+        ProjectionStudy::MatchedAffine => {
+            let affine = |rule, block| {
+                projected_config(
+                    rule,
+                    AssociativeKeyProjection::BlockAffine(NonZeroUsize::new(block).unwrap()),
+                )
+            };
+            configs.extend([
+                ("additive-affine-4", affine(Additive, 4)),
+                ("additive-affine-8", affine(Additive, 8)),
+                ("delta-affine-4", affine(Delta, 4)),
+                ("delta-affine-8", affine(Delta, 8)),
+            ]);
+        }
+    }
+    if matches!(study, ProjectionStudy::Mean) {
+        configs[4..].sort_unstable_by_key(|(name, _)| *name);
     }
     if profile {
         println!(
@@ -793,6 +824,21 @@ mod tests {
             assert_eq!(associative_config(rule, 1).resources(8), (1, 64, Some(0.9)));
             assert_eq!(associative_config(rule, 4).resources(8), (1, 16, Some(0.9)));
             assert_eq!(associative_config(rule, 4).resources(7), (1, 14, Some(0.9)));
+        }
+    }
+
+    #[test]
+    fn affine_and_mean_controls_have_identical_state_budgets() {
+        for (mean, affine) in [(2, 4), (4, 8)] {
+            let rule = AssociativeWriteRule::Delta;
+            let affine = projected_config(
+                rule,
+                AssociativeKeyProjection::BlockAffine(NonZeroUsize::new(affine).unwrap()),
+            );
+            assert_eq!(
+                associative_config(rule, mean).resources(8),
+                affine.resources(8)
+            );
         }
     }
 
