@@ -1,0 +1,145 @@
+arm	seed	sample_seed	ebook	target_offset	prompt_characters	target_word	first_word	exact_match	repeated_4grams	total_4grams	max_4gram_count	complete_words	known_words	unique_known_words	continuation_prefix
+large-head-002-update-128	17	73	55	1234	48	forget	affecting	0	2	61	2	10	9	8	'affecting certain col and multipy to on the of the white steposs'
+large-head-002-update-128	17	73	55	2464	48	crying	tone	0	0	61	1	9	8	8	'tone, henry christmasmaswhen mr. holmes, from the moment that i '
+large-head-002-update-128	17	73	55	3696	48	i	awayon	0	3	61	2	12	11	9	'awayon it off! and a flein a  that she had somebody, that the wh'
+large-head-002-update-128	17	73	55	4925	48	before	importanti	0	2	61	2	9	7	6	'importanti in the decas and the loss of his belbelestimated. why'
+large-head-002-update-128	17	73	55	6156	48	hurt	think	0	3	61	2	6	5	4	'think that  that colonel fitzwilliamissolecting his philipses th'
+large-head-002-update-128	17	73	55	7387	48	dark	sister	0	3	61	2	9	6	6	'sister to diagraming wellsaid , it has already a saming and yell'
+large-head-002-update-128	17	73	55	8617	48	suspect	a	0	0	61	1	11	9	9	'a good, by ing that not hope we may dressay, professon either si'
+large-head-002-update-128	17	73	55	9849	48	what	alice	0	1	61	2	8	3	3	"alice. crabcan't arct, the diversvo84. pollrelative ive group of"
+large-head-002-update-128	17	73	55	11078	48	trees	tranor	0	1	61	2	11	9	8	'tranor to rokey was ing on the detnucle. well, glad to find stil'
+large-head-002-update-128	17	73	55	12312	48	viii	tone	0	0	61	1	9	8	8	'tone, henry christmasmaswhen mr. holmes, from the moment that i '
+large-head-002-update-128	17	73	55	13539	48	tin	are	0	0	61	1	11	9	9	"are several pictgen this fact arexcit ain't no use engaged for g"
+large-head-002-update-128	17	73	55	14770	48	any	to	0	0	61	1	10	8	8	'to writting on the ground, kid that s foosli together without op'
+large-head-002-update-128	17	73	16	1232	48	and	a	0	5	61	2	8	6	6	'a things, whichs, which to me seemimportantpro, would commence i'
+large-head-002-update-128	17	73	16	2467	48	ay	this	0	1	61	2	11	9	9	'this matter of the leviathanwith an any anne to chaed up all the'
+large-head-002-update-128	17	73	16	3693	48	about	to	0	0	61	1	10	8	8	"to do anything that's regular; behevery which way, and stris, 84"
+large-head-002-update-128	17	73	16	4926	48	their	two	0	4	61	2	9	7	6	'two or three  three hundred she wathimatoveraring inely so! but '
+large-head-002-update-128	17	73	16	6159	48	tink	at	0	1	61	2	9	8	8	'at any rating toplaces different with. thus the cheerful voices '
+large-head-002-update-128	17	73	16	7388	48	days	a	0	0	61	1	8	5	5	'a queenlines, they stopped, and egons as uniccannot believe that'
+large-head-002-update-128	17	73	16	8618	48	in	away	0	4	61	2	13	12	9	'away off and from him off, and the is such a presum to a results'
+large-head-002-update-128	17	73	16	9851	48	to	as	0	1	61	2	10	7	7	'as she would have likthousandgeneration to outin too. i ount on '
+large-head-002-update-128	17	73	16	11077	48	the	trim	0	1	61	2	13	11	11	'trim in the ; and soon he wasone i ed them to a person course da'
+large-head-002-update-128	17	73	16	12310	48	chariot	this	0	0	61	1	9	6	6	'this out:medium um formcrudest ritof wickn blowing. so strange! '
+large-head-002-update-128	17	73	16	13540	48	somewhat	would	0	5	61	2	11	9	8	"would be ful fastup.' may his  of one of my mforpsymp tramp tram"
+large-head-002-update-128	17	73	16	14770	48	so	was	0	0	61	1	10	8	8	"was that she had somehow fallsaidand th'n blowstructure lead to "
+large-head-002-update-128	17	149	55	1234	48	forget	think	0	0	61	1	8	8	8	'think so very glad to find still es the musicicallyunaccountriki'
+large-head-002-update-128	17	149	55	2464	48	crying	at	0	0	61	1	12	11	11	"at 'n i better very :medium um form may often long likewe. es. b"
+large-head-002-update-128	17	149	55	3696	48	i	they	0	2	61	3	9	6	6	'they all over england. nowooping and yelling ingna, as chessing '
+large-head-002-update-128	17	149	55	4925	48	before	there	0	3	61	3	8	7	7	'there was something about two jedwherewhere, after intervals by '
+large-head-002-update-128	17	149	55	6156	48	hurt	think	0	0	61	1	8	8	8	'think so very glad to find still es the musicicallyunaccountriki'
+large-head-002-update-128	17	149	55	7387	48	dark	about	0	3	61	2	9	8	7	'about chess and the queener time we heard the same toscrequiredt'
+large-head-002-update-128	17	149	55	8617	48	suspect	too	0	9	61	2	5	4	3	'too  to the fourteen-thousandgenerationgenerations the everybody'
+large-head-002-update-128	17	149	55	9849	48	what	to	0	1	61	2	9	8	7	'to  and looking is represented upmen of some of the carbundchess'
+large-head-002-update-128	17	149	55	11078	48	trees	and	0	3	61	2	13	10	9	'and cuin the large, old me to stache an an any a 1. it, igenc,ne'
+large-head-002-update-128	17	149	55	12312	48	viii	and	0	3	61	2	9	7	7	'and  with him. he wored terrible rible stolidity rather than for'
+large-head-002-update-128	17	149	55	13539	48	tin	the	0	2	61	2	13	8	8	"the talt water and on the waing in king psymse, ple, moit's a en"
+large-head-002-update-128	17	149	55	14770	48	any	the	0	1	61	2	12	11	11	'the y? why mustarchess and the queen seemed to e till break of d'
+large-head-002-update-128	17	149	16	1232	48	and	to	0	4	61	2	6	5	5	'to me king chapter iii. looking wildildricpowerpoweriwigent  smo'
+large-head-002-update-128	17	149	16	2467	48	ay	an	0	1	61	2	11	9	9	'an indian tradition. during the smen in too any a 1. it, igenc,n'
+large-head-002-update-128	17	149	16	3693	48	about	that	0	0	61	1	12	10	10	"that gwyne to chaed up all the men he's benual affinities of eve"
+large-head-002-update-128	17	149	16	4926	48	their	along	0	3	61	2	8	6	6	'along on his horsehorse, whooping and yelling ingna, as chessing'
+large-head-002-update-128	17	149	16	6159	48	tink	they	0	2	61	3	9	6	6	'they all over england. nowooping and yelling ingna, as chessing '
+large-head-002-update-128	17	149	16	7388	48	days	sheets	0	0	61	1	10	8	8	'sheets to make a soundon either side of the crinow. alice looked'
+large-head-002-update-128	17	149	16	8618	48	in	anyway	0	0	61	1	7	5	5	'anyway. some hinting withreachfeet the , childrenan know of49. p'
+large-head-002-update-128	17	149	16	9851	48	to	and	0	3	61	3	11	11	10	'and  and divergent  them down he appeared; a te, and blanket to '
+large-head-002-update-128	17	149	16	11077	48	the	a	0	3	61	2	11	8	7	'a time i do believe  capme hopon the neck! i degradations in the'
+large-head-002-update-128	17	149	16	12310	48	chariot	that	0	2	61	2	9	9	9	'that formed her part, up in his particulars of their organisatio'
+large-head-002-update-128	17	149	16	13540	48	somewhat	a	0	0	61	1	10	8	8	'a-wyne to chaw old months presentdeadoff at rip always called go'
+large-head-002-update-128	17	149	16	14770	48	so	timplace	0	0	61	1	8	6	5	'timplace39. sea-of49. prote and divergent licscreice horse of sc'
+large-head-002-update-128	17	223	55	1234	48	forget	so	0	1	61	2	13	13	12	"so  a better keep it's it. do you think that this man horner inn"
+large-head-002-update-128	17	223	55	2464	48	crying	think	0	1	61	2	8	5	5	'think that some hintthey willing downion --re getting kined ever'
+large-head-002-update-128	17	223	55	3696	48	i	more	0	6	61	2	8	7	6	"more remark. '. 'this moment that incalwastis that is the proces"
+large-head-002-update-128	17	223	55	4925	48	before	the	0	2	61	2	7	3	3	'the tmore theiris represented uppointessof the my accomcomboys! '
+large-head-002-update-128	17	223	55	6156	48	hurt	a	0	0	61	1	11	9	9	"a word or two pretty soon he wasor. fasterdon't trying to kprodu"
+large-head-002-update-128	17	223	55	7387	48	dark	their	0	0	61	1	9	7	7	'their removing lovede, which destroyed his hopits of it was that'
+large-head-002-update-128	17	223	55	8617	48	suspect	all	0	27	61	6	11	9	5	"all the time , and dainti's mp tramp tramp tramp tramp tramp tra"
+large-head-002-update-128	17	223	55	9849	48	what	they	0	0	61	1	8	6	6	'they seemed to leather transcotland. oh, buthardly der  any leng'
+large-head-002-update-128	17	223	55	11078	48	trees	awe	0	0	61	1	9	6	6	'awe. -thedrowing passinfinally noti assured him. he was in a pri'
+large-head-002-update-128	17	223	55	12312	48	viii	at	0	4	61	2	10	7	6	'at any rats, and the ured. there ismetean, and naclmore window, '
+large-head-002-update-128	17	223	55	13539	48	tin	two	0	0	61	1	8	5	5	'two species of the origin, whentoo otherace, and ignori. looking'
+large-head-002-update-128	17	223	55	14770	48	any	and	0	4	61	3	12	11	9	'and the mamachines in the sea, not owl no flower the  think of h'
+large-head-002-update-128	17	223	16	1232	48	and	conclusion	0	1	61	2	8	7	7	'conclusion, that might be is represented up there areally, repli'
+large-head-002-update-128	17	223	16	2467	48	ay	ain't	0	2	61	2	12	10	9	"ain't no no flower attemptplace him xwaking going i got to have "
+large-head-002-update-128	17	223	16	3693	48	about	all	0	1	61	2	8	4	4	'all , salye-vaal of you, yourselfin having funeach successive ig'
+large-head-002-update-128	17	223	16	4926	48	their	that	0	0	61	1	8	6	6	"that it was addressown countryarine; some varieties, after 'my d"
+large-head-002-update-128	17	223	16	6159	48	tink	that's	0	1	61	2	11	10	10	"that's  they all dovoyages in the whale are probably made by hot"
+large-head-002-update-128	17	223	16	7388	48	days	takpaperlooking	0	0	61	1	4	3	3	'takpaperlooking wildildricpowerleorn chapter , beside the questi'
+large-head-002-update-128	17	223	16	8618	48	in	a	0	2	61	2	11	10	9	'a fveyes. character. in the s act according to the nature who en'
+large-head-002-update-128	17	223	16	9851	48	to	a	0	5	61	2	10	8	7	'a s, it ainjackon. for? but ordinary round jacket baon. for some'
+large-head-002-update-128	17	223	16	11077	48	the	with	0	0	61	1	6	4	4	'with all sreacherthis moment that feelhonourester to conditionhe'
+large-head-002-update-128	17	223	16	12310	48	chariot	than	0	1	61	2	12	11	10	'than anybody else in the  to me s, because ened to  three have i'
+large-head-002-update-128	17	223	16	13540	48	somewhat	as	0	1	61	2	10	8	8	"as she would have likely oss. don't out the candcandlewhile ches"
+large-head-002-update-128	17	223	16	14770	48	so	three	0	8	61	2	6	4	3	'three fourteenint-thousandgenerationgeneration to seem to have t'
+large-head-0002-update-128	17	73	55	1234	48	forget	she	0	2	61	2	12	9	8	'she either you adv3he watsonecoudge ly comess, e. i had i have  '
+large-head-0002-update-128	17	73	55	2464	48	crying	asswelland	0	2	61	2	12	10	9	'asswelland s of ; andlesai was that i ; the at ed to he was otpr'
+large-head-0002-update-128	17	73	55	3696	48	i	they	0	0	61	1	13	11	10	"they ou's brother was s, back , and thenition1, i don't suff to "
+large-head-0002-update-128	17	73	55	4925	48	before	which	0	0	61	1	11	7	7	'which ful ervved ing at ys inlong chance cas. but an black  trys'
+large-head-0002-update-128	17	73	55	6156	48	hurt	twoe	0	1	61	2	8	2	2	"twoe onsterout ility ive indirelatindeed's generaed idhere ing i"
+large-head-0002-update-128	17	73	55	7387	48	dark	to	0	1	61	2	8	6	6	'to be for ic there following lastholmesdirecthim to  and fifinin'
+large-head-0002-update-128	17	73	55	8617	48	suspect	turnleast	0	0	61	1	7	4	4	'turnleast  tacknit  anyoccupfindant en . heavens up one yyight  '
+large-head-0002-update-128	17	73	55	9849	48	what	adeverybody	0	0	61	1	10	6	6	"adeverybody ary nodeal , as i larg that she  their himiton't erk"
+large-head-0002-update-128	17	73	55	11078	48	trees	to	0	3	61	2	12	10	9	'to her have been my at allboatercome left a bely the . i have hi'
+large-head-0002-update-128	17	73	55	12312	48	viii	speciespronot	0	0	61	1	7	5	5	'speciespronot appearever been bennet mark though any , andhe inh'
+large-head-0002-update-128	17	73	55	13539	48	tin	advbyduring	0	2	61	2	11	9	8	"advbyduring the let us ifpthere 't an unbegt. comes in the of wi"
+large-head-0002-update-128	17	73	55	14770	48	any	consurprised	0	0	61	1	12	8	7	'consurprised in the s ofup, and lujans? s are i w; sett! aled ev'
+large-head-0002-update-128	17	73	16	1232	48	and	marour	0	2	61	2	9	7	6	'marour about s were  again (beds.hourall and onquietroutdi, and '
+large-head-0002-update-128	17	73	16	2467	48	ay	tr	0	3	61	2	11	8	7	'tr about paseemper and  think acces of the degre; and con this i'
+large-head-0002-update-128	17	73	16	3693	48	about	there	0	0	61	1	8	2	2	'there priing, usdoing ed ton  theyively but schiefonhim, andp;fe'
+large-head-0002-update-128	17	73	16	4926	48	their	something	0	1	61	2	8	5	5	'something  along t of might witht walhimselfess equalchar and si'
+large-head-0002-update-128	17	73	16	6159	48	tink	this	0	3	61	2	8	4	4	'this  they were ationbl and to weow andthey shoutchristcatil, in'
+large-head-0002-update-128	17	73	16	7388	48	days	speciof	0	0	61	1	10	7	7	'speciof a uponor twoi have , perhapose  sup was if, the  tell , '
+large-head-0002-update-128	17	73	16	8618	48	in	would	0	0	61	1	10	5	5	'would himels of, thenin et attctioned me bingle this poors for t'
+large-head-0002-update-128	17	73	16	9851	48	to	all	0	1	61	2	9	4	4	'all the  withpait seemin sured trafour. his  sal  sailsen and th'
+large-head-0002-update-128	17	73	16	11077	48	the	a	0	2	61	2	10	8	7	'a c are kquite , and, donhowdorems;  a thought long, and , ing i'
+large-head-0002-update-128	17	73	16	12310	48	chariot	whehe	0	3	61	2	10	5	5	"whehe was beence, ect  andive  conas how end  and contshonow 's "
+large-head-0002-update-128	17	73	16	13540	48	somewhat	while	0	0	61	1	10	6	6	'while make elably serve ftount  try almost, tt tearest ing the  '
+large-head-0002-update-128	17	73	16	14770	48	so	all	0	2	61	2	9	5	5	'all t : re ised feelingnorlat can  criwante toknowt  that  the b'
+large-head-0002-update-128	17	149	55	1234	48	forget	the	0	0	61	1	9	4	4	'the mistor ; allso iousinto fact1, an bodyed possessit e to shai'
+large-head-0002-update-128	17	149	55	2464	48	crying	thought	0	0	61	1	12	9	9	'thought know you wwith faed to st airya that i have age ing aing'
+large-head-0002-update-128	17	149	55	3696	48	i	the	0	0	61	1	8	5	5	'the ful of his rcomsorerened perquite  that , and longbours,  aw'
+large-head-0002-update-128	17	149	55	4925	48	before	that	0	0	61	1	9	4	4	'that holmesdo erphimself all thousbeing aced withed to row the b'
+large-head-0002-update-128	17	149	55	6156	48	hurt	tellit'sewhave	0	1	61	2	13	10	9	"tellit'sewhave pnam agla the t not her if it in again;little in "
+large-head-0002-update-128	17	149	55	7387	48	dark	spointementsay	0	0	61	1	10	7	6	"spointementsay, es the , butcould love hadill stepin. a it a's  "
+large-head-0002-update-128	17	149	55	8617	48	suspect	to	0	0	61	1	7	3	3	'to the attoutformbutder, she heaistfl.e  whichof slooked etstorf'
+large-head-0002-update-128	17	149	55	9849	48	what	this	0	4	61	3	11	8	6	'this ? from the fof, in the the kind first cri aing bingley outg'
+large-head-0002-update-128	17	149	55	11078	48	trees	that	0	0	61	1	10	6	6	"that the ; and, usuwwould have wdidhere canwas p we  jono res're"
+large-head-0002-update-128	17	149	55	12312	48	viii	the	0	1	61	2	11	9	8	"the on  as it in 'syit was timcha! it morning, good , and called"
+large-head-0002-update-128	17	149	55	13539	48	tin	and	0	0	61	1	11	7	7	'and e to  cno no timof the nessed  an , by , a stronged longpout'
+large-head-0002-update-128	17	149	55	14770	48	any	the	0	0	61	1	7	2	2	"the  with zishyou' twpeincreasacly.  a setse enfell fwho imballg"
+large-head-0002-update-128	17	149	16	1232	48	and	ar	0	2	61	2	11	5	5	'ar terhinow the siting hims of ttxis es to one  whinshe ed  whil'
+large-head-0002-update-128	17	149	16	2467	48	ay	this	0	0	61	1	7	3	3	"this  trmertonevery  answerment too 's ed at ifofable , longofhe"
+large-head-0002-update-128	17	149	16	3693	48	about	that	0	2	61	2	10	6	5	'that street conwished walon the but the ary longhave y, in migeb'
+large-head-0002-update-128	17	149	16	4926	48	their	ton	0	2	61	2	11	9	8	'ton his  to the my , he who nevermy dearhad keep . the  that wil'
+large-head-0002-update-128	17	149	16	6159	48	tink	are	0	0	61	1	6	3	3	'are conversbl a light ildreggeorge . the bonnothingswill ; andge'
+large-head-0002-update-128	17	149	16	7388	48	days	s	0	0	61	1	12	9	9	"s a te some ry s inutionited unmake able to don't engag.  triwhe"
+large-head-0002-update-128	17	149	16	8618	48	in	any	0	2	61	2	12	8	7	'any athapp, ?eled to until ed by willders large y again to in th'
+large-head-0002-update-128	17	149	16	9851	48	to	amonge	0	1	61	2	8	4	3	'amonge ye to  that introrsittesknoage edwork  scause  to ion con'
+large-head-0002-update-128	17	149	16	11077	48	the	and	0	3	61	2	10	8	8	'and comb s, that why, then, g ations missstructureing  what and '
+large-head-0002-update-128	17	149	16	12310	48	chariot	a	0	0	61	1	11	7	7	'a diffpassy ing the had beent of you knowshe sklike i have cours'
+large-head-0002-update-128	17	149	16	13540	48	somewhat	the	0	0	61	1	8	6	6	'the st. connected. passcuri their able to still officatgoversis '
+large-head-0002-update-128	17	149	16	14770	48	so	whpe	0	2	61	2	11	10	9	'whpe, though . if and  at the had the s. cares, ; butwhite ing m'
+large-head-0002-update-128	17	223	55	1234	48	forget	ahab	0	9	61	3	13	11	8	"ahab ely, and ing clii i  and the ! but young.her's  and the rol"
+large-head-0002-update-128	17	223	55	2464	48	crying	twe	0	2	61	2	11	5	4	'twe to the iest eather?unout perhapst. istately over ed by the o'
+large-head-0002-update-128	17	223	55	3696	48	i	at	0	1	61	2	15	10	9	'at this to ive ylook at y, and of themt of myof as he  wently a '
+large-head-0002-update-128	17	223	55	4925	48	before	amongx's	0	1	61	2	12	9	8	"amongx's es, utter than of indshipbage icis are lared to the of "
+large-head-0002-update-128	17	223	55	6156	48	hurt	to	0	0	61	1	11	9	9	'to me wickham and w might fafac appearedditionoh, ly y of the , '
+large-head-0002-update-128	17	223	55	7387	48	dark	willz	0	0	61	1	10	6	6	'willz was kreturnies dihe would roomamlinpart of dut;ed it in  a'
+large-head-0002-update-128	17	223	55	8617	48	suspect	much	0	3	61	2	9	6	6	'much which seron time, overserockir  to have  their  c thefrom t'
+large-head-0002-update-128	17	223	55	9849	48	what	through	0	2	61	2	8	5	5	'through allber that from my youithere car, though rlaid ilconclu'
+large-head-0002-update-128	17	223	55	11078	48	trees	time	0	5	61	2	12	8	6	'time to utd in the ting-oncas, his clightfew s in the ers, engag'
+large-head-0002-update-128	17	223	55	12312	48	viii	waploneenher	0	0	61	1	4	1	1	'waploneenher sisteryou good sayproceedversrow alongwhigenerally '
+large-head-0002-update-128	17	223	55	13539	48	tin	aunt	0	2	61	2	8	5	5	'aunt ? i linedthere  si now,  any. nowaridseaholmes,  alsono  a '
+large-head-0002-update-128	17	223	55	14770	48	any	acquaintes	0	1	61	2	10	8	8	'acquaintes. glimfree y in the  then es are dis that obj tookberr'
+large-head-0002-update-128	17	223	16	1232	48	and	tooaddthern	0	0	61	1	8	2	2	'tooaddthern yab, tutmight be ed. wayno changplacsome  atte, as u'
+large-head-0002-update-128	17	223	16	2467	48	ay	allowary	0	0	61	1	7	3	3	'allowary , the ed ircit, and includhim  that anyowncoldbunjonot '
+large-head-0002-update-128	17	223	16	3693	48	about	theirrow	0	0	61	1	6	3	3	'theirrow; and, hono have breathhim. perfectly ic  abobecalllegin'
+large-head-0002-update-128	17	223	16	4926	48	their	throughhow	0	0	61	1	8	2	2	'throughhow  was i ookc!brhave beenjasenter; andted scpher didk  '
+large-head-0002-update-128	17	223	16	6159	48	tink	water	0	0	61	1	10	7	7	'water, he ground eyes for the sametexp mawhen i o offaccfamwas b'
+large-head-0002-update-128	17	223	16	7388	48	days	a	0	0	61	1	10	7	7	'a ffor our. ye xyoudid ing at once gratdressquick. well, would b'
+large-head-0002-update-128	17	223	16	8618	48	in	allow	0	0	61	1	8	5	5	"allow all riwdoubtechigit was suppos theremarviolmayn't and ive "
+large-head-0002-update-128	17	223	16	9851	48	to	th	0	2	61	2	9	6	5	'th twof the rebecame !it. his would have his kfortuncindplenot e'
+large-head-0002-update-128	17	223	16	11077	48	the	a	0	4	61	3	12	7	5	"a bdon't  turn in the collectof the mfor the agp . he rowve blac"
+large-head-0002-update-128	17	223	16	12310	48	chariot	weshcan	0	0	61	1	12	7	7	'weshcan ow ed from the of in a undernothing. and ence, famil we '
+large-head-0002-update-128	17	223	16	13540	48	somewhat	adven	0	0	61	1	6	3	3	'adven have iparticular the  and nothingshipancted knowledep  can'
+large-head-0002-update-128	17	223	16	14770	48	so	after	0	0	61	1	9	5	5	'after if theres knew who atborold mustgelong seem tw, that overh'

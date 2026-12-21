@@ -648,3 +648,25 @@ und `--transformer-lr=0.0003` verwendet dieselben
 Trainingsfenster, denselben Seed und dasselbe Budget.
 Die Option betrifft den Transformer-Optimierer.
 Ohne Angabe gilt weiterhin die bisherige Rate 0,003.
+
+## Large bei gleichem Budget von 128 Updates
+
+Beide NERVA-Läufe verwendeten Seed 17, die
+breitenabhängige Initialisierung und 32.768
+Zielübergänge. Die Auswertung nutzt dieselben
+Trainingsfenster und Testdokumente.
+
+| Head-Lernrate | Vollständige Validierung | Testbuch 55 | Testbuch 16 | Exakte erste Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0,002 | 8,528640 | 8,608569 | 8,499311 | 0/72 | 149/4.392 |
+| 0,0002 | 7,687939 | 7,789307 | 7,701613 | 0/72 | 80/4.392 |
+
+Die niedrigere Lernrate verbesserte alle drei
+Verlustwerte und reduzierte Wiederholungen.
+Beide Checkpoints verfehlten alle erwarteten
+Erstwörter. Die niedrigere Lernrate erreicht
+auf beiden Testbüchern weiter höhere Verluste
+als die Bigramm-Referenz. Der kalibrierte
+Transformer-Vergleich läuft separat.
+
+[Generierte Fortsetzungen bei gleichem Trainingsbudget](text-pilot-gutenberg-large-update-128-generation.tsv)
