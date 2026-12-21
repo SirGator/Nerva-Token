@@ -23,7 +23,7 @@ use nerva::{
         MemoryState, PlanBudget, PlanRunStats, PlanSpec, PortRegistry, RmsGate, TypedPlan,
     },
 };
-use std::error::Error;
+use std::{error::Error, rc::Rc};
 
 type Drive = Vec<(NeuronId, f32)>;
 type TokenPlan<'r, 'a> = TypedPlan<'r, 'a, Drive, Vec<f32>, Box<dyn Error>>;
@@ -145,8 +145,8 @@ impl TokenModel {
         }
 
         self.with_declarative_plan(readout.into(), |model, plan| {
-            with_logits(model, plan, None, |forward| {
-                greedy_from_logits(prompt, count, forward)
+            with_features(model, plan, None, |forward| {
+                greedy_from_logits(prompt, count, |token| model.readout_logits(&forward(token)?))
             })
         })
     }
@@ -179,13 +179,18 @@ impl TokenModel {
             return Err("generation requires a nonempty prompt of vocabulary tokens".into());
         }
         self.with_declarative_plan(readout, |model, plan| {
-            with_logits(model, plan, None, |forward| {
+            with_features(model, plan, None, |forward| {
                 let mut tokens = prompt.to_vec();
-                let mut logits = Vec::new();
-                for &token in prompt {
-                    logits = forward(token)?;
+                let (&last, leading) = prompt.split_last().ok_or("empty prompt")?;
+                for &token in leading {
+                    forward(token)?;
                 }
-                if count > 0 && let Some(mask) = first_mask {
+                let features = forward(last)?;
+                if count == 0 {
+                    return Ok(tokens);
+                }
+                let mut logits = model.readout_logits(&features)?;
+                if let Some(mask) = first_mask {
                     if mask.len() != logits.len() {
                         return Err("prompt boundary mask does not match vocabulary".into());
                     }
@@ -200,11 +205,14 @@ impl TokenModel {
                         return Err("no candidate token for the constrained prompt boundary".into());
                     }
                 }
-                for _ in 0..count {
+                for index in 0..count {
                     let recent = &tokens[tokens.len().saturating_sub(options.repetition_window)..];
                     let next = nucleus_draw(&logits, recent, options, rng.next_f32());
                     tokens.push(next);
-                    logits = forward(next)?;
+                    let features = forward(next)?;
+                    if index + 1 < count {
+                        logits = model.readout_logits(&features)?;
+                    }
                 }
                 Ok(tokens)
             })
@@ -653,11 +661,11 @@ fn append_context<'a>(
     Ok(Some(budget))
 }
 
-fn with_logits<T>(
+fn with_features<T>(
     model: &SequenceModel<'_>,
     plan: &TokenPlan<'_, '_>,
     mut profile: Option<&mut PlanRunStats>,
-    run: impl FnOnce(&mut dyn FnMut(usize) -> TokenResult<Vec<f32>>) -> TokenResult<T>,
+    run: impl FnOnce(&mut dyn FnMut(usize) -> TokenResult<Rc<Vec<f32>>>) -> TokenResult<T>,
 ) -> TokenResult<T> {
     let mut session = plan.session().map_err(|error| error.to_string())?;
     run(&mut |token| {
@@ -677,7 +685,7 @@ fn with_logits<T>(
         } else {
             session.run(input).map_err(|error| error.to_string())?
         };
-        model.readout_logits(&features)
+        Ok(features)
     })
 }
 
@@ -688,10 +696,10 @@ fn score_sequence(
     first_supervised_prediction: usize,
     profile: Option<&mut PlanRunStats>,
 ) -> TokenResult<Scores> {
-    with_logits(model, plan, profile, |forward| {
+    with_features(model, plan, profile, |forward| {
         score_prediction_suffix(tokens, first_supervised_prediction, |token| {
             // Continuous graph execution emits no spikes.
-            Ok((forward(token)?, 0))
+            Ok((model.readout_logits(&forward(token)?)?, 0))
         })
     })
 }
