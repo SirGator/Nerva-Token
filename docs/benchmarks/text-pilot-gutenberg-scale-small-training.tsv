@@ -1,0 +1,5 @@
+run	backend	start	end	predictions	train_seconds	predictions_per_second
+small-gpu-dense-17	cuda	0	8	4096	7.338	558.19
+small-cpu-resume-17	cpu	8	16	4096	3.664	1117.90
+small-gpu-resume-17	cuda	8	16	4096	7.303	560.87
+small-gpu-128-17	cuda	8	128	61440	108.686	565.30

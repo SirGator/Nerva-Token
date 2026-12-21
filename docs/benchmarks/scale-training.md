@@ -1,0 +1,149 @@
+# Skalierung des NERVA-Token-Trainings
+
+Der erste Pfad verwendet vier Schichten, Grad 24
+und zwei interne Iterationen aus dem bestehenden
+kontinuierlichen Token-Modell. Die Small-Konfiguration
+verwendet 476 Neuronen, ein festes Zielvokabular von
+4.096 BPE-Tokens und Fenster mit 256 Zielübergängen.
+Bei 512 Zielen pro Update verarbeitet der Trainer
+zwei Fenster. Innerhalb jedes Fensters fließen
+neuronale Zustände fort. Die zufällig gezogenen
+Fenster starten mit getrennten Zuständen.
+
+Die erweiterte Gutenberg-Auswahl enthält neun
+Trainingsbücher mit 4.844.540 normalisierten Zeichen.
+Zu den drei bisherigen Büchern kommen sechs Werke
+aus Gesellschaftsroman, Kriminalerzählung, Schauerroman,
+Seefahrtsroman, naturwissenschaftlicher Prosa und
+Weihnachtsgeschichte hinzu. Die Autoren des
+Validierungsbuchs und der beiden Testbücher kommen im
+Training nicht vor. Das BPE-Vokabular wird anhand der
+Trainingsbücher gelernt. Bei Fortsetzung mit einem
+expliziten Vokabularziel verwendet der Trainer das
+Vokabular des Checkpoints und prüft dessen Größe.
+
+[Quellen und Prüfsummen](text-pilot-gutenberg-scale-corpus.tsv) ·
+[Darwin](https://www.gutenberg.org/ebooks/1228) ·
+[Dickens](https://www.gutenberg.org/ebooks/46)
+
+```sh
+mkdir -p corpus-scale
+for ebook in 11 12 76 514 55 16 84 1342 1661 2701 1228 46; do
+  curl -fsSL "https://www.gutenberg.org/cache/epub/$ebook/pg$ebook.txt" \
+    -o "corpus-scale/pg$ebook.raw"
+done
+python3 examples/train_text/prepare_gutenberg.py corpus-scale corpus-scale --scale
+cargo build --release --locked --features cuda,checkpoint --example train_text --bin nerva-token
+CORPUS=corpus-scale
+target/release/examples/train_text "$CORPUS/pg11.txt" "$CORPUS/pg514.txt" "$CORPUS/pg55.txt" \
+  "$CORPUS/small-gpu-dense-17" 8 \
+  --seed=17 --neurons=476 --vocab-size=4096 --train-context=256 --eval-context=256 \
+  --predictions-per-update=512 --cuda-device=0 --transformer --test-extra="$CORPUS/pg16.txt" \
+  --train-extra="$CORPUS/pg12.txt" --train-extra="$CORPUS/pg76.txt" \
+  --train-extra="$CORPUS/pg84.txt" --train-extra="$CORPUS/pg1342.txt" \
+  --train-extra="$CORPUS/pg1661.txt" --train-extra="$CORPUS/pg2701.txt" \
+  --train-extra="$CORPUS/pg1228.txt" --train-extra="$CORPUS/pg46.txt"
+```
+
+Der BPE-Trainer zählt Paare bis zu einem Zielvokabular
+von 4.096 Tokens über eine begrenzte direkt adressierte
+Tabelle. Er verwendet dieselbe Rangfolge bei gleichen
+Paarhäufigkeiten wie die bisherige baumbasierte Version.
+Für größere Zielvokabulare bleibt die sparse Zählung
+verfügbar.
+
+Der Vergleich auf der RTX 3060 mit acht Updates ergab
+994.464 NERVA-Koeffizienten aus Synapsengewichten,
+Embedding, Outputmatrix und Output-Bias. Der
+Transformer hat 994.384 trainierbare Koeffizienten.
+Der BPE-Trainer erzeugte aus den neun Büchern
+1.181.065 Tokens. Der vollständige Lauf mit direkter
+Paarzählung und Transformer-Referenz dauerte rund
+85 Sekunden. Der vorausgehende Lauf mit der
+Baumzählung und ohne Referenz dauerte rund sieben
+Minuten vom Start bis zur letzten Ausgabe. Beide
+NERVA-Inferenz- und Trainingsarchive bei Update 8
+sind bytegleich. Die Zeiten betreffen vollständige
+Einzelläufe einschließlich Training und Export.
+
+Eine eigene Trainingsgröße kann dasselbe Vokabular
+über `--vocab-size=4096 --tokenizer-from=MODEL`
+übernehmen. Beim Fortsetzen verwendet
+`--resume-from=CHECKPOINT --vocab-size=4096` den
+Tokenizer aus dem Trainingsarchiv. Für eine
+identische Fortsetzung müssen insbesondere
+Korpusreihenfolge, Kontext und Vorhersagebudget
+übereinstimmen.
+
+Für längere zusammenhängende Eingaben kann der
+eigenständige NERVA-Lauf beispielsweise
+`--train-context=512 --bptt-window=256` verwenden.
+Die Vorwärtsaktivität bleibt über die Grenze
+zwischen den beiden BPTT-Abschnitten erhalten.
+Gradienten enden an der Abschnittsgrenze.
+Ein CUDA-Test mit 4.096 Tokens und 512 Übergängen
+pro Sequenz verarbeitete zwei solche Updates.
+
+## Fortsetzung und Vergleich
+
+Der Acht-Update-Lauf wurde mit identischen
+Trainingsfenstern sowohl auf der CPU als auch
+auf CUDA bis Update 16 fortgesetzt. Die protokollierten
+Trainingsverluste stimmen an Update 9 und 16 überein.
+Die Verluste beider exportierter Modelle weichen
+auf den vollständigen Testbüchern um weniger als
+0,000001 Nats pro Token ab.
+
+| Fortsetzung von Update 8 auf 16 | Training | Vorhersagen/s |
+| --- | ---: | ---: |
+| CPU, zwei Fenster | 3,664 s | 1.117,90 |
+| RTX 3060, zwei Fenster | 7,303 s | 560,87 |
+
+Die Zeitmessung umfasst Training inklusive
+Gradienten und Optimizer, ohne Tokenisierung und
+Auswertung. Bei zwei Fenstern pro Update ist der
+gesamte CUDA-Trainingspfad langsamer als die CPU.
+
+Ein weiterer GPU-Lauf setzt denselben Checkpoint
+bis Update 128 fort. Dazu den oben gezeigten Befehl
+mit dem Zielverzeichnis `small-gpu-128-17`, dem
+Updateziel 128 und zusätzlich
+`--resume-from="$CORPUS/small-gpu-dense-17/training.nt"`
+sowie `--best-validation-every=32` ausführen.
+Die Transformer-Referenz wird auf denselben Fenstern
+bis Update 128 vollständig neu trainiert.
+
+| Testbuch | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: |
+| The Wonderful Wizard of Oz | 7,34663 | 7,38534 | 6,79766 |
+| Peter Pan | 7,34218 | 7,35466 | 6,84041 |
+
+Verluste sind Nats pro Token auf den vollständigen
+Testausschnitten. Der erste Lauf verwendet Seed 17.
+Der vollständige NERVA-Validierungsverlust sinkt
+von 8,68499 bei Update 8 auf 7,34953 bei Update 128.
+Der Export lässt sich über `nerva-token generate`
+laden und generiert freie Fortsetzungen. Die
+Stichproben nach 128 Updates enthalten weiterhin
+Wortfragmente und unzusammenhängende Passagen.
+
+[Trainingszeiten](text-pilot-gutenberg-scale-small-training.tsv) ·
+[Verluste](text-pilot-gutenberg-scale-small-loss.tsv) ·
+[Archivprüfsummen](text-pilot-gutenberg-scale-small-artifacts.tsv)
+
+Eine getrennte Durchsatzprobe mit 16 Fenstern pro
+Update verarbeitete auf CUDA 8.192 Vorhersagen in
+14,355 Sekunden (rund 571 Vorhersagen/s).
+Dazu den Small-Befehl mit `--predictions-per-update=4096`,
+`--tokenizer-from="$CORPUS/small-gpu-dense-17/model.nt"`
+und zwei Updates ohne Transformer ausführen.
+Die Probe ändert die Batchgröße und dient dem
+Durchsatzvergleich. Im Vergleich zu rund 558
+Vorhersagen/s bei zwei Fenstern zeigt die größere
+Batchgröße auf diesem Stand keinen großen Gewinn.
+
+Das Skript `docs/benchmarks/tools/prose_scale_report.py`
+prüft Modellgröße, Checkpoint-Grenzen, Testziele
+und protokollierte Verluste und schreibt die drei
+verlinkten Tabellen. Aufruf aus dem Repo mit
+`python3 docs/benchmarks/tools/prose_scale_report.py "$CORPUS" docs/benchmarks`.
