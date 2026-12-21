@@ -578,3 +578,25 @@ for context in 256 8192; do
     "--context=$context" "$CORPUS/pg55.txt" "$CORPUS/pg16.txt"
 done
 ```
+
+## Generierung und Testverlust neuerer Checkpoints
+
+Die exportierten Checkpoints von Medium nach 128
+Updates und Large nach 64 Updates wurden mit
+demselben Promptverfahren wie zuvor ausgewertet.
+Das Training verwendete bei Medium 512 Zielübergänge
+je Update und bei Large 256. Die Checkpoints
+stellen unterschiedliche Trainingsbudgets dar.
+
+| Checkpoint | Testbuch 55 | Testbuch 16 | Exakte erste Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: | ---: |
+| Medium, Update 128 | 7,605144 | 7,531969 | 0/72 | 86/4.392 |
+| Large, Head-Lernrate 0,0002, Update 64 | 8,091967 | 8,039488 | 1/72 | 31/4.392 |
+
+Die Testverluste sanken gegenüber den jeweils
+früheren Messpunkten. Auf derselben Promptstichprobe
+bleiben exakte Erstworttreffer selten. Beide
+Checkpoints liegen auf beiden Testbüchern über
+der Bigramm-Referenz.
+
+[Generierte Fortsetzungen und Einzelmessungen](text-pilot-gutenberg-medium-large-checkpoints-generation.tsv)
