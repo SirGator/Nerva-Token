@@ -2244,7 +2244,27 @@ impl TokenModel {
             }
         }
         report.loss /= report.tokens as f32;
-        let scale = 1.0 / report.tokens as f32;
+        let plastic = self.prepare_optimizer_batch(&mut batch, report.tokens, train_routing)?;
+        let plan = self.structural_plan(&batch.graph, growth, pruning)?;
+        let changes = plan.len() as u64;
+        let attention_bias_rate = attention
+            .and_then(|options| options.bias_learning_rate)
+            .unwrap_or(self.config.head_learning_rate) * factor;
+        self.apply(&batch, plan, factor, train_routing, &plastic, attention_bias_rate)?;
+        if let Some(state) = next_noise_state {
+            self.execution.set_noise_stream_state(state);
+        }
+        if let Some(progress) = &mut self.phase {
+            progress.updates = progress.updates.saturating_add(batch.updates);
+            progress.pending_changes = progress.pending_changes.saturating_add(changes);
+        }
+        Ok(report)
+    }
+
+    fn prepare_optimizer_batch(
+        &self, batch: &mut Batch, predictions: usize, train_routing: bool,
+    ) -> TokenResult<Vec<bool>> {
+        let scale = 1.0 / predictions as f32;
         if !train_routing {
             *batch.graph.scalars_mut() = [0.0; 3];
         }
@@ -2276,20 +2296,13 @@ impl TokenModel {
         for value in batch.gate.iter_mut().chain(&mut batch.slow).chain(&mut batch.bias_rows).chain(&mut batch.memory_rows) {
             *value *= scale;
         }
-        let plan = self.structural_plan(&batch.graph, growth, pruning)?;
-        let changes = plan.len() as u64;
-        let attention_bias_rate = attention
-            .and_then(|options| options.bias_learning_rate)
-            .unwrap_or(self.config.head_learning_rate) * factor;
-        self.apply(&batch, plan, factor, train_routing, &plastic, attention_bias_rate)?;
-        if let Some(state) = next_noise_state {
-            self.execution.set_noise_stream_state(state);
-        }
-        if let Some(progress) = &mut self.phase {
-            progress.updates = progress.updates.saturating_add(batch.updates);
-            progress.pending_changes = progress.pending_changes.saturating_add(changes);
-        }
-        Ok(report)
+        Ok(plastic)
+    }
+
+    fn apply_fixed_graph_batch(
+        &mut self, batch: &Batch, factor: f32, train_routing: bool, plastic: &[bool], head_rate: f32,
+    ) -> TokenResult<()> {
+        self.apply(batch, StructuralPlan::default(), factor, train_routing, plastic, head_rate)
     }
 
     /// Draws the next token from the model's own generator.

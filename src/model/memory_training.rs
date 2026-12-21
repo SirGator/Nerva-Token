@@ -13,6 +13,33 @@ impl TokenModel {
         retention_optimizer: Sgd,
         step_limit: NonZeroUsize,
     ) -> TokenResult<SequenceReport> {
+        self.train_memory_batch(sequences, options, retention_optimizer, step_limit, false)
+    }
+
+    /// Train the continuous backbone, embeddings, vocabulary projection and
+    /// retentions together. Topology stays fixed and both recurrent tapes
+    /// are bounded by the supplied number of predictions per sequence.
+    pub fn train_batch_with_memory(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut MultiScaleReadout,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+    ) -> TokenResult<SequenceReport> {
+        if self.execution.continuous_params().is_none() {
+            return Err("joint memory training requires a continuous backbone".into());
+        }
+        self.train_memory_batch(sequences, options, retention_optimizer, step_limit, true)
+    }
+
+    fn train_memory_batch(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut MultiScaleReadout,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        joint: bool,
+    ) -> TokenResult<SequenceReport> {
         if self.inference || self.quantized.is_some() {
             return Err("memory readout training requires a trainable unquantized model".into());
         }
@@ -27,12 +54,15 @@ impl TokenModel {
         }
 
         let memory = options.build(self.config.readout_width)?;
-        let factor = self
-            .phase_settings()
-            .map_or(1.0, |settings| settings.learning_rate_factor);
+        let settings = self.phase_settings();
+        let factor = settings.map_or(1.0, |settings| settings.learning_rate_factor);
+        let train_routing = self.config.train_routing
+            && settings.is_none_or(|settings| settings.routing_dynamics == RoutingDynamics::High);
         let head_rate = self.config.head_learning_rate * factor;
-        if !head_rate.is_finite() {
-            return Err("scaled head learning rate must be finite".into());
+        if !head_rate.is_finite()
+            || (joint && !(self.config.backbone_learning_rate * factor).is_finite())
+        {
+            return Err("scaled learning rates must be finite".into());
         }
         let retention_optimizer = if options.mix != 0.0 && factor > 0.0 {
             Some(Sgd::new(retention_optimizer.learning_rate * factor)?)
@@ -40,7 +70,12 @@ impl TokenModel {
             None
         };
         let scales = memory.retentions().len();
-        let mut batch = Batch::new(0, self.host_parameters(), 0);
+        let (edges, rows) = if joint {
+            (self.execution.edges().len(), self.execution.edges().rows())
+        } else {
+            (0, 0)
+        };
+        let mut batch = Batch::new(edges, self.host_parameters(), rows);
         let mut report = SequenceReport {
             tokens: 0,
             loss: 0.0,
@@ -51,8 +86,16 @@ impl TokenModel {
         for sequence in sequences {
             self.reset_state()?;
             let mut steps = Vec::with_capacity(sequence.len() - 1);
+            let mut backbone_tape = Vec::new();
             for &token in &sequence[..sequence.len() - 1] {
-                steps.push(self.forward(token)?);
+                if joint {
+                    let (model, execution) = self.sequence_parts();
+                    let (step, tape) = model.run_token(execution, token)?;
+                    steps.push(step);
+                    backbone_tape.push(tape);
+                } else {
+                    steps.push(self.forward(token)?);
+                }
             }
             let features = steps
                 .iter()
@@ -70,6 +113,7 @@ impl TokenModel {
                 )?)
             };
             let mut cotangents = Vec::new();
+            let mut direct_seeds = Vec::new();
             for (index, (step, &target)) in steps.iter().zip(&sequence[1..]).enumerate() {
                 let (model, execution) = self.sequence_parts();
                 let mut readout = step.clone();
@@ -90,31 +134,58 @@ impl TokenModel {
                     step.steps as usize,
                     execution.edges().rows(),
                 );
-                if retention_optimizer.is_some() {
-                    let mut seed = model.head_feature_seed(&delta);
-                    for value in &mut seed {
-                        *value *= options.mix / scales as f32;
+                if joint || retention_optimizer.is_some() {
+                    let seed = model.head_feature_seed(&delta);
+                    if tape.is_some() {
+                        let from_memory = seed
+                            .iter()
+                            .map(|&value| value * (options.mix / scales as f32))
+                            .collect::<Vec<_>>();
+                        cotangents.push(from_memory.repeat(scales));
                     }
-                    cotangents.push(seed.repeat(scales));
+                    if joint {
+                        direct_seeds.push(
+                            seed.into_iter()
+                                .map(|seed| (1.0 - options.mix) * seed)
+                                .collect::<Vec<_>>(),
+                        );
+                    }
                 }
             }
 
-            if let (Some(tape), Some(_)) = (tape, retention_optimizer) {
+            if let Some(tape) = tape.filter(|_| joint || retention_optimizer.is_some()) {
                 let terminal = vec![0.0; tape.final_state().as_ref().len()];
-                retention_gradients.extend(tape.backward(&cotangents, &terminal)?.into_iter().map(
-                    |gradient| MultiScaleGradients {
+                let gradients = tape.backward(&cotangents, &terminal)?;
+                if joint {
+                    for (direct, memory) in direct_seeds.iter_mut().zip(&gradients) {
+                        for (seed, &addition) in direct.iter_mut().zip(&memory.input) {
+                            *seed += addition;
+                        }
+                    }
+                }
+                retention_gradients.extend(gradients.into_iter().map(|gradient| {
+                    MultiScaleGradients {
                         retentions: gradient.retentions,
                         input: Vec::new(),
                         previous_state: Vec::new(),
-                    },
-                ));
+                    }
+                }));
+            }
+            if joint {
+                let (model, execution) = self.sequence_parts();
+                let kernel = StraightThroughBackward::from_execution(execution);
+                let mut sequence_tape = Vec::with_capacity(backbone_tape.len());
+                for ((&token, tape), seed) in sequence.iter().zip(backbone_tape).zip(direct_seeds) {
+                    let output = model.readout_seed(seed, &tape, rows)?;
+                    sequence_tape.push((token, tape, output));
+                }
+                model.backward_sequence(&kernel, &mut batch, &mut sequence_tape)?;
             }
         }
 
         let inverse_tokens = 1.0 / report.tokens as f32;
         report.loss *= inverse_tokens;
-        batch.host.scale(inverse_tokens);
-        batch.host.clip_global_norm(self.config.gradient_clip);
+
         let next_memory = retention_optimizer
             .map(|optimizer| {
                 for step in &mut retention_gradients {
@@ -126,7 +197,12 @@ impl TokenModel {
             })
             .transpose()?;
 
-        if head_rate > 0.0 {
+        if joint {
+            let plastic = self.prepare_optimizer_batch(&mut batch, report.tokens, train_routing)?;
+            self.apply_fixed_graph_batch(&batch, factor, train_routing, &plastic, head_rate)?;
+        } else if head_rate > 0.0 {
+            batch.host.scale(inverse_tokens);
+            batch.host.clip_global_norm(self.config.gradient_clip);
             let count = self.host_parameters();
             let mut parameters = ParameterBuffers::from_values(self.host_values(), count);
             let mut optimizer = self.host_optimizer.clone();
@@ -263,6 +339,74 @@ mod tests {
                 "{analytic} != {numeric}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn zero_mix_joint_training_matches_existing_sequence_bptt() -> TokenResult<()> {
+        let mut baseline = TokenModel::new(8, TokenConfig::default())?;
+        baseline.use_continuous_backbone(ContinuousParams::default())?;
+        let mut contextual = TokenModel::from_checkpoint(&baseline.training_checkpoint()?)?;
+        let sequences = [vec![1, 2, 1, 3, 5]];
+        let mut options = MultiScaleReadout {
+            mix: 0.0,
+            retentions: vec![0.25, 0.75],
+        };
+        let report = baseline.train_batch_through_sequence(&sequences, None, None)?;
+        let observed = contextual.train_batch_with_memory(
+            &sequences,
+            &mut options,
+            Sgd::new(0.1)?,
+            NonZeroUsize::new(4).unwrap(),
+        )?;
+        assert_eq!(report, observed);
+        assert_eq!(contextual.host_values(), baseline.host_values());
+        assert_eq!(contextual.execution.network(), baseline.execution.network());
+        assert_eq!(
+            contextual.execution.continuous_params(),
+            baseline.execution.continuous_params()
+        );
+        assert_eq!(options.retentions, [0.25, 0.75]);
+        Ok(())
+    }
+
+    #[test]
+    fn joint_training_updates_graph_and_memory_without_editing_topology() -> TokenResult<()> {
+        let mut model = TokenModel::new(8, TokenConfig::default())?;
+        model.use_continuous_backbone(ContinuousParams::default())?;
+        let sequences = [vec![1, 2, 3, 1, 2]];
+        let mut options = MultiScaleReadout {
+            mix: 0.6,
+            retentions: vec![0.25, 0.75],
+        };
+        let head = model.head.clone();
+        let embeddings = model.embedding.clone();
+        let ids = model.execution.edges().synapse_ids().to_vec();
+        let before = ParameterBuffers::from_execution(
+            model.execution.network(),
+            model.execution.edges(),
+            &model.routing,
+        )?;
+        let limit = NonZeroUsize::new(4).unwrap();
+        let rate = Sgd::new(0.1)?;
+        let initial_loss = model
+            .evaluate_with_memory(&sequences[0], options.clone())?
+            .loss;
+        for _ in 0..6 {
+            model.train_batch_with_memory(&sequences, &mut options, rate, limit)?;
+        }
+        let after = ParameterBuffers::from_execution(
+            model.execution.network(),
+            model.execution.edges(),
+            &model.routing,
+        )?;
+        assert_ne!(before, after);
+        assert_ne!(head, model.head);
+        assert_ne!(embeddings, model.embedding);
+        assert_ne!(options.retentions, [0.25, 0.75]);
+        assert_eq!(model.execution.edges().synapse_ids(), ids);
+        let final_loss = model.evaluate_with_memory(&sequences[0], options)?.loss;
+        assert!(final_loss < initial_loss);
         Ok(())
     }
 }

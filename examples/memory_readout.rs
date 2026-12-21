@@ -1,4 +1,4 @@
-use nerva::training::Sgd;
+use nerva::{core::continuous::ContinuousParams, training::Sgd};
 use nerva_token::{MultiScaleReadout, TokenConfig, TokenModel, TokenResult, Tokenizer};
 use std::num::NonZeroUsize;
 
@@ -14,10 +14,12 @@ const UPDATES: usize = 40;
 const READOUT_UPDATES: usize = 20;
 
 fn main() -> TokenResult<()> {
-    let fit = match std::env::args().nth(1).as_deref() {
+    let mode = std::env::args().nth(1);
+    let joint = mode.as_deref() == Some("--joint");
+    let fit = match mode.as_deref() {
         None => false,
-        Some("--fit") => true,
-        Some(_) => return Err("select --fit or omit the option".into()),
+        Some("--fit" | "--joint") => true,
+        Some(_) => return Err("select --fit, --joint or omit the option".into()),
     };
     let tokenizer = Tokenizer::from_text(&TRAIN.concat());
     let encode = |split: &[&str]| -> TokenResult<Vec<Vec<usize>>> {
@@ -41,6 +43,9 @@ fn main() -> TokenResult<()> {
             ..TokenConfig::default()
         };
         let mut model = TokenModel::new(tokenizer.vocab_size(), config)?;
+        if joint {
+            model.use_continuous_backbone(ContinuousParams::default())?;
+        }
         for _ in 0..UPDATES {
             model.train_batch(&train)?;
         }
@@ -61,13 +66,23 @@ fn main() -> TokenResult<()> {
             )
             .unwrap();
             for _ in 0..READOUT_UPDATES {
-                model.train_readout_with_memory(&train, &mut plain, optimizer, tape_budget)?;
-                contextual.train_readout_with_memory(
-                    &train,
-                    &mut contextual_options,
-                    optimizer,
-                    tape_budget,
-                )?;
+                if joint {
+                    model.train_batch_with_memory(&train, &mut plain, optimizer, tape_budget)?;
+                    contextual.train_batch_with_memory(
+                        &train,
+                        &mut contextual_options,
+                        optimizer,
+                        tape_budget,
+                    )?;
+                } else {
+                    model.train_readout_with_memory(&train, &mut plain, optimizer, tape_budget)?;
+                    contextual.train_readout_with_memory(
+                        &train,
+                        &mut contextual_options,
+                        optimizer,
+                        tape_budget,
+                    )?;
+                }
             }
         }
         for (split, sequences) in [("validation", &validation), ("test", &test)] {
