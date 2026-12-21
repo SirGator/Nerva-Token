@@ -37,6 +37,12 @@ fn main() -> TokenResult<()> {
             #[cfg(not(feature = "cuda"))]
             return Err("--associative-profile-cuda requires the cuda feature".into());
         }
+        Some("--associative-scaling-cuda") => {
+            #[cfg(feature = "cuda")]
+            return profile_associative_scaling();
+            #[cfg(not(feature = "cuda"))]
+            return Err("--associative-scaling-cuda requires the cuda feature".into());
+        }
         Some("--profile") => return search(Some(Profile::Cpu)),
         Some("--profile-cuda") => {
             #[cfg(feature = "cuda")]
@@ -198,7 +204,7 @@ impl CopyReadout {
     }
 }
 
-fn compare_associative(profile: bool) -> TokenResult<()> {
+fn associative_configs() -> [(&'static str, CopyReadout); 4] {
     let diagonal = |mix| {
         CopyReadout::Diagonal(MultiScaleReadout {
             mix,
@@ -212,12 +218,16 @@ fn compare_associative(profile: bool) -> TokenResult<()> {
             write_rule,
         })
     };
-    let configs = [
+    [
         ("baseline", diagonal(0.0)),
         ("diagonal", diagonal(0.35)),
         ("additive", associative(AssociativeWriteRule::Additive)),
         ("delta", associative(AssociativeWriteRule::Delta)),
-    ];
+    ]
+}
+
+fn compare_associative(profile: bool) -> TokenResult<()> {
+    let configs = associative_configs();
     if profile {
         println!(
             "delay,seed,variant,backend,train_cpu_ms,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns,max_logit_delta"
@@ -323,6 +333,46 @@ fn compare_associative(profile: bool) -> TokenResult<()> {
                 {
                     println!(
                         "{delay},{seed},{variant},{EPOCHS},{parameters},{state},{pareto},{split},{targets},{loss:.6},{accuracy:.6},{retention}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "cuda")]
+fn profile_associative_scaling() -> TokenResult<()> {
+    const DELAY: usize = 64;
+    let data = shuffled_copy_sequences(DELAY);
+    let validation = &data[TRAIN_ROWS..TRAIN_ROWS + VALIDATION_ROWS];
+    let configs = associative_configs();
+    println!(
+        "neurons,edges,readout_width,context_state_floats,seed,variant,backend,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns,max_logit_delta"
+    );
+    for neurons in [32, 128, 512, 1024] {
+        let size = ModelSize {
+            neurons,
+            layers: 4,
+            degree: 4,
+            steps: 4,
+            context_length: validation[0].len() as u64,
+            vocabulary_size: VOCABULARY as u64,
+        };
+        for seed in SEEDS {
+            let backbone = TokenModel::from_size_with_seed(size, seed)?.into_model();
+            let checkpoint = backbone.training_checkpoint()?;
+            let edges = backbone.execution().edges().len();
+            let width = backbone.config().readout_width;
+            for (variant, readout) in &configs {
+                let mut model = TokenModel::from_checkpoint(&checkpoint)?;
+                let (_, context, _) = readout.resources(width);
+                let (cpu, cuda, delta) =
+                    profile_cuda_pair(&mut model, validation, readout, seed, validation.len())?;
+                for (backend, summary) in [("cpu", cpu), ("cuda", cuda)] {
+                    println!(
+                        "{neurons},{edges},{width},{context},{seed},{variant},{backend},{},{delta:.9}",
+                        summary.csv()
                     );
                 }
             }
