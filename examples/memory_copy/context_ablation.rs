@@ -10,7 +10,16 @@ use nerva_token::{
 };
 use std::time::Instant;
 
-fn readouts(width: usize) -> [(&'static str, DeclarativeReadout, usize); 4] {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Study {
+    Frozen,
+    Joint,
+    Cascade,
+}
+
+type Candidate = (&'static str, DeclarativeReadout, usize);
+
+fn readouts(width: usize) -> [Candidate; 4] {
     let mix = 0.35;
     let window = NonZeroUsize::new(2).unwrap();
     let projection = AssociativeKeyProjection::BlockMean(window);
@@ -47,6 +56,40 @@ fn readouts(width: usize) -> [(&'static str, DeclarativeReadout, usize); 4] {
                 selection: WindowAttentionSelection::Dense,
             },
             2 * width * window.get(),
+        ),
+    ]
+}
+
+fn cascade_readouts(width: usize) -> [Candidate; 4] {
+    let mix = 0.35;
+    let state_space = DeclarativeReadout::MultiScale(MultiScaleReadout {
+        retentions: vec![0.75, 0.99],
+        mix,
+    });
+    let key_projection = AssociativeKeyProjection::BlockMean(NonZeroUsize::new(4).unwrap());
+    let associative = DeclarativeReadout::Associative {
+        options: AssociativeReadout {
+            retention: 0.9,
+            mix,
+            write_rule: AssociativeWriteRule::Delta,
+        },
+        key_projection,
+    };
+    let state_space_size = width * 2;
+    let associative_size = width * key_projection.encoded_width(width);
+    let total = state_space_size + associative_size;
+    [
+        ("half-state-space", state_space.clone(), state_space_size),
+        ("half-associative", associative.clone(), associative_size),
+        (
+            "state-space-then-associative",
+            DeclarativeReadout::Cascade(vec![state_space.clone(), associative.clone()]),
+            total,
+        ),
+        (
+            "associative-then-state-space",
+            DeclarativeReadout::Cascade(vec![associative, state_space]),
+            total,
         ),
     ]
 }
@@ -97,12 +140,16 @@ fn train(
             DeclarativeReadout::Attention { .. } => {
                 return Err("joint comparison uses dense window attention".into());
             }
+            DeclarativeReadout::Cascade(_) => {
+                return Err("cascade comparison uses a frozen backbone".into());
+            }
         }
     }
     Ok(start.elapsed().as_secs_f64() * 1_000.0)
 }
 
-pub(super) fn run(joint: bool) -> TokenResult<()> {
+pub(super) fn run(study: Study) -> TokenResult<()> {
+    let joint = study == Study::Joint;
     println!(
         "delay,seed,variant,updates,model_parameters,context_state_floats,split,targets,loss,accuracy,training_ms,inference_median_ms"
     );
@@ -138,7 +185,10 @@ pub(super) fn run(joint: bool) -> TokenResult<()> {
             if width != 8 {
                 return Err("matched context sizes require eight readout features".into());
             }
-            let mut candidates = readouts(width);
+            let mut candidates = Vec::from(readouts(width));
+            if study == Study::Cascade {
+                candidates.extend(cascade_readouts(width));
+            }
             let order = index % candidates.len();
             candidates.rotate_left(order);
             for (variant, mut readout, state_floats) in candidates {

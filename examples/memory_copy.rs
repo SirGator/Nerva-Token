@@ -33,8 +33,15 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 fn main() -> TokenResult<()> {
     let mode = std::env::args().nth(1);
     match mode.as_deref() {
-        Some("--declarative-context-ablation") => return context_ablation::run(false),
-        Some("--declarative-context-joint") => return context_ablation::run(true),
+        Some("--declarative-context-ablation") => {
+            return context_ablation::run(context_ablation::Study::Frozen);
+        }
+        Some("--declarative-context-joint") => {
+            return context_ablation::run(context_ablation::Study::Joint);
+        }
+        Some("--declarative-context-cascade") => {
+            return context_ablation::run(context_ablation::Study::Cascade);
+        }
         Some("--search") => return search(None),
         Some("--associative") => return compare_associative(false, ProjectionStudy::Full),
         Some("--projected-associative") => {
