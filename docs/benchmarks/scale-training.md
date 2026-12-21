@@ -1276,3 +1276,25 @@ byteidentische Checkpoints für beide Modelle sowie
 identische Verluste und Fortsetzungen. Die gemessene
 Beschleunigung gilt für die Greedy-Generierung der
 CPU-Referenz mit dieser Modellform.
+
+## Gepaarte Small-Fortsetzungen auf dem erweiterten Korpus
+
+Beide Modelle nutzten Seed 17, ein Vokabular von 4.096
+BPE-Tokens und je 4.096 Updates mit 512 Trainingszielen.
+NERVA hat 994.464 und der Transformer 994.384 Parameter.
+Die Fortsetzungen folgen auf dieselben 24 vorab
+festgelegten Prompts aus den beiden Testbüchern.
+
+| Modell | Testbuch 55 | Testbuch 16 | Exakte Erstwörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Small | 5,62926 | 5,69369 | 1 / 24 | 121 / 1.464 |
+| Transformer | 5,74485 | 5,75463 | 1 / 24 | 335 / 1.464 |
+| Bigramm | 6,02125 | 6,10111 | – | – |
+
+Die Verluste sind Nats pro Token. Die Wiederholungszahlen
+beziehen sich auf die ersten 64 Zeichen jeder Fortsetzung.
+NERVA wiederholt in dieser Probe weniger Zeichenfolgen.
+In beiden Modellen treten auffällige Wiederholungen und
+inhaltliche Brüche auf. Eine verblindete Bewertung der
+Verständlichkeit und des Zusammenhangs steht aus.
+[Alle 48 Fortsetzungen und Kennzahlen](text-pilot-gutenberg-expanded-small-update-4096-paired-greedy.tsv)

@@ -19,7 +19,7 @@ FIELDS = ("case", "prompt", "continuation_a", "continuation_b",
 def cases_from(path, seed):
     pairs = {}
     with path.open(newline="") as stream:
-        for row in csv.DictReader(stream, delimiter="\t"):
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
             key = row["ebook"], int(row["target_offset"])
             pair = pairs.setdefault(key, {})
             model = row["model"]
@@ -49,7 +49,7 @@ def score(path, cases):
     paired = {criterion: Counter() for criterion in CRITERIA}
     seen = set()
     with path.open(newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
         check(tuple(reader.fieldnames or ()) == FIELDS, "unexpected review columns")
         for row in reader:
             case = row["case"]

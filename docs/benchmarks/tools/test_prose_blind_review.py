@@ -12,7 +12,7 @@ class BlindReview(unittest.TestCase):
             pairs = Path(work) / "pairs.tsv"
             review = Path(work) / "review.tsv"
             write_table(pairs, ("model", "ebook", "target_offset", "prompt", "continuation"), [
-                (model, "55", offset, repr("prompt "), repr(model + " text"))
+                (model, "55", offset, repr("prompt "), repr(model + " model's text"))
                 for offset in (10, 20, 30)
                 for model in ("nerva", "transformer")
             ])
