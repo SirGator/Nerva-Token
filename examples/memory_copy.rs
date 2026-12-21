@@ -9,7 +9,7 @@ use nerva::{
 };
 use nerva_token::{
     AssociativeReadout, AssociativeWriteRule, ModelSize, MultiScaleReadout, SequenceReport,
-    TokenModel, TokenResult,
+    TokenMemorySession, TokenModel, TokenResult,
 };
 use std::{collections::BTreeMap, hint::black_box, num::NonZeroUsize, time::Instant};
 
@@ -30,7 +30,13 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 fn main() -> TokenResult<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--search") => return search(None),
-        Some("--associative") => return compare_associative(),
+        Some("--associative") => return compare_associative(false),
+        Some("--associative-profile-cuda") => {
+            #[cfg(feature = "cuda")]
+            return compare_associative(true);
+            #[cfg(not(feature = "cuda"))]
+            return Err("--associative-profile-cuda requires the cuda feature".into());
+        }
         Some("--profile") => return search(Some(Profile::Cpu)),
         Some("--profile-cuda") => {
             #[cfg(feature = "cuda")]
@@ -176,6 +182,13 @@ impl CopyReadout {
         }
     }
 
+    fn session<'a>(&self, model: &'a mut TokenModel) -> TokenResult<TokenMemorySession<'a>> {
+        match self {
+            Self::Diagonal(options) => model.memory_session(options.clone()),
+            Self::Associative(options) => model.associative_memory_session(*options),
+        }
+    }
+
     fn resources(&self, width: usize) -> (usize, usize, Option<f32>) {
         match self {
             Self::Diagonal(options) if options.mix == 0.0 => (0, 0, None),
@@ -185,7 +198,7 @@ impl CopyReadout {
     }
 }
 
-fn compare_associative() -> TokenResult<()> {
+fn compare_associative(profile: bool) -> TokenResult<()> {
     let diagonal = |mix| {
         CopyReadout::Diagonal(MultiScaleReadout {
             mix,
@@ -205,9 +218,15 @@ fn compare_associative() -> TokenResult<()> {
         ("additive", associative(AssociativeWriteRule::Additive)),
         ("delta", associative(AssociativeWriteRule::Delta)),
     ];
-    println!(
-        "delay,seed,variant,updates,parameters,context_state_floats,pareto,split,targets,loss,accuracy,retention"
-    );
+    if profile {
+        println!(
+            "delay,seed,variant,backend,train_cpu_ms,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns,max_logit_delta"
+        );
+    } else {
+        println!(
+            "delay,seed,variant,updates,parameters,context_state_floats,pareto,split,targets,loss,accuracy,retention"
+        );
+    }
     for delay in [16, 64] {
         let data = shuffled_copy_sequences(delay);
         let (train, heldout) = data.split_at(TRAIN_ROWS);
@@ -234,16 +253,45 @@ fn compare_associative() -> TokenResult<()> {
         let mut objectives = Vec::new();
         for (variant, config) in &configs {
             let mut replicas = Vec::new();
-            for checkpoint in &checkpoints {
+            for (seed, checkpoint) in SEEDS.into_iter().zip(&checkpoints) {
                 let mut model = TokenModel::from_checkpoint(checkpoint)?;
                 let mut readout = config.clone();
+                let training_start = profile.then(Instant::now);
                 for _ in 0..EPOCHS {
                     readout.train(&mut model, train, budget, first)?;
+                }
+                if let Some(start) = training_start {
+                    #[cfg(feature = "cuda")]
+                    {
+                        let train_ms = start.elapsed().as_secs_f64() * 1_000.0;
+                        let (cpu, cuda, delta) = profile_cuda_pair(
+                            &mut model,
+                            validation,
+                            &readout,
+                            seed,
+                            validation.len(),
+                        )?;
+                        for (backend, summary) in [("cpu", cpu), ("cuda", cuda)] {
+                            println!(
+                                "{delay},{seed},{variant},{backend},{train_ms:.3},{},{delta:.9}",
+                                summary.csv()
+                            );
+                        }
+                        continue;
+                    }
+                    #[cfg(not(feature = "cuda"))]
+                    {
+                        let _ = (start, seed);
+                        return Err("paired profiling requires the cuda feature".into());
+                    }
                 }
                 let scored = score_with(validation, |sequence| {
                     readout.evaluate(&mut model, sequence, first)
                 })?;
                 replicas.push((model, readout, scored));
+            }
+            if profile {
+                continue;
             }
             let model = &replicas[0].0;
             let (retentions, state, _) = config.resources(model.config().readout_width);
@@ -384,14 +432,23 @@ fn search(profile: Option<Profile>) -> TokenResult<()> {
                 match profile {
                     Profile::Cpu => {
                         let train_ms = training_start.unwrap().elapsed().as_secs_f64() * 1_000.0;
-                        let summary = profile_inference(&mut model, validation, &options)?;
+                        let summary = profile_inference(
+                            &mut model,
+                            validation,
+                            &CopyReadout::Diagonal(options.clone()),
+                        )?;
                         print!("{name},{seed},{train_ms:.3},");
                         println!("{}", summary.csv());
                     }
                     #[cfg(feature = "cuda")]
                     Profile::PairedCuda => {
-                        let (cpu, cuda, delta) =
-                            profile_cuda_pair(&mut model, validation, &options, seed)?;
+                        let (cpu, cuda, delta) = profile_cuda_pair(
+                            &mut model,
+                            validation,
+                            &CopyReadout::Diagonal(options.clone()),
+                            seed,
+                            1,
+                        )?;
                         for (backend, summary) in [("cpu", cpu), ("cuda", cuda)] {
                             println!("{name},{seed},{backend},{},{delta:.9}", summary.csv());
                         }
@@ -461,12 +518,12 @@ fn search(profile: Option<Profile>) -> TokenResult<()> {
 fn profile_inference(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
-    options: &MultiScaleReadout,
+    readout: &CopyReadout,
 ) -> TokenResult<ProfileSummary> {
     let mut times = Vec::new();
     for repetition in 0..4 {
         for sequence in sequences {
-            let mut session = model.memory_session(options.clone())?;
+            let mut session = readout.session(model)?;
             for &token in &sequence[..sequence.len() - 1] {
                 if repetition == 0 {
                     black_box(session.forward(token)?);
@@ -509,8 +566,9 @@ impl ProfileSummary {
 fn profile_cuda_pair(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
-    options: &MultiScaleReadout,
+    readout: &CopyReadout,
     seed: u64,
+    parity_sequences: usize,
 ) -> TokenResult<(ProfileSummary, ProfileSummary, f32)> {
     let measure = |model: &mut TokenModel, cuda| -> TokenResult<_> {
         if cuda {
@@ -518,12 +576,13 @@ fn profile_cuda_pair(
         } else {
             model.use_cpu();
         }
-        let summary = profile_inference(model, sequences, options)?;
-        let mut session = model.memory_session(options.clone())?;
+        let summary = profile_inference(model, sequences, readout)?;
         let mut logits = Vec::new();
-        let sequence = &sequences[0];
-        for &token in &sequence[..sequence.len() - 1] {
-            logits.extend(session.forward(token)?.logits);
+        for sequence in sequences.iter().take(parity_sequences) {
+            let mut session = readout.session(model)?;
+            for &token in &sequence[..sequence.len() - 1] {
+                logits.extend(session.forward(token)?.logits);
+            }
         }
         Ok((summary, logits))
     };
