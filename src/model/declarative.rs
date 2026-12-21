@@ -15,8 +15,8 @@ use crate::{
 use nerva::{
     core::NeuronId,
     framework::mechanism::{
-        ContinuousGraph, Effects, ExecutionMode, MapMechanismError, Mechanism, MemoryState,
-        PlanBudget, PlanRunStats, PlanSpec, PortRegistry, TypedPlan,
+        ContinuousGraph, Effects, ExecutionMode, GateBranches, MapMechanismError, Mechanism,
+        MemoryState, PlanBudget, PlanRunStats, PlanSpec, PortRegistry, RmsGate, TypedPlan,
     },
 };
 use std::error::Error;
@@ -379,34 +379,16 @@ impl ContextBuilder<'_, '_> {
                 when_high,
                 when_low,
             } => {
-                if !rms_center.is_finite() || rms_center < 0.0 {
-                    return Err("soft gate RMS center must be finite and non-negative".into());
-                }
-                if !rms_width.is_finite() || rms_width <= 0.0 {
-                    return Err("soft gate RMS width must be finite and positive".into());
-                }
+                let gate = RmsGate::new(rms_center, rms_width)?;
                 // The inner fork saves the pair of branch outputs. The outer
                 // fork supplies the original features to compute the gate.
                 self.charge(2, 3)?;
                 let low = self.branch(*when_low, depth + 1)?;
                 let high = self.branch(*when_high, depth + 1)?;
                 let pair = format!("context/{stage}/gate_pair");
-                self.registry
-                    .register_join(pair.clone(), |low: &Vec<f32>, high: &Vec<f32>| {
-                        Ok((low.clone(), high.clone()))
-                    })?;
+                GateBranches::register_join(self.registry, pair.clone())?;
                 let blend = format!("context/{stage}/gate_blend");
-                self.registry.register_join(
-                    blend.clone(),
-                    move |features: &Vec<f32>, (low, high): &(Vec<f32>, Vec<f32>)| {
-                        let rms = feature_mean_square(features)?.sqrt();
-                        let score = (rms - f64::from(rms_center)) / f64::from(rms_width);
-                        let weight = (1.0 / (1.0 + (-score).exp())) as f32;
-                        let mut output = low.clone();
-                        mix_associative_features(&mut output, high, weight);
-                        Ok(output)
-                    },
-                )?;
+                gate.register(self.registry, blend.clone())?;
                 chain.push(PlanSpec::Parallel {
                     branches: vec![
                         PlanSpec::Sequence(vec![]),
