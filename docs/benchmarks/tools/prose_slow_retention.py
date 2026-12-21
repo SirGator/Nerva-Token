@@ -1,4 +1,4 @@
-"""Measure a slower initial retention against the previously fitted memory."""
+"""Evaluate a fitted readout arm against the pinned prose targets."""
 
 import argparse
 import csv
@@ -15,7 +15,11 @@ from prose_memory_readout import evaluate
 from prose_repetition_control import HEADER, first_words, generate_split, totals
 from prose_update_budget import SEEDS, check, write_table
 
-ARM_REPORTS = {"slow95": "slow-retention", "cap97": "capped-retention"}
+ARM_REPORTS = {
+    "slow95": "slow-retention", "cap97": "capped-retention",
+    "attention": "fitted-attention", "attention-zero": "attention-control",
+    "attention-ablated": "attention-ablated",
+}
 
 
 def prior(reports, name, arm):
@@ -58,17 +62,23 @@ def main():
     lexicon = {word for split, text in books.values() if split == "train"
                for word in re.findall("[a-z]+", text)}
     penalties = ("1", "1.4")
-    generated = generate_split(args, "test", get_prompts(books), lexicon, penalties, (arm,))
-    words = first_words(args, penalties, (arm,))
+    if arm != "attention-ablated":
+        generated = generate_split(args, "test", get_prompts(books), lexicon, penalties, (arm,))
+        words = first_words(args, penalties, (arm,))
+        write_table(args.reports / f"text-pilot-gutenberg-{ARM_REPORTS[arm]}-generation.tsv",
+                    HEADER, generated)
+        write_table(args.reports / f"text-pilot-gutenberg-{ARM_REPORTS[arm]}-first-word.tsv",
+                    "penalty arm model_seed sample_seed ebook target_offset exact_match".split(), words)
+        for penalty in penalties:
+            print("generation", penalty, totals([row for row in generated if row[1] == penalty]))
+            hits = [row[-1] for row in words if row[0] == penalty]
+            print("first words", penalty, f"{sum(hits)}/{len(hits)}")
     prefix = f"text-pilot-gutenberg-{ARM_REPORTS[arm]}"
     write_table(args.reports / f"{prefix}-loss.tsv",
                 ("arm seed context book predicted_tokens predicted_characters nats_per_token "
                  "nats_per_character fast_retention slow_retention").split(), losses)
     write_table(args.reports / f"{prefix}-context.tsv",
                 ("arm", "seed", "book", *FIELDS, "true_loss", "swapped_loss", "margin"), margins)
-    write_table(args.reports / f"{prefix}-generation.tsv", HEADER, generated)
-    write_table(args.reports / f"{prefix}-first-word.tsv",
-                "penalty arm model_seed sample_seed ebook target_offset exact_match".split(), words)
     for context in (24, 48):
         for split in ("validation", "test"):
             selected = [float(row[7]) for row in losses
@@ -77,10 +87,6 @@ def main():
         for horizon in (4, 16):
             selected = [float(row[-1]) for row in margins if row[5] == context and row[7] == horizon]
             print("margin", context, horizon, mean(selected), sum(value > 0 for value in selected))
-    for penalty in penalties:
-        print("generation", penalty, totals([row for row in generated if row[1] == penalty]))
-        hits = [row[-1] for row in words if row[0] == penalty]
-        print("first words", penalty, f"{sum(hits)}/{len(hits)}")
 
 
 if __name__ == "__main__":

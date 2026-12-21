@@ -1,13 +1,17 @@
 use super::{BATCH, CONTEXT, full_evaluation_windows, normalize, score_windows, training_window};
 use nerva::training::Sgd;
 use nerva_token::{
-    DeclarativeReadout, MultiScaleReadout, SplitMix64, TokenResult, export_declarative_model,
+    AttentionReadout, DeclarativeReadout, MultiScaleReadout, SplitMix64, TokenResult,
+    WindowAttentionSelection, export_declarative_model,
     load_declarative_model, load_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::Path};
 
-pub(super) fn run(args: &[String]) -> TokenResult<()> {
+pub(super) fn run(args: &[String], fit_attention: bool) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
+        if fit_attention {
+            return Err("usage: train_text --fit-attention CHECKPOINT EXPORT UPDATES MIX VALIDATION TRAIN... -- TEST...".into());
+        }
         return Err(
             "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION [--retention-lr=RATE] [--slow-retention=VALUE] [--max-slow-retention=VALUE] TRAIN... -- TEST..."
                 .into(),
@@ -17,7 +21,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let mut slow_retention = 0.75;
     let mut max_slow_retention: f32 = 1.0;
     let mut split = split;
-    while let Some((option, remaining)) = split.split_first() {
+    while let Some((option, remaining)) = split.split_first().filter(|_| !fit_attention) {
         if let Some(rate) = option.strip_prefix("--retention-lr=") {
             retention_rate = rate.parse()?;
         } else if let Some(retention) = option.strip_prefix("--slow-retention=") {
@@ -83,9 +87,18 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let training_windows: usize = training.iter().map(|tokens| tokens.len() - CONTEXT).sum();
     let mut rng = SplitMix64::new(73);
     let tape_budget = NonZeroUsize::new(CONTEXT).expect("positive context");
-    eprintln!("retention_lr={retention_rate}");
-    eprintln!("initial_retentions=0.25,{slow_retention}");
-    eprintln!("max_slow_retention={max_slow_retention}");
+    let attention = AttentionReadout {
+        window: tape_budget,
+        mix: memory.mix,
+        rotary_base: None,
+    };
+    if fit_attention {
+        eprintln!("attention_window={} mix={}", attention.window, attention.mix);
+    } else {
+        eprintln!("retention_lr={retention_rate}");
+        eprintln!("initial_retentions=0.25,{slow_retention}");
+        eprintln!("max_slow_retention={max_slow_retention}");
+    }
     for update in 1..=updates.get() {
         let batch: Vec<_> = (0..BATCH)
             .map(|_| {
@@ -95,18 +108,30 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
                     .to_vec()
             })
             .collect();
-        let report = model.train_batch_with_memory(&batch, &mut memory, optimizer, tape_budget)?;
-        memory.retentions[1] = memory.retentions[1].min(max_slow_retention);
+        let report = if fit_attention {
+            model.train_batch_with_attention(&batch, attention)?
+        } else {
+            let report = model.train_batch_with_memory(&batch, &mut memory, optimizer, tape_budget)?;
+            memory.retentions[1] = memory.retentions[1].min(max_slow_retention);
+            report
+        };
         if update == 1 || update % 64 == 0 || update == updates.get() {
             eprintln!("update={update} train_loss={:.6}", report.loss);
         }
     }
 
-    let readout = DeclarativeReadout::MultiScale(memory.clone());
+    let (readout, fast, slow) = if fit_attention {
+        (DeclarativeReadout::Attention { options: attention, selection: WindowAttentionSelection::Dense },
+         "-".to_owned(), "-".to_owned())
+    } else {
+        let fast = memory.retentions[0].to_string();
+        let slow = memory.retentions[1].to_string();
+        (DeclarativeReadout::MultiScale(memory), fast, slow)
+    };
     export_declarative_model(&mut model, &tokenizer, &readout, output)?;
     let (mut restored, vocabulary, restored_readout) = load_declarative_model(output)?;
     if vocabulary != tokenizer || restored_readout != readout {
-        return Err("export changed the tokenizer or trained memory configuration".into());
+        return Err("export changed the tokenizer or trained readout".into());
     }
     println!("document\tsplit\tmix\tfast\tslow\tpredictions\tcorrect\tloss");
     for (index, (path, windows)) in evaluation.iter().enumerate() {
@@ -117,8 +142,8 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         let split = if index == 0 { "validation" } else { "test" };
         let (predictions, correct, loss) = scores;
         println!(
-            "{path:?}\t{split}\t{}\t{}\t{}\t{predictions}\t{correct}\t{loss:.9}",
-            memory.mix, memory.retentions[0], memory.retentions[1]
+            "{path:?}\t{split}\t{}\t{fast}\t{slow}\t{predictions}\t{correct}\t{loss:.9}",
+            attention.mix
         );
     }
     Ok(())

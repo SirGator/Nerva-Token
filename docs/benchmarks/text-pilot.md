@@ -2305,3 +2305,90 @@ Generierung liefert gemischte Wiederholungswerte.
 [Kontexttausch](text-pilot-gutenberg-capped-retention-context.tsv) ·
 [Freie Fortsetzungen](text-pilot-gutenberg-capped-retention-generation.tsv) ·
 [Erstwortprobe](text-pilot-gutenberg-capped-retention-first-word.tsv)
+
+## Kausale Attention auf dem Subword-Prosamodell
+
+Aus den drei 8.192-Update-Checkpoints werden je zwei
+Modelle über 256 Updates nachtrainiert. Der Pilot
+`--fit-attention` verwendet dieselben vier Fenster
+mit je 24 Vorhersagen pro Update und denselben
+Fensterseed 73 wie die Mehrskalen-Versuche. Das
+Attention-Fenster umfasst maximal 24 Readout-Zustände
+einschließlich der aktuellen Position. Die Probe
+verwendet dichte kausale Attention ohne Rotations-
+oder gelernte Positionsparameter. Der Mischanteil
+beträgt 0,15 im Attention-Arm und 0 im Kontrollarm.
+Beide verwenden den vorhandenen Backbone,
+dieselbe Vokabularprojektion und den aus dem
+Checkpoint geladenen Optimizerzustand. Beim
+Mischanteil null entfällt die Attention-Berechnung.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  for mix in 0 0.15; do
+    dest="$CORPUS/bpe128-attention-$mix-$seed"
+    target/release/examples/train_text --fit-attention \
+      "$CORPUS/bpe128-matched-8192-$seed/training.nt" "$dest.nt" 256 "$mix" \
+      "$CORPUS/pg514.txt" "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" -- \
+      "$CORPUS/pg55.txt" "$CORPUS/pg16.txt" > "$dest.tsv" 2> "$dest.log"
+  done
+done
+for arm in attention-zero attention attention-ablated; do
+  python3 docs/benchmarks/tools/prose_slow_retention.py "$CORPUS" \
+    target/release/examples/train_text target/release/examples/compare_decoding docs/benchmarks --arm "$arm"
+done
+```
+
+Der Pilot lädt jedes exportierte Modell erneut und
+prüft die vollständigen Buchverluste auf exakte
+Übereinstimmung. Der Vergleich nutzt die bisherigen
+Kontexttauschfälle, die 20 freien Prosaprompts und
+24 Erstwortfälle. Die Generierung läuft mit beiden
+bisherigen Decodereinstellungen bis 256 Zeichen.
+
+| Arm | Validierung bei 48 | Test bei 24 | Test bei 48 | Kontextmarge bei 48 Prompt- und 16 Zieltokens | Marge für Zieltokens 5 bis 16 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8.192-Update-Referenz | 2,0565 | 1,95891 | 1,95705 | +0,000133 | <0,000001 absolut |
+| Nachtraining mit Mischanteil null | 2,0733 | 1,96775 | 1,96579 | +0,000562 | <0,000001 absolut |
+| Mehrskalen-Gedächtnis, Startretention 0,75 | 2,0664 | 1,96184 | 1,95993 | +0,000830 | +0,000386 |
+| Kausale Attention | 2,0622 | 1,96369 | 1,95752 | +0,001803 | +0,001524 |
+| Attention-Archiv ohne seinen Attention-Readout | 2,1384 | 2,02581 | 2,02415 | +0,000577 | <0,000001 absolut |
+
+Die Verluste sind Nats pro Zeichen,
+Kontextmargen Nats pro Zieltoken. Die Nullmix-
+Kontrolle reproduziert die frühere Nullmix-
+Speicherprobe in allen 18 Buchmessungen,
+2.064 Kontextmessungen und in beiden freien
+Sampling-Proben. Bei 48 Prompt-Tokens ist die
+Originalpassage mit Attention in 298/516
+Vergleichen günstiger als die vertauschte
+Passage, gegenüber 254/516 im Nullmix-Arm.
+Der Vorsprung bleibt auch nach den ersten
+vier Zieltokens in allen drei Seeds sichtbar.
+Das Entfernen des Attention-Readouts aus
+denselben Gewichten erhöht den Verlust und
+lässt die späte Marge wieder gegen null fallen.
+Der mittlere Testverlust bei 48 Token ist nahe
+dem ursprünglichen Checkpoint vor Nachtraining.
+
+| Arm | Faktor der Wiederholungsstrafe | Wiederholte Vierergruppen | Starke Wiederholungen | Exakte erste Buchwörter |
+| --- | ---: | ---: | ---: | ---: |
+| Mischanteil null | 1,0 | 4.907/45.540 | 0/180 | 3/216 |
+| Kausale Attention | 1,0 | 4.753/45.540 | 11/180 | 4/216 |
+| Mischanteil null | 1,4 | 4.045/45.540 | 1/180 | 5/216 |
+| Kausale Attention | 1,4 | 4.124/45.540 | 2/180 | 4/216 |
+
+Starke Wiederholung bedeutet mindestens acht
+Vorkommen derselben Zeichen-Vierergruppe
+innerhalb einer Fortsetzung. Die größere
+Kontextmarge bezieht sich auf vorgegebene
+Zieltokens. Die freien Erstworttreffer bleiben
+selten und zeigen in dieser Probe keinen
+durchgängigen Vorteil.
+
+[Verluste](text-pilot-gutenberg-fitted-attention-loss.tsv) ·
+[Kontexttausch](text-pilot-gutenberg-fitted-attention-context.tsv) ·
+[Abschaltung des Readouts](text-pilot-gutenberg-attention-ablated-context.tsv) ·
+[Freie Fortsetzungen](text-pilot-gutenberg-fitted-attention-generation.tsv) ·
+[Erstwortprobe](text-pilot-gutenberg-fitted-attention-first-word.tsv)

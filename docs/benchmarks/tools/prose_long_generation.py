@@ -65,6 +65,8 @@ def generate(decoder, corpus, prompts, lexicon, run, repetition=None):
         "memory": ("--archived-readout", "archived"),
         "slow95": ("--archived-readout", "archived"),
         "cap97": ("--archived-readout", "archived"),
+        "attention": ("--archived-readout", "archived"),
+        "attention-zero": ("--archived-readout", "archived"),
         "ablated": ("--archived-backbone", "archived-backbone"),
     }[arm]
     penalty = [] if repetition is None else [f"--repetition-penalty={repetition}"]

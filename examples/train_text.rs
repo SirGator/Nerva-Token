@@ -370,9 +370,9 @@ fn main() -> TokenResult<()> {
         return evaluate_character_loss(path, documents);
     }
     if let Some((command, parameters)) = args.split_first()
-        && command == "--fit-memory"
+        && matches!(command.as_str(), "--fit-memory" | "--fit-attention")
     {
-        return fit_memory::run(parameters);
+        return fit_memory::run(parameters, command == "--fit-attention");
     }
     if let Some((command, parameters)) = args.split_first()
         && command == "--probe-memory"
