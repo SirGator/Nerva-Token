@@ -303,3 +303,77 @@ fn declarative_cascade_preserves_stage_order_and_session_boundaries() -> TokenRe
     );
     Ok(())
 }
+
+#[test]
+fn parallel_contexts_share_inputs_and_isolate_branch_states() -> TokenResult<()> {
+    use nerva_token::{AttentionReadout, DeclarativeReadout, WindowAttentionSelection};
+    use std::num::NonZeroUsize;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    model.initialize_attention_relative_bias(vec![-4.0, 4.0, 0.0])?;
+    let tokens = vec![0, 3, 5, 2, 1, 0, 4, 3];
+    let memory = DeclarativeReadout::MultiScale(MultiScaleReadout {
+        retentions: vec![0.2, 0.8],
+        mix: 0.6,
+    });
+    let attention = DeclarativeReadout::Attention {
+        options: AttentionReadout {
+            window: NonZeroUsize::new(3).unwrap(),
+            mix: 0.5,
+            rotary_base: Some(10_000.0),
+        },
+        selection: WindowAttentionSelection::TopK(NonZeroUsize::MIN),
+    };
+    let parallel = |left, right, right_weight| DeclarativeReadout::Parallel {
+        left: Box::new(left),
+        right: Box::new(right),
+        right_weight,
+    };
+    let single = model.evaluate_declarative_suffix(&tokens, 1, memory.clone())?;
+    assert_eq!(
+        model.evaluate_declarative_suffix(
+            &tokens,
+            1,
+            parallel(memory.clone(), memory.clone(), 0.5)
+        )?,
+        single
+    );
+    let left = DeclarativeReadout::Cascade(vec![attention.clone(), memory.clone()]);
+    let right = parallel(DeclarativeReadout::Backbone, attention, 0.5);
+    let readout = parallel(left.clone(), right.clone(), 0.25);
+    let expected = model.evaluate_declarative_suffix(&tokens, 1, readout.clone())?;
+    assert_eq!(
+        expected,
+        model.evaluate_declarative_suffix(
+            &tokens,
+            1,
+            parallel(right.clone(), left.clone(), 0.75)
+        )?
+    );
+    assert_eq!(
+        model.evaluate_declarative_suffix(&tokens, 1, left.clone())?,
+        model.evaluate_declarative_suffix(
+            &tokens,
+            1,
+            parallel(left.clone(), right.clone(), 0.0)
+        )?
+    );
+    assert_eq!(
+        model.evaluate_declarative_batch(&[tokens.clone(), tokens.clone()], 1, readout)?,
+        vec![expected; 2]
+    );
+    assert!(
+        model
+            .evaluate_declarative_suffix(&tokens, 1, parallel(left, right, f32::NAN))
+            .is_err()
+    );
+
+    let too_deep = (0..64).fold(memory, |inner, _| DeclarativeReadout::Cascade(vec![inner]));
+    assert!(
+        model
+            .evaluate_declarative_suffix(&tokens, 1, too_deep)
+            .is_err()
+    );
+    Ok(())
+}

@@ -123,13 +123,13 @@ pub(super) fn append_attention<'a>(
     model: &super::SequenceModel<'a>,
     registry: &mut PortRegistry<'a, Box<dyn Error>>,
     chain: &mut Vec<PlanSpec>,
+    stage: usize,
 ) -> TokenResult<Option<PlanBudget>> {
     let width = model.width;
     options.validate(width)?;
     if options.mix == 0.0 || options.window.get() == 1 {
         return Ok(None);
     }
-    let stage = chain.len();
     let projection = format!("context/{stage}/attention_projection");
     let window = format!("context/{stage}/attention_window");
     let inputs = format!("context/{stage}/attention_inputs");

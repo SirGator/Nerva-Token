@@ -41,6 +41,13 @@ pub enum DeclarativeReadout {
     },
     /// Apply contexts in order, each with its own session state.
     Cascade(Vec<DeclarativeReadout>),
+    /// Evaluate both branches on the same features and interpolate their outputs.
+    /// The right output receives `right_weight`; both states advance each token.
+    Parallel {
+        left: Box<DeclarativeReadout>,
+        right: Box<DeclarativeReadout>,
+        right_weight: f32,
+    },
 }
 
 impl From<Option<MultiScaleReadout>> for DeclarativeReadout {
@@ -169,27 +176,16 @@ impl TokenModel {
             PlanSpec::Call("graph".into()),
             PlanSpec::Call("readout".into()),
         ];
-        let mut budget = PlanBudget {
-            calls: 2,
-            node_visits: 3,
+        let mut context = ContextBuilder {
+            model: &model,
+            registry: &mut registry,
+            budget: PlanBudget {
+                calls: 2,
+                node_visits: 3,
+            },
         };
-        let mut pending = vec![readout];
-        while let Some(stage) = pending.pop() {
-            if let DeclarativeReadout::Cascade(stages) = stage {
-                pending.extend(stages.into_iter().rev());
-                continue;
-            }
-            if let Some(cost) = append_context(stage, &model, &mut registry, &mut chain)? {
-                budget.calls = budget
-                    .calls
-                    .checked_add(cost.calls)
-                    .ok_or("context call budget overflows")?;
-                budget.node_visits = budget
-                    .node_visits
-                    .checked_add(cost.node_visits)
-                    .ok_or("context node budget overflows")?;
-            }
-        }
+        context.append(readout, &mut chain, 1)?;
+        let budget = context.budget;
 
         let plan = registry.compile_bounded::<Drive, Vec<f32>>(
             &PlanSpec::Sequence(chain),
@@ -200,22 +196,104 @@ impl TokenModel {
     }
 }
 
+struct ContextBuilder<'m, 'a> {
+    model: &'m SequenceModel<'a>,
+    registry: &'m mut PortRegistry<'a, Box<dyn Error>>,
+    budget: PlanBudget,
+}
+
+impl ContextBuilder<'_, '_> {
+    fn charge(&mut self, calls: usize, node_visits: usize) -> TokenResult<()> {
+        self.budget.calls = self
+            .budget
+            .calls
+            .checked_add(calls)
+            .ok_or("context call budget overflows")?;
+        self.budget.node_visits = self
+            .budget
+            .node_visits
+            .checked_add(node_visits)
+            .ok_or("context node budget overflows")?;
+        Ok(())
+    }
+
+    fn append(
+        &mut self,
+        readout: DeclarativeReadout,
+        chain: &mut Vec<PlanSpec>,
+        depth: usize,
+    ) -> TokenResult<()> {
+        // Bound recursion while expanding the Token configuration, before
+        // submitting its compiled form to the framework's own depth check.
+        if depth > 64 {
+            return Err("declarative context nesting exceeds 64 levels".into());
+        }
+        let stage = self.budget.node_visits;
+        match readout {
+            DeclarativeReadout::Cascade(stages) => {
+                for stage in stages {
+                    self.append(stage, chain, depth + 1)?;
+                }
+            }
+            DeclarativeReadout::Parallel {
+                left,
+                right,
+                right_weight,
+            } => {
+                if !(0.0..=1.0).contains(&right_weight) {
+                    return Err("parallel right weight must be finite and in [0, 1]".into());
+                }
+                self.charge(1, 1)?;
+                let mut branches = Vec::with_capacity(2);
+                for child in [left, right] {
+                    let mut nodes = Vec::new();
+                    self.append(*child, &mut nodes, depth + 1)?;
+                    if nodes.len() == 1 {
+                        branches.extend(nodes);
+                    } else {
+                        self.charge(0, 1)?;
+                        branches.push(PlanSpec::Sequence(nodes));
+                    }
+                }
+                let join = format!("context/{stage}/parallel_mix");
+                self.registry.register_join(
+                    join.clone(),
+                    move |left: &Vec<f32>, right: &Vec<f32>| {
+                        let mut output = left.clone();
+                        mix_associative_features(&mut output, right, right_weight);
+                        Ok(output)
+                    },
+                )?;
+                chain.push(PlanSpec::Parallel { branches, join });
+            }
+            leaf => {
+                if let Some(cost) = append_context(leaf, self.model, self.registry, chain, stage)? {
+                    self.charge(cost.calls, cost.node_visits)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 fn append_context<'a>(
     readout: DeclarativeReadout,
     model: &SequenceModel<'a>,
     registry: &mut PortRegistry<'a, Box<dyn Error>>,
     chain: &mut Vec<PlanSpec>,
+    stage: usize,
 ) -> TokenResult<Option<PlanBudget>> {
-    let stage = chain.len();
     let memory_name = format!("context/{stage}/memory");
     let mix_name = format!("context/{stage}/mix");
     let width = model.width;
     let (context, budget) = match readout {
         DeclarativeReadout::Attention { options, selection } => {
-            return attention::append_attention(options, selection, model, registry, chain);
+            return attention::append_attention(options, selection, model, registry, chain, stage);
         }
         DeclarativeReadout::Backbone => return Ok(None),
-        DeclarativeReadout::Cascade(_) => unreachable!("cascades are expanded before registration"),
+        DeclarativeReadout::Cascade(_) | DeclarativeReadout::Parallel { .. } => {
+            unreachable!("compound contexts are expanded before leaf registration")
+        }
         DeclarativeReadout::MultiScale(options) => {
             let memory = options.build(width)?;
             if options.mix == 0.0 {
