@@ -266,7 +266,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--train-context=N] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -275,6 +275,7 @@ fn main() -> TokenResult<()> {
     let mut train_memory = false;
     let mut backbone_rate = None;
     let mut training_context = CONTEXT;
+    let mut neurons = None;
     let mut reference_from = None;
     let mut resume_from = None;
     let mut extra_tests = Vec::new();
@@ -288,6 +289,8 @@ fn main() -> TokenResult<()> {
             bpe_merges = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--backbone-lr=") {
             backbone_rate = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--neurons=") {
+            neurons = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--train-context=") {
             training_context = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
@@ -371,7 +374,7 @@ fn main() -> TokenResult<()> {
     }
 
     let size = ModelSize {
-        neurons: 3072,
+        neurons: neurons.unwrap_or(3072),
         layers: 4,
         degree: 24,
         steps: 2,
@@ -412,6 +415,9 @@ fn main() -> TokenResult<()> {
         )?
         .into_model()
     };
+    if neurons.is_some_and(|count| count != model.execution().neuron_ids().len() as u64) {
+        return Err("neuron count does not match the loaded model".into());
+    }
     if train_memory {
         let offsets = model
             .execution()

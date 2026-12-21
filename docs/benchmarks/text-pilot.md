@@ -1197,3 +1197,61 @@ die Form einzelner Wörter. Ob die Fortsetzungen über
 längere Abschnitte semantisch zusammenhängen, bleibt offen.
 [Verluste je Buch](text-pilot-gutenberg-bpe128-loss.tsv) ·
 [Prompts und Fortsetzungen](text-pilot-gutenberg-bpe128-generation.tsv)
+
+### Subwords bei ähnlicher Parameterzahl
+
+Der Subword-Lauf wird mit `--neurons=1306` wiederholt,
+um seine Parameterzahl an das Zeichenmodell anzunähern.
+Alle übrigen Optionen des Prosaversuchs bleiben gleich,
+einschließlich der 128 Merge-Regeln, der 2.048 Updates
+und der drei Seeds. Der zusätzliche Lauf verwendet dieselben
+Trainingsfenster wie das größere Subword-Modell. Gegenüber
+dem Zeichenmodell unterscheiden sich weiterhin die
+Graphbreite und die Zeichenmenge je Kontext. Die Zahl
+der Kantenkandidaten bei zwei internen Schritten beträgt
+62.688 gegenüber 147.456 pro Token.
+
+| Konfiguration | NERVA-Koeffizienten | Transformer-Parameter |
+| --- | ---: | ---: |
+| Zeichen, 3.072 Neuronen | 146.014 | 145.967 |
+| Subwords, 3.072 Neuronen | 342.878 | 342.959 |
+| Subwords, 1.306 Neuronen | 145.969 | 146.095 |
+
+Die NERVA-Zählweise entspricht dem Feld
+`synapses_embedding_head` des Piloten. Die Differenz
+zwischen dem kleineren Subword-Modell und dem Zeichenmodell
+beträgt 45 Koeffizienten (0,031 %). Die drei neuen
+Läufe wurden parallel ausgeführt. Auswertung und
+freie Fortsetzungen verwenden dieselben Bücher, Prompts,
+Sampling-Seeds und die gleiche dekodierte Länge wie zuvor.
+
+| Konfiguration | NERVA-Test | Transformer-Test | Bigramm-Test |
+| --- | ---: | ---: | ---: |
+| Zeichen, 3.072 Neuronen | 2,2451 | 2,3955 | 2,3283 |
+| Subwords, 3.072 Neuronen | 2,0502 | 2,1811 | 1,8981 |
+| Subwords, 1.306 Neuronen | 2,0049 | 2,0370 | 1,8981 |
+
+Die Verluste sind Nats pro Zeichen über drei Seeds und
+31.996 Testzeichen je Seed. Das kleinere Subword-Modell
+erzielt bei jedem Seed einen niedrigeren mittleren
+Testverlust als das größere Subword-Modell. Dieser
+Vergleich gilt für das feste Updatebudget, dieselbe
+Lernrate und die angegebenen Graphgrößen. Der Verlust des
+geladenen kleineren Exports von Seed 17 stimmt auf
+beiden Testausschnitten mit dem Trainingslauf überein.
+
+| Konfiguration | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: |
+| Zeichen, 3.072 Neuronen | 361/1.123 | 313/5.490 |
+| Subwords, 3.072 Neuronen | 680/1.092 | 174/5.490 |
+| Subwords, 1.306 Neuronen | 648/1.085 | 170/5.490 |
+
+Beide Subword-Modelle schneiden bei den
+Generierungskennzahlen in allen drei Seeds besser ab als
+das Zeichenmodell. Im Mittel erreicht das kleinere
+Subword-Modell einen Anteil verschiedener bekannter
+Wörter von 59,7 %, gegenüber 62,3 % beim größeren Modell.
+Die beiden Subword-Modelle unterscheiden sich bei
+Wiederholungen in dieser Stichprobe um vier Vierergruppen.
+[Verluste je Buch](text-pilot-gutenberg-matched-loss.tsv) ·
+[Prompts und Fortsetzungen](text-pilot-gutenberg-matched-generation.tsv)
