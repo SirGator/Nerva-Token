@@ -960,3 +960,28 @@ target/release/examples/train_text --score-context-swaps "$MODEL" \
 ```
 
 [Einzelmessungen zum Kontexttausch](text-pilot-gutenberg-expanded-small-context-swaps.tsv)
+
+## Small mit drei Seeds bei Update 1.024
+
+Die drei exportierten Checkpoints verwenden
+262.144 Trainingsübergänge bis Update 512 und
+insgesamt 524.288 bis Update 1.024. Sie erhalten
+denselben Korpus, Tokenizer und dieselben
+Trainingsfenster. Die Modellgewichte beginnen
+mit unabhängigen Saaten.
+
+| Seed | Vollständige Validierung NERVA | Testbuch 55 NERVA | Testbuch 16 NERVA | Validierungsvorschau NERVA | Validierungsvorschau Transformer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 17 | 6,070075 | 5,982956 | 5,963256 | 6,069315 | 6,128299 |
+| 37 | 6,057103 | 5,951221 | 5,955077 | 6,055688 | 6,155521 |
+| 91 | 6,053213 | 5,948963 | 5,928598 | 6,051727 | 6,127837 |
+
+Alle drei NERVA-Exporte liegen auf beiden
+Testbüchern unter dem Bigramm-Verlust des
+erweiterten Korpus von 6,021248 und 6,101106.
+Auf der gemeinsamen Validierungsvorschau
+liegt NERVA jeweils vor der passend
+trainierten Transformer-Referenz. Die
+Testverluste der Transformer werden bei
+Update 4.096 verglichen. Dieser Zwischenstand
+misst keine Qualität freier Fortsetzungen.
