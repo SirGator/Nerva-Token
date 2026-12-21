@@ -1738,3 +1738,61 @@ keinen Nachweis für zuverlässige freie Fortsetzungen.
 [Freie Fortsetzungen](text-pilot-gutenberg-8192-generation.tsv) ·
 [Erstwortprüfung](text-pilot-gutenberg-8192-next-word.tsv) ·
 [Prüfsummen der Logs und Modellarchive](text-pilot-gutenberg-8192-artifacts.tsv)
+
+### Kontextkontrolle bei der Erstwortwahl
+
+Die 24 bereits bewerteten Wortpaare werden bei 4.096
+und 8.192 Updates erneut bewertet. Beide Kandidaten
+eines Paars bleiben gleich. Für jede Stelle verwenden
+wir ihren tatsächlichen Prompt und zum Vergleich alle
+elf anderen 48-Zeichen-Prompts aus demselben
+Buchausschnitt. Die Zahl der Prompt-Tokens kann dabei
+variieren. Innerhalb eines Kandidatenpaars erzwingt die
+Auswertung dieselbe Zahl von Suffix-Tokens und -Zeichen.
+Die Variante mit führendem Leerzeichen bewertet dieses
+als Teil des Suffixes.
+
+Die Marge ist der Verlust der Alternative minus der
+Verlust des Buchworts in Nats pro Suffix-Zeichen.
+Positive Werte begünstigen das Buchwort. Pro Modellseed
+und Wortpaar vergleichen wir die tatsächliche Marge mit
+dem Mittel der elf neu zugeordneten Kontexte. Die
+Kontrollen verwenden dieselben Prompts mehrfach und
+sind abhängige Messungen.
+
+| Updates | Leerzeichen | Marge Original | Marge andere Prompts | Differenz | Buchwort gewinnt im Original |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4.096 | Im Prompt | 0,0994 | 0,1255 | −0,0260 | 39/72 |
+| 4.096 | Vor dem Suffixwort | 0,1819 | 0,1388 | +0,0430 | 43/72 |
+| 8.192 | Im Prompt | −0,0595 | −0,0644 | +0,0049 | 33/72 |
+| 8.192 | Vor dem Suffixwort | 0,0784 | 0,0528 | +0,0256 | 42/72 |
+
+Mit führendem Leerzeichen liegt die mittlere Marge im
+Originalkontext bei 8.192 Updates in allen drei Seeds
+über den anderen Kontexten. Der Abstand bleibt klein.
+In 397 von 792 Einzelvergleichen übertrifft die Marge
+mit Originalprompt die Marge mit einem anderen Prompt.
+Das längere Training verbessert den allgemeinen
+Testverlust, während die mittlere Marge bei den
+Originalprompts in beiden Leerzeichenvarianten sinkt.
+Die beobachtete Paarpräferenz hängt somit auch von der
+Wortgrenze und vom jeweiligen Kandidatenpaar ab.
+
+Beim freien Sampling mit erhaltenem Leerzeichen am
+Promptende und passendem Präfix des ersten Tokens
+treffen beide Budgets **3 von 216** ersten Buchwörtern.
+Die reguläre Variante erreichte zuvor an beiden
+Budgets **0 von 216**. Die Präfixbehandlung erzielt
+einzelne zusätzliche Treffer, und auch mit ihr zeigt
+das längere Training hier keinen beobachteten Gewinn.
+Die Messung verwendet dieselben Modell- und
+Sampling-Seeds wie der vorangehende Vergleich.
+
+```sh
+python3 docs/benchmarks/tools/prose_word_context.py "$CORPUS" \
+  target/release/examples/train_text target/release/examples/compare_decoding docs/benchmarks
+```
+
+[Wortpaare und Offsets](text-pilot-gutenberg-word-context-cases.tsv) ·
+[Kontextvergleich](text-pilot-gutenberg-word-context.tsv) ·
+[Sampling an der Wortgrenze](text-pilot-gutenberg-word-context-sampling.tsv)
