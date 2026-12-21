@@ -34,3 +34,36 @@ Präfix-Wiederverwendung überein. Das Modell ist untrainiert. Der
 zusätzliche Loss in den Rohdaten stammt aus synthetischen Testsequenzen
 und dient der Diagnose von Verhaltensänderungen. Die Messung erlaubt
 keine Aussage über die Sprachqualität trainierter Modelle.
+
+## Auswertung nach Training auf einer Kopieraufgabe
+
+```sh
+cargo run --release --locked --example halting_copy > halting-copy.csv
+```
+
+Der CPU-Lauf nutzt 81 deterministisch gemischte Kopiersequenzen pro
+Verzögerung. Die Aufteilung umfasst 54 Trainings-, 12 Validierungs-
+und 15 Testsequenzen. Drei Seeds trainieren je Verzögerung ein Modell
+mit 32 Neuronen und fester Tiefe vier für 20 Epochen. Die Modelle
+lernen die Gewichte und Retentionen gemeinsam aus dem Fehler der
+vier vorherzusagenden Nutzsymbole. Alle Halteregeln verwenden
+dieselben trainierten Parameter. Aus Toleranzen 0,01, 0,05 und 0,1
+wird die höchste gewählt, deren mittlerer Validierungsverlust
+höchstens 0,02 über der festen Tiefe liegt und deren Trefferzahl
+mindestens gleich hoch ist. Auf dem Testsplit werden nur die feste
+Tiefe und die auf der Validierung gewählte Regel ausgewertet.
+[Rohdaten](halting-copy.csv)
+
+| Verzögerung | Regel | Mittlerer Testverlust | Testtreffer | Mediane Laufzeit |
+| ---: | --- | ---: | ---: | ---: |
+| 4 | Feste Tiefe | 1,1304 | 45/180 | 716 µs |
+| 4 | Toleranz 0,01 | 1,1300 | 45/180 | 511 µs |
+| 16 | Feste Tiefe | 1,1274 | 45/180 | 1.591 µs |
+| 16 | Toleranz 0,1 | 1,1234 | 45/180 | 649 µs |
+
+Je Seed wurde die Laufzeit eines gepackten Aufrufs aufgezeichnet.
+Die Modelle erreichen auf dem Testsplit 25 % und bleiben damit unter
+der Erwartung von rund 33 % beim gleichverteilten Raten unter den
+drei Nutzsymbolen. Die schnelleren Auswertungen zeigen für diese
+Modelle keinen beobachteten Verlust an Treffern. Ob der Befund für
+Modelle gilt, die tatsächlich kopieren gelernt haben, bleibt offen.
