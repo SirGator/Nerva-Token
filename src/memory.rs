@@ -13,6 +13,31 @@ pub struct MultiScaleReadout {
     pub mix: f32,
 }
 
+impl MultiScaleReadout {
+    pub(crate) fn build(&self, width: usize) -> TokenResult<MultiScaleMemory> {
+        if !(0.0..=1.0).contains(&self.mix) {
+            return Err("memory readout mix must be finite and in [0, 1]".into());
+        }
+        let width =
+            NonZeroUsize::new(width).ok_or("memory readout requires a nonzero feature width")?;
+        Ok(MultiScaleMemory::new(width, self.retentions.clone())?)
+    }
+}
+
+pub(crate) fn mix_features(features: &mut [f32], bank: &MemoryState, mix: f32, scales: usize) {
+    let width = features.len();
+    let mix = f64::from(mix);
+    for (index, feature) in features.iter_mut().enumerate() {
+        let context = bank
+            .as_ref()
+            .chunks_exact(width)
+            .map(|row| f64::from(row[index]))
+            .sum::<f64>()
+            / scales as f64;
+        *feature = ((1.0 - mix) * f64::from(*feature) + mix * context) as f32;
+    }
+}
+
 /// A causal Token session with a fixed-size context state. It borrows the
 /// model exclusively, so its training configuration cannot change mid-run.
 pub struct TokenMemorySession<'a> {
@@ -28,12 +53,7 @@ impl TokenModel {
         &mut self,
         options: MultiScaleReadout,
     ) -> TokenResult<TokenMemorySession<'_>> {
-        if !(0.0..=1.0).contains(&options.mix) {
-            return Err("memory readout mix must be finite and in [0, 1]".into());
-        }
-        let width = NonZeroUsize::new(self.config().readout_width)
-            .ok_or("memory readout requires a nonzero feature width")?;
-        let memory = MultiScaleMemory::new(width, options.retentions)?;
+        let memory = options.build(self.config().readout_width)?;
         let state = memory.initial_state()?;
         self.reset_state()?;
         Ok(TokenMemorySession {
@@ -83,18 +103,12 @@ impl TokenMemorySession<'_> {
         }
 
         let (output, next) = self.memory.transition(&step.features, &self.state)?;
-        let rows = output.as_ref();
-        let width = self.memory.width().get();
-        let mix = f64::from(self.mix);
-        let scales = self.memory.retentions().len() as f64;
-        for (index, feature) in step.features.iter_mut().enumerate() {
-            let context = rows
-                .chunks_exact(width)
-                .map(|row| f64::from(row[index]))
-                .sum::<f64>()
-                / scales;
-            *feature = ((1.0 - mix) * f64::from(*feature) + mix * context) as f32;
-        }
+        mix_features(
+            &mut step.features,
+            &output,
+            self.mix,
+            self.memory.retentions().len(),
+        );
         step.logits = self.model.project_readout_features(&step.features)?;
         self.state = next;
         Ok(step)

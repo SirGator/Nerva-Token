@@ -1,0 +1,268 @@
+use super::*;
+use crate::{MultiScaleReadout, memory::mix_features};
+use nerva::framework::mechanism::{ExecutionMode, Mechanism, MultiScaleGradients, RecurrentTape};
+
+impl TokenModel {
+    /// Train the vocabulary projection and the shared memory retentions on
+    /// next-token loss. The embedding, backbone and topology are frozen.
+    /// Each sequence starts from zero memory and must fit the tape budget.
+    pub fn train_readout_with_memory(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut MultiScaleReadout,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+    ) -> TokenResult<SequenceReport> {
+        if self.inference || self.quantized.is_some() {
+            return Err("memory readout training requires a trainable unquantized model".into());
+        }
+        if sequences.is_empty() {
+            return Err("a batch needs at least one sequence".into());
+        }
+        for sequence in sequences {
+            self.validate_sequence(sequence)?;
+            if sequence.len() - 1 > step_limit.get() {
+                return Err("memory training sequence exceeds the tape budget".into());
+            }
+        }
+
+        let memory = options.build(self.config.readout_width)?;
+        let factor = self
+            .phase_settings()
+            .map_or(1.0, |settings| settings.learning_rate_factor);
+        let head_rate = self.config.head_learning_rate * factor;
+        if !head_rate.is_finite() {
+            return Err("scaled head learning rate must be finite".into());
+        }
+        let retention_optimizer = if options.mix != 0.0 && factor > 0.0 {
+            Some(Sgd::new(retention_optimizer.learning_rate * factor)?)
+        } else {
+            None
+        };
+        let scales = memory.retentions().len();
+        let mut batch = Batch::new(0, self.host_parameters(), 0);
+        let mut report = SequenceReport {
+            tokens: 0,
+            loss: 0.0,
+            spikes: 0,
+        };
+        let mut retention_gradients = Vec::new();
+
+        for sequence in sequences {
+            self.reset_state()?;
+            let mut steps = Vec::with_capacity(sequence.len() - 1);
+            for &token in &sequence[..sequence.len() - 1] {
+                steps.push(self.forward(token)?);
+            }
+            let features = steps
+                .iter()
+                .map(|step| step.features.as_slice())
+                .collect::<Vec<_>>();
+            let tape = if options.mix == 0.0 {
+                None
+            } else {
+                Some(RecurrentTape::record(
+                    &memory,
+                    &features,
+                    memory.initial_state()?,
+                    ExecutionMode::Research,
+                    step_limit.get(),
+                )?)
+            };
+            let mut cotangents = Vec::new();
+            for (index, (step, &target)) in steps.iter().zip(&sequence[1..]).enumerate() {
+                let (model, execution) = self.sequence_parts();
+                let mut readout = step.clone();
+                if let Some(tape) = &tape {
+                    mix_features(
+                        &mut readout.features,
+                        &tape.outputs()[index],
+                        options.mix,
+                        scales,
+                    );
+                    readout.logits = model.readout_logits(&readout.features)?;
+                }
+                let delta = model.accumulate_head_gradients(
+                    &mut batch,
+                    &mut report,
+                    &readout,
+                    target,
+                    step.steps as usize,
+                    execution.edges().rows(),
+                );
+                if retention_optimizer.is_some() {
+                    let mut seed = model.head_feature_seed(&delta);
+                    for value in &mut seed {
+                        *value *= options.mix / scales as f32;
+                    }
+                    cotangents.push(seed.repeat(scales));
+                }
+            }
+
+            if let (Some(tape), Some(_)) = (tape, retention_optimizer) {
+                let terminal = vec![0.0; tape.final_state().as_ref().len()];
+                retention_gradients.extend(tape.backward(&cotangents, &terminal)?.into_iter().map(
+                    |gradient| MultiScaleGradients {
+                        retentions: gradient.retentions,
+                        input: Vec::new(),
+                        previous_state: Vec::new(),
+                    },
+                ));
+            }
+        }
+
+        let inverse_tokens = 1.0 / report.tokens as f32;
+        report.loss *= inverse_tokens;
+        batch.host.scale(inverse_tokens);
+        batch.host.clip_global_norm(self.config.gradient_clip);
+        let next_memory = retention_optimizer
+            .map(|optimizer| {
+                for step in &mut retention_gradients {
+                    for value in &mut step.retentions {
+                        *value *= inverse_tokens;
+                    }
+                }
+                optimizer.update_multi_scale_memory(&memory, &retention_gradients)
+            })
+            .transpose()?;
+
+        if head_rate > 0.0 {
+            let count = self.host_parameters();
+            let mut parameters = ParameterBuffers::from_values(self.host_values(), count);
+            let mut optimizer = self.host_optimizer.clone();
+            optimizer.learning_rate = head_rate;
+            let mut plastic = vec![true; count];
+            plastic[..self.embedding.len()].fill(false);
+            optimizer.step_masked(&mut parameters, &batch.host, &plastic)?;
+            if !parameters.values().iter().all(|value| value.is_finite()) {
+                return Err("memory readout parameter update is nonfinite".into());
+            }
+            optimizer.learning_rate = self.config.head_learning_rate;
+            let head_start = self.embedding.len();
+            let bias_start = head_start + self.head.len();
+            self.head
+                .copy_from_slice(&parameters.values()[head_start..bias_start]);
+            self.head_bias
+                .copy_from_slice(&parameters.values()[bias_start..count]);
+            self.host_optimizer = optimizer;
+        }
+        if let Some(next) = next_memory {
+            options.retentions = next.retentions().to_vec();
+        }
+        if let Some(progress) = &mut self.phase {
+            progress.updates = progress.updates.saturating_add(batch.updates);
+        }
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_training_updates_readout_and_retention_but_keeps_backbone_frozen() -> TokenResult<()>
+    {
+        let config = TokenConfig {
+            seed: 7,
+            ..TokenConfig::default()
+        };
+        let mut model = TokenModel::new(8, config)?;
+        let sequences = [vec![1, 2, 1, 2, 1]];
+        let mut options = MultiScaleReadout {
+            mix: 0.6,
+            retentions: vec![0.25, 0.75],
+        };
+        let original_retention = options.retentions.clone();
+        let original_head = model.head.clone();
+        let original_embedding = model.embedding.clone();
+        let optimizer = || {
+            ParameterBuffers::from_execution(
+                model.execution.network(),
+                model.execution.edges(),
+                &model.routing,
+            )
+        };
+        let original_graph = optimizer()?;
+        let initial_loss = model
+            .evaluate_with_memory(&sequences[0], options.clone())?
+            .loss;
+        let rate = Sgd::new(0.1)?;
+        assert!(
+            model
+                .train_readout_with_memory(&sequences, &mut options, rate, NonZeroUsize::MIN)
+                .is_err()
+        );
+        assert_eq!(model.head, original_head);
+        assert_eq!(options.retentions, original_retention);
+
+        let limit = NonZeroUsize::new(4).unwrap();
+        for _ in 0..8 {
+            model.train_readout_with_memory(&sequences, &mut options, rate, limit)?;
+        }
+        let final_loss = model
+            .evaluate_with_memory(&sequences[0], options.clone())?
+            .loss;
+        assert!(final_loss < initial_loss);
+        assert_ne!(model.head, original_head);
+        assert_ne!(options.retentions, original_retention);
+        assert!(
+            options
+                .retentions
+                .iter()
+                .all(|value| (0.0..=1.0).contains(value))
+        );
+        assert_eq!(model.embedding, original_embedding);
+        assert_eq!(
+            original_graph,
+            ParameterBuffers::from_execution(
+                model.execution.network(),
+                model.execution.edges(),
+                &model.routing
+            )?
+        );
+        assert!(
+            model.host_optimizer.parameter_updates()[..model.embedding.len()]
+                .iter()
+                .all(|count| *count == 0)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn token_loss_retention_gradient_matches_centered_differences() -> TokenResult<()> {
+        let mut model = TokenModel::new(8, TokenConfig::default())?;
+        let sequence = vec![1, 2, 1, 2, 1];
+        let mut options = MultiScaleReadout {
+            mix: 0.6,
+            retentions: vec![0.25, 0.75],
+        };
+        let mut expected = Vec::new();
+        let delta = 0.002;
+        for index in 0..options.retentions.len() {
+            let mut plus = options.clone();
+            let mut minus = options.clone();
+            plus.retentions[index] += delta;
+            minus.retentions[index] -= delta;
+            let plus = model.evaluate_with_memory(&sequence, plus)?.loss;
+            let minus = model.evaluate_with_memory(&sequence, minus)?.loss;
+            expected.push((plus - minus) / (2.0 * delta));
+        }
+        let previous = options.retentions.clone();
+        let rate = Sgd::new(0.1)?;
+        model.train_readout_with_memory(
+            &[sequence],
+            &mut options,
+            rate,
+            NonZeroUsize::new(4).unwrap(),
+        )?;
+        for ((old, &new), numeric) in previous.into_iter().zip(&options.retentions).zip(expected) {
+            let analytic = (old - new) / rate.learning_rate;
+            assert!(
+                (analytic - numeric).abs() < 0.0002,
+                "{analytic} != {numeric}"
+            );
+        }
+        Ok(())
+    }
+}
