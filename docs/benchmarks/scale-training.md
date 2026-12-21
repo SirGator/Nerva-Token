@@ -722,3 +722,30 @@ erst einen kleinen Unterschied bei den
 beobachteten Generierungswerten.
 
 [Generierte Fortsetzungen bei Update 1.536](text-pilot-gutenberg-expanded-small-update-1536-generation.tsv)
+
+## Kalibrierter Transformer nach 128 Updates
+
+Die Referenz mit 20.002.816 Parametern, Lernrate
+0,0003 und Seed 17 absolvierte dieselben 32.768
+Zielübergänge wie NERVA Large. Die Testdateien
+enthalten 3.961 beziehungsweise 4.096 Vorhersagen.
+
+| Modell | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: |
+| NERVA Large, Head-Lernrate 0,0002 | 7,789307 | 7,701613 |
+| Transformer, Lernrate 0,0003 | 7,670663 | 7,595944 |
+| Bigramm | 6,797657 | 6,840410 |
+
+Die Verluste sind Nats pro Token. Der kalibrierte
+Transformer liegt auf beiden Büchern vor NERVA.
+Beide neuronalen Modelle liegen beim kurzen
+Trainingsbudget über dem Bigramm-Verlust. Die
+Bigramm-Häufigkeiten wurden aus dem gesamten
+Trainingskorpus gezählt und bilden eine Referenz
+mit anderem Trainingsverfahren und Datenbudget.
+
+Eine weitere Transformer-Referenz verwendet
+dieselbe Lernrate und dieselben Fenster wie
+der bisherige Transformer-Lauf. Sie trainiert
+bis Update 1.024 und ermöglicht den Vergleich
+mit NERVA bei 262.144 Trainingsübergängen.
