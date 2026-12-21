@@ -630,6 +630,10 @@ fn branched_generation_matches_replayed_prompts_with_noise_and_memory() -> Token
         assert_eq!(generated, packed);
         let waves = prefix.len() + 4 + count;
         let transitions = prefix.len() + 9 + suffixes.len() * count;
+        assert_eq!(profile.output_projections, suffixes.len() * count);
+        if count == 0 {
+            assert!(profile.output_projection_time.is_zero());
+        }
         assert_eq!(profile.token_waves, waves);
         assert_eq!(profile.token_transitions, transitions);
         assert_eq!(profile.lane_iterations, (transitions * 4) as u64);

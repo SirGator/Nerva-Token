@@ -5,7 +5,7 @@ use nerva::{
     framework::mechanism::{ExecutionMode, PlanBudget, PlanSpec, PortRegistry},
     runtime::iterative::{HaltingMode, InferenceReport, IterativeExecution},
 };
-use std::error::Error;
+use std::{error::Error, time::{Duration, Instant}};
 
 /// Work observed during packed generation, including the shared prefix.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,6 +20,12 @@ pub struct PackedGenerationProfile {
     pub packed_iterations: u64,
     /// Largest number of active lanes submitted in a single wave.
     pub peak_active_lanes: usize,
+    /// Elapsed time in packed backbone transitions and feature preparation.
+    pub backbone_time: Duration,
+    /// Elapsed time computing vocabulary logits on the host.
+    pub output_projection_time: Duration,
+    /// Number of vocabulary projections evaluated.
+    pub output_projections: usize,
 }
 
 impl PackedGenerationProfile {
@@ -189,7 +195,7 @@ impl TokenModel {
             .run(features)
             .map_err(|error| error.to_string())?;
         let prefix_logits = if count > 0 && suffixes.iter().any(Vec::is_empty) {
-            model.readout_logits(&prefix_readout)?
+            model.profiled_readout_logits(&prefix_readout, profile.as_deref_mut())?
         } else {
             Vec::new()
         };
@@ -235,7 +241,7 @@ impl TokenModel {
                     lanes.swap_remove(lane);
                 } else if position >= suffixes[*index].len() {
                     // The next token is generated. Forced prompt tokens need only recurrent state.
-                    *logits = model.readout_logits(&mixed)?;
+                    *logits = model.profiled_readout_logits(&mixed, profile.as_deref_mut())?;
                 }
             }
         }
@@ -281,6 +287,21 @@ fn packed_context<'a>(
 }
 
 impl SequenceModel<'_> {
+    fn profiled_readout_logits(
+        &self,
+        features: &[f32],
+        profile: Option<&mut PackedGenerationProfile>,
+    ) -> TokenResult<Vec<f32>> {
+        let Some(profile) = profile else {
+            return self.readout_logits(features);
+        };
+        let start = Instant::now();
+        let logits = self.readout_logits(features)?;
+        profile.output_projections += 1;
+        profile.output_projection_time += start.elapsed();
+        Ok(logits)
+    }
+
     fn packed_wave(
         &self,
         lanes: &mut [IterativeExecution],
@@ -288,16 +309,19 @@ impl SequenceModel<'_> {
         backend: &mut dyn ComputeBackend,
         profile: Option<&mut PackedGenerationProfile>,
     ) -> TokenResult<Vec<f32>> {
+        let started = profile.as_ref().map(|_| Instant::now());
         let inputs = tokens
             .into_iter()
             .map(|token| self.token_input(token))
             .collect::<TokenResult<Vec<_>>>()?;
         let reports = IterativeExecution::run_inference_batch(lanes, &inputs, backend)?;
-        if let Some(profile) = profile {
+        let raw = self.gather_readout(lanes.iter().map(IterativeExecution::outputs));
+        let features = self.normalize_readout_rows(&raw)?;
+        if let (Some(profile), Some(started)) = (profile, started) {
+            profile.backbone_time += started.elapsed();
             profile.record(&reports);
         }
-        let raw = self.gather_readout(lanes.iter().map(IterativeExecution::outputs));
-        self.normalize_readout_rows(&raw)
+        Ok(features)
     }
 
     /// Visit token features in waves, retaining each active lane's original
@@ -362,6 +386,7 @@ mod tests {
                 lane_iterations: 10,
                 packed_iterations: 7,
                 peak_active_lanes: 3,
+                ..PackedGenerationProfile::default()
             }
         );
     }

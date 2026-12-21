@@ -89,15 +89,17 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
 
     let [path, document, flags @ ..] = args else {
         return Err(
-            "usage: train_text --profile-cuda-generate MODEL TEST [--expanded-synapses] [--sliding-prompts]".into(),
+            "usage: train_text --profile-cuda-generate MODEL TEST [--expanded-synapses] [--sliding-prompts] [--component-times]".into(),
         );
     };
     let mut expanded = false;
     let mut sliding = false;
+    let mut component_times = false;
     for flag in flags {
         match flag.as_str() {
             "--expanded-synapses" => expanded = true,
             "--sliding-prompts" => sliding = true,
+            "--component-times" => component_times = true,
             _ => return Err(format!("unknown generation profile option {flag}").into()),
         }
     }
@@ -132,12 +134,25 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
         eprintln!("profile_prompt={prompt:?} text={:?}", tokenizer.decode(&prompt)?);
     }
     let expected_length = PROMPT_TOKENS + NEW_TOKENS;
-    let run = |model: &mut TokenModel, lanes: usize| -> TokenResult<Vec<Vec<usize>>> {
+    let run = |model: &mut TokenModel, lanes: usize| -> TokenResult<_> {
         let mut results = Vec::with_capacity(suffixes.len());
+        let mut work = [0.0; 2];
+        let mut projections = 0;
         for batch in suffixes.chunks(lanes) {
-            results.extend(
-                model.greedy_declarative_branches_packed(&prefix, batch, NEW_TOKENS, None)?,
-            );
+            if component_times {
+                let (continuations, profile) = model.greedy_declarative_branches_packed_profiled(
+                    &prefix, batch, NEW_TOKENS, None,
+                )?;
+                results.extend(continuations);
+                work[0] += profile.backbone_time.as_secs_f64();
+                work[1] += profile.output_projection_time.as_secs_f64();
+                projections += profile.output_projections;
+            } else {
+                results.extend(model.greedy_declarative_branches_packed(&prefix, batch, NEW_TOKENS, None)?);
+            }
+        }
+        if component_times && projections != suffixes.len() * NEW_TOKENS {
+            return Err("profile recorded a different number of vocabulary projections".into());
         }
         if results.len() != suffixes.len()
             || results.iter().zip(&suffixes).any(|(result, suffix)| {
@@ -148,14 +163,14 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
         {
             return Err("generation did not return every prompt and its full continuation".into());
         }
-        Ok(results)
+        Ok((results, work))
     };
     let mut backends = [("cpu", &mut cpu), ("cuda", &mut gpu)];
     let reference = if expanded {
         let (mut compact, _) = load_exported_model(path)?;
-        run(&mut compact, 1)?
+        run(&mut compact, 1)?.0
     } else {
-        run(backends[0].1, 1)?
+        run(backends[0].1, 1)?.0
     };
     let generated = REQUESTS * NEW_TOKENS;
     println!(
@@ -163,6 +178,7 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     );
     for lanes in [1, 4, REQUESTS] {
         let mut times = [[0.0; 2]; TRIALS];
+        let mut components = [[[0.0; 2]; 2]; TRIALS];
         let mut token_deltas = [0; 2];
         let mut request_deltas = [0; 2];
         for (_, model) in &mut backends {
@@ -172,8 +188,9 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
             for offset in 0..backends.len() {
                 let index = (trial + offset) % backends.len();
                 let start = Instant::now();
-                let actual = run(backends[index].1, lanes)?;
+                let (actual, work) = run(backends[index].1, lanes)?;
                 elapsed[index] = start.elapsed().as_secs_f64();
+                components[trial][index] = work;
                 request_deltas[index] = request_deltas[index].max(
                     actual
                         .iter()
@@ -195,6 +212,17 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
             let mut timings = times.map(|trial| trial[index]);
             timings.sort_by(f64::total_cmp);
             let elapsed = timings[TRIALS / 2];
+            if component_times {
+                let median = |component| {
+                    let mut values = components.map(|trial| trial[index][component]);
+                    values.sort_by(f64::total_cmp);
+                    values[TRIALS / 2] * 1_000.0
+                };
+                eprintln!(
+                    "components lanes={lanes} backend={backend} backbone_ms={:.3} vocabulary_projection_ms={:.3}",
+                    median(0), median(1)
+                );
+            }
             println!(
                 "{lanes}\t{backend}\t{REQUESTS}\t{PROMPT_TOKENS}\t{generated}\t{:.3}\t{:.2}\t{:.3}\t{:.3}\t{}\t{}\t{amplitude_bytes}",
                 elapsed * 1_000.0,

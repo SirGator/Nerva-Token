@@ -1863,3 +1863,13 @@ Unterschied der End-to-End-Zeiten motiviert
 eine getrennte Messung der Backbone-Schritte
 und der Vokabularprojektion.
 [Alle Spurzahlen, Laufzeiten und Modellprüfsummen](text-pilot-gutenberg-three-scale-inference.tsv)
+
+Die optionale Profilansicht `--component-times`
+zeichnet zusätzlich die Zeitanteile für gepackte
+Backbone-Wellen einschließlich Eingabe- und
+Merkmalsaufbereitung sowie für die
+Vokabularprojektion auf dem Host auf. Jede
+Profilkonfiguration prüft, dass exakt eine
+Vokabularprojektion pro erzeugtem Token
+anfällt. Die Komponentenmessung läuft
+getrennt vom unveränderten Durchsatzprofil.
