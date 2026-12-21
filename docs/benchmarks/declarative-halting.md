@@ -160,3 +160,35 @@ Mit Positionshinweis und adaptiver Halteregel gewinnt der richtige
 Key dennoch bei sämtlichen gemessenen Abfragen strikt.
 [Rohdaten ohne Hinweis](halting-copy-margin-attention.csv)
 [Rohdaten mit Hinweis](halting-copy-margin-attention-prior.csv)
+
+## Kontrolle mit konstanter verkürzter Tiefe
+
+```sh
+cargo run --release --locked --example halting_copy -- --attention-prior --depth-ablation > halting-copy-constant-depth.csv
+```
+
+Der Zusatzlauf verwendet dieselben trainierten Positionshinweis-Modelle
+und ergänzt konstante Tiefen von eins bis drei. Der Budget-Halter
+stoppt nach dem konfigurierten Minimum bei Updatebudget null. Damit
+bleibt das Modelllimit vier erhalten, während die ausgeführte Tiefe
+konstant ist. Auf der Validierung wird die kürzeste feste Tiefe nach
+demselben Qualitätskriterium wie beim adaptiven Kandidaten gewählt.
+Die Tiefen eins und zwei verfehlen das Kriterium bei beiden
+Verzögerungen. Die Iterationszahlen stammen aus der separaten
+seriellen Host-Diagnose und zählen auch den Prompt.
+
+| Verzögerung | Regel | Mittlerer Testverlust | Exakte freie Kopien | Interne Schritte |
+| ---: | --- | ---: | ---: | ---: |
+| 4 | Konstant vier | 0,0855 | 41/45 | 2.160 |
+| 4 | Konstant drei | 0,0382 | 45/45 | 1.620 |
+| 4 | Adaptiv | 0,0373 | 45/45 | 1.193 |
+| 16 | Konstant vier | 0,0855 | 41/45 | 4.320 |
+| 16 | Konstant drei | 0,0382 | 45/45 | 3.240 |
+| 16 | Adaptiv | 0,0373 | 45/45 | 1.733 |
+
+Die konstant verkürzte Tiefe erreicht dieselbe Anzahl vollständiger
+Kopien wie die adaptive Regel. Die adaptive Regel benötigt gegenüber
+drei Schritten pro Token rund 26 % beziehungsweise 47 % weniger
+interne Schritte. Der Vergleich gilt für positionsgestützten
+Abruf und diese beiden Testverzögerungen.
+[Rohdaten](halting-copy-constant-depth.csv)

@@ -74,30 +74,46 @@ fn generate(
     Ok(result)
 }
 
-fn bias_margins(
+#[derive(Clone, Copy)]
+struct AttentionDiagnostics {
+    min_bias_margin: f64,
+    min_score_gap: f64,
+    queries: usize,
+    iterations: u64,
+    tokens: usize,
+}
+
+fn diagnose_attention(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
     start: usize,
     options: AttentionReadout,
-) -> TokenResult<(f64, f64, usize)> {
-    let mut min_bias_margin = f64::INFINITY;
-    let mut min_score_gap = f64::INFINITY;
-    let mut queries = 0;
+) -> TokenResult<AttentionDiagnostics> {
+    let mut result = AttentionDiagnostics {
+        min_bias_margin: f64::INFINITY,
+        min_score_gap: f64::INFINITY,
+        queries: 0,
+        iterations: 0,
+        tokens: 0,
+    };
     for sequence in sequences {
         let mut session = model.top_k_attention_session(options, NonZeroUsize::MIN)?;
         for (position, &token) in sequence[..sequence.len() - 1].iter().enumerate() {
-            if position < start {
-                session.forward(token)?;
-                continue;
-            }
-            let (_, margin) = session.forward_with_host_attention_margin(token, start)?;
-            let margin = margin.ok_or("copy source has no score margin")?;
-            min_bias_margin = min_bias_margin.min(margin.bias_only_margin());
-            min_score_gap = min_score_gap.min(margin.min_score_gap);
-            queries += 1;
+            let step = if position < start {
+                session.forward(token)?
+            } else {
+                let (step, margin) = session.forward_with_host_attention_margin(token, start)?;
+                let margin = margin.ok_or("copy source has no score margin")?;
+                result.min_bias_margin = result.min_bias_margin.min(margin.bias_only_margin());
+                result.min_score_gap = result.min_score_gap.min(margin.min_score_gap);
+                result.queries += 1;
+                step
+            };
+            result.iterations += u64::from(step.steps);
+            result.tokens += 1;
         }
     }
-    Ok((min_bias_margin, min_score_gap, queries))
+    Ok(result)
 }
 
 fn print_score(
@@ -107,29 +123,42 @@ fn print_score(
     policy: &str,
     result: Score,
     generated: Option<GeneratedScore>,
-    margins: Option<(f64, f64, usize)>,
+    margins: Option<AttentionDiagnostics>,
 ) {
     let (exact, correct) = generated.map_or_else(
         || (String::new(), String::new()),
         |score| (score.exact.to_string(), score.correct.to_string()),
     );
-    let (bias_gap, score_gap, queries) = margins.map_or_else(
-        || (String::new(), String::new(), String::new()),
-        |(bias, score, count)| (bias.to_string(), score.to_string(), count.to_string()),
+    let diagnostics = margins.map_or_else(
+        || ",,,,".to_owned(),
+        |report| {
+            format!(
+                "{},{},{},{},{}",
+                report.min_bias_margin,
+                report.min_score_gap,
+                report.queries,
+                report.iterations,
+                report.tokens
+            )
+        },
     );
     println!(
-        "{delay},{seed},{split},{policy},{},{},{},{},{exact},{correct},{bias_gap},{score_gap},{queries}",
+        "{delay},{seed},{split},{policy},{},{},{},{},{exact},{correct},{diagnostics}",
         result.loss, result.correct, result.tokens, result.micros,
     );
 }
 
 fn main() -> TokenResult<()> {
-    let attention_prior = match std::env::args().nth(1).as_deref() {
-        None => None,
-        Some("--attention") => Some(0.0),
-        Some("--attention-prior") => Some(8.0),
-        Some(_) => return Err("expected --attention, --attention-prior or no argument".into()),
-    };
+    let mut attention_prior = None;
+    let mut depth_ablation = false;
+    for argument in std::env::args().skip(1) {
+        match argument.as_str() {
+            "--attention" => attention_prior = Some(0.0),
+            "--attention-prior" => attention_prior = Some(8.0),
+            "--depth-ablation" => depth_ablation = true,
+            _ => return Err(format!("unknown benchmark option {argument}").into()),
+        }
+    }
     let memory = MultiScaleReadout {
         retentions: vec![0.75, 0.99],
         mix: 0.35,
@@ -141,8 +170,17 @@ fn main() -> TokenResult<()> {
             HaltingConfig::convergence(1, MAX_STEPS, tolerance),
         )
     }));
+    let adaptive_end = policies.len();
+    if depth_ablation {
+        policies.extend((1..MAX_STEPS).map(|steps| {
+            (
+                format!("constant-{steps}"),
+                HaltingConfig::budget(steps, MAX_STEPS, 0),
+            )
+        }));
+    }
     println!(
-        "delay,seed,split,policy,loss,correct,tokens,micros,generated_exact,generated_correct,min_bias_margin,min_score_gap,margin_queries"
+        "delay,seed,split,policy,loss,correct,tokens,micros,generated_exact,generated_correct,min_bias_margin,min_score_gap,margin_queries,diagnostic_iterations,diagnostic_tokens"
     );
     for delay in [4, 16] {
         let data = shuffled_copy_sequences(delay);
@@ -220,16 +258,22 @@ fn main() -> TokenResult<()> {
             models.push((seed, model, readout));
         }
         let fixed = validation[0];
-        let selected = validation
+        let eligible = |&(loss, correct): &(f64, usize)| {
+            loss <= fixed.0 + 0.02 * SEEDS.len() as f64 && correct >= fixed.1
+        };
+        let adaptive = validation[..adaptive_end]
             .iter()
-            .rposition(|&(loss, correct)| {
-                loss <= fixed.0 + 0.02 * SEEDS.len() as f64 && correct >= fixed.1
-            })
+            .rposition(eligible)
             .expect("fixed is always eligible");
+        let constant = validation[adaptive_end..]
+            .iter()
+            .position(eligible)
+            .map(|index| &policies[adaptive_end + index]);
         for (seed, mut model, readout) in models {
             for (name, policy) in [&policies[0]]
                 .into_iter()
-                .chain((selected != 0).then_some(&policies[selected]))
+                .chain((adaptive != 0).then_some(&policies[adaptive]))
+                .chain(constant)
             {
                 let report = score(
                     &mut model,
@@ -240,7 +284,7 @@ fn main() -> TokenResult<()> {
                 )?;
                 let generated = generate(&mut model, &data[VALIDATION_END..], start, &readout)?;
                 let margins = if let DeclarativeReadout::Attention { options, .. } = readout {
-                    Some(bias_margins(
+                    Some(diagnose_attention(
                         &mut model,
                         &data[VALIDATION_END..],
                         start,
