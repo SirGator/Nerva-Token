@@ -999,3 +999,89 @@ von 17,2 % auf 15,5 %. Aktive langsame Skalen gehen in
 diesem Versuch nicht mit einem niedrigeren Testverlust einher.
 [Verluste und gelernte Retentionen](text-pilot-retention-rate-loss.tsv) ·
 [Fortsetzungen](text-pilot-retention-rate-generation.tsv)
+
+## Englischer Prosapilot mit getrennten Büchern
+
+Das Trainingskorpus umfasst 861.851 normalisierte Zeichen
+aus drei Büchern. Die Validierung verwendet einen Ausschnitt
+von 16.000 Zeichen aus einem vierten Buch. Der Test umfasst
+zwei Ausschnitte von je 16.000 Zeichen aus zwei weiteren
+Büchern. Die Autoren der Validierungs- und Testbücher kommen
+im Training nicht vor.
+
+| Split | Project Gutenberg |
+| --- | --- |
+| Training | [Alice's Adventures in Wonderland](https://www.gutenberg.org/ebooks/11), [Through the Looking-Glass](https://www.gutenberg.org/ebooks/12), [Adventures of Huckleberry Finn](https://www.gutenberg.org/ebooks/76) |
+| Validierung | [Little Women](https://www.gutenberg.org/ebooks/514) |
+| Test | [The Wonderful Wizard of Oz](https://www.gutenberg.org/ebooks/55), [Peter Pan](https://www.gutenberg.org/ebooks/16) |
+
+Die Aufbereitung entfernt den Text außerhalb der
+Gutenberg-Markierungen, normalisiert auf das Zeichenalphabet
+des Piloten und wandelt typografische Apostrophe in ASCII um.
+Die Ausschnitte beginnen am nächsten Wort nach dem ersten
+Viertel des normalisierten Buchs. Das Korpusmanifest enthält
+Offsets und SHA-256-Prüfsummen für Quellen und Ausgaben.
+[Manifest](text-pilot-gutenberg-corpus.tsv)
+
+```sh
+mkdir -p corpus
+for id in 11 12 76 514 55 16; do
+  curl -fsSL "https://www.gutenberg.org/cache/epub/$id/pg$id.txt" -o "corpus/pg$id.raw"
+done
+python3 examples/train_text/prepare_gutenberg.py corpus corpus
+for seed in 17 37 91; do
+  cargo run --release --locked --features checkpoint --example train_text -- \
+    corpus/pg11.txt corpus/pg514.txt corpus/pg55.txt "corpus/char-$seed" 2048 \
+    --transformer "--seed=$seed" --backbone-lr=0.001 \
+    --train-extra=corpus/pg12.txt --train-extra=corpus/pg76.txt --test-extra=corpus/pg16.txt
+done
+```
+
+Der Prosapilot verwendet dieselbe Zeichentokenisierung,
+Modellgröße und Updatezahl wie der frühere
+Zwölf-Dokumente-Lauf. Die drei Prosamodelle wurden parallel
+trainiert. Die beiden Prüfausschnitte enden jeweils mit einem
+Leerzeichen, das der Rust-Pilot bei der Normalisierung
+entfernt. Damit ergeben sich zusammen 31.996 Vorhersagen
+je Seed. Die vorhandenen Zeichenarchive
+aus dem Fachdokumente-Lauf werden mit `--evaluate` auf
+denselben Testausschnitten geprüft.
+
+Für freie Fortsetzungen beginnen fünf 24-Zeichen-Prompts
+pro Testausschnitt an Offsets `floor(n * i / 6)` für
+`i = 1..5` und Ausschnittlänge `n = 16000`. Die exakten
+Prompts wurden in beiden Trainingskorpora und im
+Validierungsausschnitt nicht gefunden. Beide NERVA-Gruppen
+verwenden Temperatur 0,8 und die Sampling-Seeds 73, 149 und
+223. Der Wortschatz für beide Gruppen stammt aus den drei
+Prosabüchern des Trainingssplits. Jeder Prompt liefert eine
+64-Zeichen-Fortsetzung pro Modell und Sampling-Seed. Das
+Beispiel `compare_decoding` mit `--memory-mix=0` und dem
+jeweiligen `--sample-seed` stellt für beide Gruppen den
+gleichen deklarativen Backbone-Samplingpfad bereit.
+
+| Modell | Nats pro Zeichen auf den Prosaausschnitten |
+| --- | ---: |
+| NERVA, Fachdokumente | 2,5406 |
+| NERVA, Prosa | 2,2451 |
+| Transformer, Prosa | 2,3955 |
+| Bigramm, Prosa | 2,3283 |
+
+Der NERVA-Prosapilot erreicht bei allen drei Seeds auf
+beiden Testausschnitten einen niedrigeren Verlust als beide
+Prosareferenzen. Gegenüber dem Fachdokumente-Modell ändern
+sich Textsorte und Korpusgröße gemeinsam. Die Ergebnisse
+gelten für die ausgewählten Bücher und dieses Updatebudget.
+
+| NERVA-Trainingskorpus | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: |
+| Fachdokumente | 220/874 | 171/5.490 |
+| Prosa | 361/1.123 | 313/5.490 |
+
+Im Prosapiloten steigt der Anteil verschiedener bekannter
+Wörter bei allen drei Modellseeds. Gleichzeitig nehmen
+wiederholte Vierergruppen zu. Die Fortsetzungen enthalten
+weiterhin Wortfragmente. Die Wortschatzmessung allein
+belegt keine zusammenhängenden Absätze.
+[Verluste je Buch](text-pilot-gutenberg-loss.tsv) ·
+[Prompts und Fortsetzungen](text-pilot-gutenberg-generation.tsv)
