@@ -70,7 +70,7 @@ fn main() -> TokenResult<()> {
         .map_or(Ok(EPOCHS), |value| value.parse::<usize>())?;
     let header = "delay,seed,variant,updates,parameters,context_state_floats,split,targets,loss,accuracy,fast_retention,slow_retention";
     if profile_declarative {
-        println!("{header},native_median_ms,declarative_median_ms");
+        println!("{header},native_median_ms,declarative_median_ms,declarative_batch_median_ms");
     } else {
         println!("{header}");
     }
@@ -116,9 +116,9 @@ fn main() -> TokenResult<()> {
                 let state = scales * model.config().readout_width;
                 for (split, sequences) in [("validation", validation), ("test", test)] {
                     let ((loss, accuracy, targets), timing) = if profile_declarative {
-                        let (metrics, native, declarative) =
-                            profile_declarative_pair(&mut model, sequences, &options, first)?;
-                        (metrics, format!(",{native:.3},{declarative:.3}"))
+                        let (metrics, [native, declarative, batch]) =
+                            profile_declarative_paths(&mut model, sequences, &options, first)?;
+                        (metrics, format!(",{native:.3},{declarative:.3},{batch:.3}"))
                     } else {
                         (score(&mut model, sequences, &options, first)?, String::new())
                     };
@@ -146,12 +146,12 @@ fn score(
 
 type Score = (f64, f64, usize);
 
-fn profile_declarative_pair(
+fn profile_declarative_paths(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
     options: &MultiScaleReadout,
     first: usize,
-) -> TokenResult<(Score, f64, f64)> {
+) -> TokenResult<(Score, [f64; 3])> {
     let candidate = (options.mix != 0.0).then_some(options);
     let native = |model: &mut TokenModel| score(model, sequences, options, first);
     let declarative = |model: &mut TokenModel| {
@@ -159,46 +159,55 @@ fn profile_declarative_pair(
             model.evaluate_declarative_suffix(sequence, first, candidate.cloned())
         })
     };
+    let batch = |model: &mut TokenModel| {
+        let reports = model.evaluate_declarative_batch(sequences, first, candidate.cloned())?;
+        score_reports(reports.into_iter().map(Ok))
+    };
+    let paths = [
+        &native as &dyn Fn(&mut TokenModel) -> TokenResult<Score>,
+        &declarative,
+        &batch,
+    ];
     let expected = native(model)?;
-    if declarative(model)? != expected {
-        return Err("native and declarative evaluation disagree".into());
+    for warmup in &paths[1..] {
+        if warmup(model)? != expected {
+            return Err("native and declarative evaluation disagree".into());
+        }
     }
-    let mut native_ms = [0.0; 5];
-    let mut declarative_ms = [0.0; 5];
-    for trial in 0..native_ms.len() {
-        let order = if trial % 2 == 0 { [false, true] } else { [true, false] };
-        for is_declarative in order {
+    let mut timings = [[0.0; 5]; 3];
+    for trial in 0..5 {
+        for offset in 0..paths.len() {
+            let path = (trial + offset) % paths.len();
             let start = Instant::now();
-            let metrics = if is_declarative {
-                declarative(model)?
-            } else {
-                native(model)?
-            };
-            let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
-            if is_declarative {
-                declarative_ms[trial] = elapsed;
-            } else {
-                native_ms[trial] = elapsed;
-            }
+            let metrics = paths[path](model)?;
+            timings[path][trial] = start.elapsed().as_secs_f64() * 1_000.0;
             if metrics != expected {
-                return Err("paired evaluation drifted from its reference scores".into());
+                return Err("evaluation drifted from its reference scores".into());
             }
         }
     }
-    native_ms.sort_by(f64::total_cmp);
-    declarative_ms.sort_by(f64::total_cmp);
-    Ok((expected, native_ms[2], declarative_ms[2]))
+    let medians = timings.map(|mut durations| {
+        durations.sort_by(f64::total_cmp);
+        durations[2]
+    });
+    Ok((expected, medians))
 }
 
 fn score_with(
     sequences: &[Vec<usize>],
     mut evaluate: impl FnMut(&[usize]) -> TokenResult<(SequenceReport, usize)>,
 ) -> TokenResult<(f64, f64, usize)> {
+    score_reports(sequences.iter().map(|sequence| evaluate(sequence)))
+}
+
+fn score_reports(
+    reports: impl IntoIterator<Item = TokenResult<(SequenceReport, usize)>>,
+) -> TokenResult<Score> {
     let mut loss = 0.0;
     let mut correct = 0;
     let mut targets = 0;
-    for sequence in sequences {
-        let (report, hits) = evaluate(sequence)?;
+    for report in reports {
+        let (report, hits) = report?;
         loss += f64::from(report.loss) * report.tokens as f64;
         targets += report.tokens;
         correct += hits;

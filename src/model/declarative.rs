@@ -8,10 +8,14 @@ use nerva::{
     core::NeuronId,
     framework::mechanism::{
         ContinuousGraph, Effects, ExecutionMode, MapMechanismError, Mechanism, MemoryState,
-        PlanBudget, PlanSpec, PortRegistry,
+        PlanBudget, PlanSpec, PortRegistry, TypedPlan,
     },
 };
 use std::error::Error;
+
+type Drive = Vec<(NeuronId, f32)>;
+type TokenPlan<'r, 'a> = TypedPlan<'r, 'a, Drive, Vec<f32>, Box<dyn Error>>;
+type Scores = (SequenceReport, usize);
 
 struct Readout<'m, 'a>(&'m SequenceModel<'a>);
 
@@ -49,7 +53,11 @@ impl TokenModel {
             return Err("generation requires a nonempty prompt of vocabulary tokens".into());
         }
 
-        self.with_declarative_logits(memory, |forward| greedy_from_logits(prompt, count, forward))
+        self.with_declarative_plan(memory, |model, plan| {
+            with_logits(model, plan, |forward| {
+                greedy_from_logits(prompt, count, forward)
+            })
+        })
     }
 
     /// Score next-token predictions after warming up a fresh declarative session.
@@ -62,20 +70,39 @@ impl TokenModel {
         memory: Option<MultiScaleReadout>,
     ) -> TokenResult<(SequenceReport, usize)> {
         self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
-        self.with_declarative_logits(memory, |forward| {
-            score_prediction_suffix(tokens, first_supervised_prediction, |token| {
-                // Continuous graph execution emits no spikes.
-                Ok((forward(token)?, 0))
-            })
+        self.with_declarative_plan(memory, |model, plan| {
+            score_sequence(model, plan, tokens, first_supervised_prediction)
         })
     }
 
-    fn with_declarative_logits<T>(
+    /// Score independent sequences in input order using one validated CPU plan.
+    /// Each sequence starts its graph and memory at the same fresh state and seed
+    /// as a single call to `evaluate_declarative_suffix`.
+    pub fn evaluate_declarative_batch(
+        &mut self,
+        sequences: &[Vec<usize>],
+        first_supervised_prediction: usize,
+        memory: Option<MultiScaleReadout>,
+    ) -> TokenResult<Vec<Scores>> {
+        for sequence in sequences {
+            self.validate_prediction_suffix(sequence, first_supervised_prediction)?;
+        }
+        if sequences.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.with_declarative_plan(memory, |model, plan| {
+            sequences
+                .iter()
+                .map(|tokens| score_sequence(model, plan, tokens, first_supervised_prediction))
+                .collect()
+        })
+    }
+
+    fn with_declarative_plan<T>(
         &mut self,
         memory: Option<MultiScaleReadout>,
-        run: impl FnOnce(&mut dyn FnMut(usize) -> TokenResult<Vec<f32>>) -> TokenResult<T>,
+        run: impl FnOnce(&SequenceModel<'_>, &TokenPlan<'_, '_>) -> TokenResult<T>,
     ) -> TokenResult<T> {
-        type Drive = Vec<(NeuronId, f32)>;
         let graph = ContinuousGraph::new(&self.execution, self.execution.noise_stream_state())?;
         let (model, _) = self.sequence_parts();
         let mut registry: PortRegistry<'_, Box<dyn Error>> = PortRegistry::default();
@@ -124,12 +151,34 @@ impl TokenModel {
             ExecutionMode::TokenInference,
             budget,
         )?;
-        let mut session = plan.session().map_err(|error| error.to_string())?;
-        run(&mut |token| {
-            let features = session
-                .run(model.token_input(token)?)
-                .map_err(|error| error.to_string())?;
-            model.readout_logits(&features)
-        })
+        run(&model, &plan)
     }
+}
+
+fn with_logits<T>(
+    model: &SequenceModel<'_>,
+    plan: &TokenPlan<'_, '_>,
+    run: impl FnOnce(&mut dyn FnMut(usize) -> TokenResult<Vec<f32>>) -> TokenResult<T>,
+) -> TokenResult<T> {
+    let mut session = plan.session().map_err(|error| error.to_string())?;
+    run(&mut |token| {
+        let features = session
+            .run(model.token_input(token)?)
+            .map_err(|error| error.to_string())?;
+        model.readout_logits(&features)
+    })
+}
+
+fn score_sequence(
+    model: &SequenceModel<'_>,
+    plan: &TokenPlan<'_, '_>,
+    tokens: &[usize],
+    first_supervised_prediction: usize,
+) -> TokenResult<Scores> {
+    with_logits(model, plan, |forward| {
+        score_prediction_suffix(tokens, first_supervised_prediction, |token| {
+            // Continuous graph execution emits no spikes.
+            Ok((forward(token)?, 0))
+        })
+    })
 }

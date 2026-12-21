@@ -73,3 +73,45 @@ fn declarative_evaluation_matches_native_full_and_suffix_reports() -> TokenResul
     }
     Ok(())
 }
+
+#[test]
+fn declarative_batch_reuses_plan_with_independent_noisy_state() -> TokenResult<()> {
+    use nerva::core::stochastic::{AdditiveNoise, NoiseDistribution};
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams {
+        noise: Some(AdditiveNoise {
+            distribution: NoiseDistribution::Uniform,
+            deviation: 0.02,
+        }),
+        ..ContinuousParams::default()
+    })?;
+    model.forward(2)?;
+    let memory = MultiScaleReadout {
+        retentions: vec![0.2, 0.8],
+        mix: 0.6,
+    };
+    let sequences = vec![vec![0, 3, 5, 2], vec![2, 0, 1, 4, 2], vec![0, 3, 5, 2]];
+    let initial_time = model.execution().state().time();
+    let initial_rng = model.execution().noise_stream_state();
+    let singles = sequences
+        .iter()
+        .map(|tokens| model.evaluate_declarative_suffix(tokens, 1, Some(memory.clone())))
+        .collect::<TokenResult<Vec<_>>>()?;
+    let batch = model.evaluate_declarative_batch(&sequences, 1, Some(memory.clone()))?;
+    assert_eq!(singles, batch);
+    assert_eq!(batch[0], batch[2]);
+    assert!(
+        model
+            .evaluate_declarative_batch(&[], 1, Some(memory.clone()))?
+            .is_empty()
+    );
+    assert!(
+        model
+            .evaluate_declarative_batch(&[vec![0, 3, 5], vec![0, 1]], 1, Some(memory))
+            .is_err()
+    );
+    assert_eq!(model.execution().state().time(), initial_time);
+    assert_eq!(model.execution().noise_stream_state(), initial_rng);
+    Ok(())
+}
