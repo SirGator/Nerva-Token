@@ -26,8 +26,14 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 
 fn main() -> TokenResult<()> {
     match std::env::args().nth(1).as_deref() {
-        Some("--search") => return search(false),
-        Some("--profile") => return search(true),
+        Some("--search") => return search(None),
+        Some("--profile") => return search(Some(Profile::Cpu)),
+        Some("--profile-cuda") => {
+            #[cfg(feature = "cuda")]
+            return search(Some(Profile::PairedCuda));
+            #[cfg(not(feature = "cuda"))]
+            return Err("--profile-cuda requires the cuda feature".into());
+        }
         _ => {}
     }
     let epochs = std::env::args()
@@ -118,7 +124,14 @@ struct TrainedCandidate {
     validation_accuracy: f64,
 }
 
-fn search(profile: bool) -> TokenResult<()> {
+#[derive(Clone, Copy)]
+enum Profile {
+    Cpu,
+    #[cfg(feature = "cuda")]
+    PairedCuda,
+}
+
+fn search(profile: Option<Profile>) -> TokenResult<()> {
     const DELAY: usize = 64;
     let configs: [(&str, f32, &[f32]); 6] = [
         ("baseline", 0.0, &[0.9]),
@@ -158,10 +171,15 @@ fn search(profile: bool) -> TokenResult<()> {
     }
 
     let mut trained = Vec::new();
-    if profile {
-        println!(
+    match profile {
+        Some(Profile::Cpu) => println!(
             "variant,seed,train_ms,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns"
-        );
+        ),
+        #[cfg(feature = "cuda")]
+        Some(Profile::PairedCuda) => println!(
+            "variant,seed,backend,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns,max_logit_delta"
+        ),
+        None => {}
     }
     for candidate in space.candidates(configs.len())? {
         let PlanSpec::Call(readout) = candidate.plan.specification() else {
@@ -186,7 +204,7 @@ fn search(profile: bool) -> TokenResult<()> {
                 mix,
                 retentions: retentions.to_vec(),
             };
-            let training_start = profile.then(Instant::now);
+            let training_start = profile.map(|_| Instant::now());
             for _ in 0..EPOCHS {
                 model.train_batch_with_memory_on_suffix(
                     train,
@@ -196,16 +214,23 @@ fn search(profile: bool) -> TokenResult<()> {
                     first,
                 )?;
             }
-            if let Some(start) = training_start {
-                let train_ms = start.elapsed().as_secs_f64() * 1_000.0;
-                let mut times = profile_inference(&mut model, validation, &options)?;
-                let sum: u128 = times.iter().sum();
-                let count = times.len();
-                times.sort_unstable();
-                let p50 = times[percentile_index(count, 50)];
-                let p95 = times[percentile_index(count, 95)];
-                let throughput = count as f64 * 1e9 / sum as f64;
-                println!("{name},{seed},{train_ms:.3},{count},{throughput:.0},{p50},{p95}");
+            if let Some(profile) = profile {
+                match profile {
+                    Profile::Cpu => {
+                        let train_ms = training_start.unwrap().elapsed().as_secs_f64() * 1_000.0;
+                        let summary = profile_inference(&mut model, validation, &options)?;
+                        print!("{name},{seed},{train_ms:.3},");
+                        println!("{}", summary.csv());
+                    }
+                    #[cfg(feature = "cuda")]
+                    Profile::PairedCuda => {
+                        let (cpu, cuda, delta) =
+                            profile_cuda_pair(&mut model, validation, &options, seed)?;
+                        for (backend, summary) in [("cpu", cpu), ("cuda", cuda)] {
+                            println!("{name},{seed},{backend},{},{delta:.9}", summary.csv());
+                        }
+                    }
+                }
                 continue;
             }
             let (seed_loss, seed_accuracy, _) = score(&mut model, validation, &options, first)?;
@@ -213,7 +238,7 @@ fn search(profile: bool) -> TokenResult<()> {
             accuracy += seed_accuracy;
             replicas.push((model, options));
         }
-        if profile {
+        if profile.is_some() {
             continue;
         }
         let count = replicas.len() as f64;
@@ -228,7 +253,7 @@ fn search(profile: bool) -> TokenResult<()> {
         });
     }
 
-    if profile {
+    if profile.is_some() {
         return Ok(());
     }
     let points: Vec<_> = trained
@@ -271,7 +296,7 @@ fn profile_inference(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
     options: &MultiScaleReadout,
-) -> TokenResult<Vec<u128>> {
+) -> TokenResult<ProfileSummary> {
     let mut times = Vec::new();
     for repetition in 0..4 {
         for sequence in sequences {
@@ -287,7 +312,78 @@ fn profile_inference(
             }
         }
     }
-    Ok(times)
+    let total_ns: u128 = times.iter().sum();
+    let count = times.len();
+    times.sort_unstable();
+    Ok(ProfileSummary {
+        count,
+        throughput: count as f64 * 1e9 / total_ns as f64,
+        p50: times[percentile_index(count, 50)],
+        p95: times[percentile_index(count, 95)],
+    })
+}
+
+struct ProfileSummary {
+    count: usize,
+    throughput: f64,
+    p50: u128,
+    p95: u128,
+}
+
+impl ProfileSummary {
+    fn csv(&self) -> String {
+        format!(
+            "{},{:.0},{},{}",
+            self.count, self.throughput, self.p50, self.p95
+        )
+    }
+}
+
+#[cfg(feature = "cuda")]
+fn profile_cuda_pair(
+    model: &mut TokenModel,
+    sequences: &[Vec<usize>],
+    options: &MultiScaleReadout,
+    seed: u64,
+) -> TokenResult<(ProfileSummary, ProfileSummary, f32)> {
+    let measure = |model: &mut TokenModel, cuda| -> TokenResult<_> {
+        if cuda {
+            model.use_cuda_with_compact_synapse_aggregation(0)?;
+        } else {
+            model.use_cpu();
+        }
+        let summary = profile_inference(model, sequences, options)?;
+        let mut session = model.memory_session(options.clone())?;
+        let mut logits = Vec::new();
+        let sequence = &sequences[0];
+        for &token in &sequence[..sequence.len() - 1] {
+            logits.extend(session.forward(token)?.logits);
+        }
+        Ok((summary, logits))
+    };
+    let ((cpu, cpu_logits), (cuda, cuda_logits)) = if seed % 4 == 1 {
+        let cpu = measure(model, false)?;
+        let cuda = measure(model, true)?;
+        (cpu, cuda)
+    } else {
+        let cuda = measure(model, true)?;
+        let cpu = measure(model, false)?;
+        (cpu, cuda)
+    };
+    if cpu_logits.len() != cuda_logits.len()
+        || cpu_logits
+            .iter()
+            .chain(&cuda_logits)
+            .any(|x| !x.is_finite())
+    {
+        return Err("invalid logits in CPU/CUDA comparison".into());
+    }
+    let delta = cpu_logits
+        .iter()
+        .zip(cuda_logits)
+        .map(|(&left, right)| (left - right).abs())
+        .fold(0.0, f32::max);
+    Ok((cpu, cuda, delta))
 }
 
 fn percentile_index(count: usize, percentile: usize) -> usize {
