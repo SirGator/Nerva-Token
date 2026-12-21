@@ -571,3 +571,29 @@ fn branched_generation_matches_replayed_prompts_with_noise_and_memory() -> Token
     assert_eq!(model.execution().noise_stream_state(), noise);
     Ok(())
 }
+
+#[test]
+fn sized_learning_rates_leave_initial_predictions_identical() -> TokenResult<()> {
+    use nerva_token::ModelSize;
+    let size = ModelSize {
+        neurons: 32,
+        layers: 4,
+        degree: 4,
+        steps: 2,
+        context_length: 6,
+        vocabulary_size: 6,
+    };
+    let mut baseline = TokenModel::from_size_with_seed(size, 17)?.into_model();
+    let mut faster = TokenModel::from_size_with_learning_rates(size, 17, 0.001, 0.02)?.into_model();
+    assert_eq!(faster.config().backbone_learning_rate, 0.001);
+    let inputs = [vec![0, 3, 5, 2, 1, 0]];
+    assert_eq!(baseline.forward(0)?.logits, faster.forward(0)?.logits);
+    baseline.train_batch_through_sequence(&inputs, None, None)?;
+    faster.train_batch_through_sequence(&inputs, None, None)?;
+    assert_ne!(
+        baseline.execution().network().synapses().map(|edge| edge.weight()).collect::<Vec<_>>(),
+        faster.execution().network().synapses().map(|edge| edge.weight()).collect::<Vec<_>>(),
+    );
+    assert!(TokenModel::from_size_with_learning_rates(size, 17, f32::NAN, 0.02).is_err());
+    Ok(())
+}

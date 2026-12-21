@@ -396,3 +396,30 @@ Die niedrigere Kreuzentropie mit vorgegebenem Kontext
 Text. Ein Wiederholungslauf für Seed 17 reproduzierte
 sämtliche Ausgaben exakt.
 [Alle Fortsetzungen](text-pilot-mix-generation.tsv)
+
+## Lernrate des Backbones
+
+Der gleiche Fünf-Dokumente-Lauf mit Seed 17 und 1.024 Updates
+wird mit `--backbone-lr=0.001` wiederholt. Die bisherige Rate
+beträgt 0,0001. Embedding und Readout verwenden weiterhin 0,02.
+Die Topologie, Initialisierung, Trainingsfenster, AdamW-Parameter
+und Evaluationsfenster bleiben gleich. Die beiden zusätzlichen
+Testdokumente werden wie im vollständigen Referenzvergleich
+über `--test-extra` angegeben. Das Modell startet mit
+identischen Vorhersagen. Die Änderung wirkt erst bei den
+Optimizer-Updates.
+
+| Backbone-Lernrate | NERVA-Validierung | NERVA vollständiger Test | CPU-Trainingszeit |
+| ---: | ---: | ---: | ---: |
+| 0,0001 | 2,4895 | 2,7001 | 92,6 s |
+| 0,001 | 2,4471 | 2,5915 | 91,4 s |
+
+Die höhere Rate verbessert den Verlust auf allen drei
+vollständigen Testdokumenten mit insgesamt 15.015
+Vorhersagen. Der erneut trainierte Transformer reproduziert
+2,6607, das Bigramm bleibt bei 2,5561 Nats pro Zeichen.
+Die höhere Rate erbringt bei diesem Seed und Budget einen
+Testvorteil gegenüber der Transformer-Referenz. Greedy
+wiederholt auf beiden Testprompts weiterhin kurze Folgen.
+Die LR-Ablation wurde noch nicht über mehrere Seeds wiederholt.
+[Rohdaten](text-pilot-backbone-rate.tsv)

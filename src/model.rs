@@ -574,6 +574,16 @@ impl TokenModel {
 
     /// Constructs the same topology with a specified initialization seed.
     pub fn from_size_with_seed(size: scaling::ModelSize, seed: u64) -> TokenResult<SizedTokenModel> {
+        let defaults = TokenConfig::default();
+        Self::from_size_with_learning_rates(
+            size, seed, defaults.backbone_learning_rate, defaults.head_learning_rate,
+        )
+    }
+
+    /// Construct a sized continuous model with independently chosen AdamW rates.
+    pub fn from_size_with_learning_rates(
+        size: scaling::ModelSize, seed: u64, backbone_learning_rate: f32, head_learning_rate: f32,
+    ) -> TokenResult<SizedTokenModel> {
         let neurons = usize::try_from(size.neurons)?;
         let layers = usize::try_from(size.layers)?;
         let degree = usize::try_from(size.degree)?;
@@ -600,9 +610,12 @@ impl TokenModel {
             readout_width: widths[layers - 1],
             steps,
             calibrate_readout: steps > 1,
+            backbone_learning_rate,
+            head_learning_rate,
             seed,
             ..TokenConfig::default()
         };
+        config.validate()?;
         let specifications = widths.iter().enumerate().map(|(index, &width)| {
             let layer = LayerSpec::new(width, config.cell);
             if index > 0 && index < layers - 1 && index % 2 == 0 {

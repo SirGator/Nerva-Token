@@ -2,8 +2,8 @@
 mod transformer;
 
 use nerva_token::{
-    ModelSize, SplitMix64, TokenModel, TokenResult, Tokenizer, export_model, load_exported_model,
-    sample, save_training_file,
+    ModelSize, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, export_model,
+    load_exported_model, sample, save_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
 #[path = "train_text/bigram_mix.rs"]
@@ -167,11 +167,12 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = 17;
     let mut compare = false;
+    let mut backbone_rate = TokenConfig::default().backbone_learning_rate;
     let mut training_context = CONTEXT;
     let mut reference_from = None;
     let mut extra_tests = Vec::new();
@@ -181,6 +182,8 @@ fn main() -> TokenResult<()> {
             seed = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
+        } else if let Some(value) = option.strip_prefix("--backbone-lr=") {
+            backbone_rate = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--train-context=") {
             training_context = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
@@ -260,9 +263,19 @@ fn main() -> TokenResult<()> {
         }
         model
     } else {
-        TokenModel::from_size_with_seed(size, seed)?.into_model()
+        TokenModel::from_size_with_learning_rates(
+            size,
+            seed,
+            backbone_rate,
+            TokenConfig::default().head_learning_rate,
+        )?
+        .into_model()
     };
     let config = model.config();
+    println!(
+        "backbone_lr={} head_lr={}",
+        config.backbone_learning_rate, config.head_learning_rate
+    );
     let coefficients = model.execution().edges().len()
         + tokenizer.vocab_size() * (config.embedding_dim + config.readout_width + 1);
     println!(
