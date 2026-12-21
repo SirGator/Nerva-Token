@@ -39,6 +39,8 @@ pub enum DeclarativeReadout {
         options: AttentionReadout,
         selection: WindowAttentionSelection,
     },
+    /// Apply contexts in order, each with its own session state.
+    Cascade(Vec<DeclarativeReadout>),
 }
 
 impl From<Option<MultiScaleReadout>> for DeclarativeReadout {
@@ -167,7 +169,27 @@ impl TokenModel {
             PlanSpec::Call("graph".into()),
             PlanSpec::Call("readout".into()),
         ];
-        let budget = register_context(readout, &model, &mut registry, &mut chain)?;
+        let mut budget = PlanBudget {
+            calls: 2,
+            node_visits: 3,
+        };
+        let mut pending = vec![readout];
+        while let Some(stage) = pending.pop() {
+            if let DeclarativeReadout::Cascade(stages) = stage {
+                pending.extend(stages.into_iter().rev());
+                continue;
+            }
+            if let Some(cost) = append_context(stage, &model, &mut registry, &mut chain)? {
+                budget.calls = budget
+                    .calls
+                    .checked_add(cost.calls)
+                    .ok_or("context call budget overflows")?;
+                budget.node_visits = budget
+                    .node_visits
+                    .checked_add(cost.node_visits)
+                    .ok_or("context node budget overflows")?;
+            }
+        }
 
         let plan = registry.compile_bounded::<Drive, Vec<f32>>(
             &PlanSpec::Sequence(chain),
@@ -178,34 +200,34 @@ impl TokenModel {
     }
 }
 
-fn register_context<'a>(
+fn append_context<'a>(
     readout: DeclarativeReadout,
     model: &SequenceModel<'a>,
     registry: &mut PortRegistry<'a, Box<dyn Error>>,
     chain: &mut Vec<PlanSpec>,
-) -> TokenResult<PlanBudget> {
-    let backbone = PlanBudget {
-        calls: 2,
-        node_visits: 3,
-    };
+) -> TokenResult<Option<PlanBudget>> {
+    let stage = chain.len();
+    let memory_name = format!("context/{stage}/memory");
+    let mix_name = format!("context/{stage}/mix");
     let width = model.width;
     let (context, budget) = match readout {
         DeclarativeReadout::Attention { options, selection } => {
             return attention::append_attention(options, selection, model, registry, chain);
         }
-        DeclarativeReadout::Backbone => return Ok(backbone),
+        DeclarativeReadout::Backbone => return Ok(None),
+        DeclarativeReadout::Cascade(_) => unreachable!("cascades are expanded before registration"),
         DeclarativeReadout::MultiScale(options) => {
             let memory = options.build(width)?;
             if options.mix == 0.0 {
-                return Ok(backbone);
+                return Ok(None);
             }
             let scales = memory.retentions().len();
             registry.register_borrowed::<Vec<f32>, _>(
-                "memory".into(),
+                memory_name.clone(),
                 MapMechanismError::new(memory, Box::<dyn Error>::from),
             )?;
             registry.register_join(
-                "mix".into(),
+                mix_name.clone(),
                 move |features: &Vec<f32>, state: &MemoryState| {
                     let mut mixed = features.clone();
                     mix_features(&mut mixed, state, options.mix, scales);
@@ -213,10 +235,10 @@ fn register_context<'a>(
                 },
             )?;
             (
-                PlanSpec::Call("memory".into()),
+                PlanSpec::Call(memory_name),
                 PlanBudget {
-                    calls: 4,
-                    node_visits: 6,
+                    calls: 2,
+                    node_visits: 3,
                 },
             )
         }
@@ -226,18 +248,19 @@ fn register_context<'a>(
         } => {
             let memory = options.build_with_projection(width, key_projection)?;
             if options.mix == 0.0 {
-                return Ok(backbone);
+                return Ok(None);
             }
+            let projection_name = format!("context/{stage}/projection");
             registry.register_borrowed::<Vec<f32>, _>(
-                "projection".into(),
+                projection_name.clone(),
                 AssociativeProjection(key_projection),
             )?;
             registry.register_borrowed::<ProjectedAssociation, _>(
-                "memory".into(),
+                memory_name.clone(),
                 MapMechanismError::new(memory, Box::<dyn Error>::from),
             )?;
             registry.register_join(
-                "mix".into(),
+                mix_name.clone(),
                 move |features: &Vec<f32>, context: &Vec<f32>| {
                     let mut mixed = features.clone();
                     mix_associative_features(&mut mixed, context, options.mix);
@@ -246,21 +269,21 @@ fn register_context<'a>(
             )?;
             (
                 PlanSpec::Sequence(vec![
-                    PlanSpec::Call("projection".into()),
-                    PlanSpec::Call("memory".into()),
+                    PlanSpec::Call(projection_name),
+                    PlanSpec::Call(memory_name),
                 ]),
                 PlanBudget {
-                    calls: 5,
-                    node_visits: 8,
+                    calls: 3,
+                    node_visits: 5,
                 },
             )
         }
     };
     chain.push(PlanSpec::Parallel {
         branches: vec![PlanSpec::Sequence(vec![]), context],
-        join: "mix".into(),
+        join: mix_name,
     });
-    Ok(budget)
+    Ok(Some(budget))
 }
 
 fn with_logits<T>(

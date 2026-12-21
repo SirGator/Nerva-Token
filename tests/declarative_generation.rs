@@ -236,3 +236,70 @@ fn declarative_attention_matches_native_after_the_window_wraps() -> TokenResult<
     }
     Ok(())
 }
+
+#[test]
+fn declarative_cascade_preserves_stage_order_and_session_boundaries() -> TokenResult<()> {
+    use nerva_token::{AttentionReadout, DeclarativeReadout, WindowAttentionSelection};
+    use std::num::NonZeroUsize;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    model.initialize_attention_relative_bias(vec![-4.0, 4.0, 0.0])?;
+    let sequence = vec![0, 3, 5, 2, 1, 0, 4, 3];
+    let memory = DeclarativeReadout::MultiScale(MultiScaleReadout {
+        retentions: vec![0.2, 0.8],
+        mix: 0.6,
+    });
+    let attention = DeclarativeReadout::Attention {
+        options: AttentionReadout {
+            window: NonZeroUsize::new(3).unwrap(),
+            mix: 0.5,
+            rotary_base: Some(10_000.0),
+        },
+        selection: WindowAttentionSelection::TopK(NonZeroUsize::MIN),
+    };
+    let flat = DeclarativeReadout::Cascade(vec![memory.clone(), attention.clone(), memory.clone()]);
+    let nested = DeclarativeReadout::Cascade(vec![
+        memory.clone(),
+        DeclarativeReadout::Cascade(vec![
+            DeclarativeReadout::Backbone,
+            attention.clone(),
+            DeclarativeReadout::Cascade(vec![]),
+        ]),
+        memory.clone(),
+    ]);
+    let reference = model.evaluate_declarative_suffix(&sequence, 1, flat.clone())?;
+    assert_eq!(
+        model.evaluate_declarative_batch(&[sequence.clone(), sequence.clone()], 1, nested)?,
+        vec![reference; 2]
+    );
+
+    let reordered = DeclarativeReadout::Cascade(vec![attention, memory.clone(), memory.clone()]);
+    assert_ne!(
+        model
+            .evaluate_declarative_suffix(&sequence, 1, reordered)?
+            .0
+            .loss,
+        reference.0.loss
+    );
+    let doubled_memory = DeclarativeReadout::Cascade(vec![memory.clone(), memory.clone()]);
+    assert_ne!(
+        model
+            .evaluate_declarative_suffix(&sequence, 1, doubled_memory)?
+            .0
+            .loss,
+        model
+            .evaluate_declarative_suffix(&sequence, 1, memory)?
+            .0
+            .loss
+    );
+    assert_eq!(
+        model.greedy_declarative(&sequence, 4, flat.clone())?,
+        model.greedy_declarative(&sequence, 4, flat)?
+    );
+    assert_eq!(
+        model.evaluate_declarative_suffix(&sequence, 1, DeclarativeReadout::Cascade(vec![]))?,
+        model.evaluate_declarative_suffix(&sequence, 1, None)?
+    );
+    Ok(())
+}

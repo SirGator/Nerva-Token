@@ -123,33 +123,32 @@ pub(super) fn append_attention<'a>(
     model: &super::SequenceModel<'a>,
     registry: &mut PortRegistry<'a, Box<dyn Error>>,
     chain: &mut Vec<PlanSpec>,
-) -> TokenResult<PlanBudget> {
+) -> TokenResult<Option<PlanBudget>> {
     let width = model.width;
     options.validate(width)?;
     if options.mix == 0.0 || options.window.get() == 1 {
-        return Ok(PlanBudget {
-            calls: 2,
-            node_visits: 3,
-        });
+        return Ok(None);
     }
+    let stage = chain.len();
+    let projection = format!("context/{stage}/attention_projection");
+    let window = format!("context/{stage}/attention_window");
+    let inputs = format!("context/{stage}/attention_inputs");
+    let residual = format!("context/{stage}/attention_residual");
     let scales = model.attention_scales;
     let rotary = options
         .rotary_base
         .map(|base| Rotary::new(width, base))
         .transpose()?;
-    registry.register_borrowed::<Vec<f32>, _>(
-        "attention_projection".into(),
-        Projection { scales, rotary },
-    )?;
+    registry.register_borrowed::<Vec<f32>, _>(projection.clone(), Projection { scales, rotary })?;
     registry.register_borrowed::<ProjectedRow, _>(
-        "attention_window".into(),
+        window.clone(),
         MapMechanismError::new(
             WindowMemory::new(options.window, width, width)?,
             Box::<dyn Error>::from,
         ),
     )?;
     registry.register_join(
-        "attention_inputs".into(),
+        inputs.clone(),
         |row: &ProjectedRow, window: &Rc<KeyValueWindow>| {
             Ok(ReadoutInput {
                 features: row.features.clone(),
@@ -161,7 +160,7 @@ pub(super) fn append_attention<'a>(
         },
     )?;
     registry.register(
-        "attention_residual".into(),
+        residual.clone(),
         AttentionResidual {
             attention: WindowAttention::new(selection, model.attention_relative_bias.to_vec())?,
             mix: options.mix,
@@ -169,18 +168,15 @@ pub(super) fn append_attention<'a>(
         },
     )?;
     chain.extend([
-        PlanSpec::Call("attention_projection".into()),
+        PlanSpec::Call(projection),
         PlanSpec::Parallel {
-            branches: vec![
-                PlanSpec::Sequence(vec![]),
-                PlanSpec::Call("attention_window".into()),
-            ],
-            join: "attention_inputs".into(),
+            branches: vec![PlanSpec::Sequence(vec![]), PlanSpec::Call(window)],
+            join: inputs,
         },
-        PlanSpec::Call("attention_residual".into()),
+        PlanSpec::Call(residual),
     ]);
-    Ok(PlanBudget {
-        calls: 6,
-        node_visits: 8,
-    })
+    Ok(Some(PlanBudget {
+        calls: 4,
+        node_visits: 5,
+    }))
 }
