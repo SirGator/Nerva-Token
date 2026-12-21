@@ -75,3 +75,17 @@ konsistenten Laufzeitgewinn. Die gemessenen Unterschiede zur
 deklarativen Einzelverarbeitung blieben unter zwei Prozent.
 
 [Rohdaten des Batch-Vergleichs](declarative-batch-copy-cpu.csv)
+
+## Direkter Start am Replay-Punkt
+
+Der Benchmark wurde mit NERVA `e4a48ea` und Token `d57854c`
+erneut ausgeführt. Alle 60 Qualitätszeilen stimmen mit der
+vorherigen Batch-Messung überein. Je Testgruppe lag die
+deklarative Batch-Auswertung gegenüber dem früheren Lauf
+im Median der Seed-Verhältnisse zwischen 1,76 und 5,04 Prozent
+niedriger. Auch der native Pfad war um 0,62 bis 2,75 Prozent
+schneller. Da die Framework-Versionen in getrennten Release-Läufen
+gemessen wurden, lässt sich der Anteil des direkten Wiederanlaufs
+an diesen Unterschieden daraus nicht isolieren.
+
+[Rohdaten des Replay-Vergleichs](declarative-direct-replay-copy-cpu.csv)
