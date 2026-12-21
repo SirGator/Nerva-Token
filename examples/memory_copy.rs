@@ -194,6 +194,7 @@ impl CopyReadout {
         }
     }
 
+    #[cfg(feature = "cuda")]
     fn session<'a>(&self, model: &'a mut TokenModel) -> TokenResult<TokenMemorySession<'a>> {
         match self {
             Self::Diagonal(options) => model.memory_session(options.clone()),

@@ -4,8 +4,8 @@ use crate::{
     SequenceReport, TokenModel, TokenResult, TokenStep, generation::argmax, model::cross_entropy,
 };
 use nerva::framework::mechanism::{
-    AssociativeInput, AssociativeState, BlockMean, KeyValueRow, LinearAssociativeMemory, Mechanism,
-    MemoryState, MultiScaleMemory,
+    AssociativeInput, AssociativeState, BlockMean, CompressionError, KeyValueRow,
+    LinearAssociativeMemory, Mechanism, MemoryState, MultiScaleMemory,
 };
 
 pub use nerva::framework::mechanism::AssociativeWriteRule;
@@ -43,11 +43,7 @@ pub struct AssociativeReadout {
 }
 
 impl AssociativeReadout {
-    pub(crate) fn build(self, width: usize) -> TokenResult<LinearAssociativeMemory> {
-        self.build_with_key_block(width, NonZeroUsize::MIN)
-    }
-
-    fn build_with_key_block(
+    pub(crate) fn build_with_key_block(
         self,
         width: usize,
         key_block: NonZeroUsize,
@@ -80,20 +76,33 @@ pub(crate) fn mix_features(features: &mut [f32], bank: &MemoryState, mix: f32, s
     }
 }
 
-pub(crate) fn associative_norm(features: &[f32]) -> f64 {
-    features
+pub(crate) struct ProjectedAssociation {
+    pub(crate) input: AssociativeInput,
+    pub(crate) norm: f64,
+}
+
+impl std::borrow::Borrow<AssociativeInput> for ProjectedAssociation {
+    fn borrow(&self) -> &AssociativeInput {
+        &self.input
+    }
+}
+
+pub(crate) fn associative_input(
+    features: &[f32],
+    key_block: NonZeroUsize,
+) -> Result<ProjectedAssociation, CompressionError> {
+    let compressed;
+    let key_features = if key_block == NonZeroUsize::MIN {
+        features
+    } else {
+        (compressed, ()) = BlockMean(key_block).transition(features, &())?;
+        compressed.means()
+    };
+    let norm = key_features
         .iter()
         .map(|&x| f64::from(x).powi(2))
         .sum::<f64>()
-        .sqrt()
-}
-
-pub(crate) fn associative_input(features: &[f32]) -> AssociativeInput {
-    associative_input_with_key(features, features)
-}
-
-fn associative_input_with_key(features: &[f32], key_features: &[f32]) -> AssociativeInput {
-    let norm = associative_norm(key_features);
+        .sqrt();
     // Unit keys bound the overlap. A zero key applies only retention.
     let key = if norm == 0.0 {
         key_features.to_vec()
@@ -103,13 +112,16 @@ fn associative_input_with_key(features: &[f32], key_features: &[f32]) -> Associa
             .map(|&x| (f64::from(x) / norm) as f32)
             .collect()
     };
-    AssociativeInput {
-        query: key.clone(),
-        write: Some(KeyValueRow {
-            key,
-            value: features.to_vec(),
-        }),
-    }
+    Ok(ProjectedAssociation {
+        input: AssociativeInput {
+            query: key.clone(),
+            write: Some(KeyValueRow {
+                key,
+                value: features.to_vec(),
+            }),
+        },
+        norm,
+    })
 }
 
 pub(crate) fn mix_associative_features(features: &mut [f32], context: &[f32], mix: f32) {
@@ -307,13 +319,8 @@ impl TokenMemorySession<'_> {
                 state,
                 key_block,
             }) => {
-                let input = if *key_block == NonZeroUsize::MIN {
-                    associative_input(&step.features)
-                } else {
-                    let (compressed, ()) = BlockMean(*key_block).transition(&step.features, &())?;
-                    associative_input_with_key(&step.features, compressed.means())
-                };
-                let (context, next) = memory.transition(&input, state)?;
+                let projection = associative_input(&step.features, *key_block)?;
+                let (context, next) = memory.transition(&projection.input, state)?;
                 mix_associative_features(&mut step.features, &context, self.mix);
                 step.logits = self.model.project_readout_features(&step.features)?;
                 *state = next;

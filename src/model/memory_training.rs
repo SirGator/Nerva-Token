@@ -1,66 +1,71 @@
 use super::*;
 use crate::{
     AssociativeReadout, MultiScaleReadout,
-    memory::{associative_input, associative_norm, mix_associative_features, mix_features},
+    memory::{ProjectedAssociation, associative_input, mix_associative_features, mix_features},
 };
 use nerva::framework::mechanism::{
-    AssociativeGradients, AssociativeInput, ExecutionMode, LinearAssociativeMemory, Mechanism,
-    MultiScaleGradients, MultiScaleMemory, RecurrentTape,
+    AssociativeGradients, BlockMean, CompressionError, ExecutionMode, LinearAssociativeMemory,
+    Mechanism, MultiScaleGradients, MultiScaleMemory, RecurrentTape,
 };
 
 enum MemoryReadout<'a> {
     MultiScale(&'a mut MultiScaleReadout),
-    Associative(&'a mut AssociativeReadout),
+    Associative(&'a mut AssociativeReadout, NonZeroUsize),
 }
 
 enum TrainingMemory {
     MultiScale(MultiScaleMemory),
-    Associative(LinearAssociativeMemory),
+    Associative(LinearAssociativeMemory, NonZeroUsize),
 }
 
 enum TrainingTape<'a> {
     MultiScale(RecurrentTape<'a, MultiScaleMemory, &'a [f32]>),
     Associative(
-        &'a [AssociativeInput],
-        RecurrentTape<'a, LinearAssociativeMemory, AssociativeInput>,
+        &'a [ProjectedAssociation],
+        RecurrentTape<'a, LinearAssociativeMemory, ProjectedAssociation>,
+        NonZeroUsize,
     ),
 }
 
 fn add_associative_seed(
     direct: &mut [f32],
-    input: &AssociativeInput,
+    projection: &ProjectedAssociation,
     gradient: &AssociativeGradients,
-) {
-    let association = input
-        .write
-        .as_ref()
-        .expect("token memory writes at each position");
+    key_block: NonZeroUsize,
+) -> Result<(), CompressionError> {
     let write = gradient
         .write
         .as_ref()
         .expect("recorded write has a gradient");
-    let norm = associative_norm(&association.value);
-    let dot: f64 = input
-        .query
+    let unit_key = &projection.input.query;
+    let dot: f64 = unit_key
         .iter()
         .zip(gradient.query.iter().zip(&write.key))
         .map(|(&unit, (&query, &key))| f64::from(unit) * (f64::from(query) + f64::from(key)))
         .sum();
-    for (((direct, &unit), (&query, &key)), &value) in direct
-        .iter_mut()
-        .zip(&input.query)
+    let normalized = unit_key
+        .iter()
         .zip(gradient.query.iter().zip(&write.key))
-        .zip(&write.value)
-    {
-        // At the zero feature vector the unit projection has no derivative;
-        // stop that path and retain the value gradient.
-        let projected = if norm == 0.0 {
-            0.0
-        } else {
-            (f64::from(query) + f64::from(key) - f64::from(unit) * dot) / norm
-        };
-        *direct += (projected + f64::from(value)) as f32;
+        .map(|(&unit, (&query, &key))| {
+            // The normalization path is held fixed at a zero projection.
+            if projection.norm == 0.0 {
+                0.0
+            } else {
+                (f64::from(query) + f64::from(key) - f64::from(unit) * dot) / projection.norm
+            }
+        });
+    if key_block == NonZeroUsize::MIN {
+        for ((direct, key_seed), &value) in direct.iter_mut().zip(normalized).zip(&write.value) {
+            *direct += (key_seed + f64::from(value)) as f32;
+        }
+    } else {
+        let compact: Vec<_> = normalized.map(|seed| seed as f32).collect();
+        let expanded = BlockMean(key_block).backward(direct.len(), &compact)?;
+        for ((direct, key_seed), &value) in direct.iter_mut().zip(expanded).zip(&write.value) {
+            *direct += key_seed + value;
+        }
     }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -147,9 +152,29 @@ impl TokenModel {
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
     ) -> TokenResult<SequenceReport> {
+        self.train_readout_with_projected_associative_memory_on_suffix(
+            sequences,
+            options,
+            NonZeroUsize::MIN,
+            retention_optimizer,
+            step_limit,
+            first_supervised_prediction,
+        )
+    }
+
+    /// Train the vocabulary projection and retention using block-mean keys.
+    pub fn train_readout_with_projected_associative_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut AssociativeReadout,
+        key_block: NonZeroUsize,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
         self.train_memory_batch(
             sequences,
-            MemoryReadout::Associative(options),
+            MemoryReadout::Associative(options, key_block),
             retention_optimizer,
             MemoryTraining {
                 step_limit,
@@ -169,12 +194,33 @@ impl TokenModel {
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
     ) -> TokenResult<SequenceReport> {
+        self.train_batch_with_projected_associative_memory_on_suffix(
+            sequences,
+            options,
+            NonZeroUsize::MIN,
+            retention_optimizer,
+            step_limit,
+            first_supervised_prediction,
+        )
+    }
+
+    /// Train the continuous backbone through block-mean key and query
+    /// projections and the recurrent associative state.
+    pub fn train_batch_with_projected_associative_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut AssociativeReadout,
+        key_block: NonZeroUsize,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
         if self.execution.continuous_params().is_none() {
             return Err("joint memory training requires a continuous backbone".into());
         }
         self.train_memory_batch(
             sequences,
-            MemoryReadout::Associative(options),
+            MemoryReadout::Associative(options, key_block),
             retention_optimizer,
             MemoryTraining {
                 step_limit,
@@ -218,8 +264,11 @@ impl TokenModel {
                 TrainingMemory::MultiScale(options.build(width)?),
                 options.mix,
             ),
-            MemoryReadout::Associative(options) => (
-                TrainingMemory::Associative(options.build(width)?),
+            MemoryReadout::Associative(options, key_block) => (
+                TrainingMemory::Associative(
+                    options.build_with_key_block(width, *key_block)?,
+                    *key_block,
+                ),
                 options.mix,
             ),
         };
@@ -240,7 +289,7 @@ impl TokenModel {
         };
         let scales = match &memory {
             TrainingMemory::MultiScale(memory) => memory.retentions().len(),
-            TrainingMemory::Associative(_) => 1,
+            TrainingMemory::Associative(_, _) => 1,
         };
         let (edges, rows) = if joint {
             (self.execution.edges().len(), self.execution.edges().rows())
@@ -288,11 +337,11 @@ impl TokenModel {
                             step_limit.get(),
                         )?)
                     }
-                    TrainingMemory::Associative(memory) => {
+                    TrainingMemory::Associative(memory, key_block) => {
                         associative_inputs = features
                             .iter()
-                            .map(|features| associative_input(features))
-                            .collect::<Vec<_>>();
+                            .map(|features| associative_input(features, *key_block))
+                            .collect::<Result<Vec<_>, _>>()?;
                         TrainingTape::Associative(
                             &associative_inputs,
                             RecurrentTape::record(
@@ -302,6 +351,7 @@ impl TokenModel {
                                 ExecutionMode::Research,
                                 step_limit.get(),
                             )?,
+                            *key_block,
                         )
                     }
                 })
@@ -331,7 +381,7 @@ impl TokenModel {
                         TrainingTape::MultiScale(tape) => {
                             mix_features(&mut readout.features, &tape.outputs()[index], mix, scales)
                         }
-                        TrainingTape::Associative(_, tape) => mix_associative_features(
+                        TrainingTape::Associative(_, tape, _) => mix_associative_features(
                             &mut readout.features,
                             &tape.outputs()[index],
                             mix,
@@ -384,14 +434,14 @@ impl TokenModel {
                             }
                         }));
                     }
-                    TrainingTape::Associative(inputs, tape) => {
+                    TrainingTape::Associative(inputs, tape, key_block) => {
                         let terminal = vec![0.0; tape.final_state().as_ref().len()];
                         let gradients = tape.backward(&cotangents, &terminal)?;
                         // Inputs and gradients share the forward step order.
                         for (direct, (input, gradient)) in
                             direct_seeds.iter_mut().zip(inputs.iter().zip(&gradients))
                         {
-                            add_associative_seed(direct, input, gradient);
+                            add_associative_seed(direct, input, gradient, key_block)?;
                         }
                         associative_gradients.extend(gradients.into_iter().map(|gradient| {
                             AssociativeGradients {
@@ -437,7 +487,7 @@ impl TokenModel {
                             optimizer.update_multi_scale_memory(memory, &retention_gradients)?,
                         )
                     }
-                    TrainingMemory::Associative(memory) => {
+                    TrainingMemory::Associative(memory, key_block) => {
                         for step in &mut associative_gradients {
                             if let Some(write) = &mut step.write {
                                 write.retention *= inverse_tokens;
@@ -445,6 +495,7 @@ impl TokenModel {
                         }
                         TrainingMemory::Associative(
                             optimizer.update_associative_memory(memory, &associative_gradients)?,
+                            *key_block,
                         )
                     }
                 })
@@ -480,7 +531,10 @@ impl TokenModel {
             (MemoryReadout::MultiScale(options), Some(TrainingMemory::MultiScale(next))) => {
                 options.retentions = next.retentions().to_vec();
             }
-            (MemoryReadout::Associative(options), Some(TrainingMemory::Associative(next))) => {
+            (
+                MemoryReadout::Associative(options, _),
+                Some(TrainingMemory::Associative(next, _)),
+            ) => {
                 options.retention = next.retention();
             }
             (_, None) => {}
@@ -502,38 +556,49 @@ mod tests {
         use nerva::framework::mechanism::AssociationWriteGradients;
 
         let features = [0.5, -0.3, 0.8];
-        let gradient = AssociativeGradients {
-            query: vec![0.4, -0.1, 0.8],
-            previous_state: vec![],
-            write: Some(AssociationWriteGradients {
-                key: vec![-0.2, 0.3, 0.5],
-                value: vec![0.5, -0.6, 0.2],
-                retention: 0.0,
-            }),
-        };
-        let mut analytic = [0.0; 3];
-        add_associative_seed(&mut analytic, &associative_input(&features), &gradient);
         let dot = |x: &[f32], y: &[f32]| {
+            assert_eq!(x.len(), y.len());
             x.iter()
                 .zip(y)
                 .map(|(&x, &y)| f64::from(x) * f64::from(y))
                 .sum::<f64>()
         };
-        let objective = |features: &[f32]| {
-            let input = associative_input(features);
-            let association = input.write.unwrap();
-            let write = gradient.write.as_ref().unwrap();
-            dot(&input.query, &gradient.query)
-                + dot(&association.key, &write.key)
-                + dot(&association.value, &write.value)
-        };
-        for (index, analytic) in analytic.into_iter().enumerate() {
-            let (mut plus, mut minus) = (features, features);
-            plus[index] += 0.001;
-            minus[index] -= 0.001;
-            let numeric =
-                (objective(&plus) - objective(&minus)) / f64::from(plus[index] - minus[index]);
-            assert!((numeric - f64::from(analytic)).abs() < 0.0001);
+        for block in [1, 2, 4] {
+            let block = NonZeroUsize::new(block).unwrap();
+            let key_width = features.len().div_ceil(block.get());
+            let gradient = AssociativeGradients {
+                query: [0.4, -0.1, 0.8][..key_width].to_vec(),
+                previous_state: vec![],
+                write: Some(AssociationWriteGradients {
+                    key: [-0.2, 0.3, 0.5][..key_width].to_vec(),
+                    value: vec![0.5, -0.6, 0.2],
+                    retention: 0.0,
+                }),
+            };
+            let mut analytic = [0.0; 3];
+            add_associative_seed(
+                &mut analytic,
+                &associative_input(&features, block).unwrap(),
+                &gradient,
+                block,
+            )
+            .unwrap();
+            let objective = |features: &[f32]| {
+                let input = associative_input(features, block).unwrap().input;
+                let association = input.write.unwrap();
+                let write = gradient.write.as_ref().unwrap();
+                dot(&input.query, &gradient.query)
+                    + dot(&association.key, &write.key)
+                    + dot(&association.value, &write.value)
+            };
+            for (index, analytic) in analytic.into_iter().enumerate() {
+                let (mut plus, mut minus) = (features, features);
+                plus[index] += 0.001;
+                minus[index] -= 0.001;
+                let numeric =
+                    (objective(&plus) - objective(&minus)) / f64::from(plus[index] - minus[index]);
+                assert!((numeric - f64::from(analytic)).abs() < 0.0001);
+            }
         }
     }
 

@@ -248,7 +248,13 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
     let tokens = vec![1, 2, 1, 3, 1, 2];
     let sequences = [tokens.clone()];
     let limit = NonZeroUsize::new(tokens.len() - 1).unwrap();
-    for rule in [AssociativeWriteRule::Additive, AssociativeWriteRule::Delta] {
+    for (rule, block) in [
+        (AssociativeWriteRule::Additive, 1),
+        (AssociativeWriteRule::Delta, 1),
+        (AssociativeWriteRule::Additive, 4),
+        (AssociativeWriteRule::Delta, 4),
+    ] {
+        let block = NonZeroUsize::new(block).unwrap();
         let options = AssociativeReadout {
             retention: 0.6,
             mix: 0.5,
@@ -258,20 +264,23 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
         let mut joint = TokenModel::from_checkpoint(&initial)?;
         let weights = readout.execution().edges().amplitudes().to_vec();
         let ids = readout.execution().edges().synapse_ids().to_vec();
-        let (before, _) = readout.evaluate_associative_memory_suffix(&tokens, options, 2)?;
+        let (before, _) =
+            readout.evaluate_projected_associative_memory_suffix(&tokens, options, block, 2)?;
         let optimizer = Sgd::new(0.1)?;
         let mut readout_options = options;
         let mut joint_options = options;
-        let frozen = readout.train_readout_with_associative_memory_on_suffix(
+        let frozen = readout.train_readout_with_projected_associative_memory_on_suffix(
             &sequences,
             &mut readout_options,
+            block,
             optimizer,
             limit,
             2,
         )?;
-        let trained = joint.train_batch_with_associative_memory_on_suffix(
+        let trained = joint.train_batch_with_projected_associative_memory_on_suffix(
             &sequences,
             &mut joint_options,
+            block,
             optimizer,
             limit,
             2,
@@ -286,7 +295,12 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
         assert_eq!(readout.execution().edges().amplitudes(), weights);
         assert_ne!(joint.execution().edges().amplitudes(), weights);
         assert_eq!(joint.execution().edges().synapse_ids(), ids);
-        let (after, _) = readout.evaluate_associative_memory_suffix(&tokens, readout_options, 2)?;
+        let (after, _) = readout.evaluate_projected_associative_memory_suffix(
+            &tokens,
+            readout_options,
+            block,
+            2,
+        )?;
         assert!(after.loss < before.loss);
     }
     Ok(())
