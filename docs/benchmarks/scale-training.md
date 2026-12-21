@@ -1613,7 +1613,7 @@ Keines der beiden Modelle traf in diesem Sampling-
 Durchlauf ein vorgegebenes Erstwort. Damit hängt der
 starke Wiederholungsunterschied der Greedy-Probe
 zumindest in diesem Durchlauf wesentlich vom Decoding
-ab. Die Auswertung aller drei Seeds folgt.
+ab. Die Auswertung aller drei Seeds steht unten.
 
 ## Gepaarte Trainingsfenster mit Zustandsreset oder Zustandsübernahme
 
@@ -1643,3 +1643,31 @@ Abschnittslänge ein byteidentisches Archiv zum
 Training ohne interne Grenzen. Bei kürzerem Intervall
 bewerteten beide Betriebsarten das gleiche Budget
 und erzeugten unterschiedliche Trainingsstände.
+
+## Medium-Sampling auf drei Seeds
+
+Die drei Auswertungen verwendeten dieselben
+Medium-Archive aus Update 512. Die Validierungs-
+und Testverluste stimmten über alle Durchläufe
+überein. Je Modell und Seed wurden alle 24
+Testprompts mit 64 erzeugten Tokens ausgewertet.
+
+| Sampling-Seed | NERVA, wiederholte Vierergruppen | Transformer, wiederholte Vierergruppen |
+| --- | ---: | ---: |
+| 73 | 23 / 1.464 | 35 / 1.464 |
+| 149 | 21 / 1.464 | 26 / 1.464 |
+| 223 | 14 / 1.464 | 40 / 1.464 |
+| Gesamt | 58 / 4.392 | 101 / 4.392 |
+
+Die Wiederholungsrate sank gegenüber Greedy bei
+NERVA von 2,66 auf 1,32 Prozent und beim
+Transformer von 66,87 auf 2,30 Prozent.
+Damit bleibt NERVA in allen drei Samplingläufen
+bei dieser Metrik vorn, während der Abstand zum
+Transformer stark schrumpft. Beide Modelle
+erreichten null von 72 erwarteten Erstwörtern
+und erzeugten weiterhin entstellte Wörter und
+Satzbrüche. Eine Bewertung der Verständlichkeit
+und des Zusammenhangs dieser Sampling-Ausgaben
+steht aus.
+[Alle 144 Fortsetzungen mit Sampling-Metadaten](text-pilot-gutenberg-expanded-medium-update-512-paired-sampling.tsv)
