@@ -547,7 +547,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -555,6 +555,7 @@ fn main() -> TokenResult<()> {
     let mut transformer_rate = None;
     let mut transformer_resume = None;
     let mut transformer_checkpoint = None;
+    let mut transformer_checkpoint_every: Option<NonZeroUsize> = None;
     let mut compare_prompts = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
@@ -583,6 +584,8 @@ fn main() -> TokenResult<()> {
             transformer_rate = Some(value.parse::<f32>()?);
         } else if let Some(path) = option.strip_prefix("--transformer-checkpoint=") {
             transformer_checkpoint = Some(PathBuf::from(path));
+        } else if let Some(value) = option.strip_prefix("--transformer-checkpoint-every=") {
+            transformer_checkpoint_every = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--transformer-resume-from=") {
             transformer_resume = Some(PathBuf::from(path));
             compare = true;
@@ -634,6 +637,9 @@ fn main() -> TokenResult<()> {
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
+    }
+    if transformer_checkpoint_every.is_some() && transformer_checkpoint.is_none() {
+        return Err("--transformer-checkpoint-every requires --transformer-checkpoint".into());
     }
     if transformer_checkpoint.is_some() && !compare {
         return Err("--transformer-checkpoint requires a Transformer run".into());
@@ -1008,6 +1014,16 @@ fn main() -> TokenResult<()> {
                 && (update == reference_updates + 1 || update % 128 == 0 || update == updates.get())
             {
                 println!("transformer_update={update} train_loss={loss:.6}");
+            }
+            if update < updates.get()
+                && transformer_checkpoint_every.is_some_and(|every| update.is_multiple_of(every.get()))
+                && let (Some(identity), Some(path)) = (&reference_identity, &transformer_checkpoint)
+            {
+                let mut numbered = path.as_os_str().to_os_string();
+                numbered.push(format!(".update-{update}"));
+                let numbered = PathBuf::from(numbered);
+                identity.save(transformer, &numbered)?;
+                println!("transformer_checkpoint_update={update} path={numbered:?}");
             }
         }
         if reference_from.is_none()

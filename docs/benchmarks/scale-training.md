@@ -1527,3 +1527,23 @@ CPU und CUDA dieselben 4.217, 3.961 und 4.096
 Vorhersagen. Die größte Abweichung im Verlust
 betrug 0,000000119 Nats pro Token.
 [Alle 72 Large-Fortsetzungen bei Update 1.024](text-pilot-gutenberg-large-update-1024-generation.tsv)
+
+Mit `--transformer-checkpoint-every=N` speichert der
+Trainer zusätzlich Zwischenstände. Bei
+`--transformer-checkpoint=reference.nt --transformer-checkpoint-every=128`
+heißt der erste Zwischenstand
+`reference.nt.update-128`. Der Endstand bleibt
+`reference.nt`. Bereits veröffentlichte Dateien
+bleiben erhalten. Für einen Neustart wird der
+gewünschte Zwischenstand mit
+`--transformer-resume-from` geladen. Soll das
+NERVA-Training ebenfalls fortgesetzt werden,
+lade zusätzlich dessen Trainingscheckpoint mit
+`--resume-from`. Die Zeitmessung des Trainings
+erfasst die Updates ohne die Speicherzeit.
+
+Im CLI-Test führte die Wiederaufnahme bei Update 2
+zum selben finalen Transformer-Archiv wie ein
+durchgehender Lauf mit vier Updates. Die automatische
+Speicherung am Trainingsende und die Ablehnung eines
+Intervalls ohne Zielpfad wurden ebenfalls geprüft.
