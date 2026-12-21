@@ -228,13 +228,12 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
             let shared_training_ms = if joint {
                 0.0
             } else {
-                let elapsed = train(
+                train(
                     &mut model,
                     &mut DeclarativeReadout::Backbone,
                     training,
                     first,
-                )?;
-                elapsed
+                )?
             };
             let width = model.config().readout_width;
             if width != 8 {
