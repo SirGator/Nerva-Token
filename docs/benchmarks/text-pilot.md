@@ -421,5 +421,35 @@ Vorhersagen. Der erneut trainierte Transformer reproduziert
 Die höhere Rate erbringt bei diesem Seed und Budget einen
 Testvorteil gegenüber der Transformer-Referenz. Greedy
 wiederholt auf beiden Testprompts weiterhin kurze Folgen.
-Die LR-Ablation wurde noch nicht über mehrere Seeds wiederholt.
+Die Wiederholung über drei Seeds folgt im nächsten Abschnitt.
 [Rohdaten](text-pilot-backbone-rate.tsv)
+
+### Wiederholung der Lernratenänderung
+
+Die beim ersten Lauf untersuchte Lernrate 0,001 wurde mit
+Seeds 37 und 91 wiederholt. Beide Läufe verwenden dieselben
+fünf Trainingsdokumente, 1.024 Updates und den
+vollständigen Drei-Dokumente-Test. Je Seed stammt die
+Standardrate aus dem bereits dokumentierten Lauf.
+Die Transformer-Referenz wurde im neuen Lauf erneut
+trainiert und auf identische Testwerte geprüft. Die beiden
+Wiederholungen liefen gleichzeitig. Ihre gemessenen Zeiten
+werden deshalb nicht mit den seriellen Ausgangsläufen
+verglichen.
+
+| Seed | NERVA 0,0001 | NERVA 0,001 | Transformer | Bigramm |
+| ---: | ---: | ---: | ---: | ---: |
+| 17 | 2,700068 | 2,591548 | 2,660694 | 2,556058 |
+| 37 | 2,654671 | 2,593381 | 2,636757 | 2,556058 |
+| 91 | 2,702087 | 2,586250 | 2,641666 | 2,556058 |
+| Mittel | 2,685608 | 2,590393 | 2,646372 | 2,556058 |
+
+Der mittlere Testverlust sinkt um 0,095215 Nats pro Zeichen.
+Mit der höheren Rate liegt NERVA bei allen drei Seeds
+unter der Transformer-Referenz und über dem Bigramm.
+Die Transformer- und Bigramm-Testwerte stimmen auf allen
+Dokumenten bis auf neun Nachkommastellen mit den Referenzläufen
+überein. Kurze Greedy-Fortsetzungen zeigen weiterhin
+Wiederholungen. Die drei Seeds prüfen die Empfindlichkeit
+gegenüber der Initialisierung bei festem Korpus und Trainingsbudget.
+[Rohdaten je Seed und Dokument](text-pilot-backbone-rate-seeds.tsv)
