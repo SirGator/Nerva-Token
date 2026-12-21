@@ -1255,3 +1255,24 @@ python3 -B docs/benchmarks/tools/prose_blind_review.py \
 Der Bericht gibt Mittelwerte und die Zahl der fallweisen
 Vorteile und Gleichstände je Merkmal aus. Er prüft sämtliche
 Fälle und Texte gegen die ursprüngliche Zuordnung.
+
+## CPU-Latenz der Greedy-Referenz
+
+Der Decoder berechnet pro erzeugtem Token nur die
+letzte Attention-Abfrage und den Ausgabekopf für
+diese Position. Schlüssel und Werte stammen weiterhin
+aus dem gesamten rollierenden Kontext. Die Abfrage
+verwendet dessen letzte RoPE-Position.
+
+Eine lokale CPU-Messung mit Small-Form (Breite 104,
+Feedforward-Breite 457, Vokabular 4.096) erzeugte mit
+Seed 17 jeweils 64 Tokens aus einem 192-Token-Prompt.
+Prompt-Token `i` war `(193 * i + 5) % 4096`, das
+Kontextlimit lag bei 256. Der Median aus drei
+gepaarten Messungen sank von 4,134 auf 0,173 Sekunden.
+Alle Fortsetzungen waren tokenidentisch. Ein separater
+CLI-Vergleich mit zwei Trainingsupdates ergab
+byteidentische Checkpoints für beide Modelle sowie
+identische Verluste und Fortsetzungen. Die gemessene
+Beschleunigung gilt für die Greedy-Generierung der
+CPU-Referenz mit dieser Modellform.

@@ -216,10 +216,8 @@ impl Transformer {
         let mut output = prompt.to_vec();
         let mut logits = Vec::new();
         for _ in 0..count {
-            let mut input = output[output.len().saturating_sub(context)..].to_vec();
-            // The final placeholder supplies an unused target for the final logit row.
-            input.push(0);
-            self.sequence_impl(&input, None, 0, Some(&mut logits))?;
+            let input = &output[output.len().saturating_sub(context)..];
+            self.sequence_impl(input, &[], None, 0, Some(&mut logits))?;
             let next = (0..logits.len())
                 .max_by(|&a, &b| logits[a].total_cmp(&logits[b]).then_with(|| b.cmp(&a)))
                 .ok_or("missing transformer logits")?;
@@ -229,15 +227,16 @@ impl Transformer {
     }
 
     fn sequence(&self, tokens: &[usize], gradient: Option<&mut [f32]>, tail_start: usize) -> TokenResult<(f64, f64)> {
-        self.sequence_impl(tokens, gradient, tail_start, None)
+        self.sequence_impl(&tokens[..tokens.len() - 1], &tokens[1..], gradient, tail_start, None)
     }
 
     fn sequence_impl(
         &self,
-        tokens: &[usize],
+        input: &[usize],
+        targets: &[usize],
         gradient: Option<&mut [f32]>,
         tail_start: usize,
-        mut last_logits: Option<&mut Vec<f32>>,
+        last_logits: Option<&mut Vec<f32>>,
     ) -> TokenResult<(f64, f64)> {
         let d = self.width;
         let feed_forward = self.feed_forward;
@@ -246,23 +245,25 @@ impl Transformer {
         let norm = Normalization::RmsNorm;
 
         let mut embedding = Vec::new();
-        for &token in &tokens[..tokens.len() - 1] {
+        for &token in input {
             let start = l.embedding.start + token * d;
             embedding.extend_from_slice(&w[start..start + d]);
         }
         let normalized = norm.forward(&embedding, &self.unit_scale, None, EPSILON)?;
+        // The last query still sees all keys and values in the rolling context.
+        let query_offset = if last_logits.is_some() { input.len() - 1 } else { 0 };
         let q = rotary(
-            &linear(&normalized, &w[l.query.clone()], d),
+            &linear(&normalized[query_offset * d..], &w[l.query.clone()], d),
             d,
-            0,
+            query_offset,
             ROPE_BASE,
         )?;
         let k = rotary(&linear(&normalized, &w[l.key.clone()], d), d, 0, ROPE_BASE)?;
         let v = linear(&normalized, &w[l.value.clone()], d);
         let attention =
-            Attention::forward(&q, &k, &v, d, d, AttentionMask::Causal { query_offset: 0 })?;
+            Attention::forward(&q, &k, &v, d, d, AttentionMask::Causal { query_offset })?;
         let mut hidden = linear(attention.output(), &w[l.attention.clone()], d);
-        add(&mut hidden, &embedding);
+        add(&mut hidden, &embedding[query_offset * d..]);
 
         let normalized_hidden = norm.forward(&hidden, &self.unit_scale, None, EPSILON)?;
         let expanded = linear(&normalized_hidden, &w[l.expand.clone()], d);
@@ -270,19 +271,20 @@ impl Transformer {
         let mut state = linear(&activation, &w[l.contract.clone()], feed_forward);
         add(&mut state, &hidden);
         let mut logits = linear(&state, &w[l.head.clone()], d);
+        if let Some(last) = last_logits {
+            add(&mut logits, &w[l.bias.clone()]);
+            *last = logits;
+            return Ok((0.0, 0.0));
+        }
 
         let mut loss = 0.0_f64;
         let mut copy_loss = 0.0_f64;
         for (position, (row, &target)) in logits
             .chunks_exact_mut(self.vocabulary)
-            .zip(&tokens[1..])
+            .zip(targets)
             .enumerate()
         {
             add(row, &w[l.bias.clone()]);
-            if position + 2 == tokens.len() && let Some(last) = last_logits.as_deref_mut() {
-                last.clear();
-                last.extend_from_slice(row);
-            }
             let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
             let logit = row[target];
             for v in row.iter_mut() {
@@ -385,7 +387,7 @@ impl Transformer {
                 )?
                 .input;
             add(&mut embedding_seed, &hidden_seed);
-            for (row, &token) in embedding_seed.chunks_exact(d).zip(tokens) {
+            for (row, &token) in embedding_seed.chunks_exact(d).zip(input) {
                 let start = l.embedding.start + token * d;
                 add(&mut g[start..start + d], row);
             }
@@ -453,7 +455,7 @@ mod tests {
         let prompt = [0, 1, 2];
         let generated = model.greedy(&prompt, 5, 2)?;
         assert_eq!(&generated[..prompt.len()], &prompt);
-        assert_eq!(generated.len(), 8);
+        assert_eq!(generated, [0, 1, 2, 3, 1, 2, 3, 1]);
         assert_eq!(&generated[3..], &model.greedy(&prompt[1..], 5, 2)?[2..]);
         assert!(model.greedy(&[4], 1, 2).is_err());
         assert!(model.greedy(&prompt, 1, 0).is_err());
