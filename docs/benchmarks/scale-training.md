@@ -1671,3 +1671,52 @@ Satzbrüche. Eine Bewertung der Verständlichkeit
 und des Zusammenhangs dieser Sampling-Ausgaben
 steht aus.
 [Alle 144 Fortsetzungen mit Sampling-Metadaten](text-pilot-gutenberg-expanded-medium-update-512-paired-sampling.tsv)
+
+## Ergebnis der gepaarten Small-Zustandsprobe
+
+Beide Arme erreichten Update 8.320 und bewerteten
+dieselben 3.961 beziehungsweise 4.096 Testziele.
+
+| Trainingszustand an 256er-Grenzen | Validierung | Buch 55 | Buch 16 |
+| --- | ---: | ---: | ---: |
+| Erhalten | 5,556549 | 5,434395 | 5,506983 |
+| Zurückgesetzt | 5,556467 | 5,434315 | 5,506953 |
+
+Die Unterschiede liegen in allen Fällen unter
+0,0001 Nats pro Token. In der Grenzprobe blieben
+die Verluste beider Arme bei Historien von 16 bis
+2.048 Tokens bis zur ausgegebenen Genauigkeit
+gleich. Das Nachtraining mit fortgeführtem
+Zustand verlängerte die wirksame Vorgeschichte
+in dieser Messung nicht.
+[Grenzauswertung und Modellprüfsummen](text-pilot-gutenberg-expanded-small-state-control.tsv)
+
+## Gedächtnis-Readouts auf dem trainierten Small-Backbone
+
+Die bestehenden `--fit-memory`, `--fit-attention`
+und `--fit-associative` akzeptieren jetzt
+`--train-context`, `--predictions-per-update` und
+`--eval-context`. Damit kann das Readout-Nachtraining
+mit dem 256er-Fenster der Größenreihe arbeiten.
+
+Die Folgeprobe verwendet denselben Small-Checkpoint
+aus dem Reset-Arm bei Update 8.320. Verglichen
+werden Nachtraining mit Mischanteil null,
+Mehrskalen-Gedächtnis mit Mischanteil 0,15 und
+kausale Fenster-Attention mit Mischanteil 0,15.
+Die Arme teilen Seed, Korpus, Warm-Präfix,
+Vorhersagebudget und Ausgangsgewichte. Jeder Arm
+trainiert 128 Updates mit je zwei Abschnitten zu
+256 Zielübergängen. Den Zielübergängen gehen im
+Training jeweils 256 Kontexttokens voraus. Der
+langsame Gedächtniskanal startet bei Retention
+0,99 mit Obergrenze 0,999. Die Attention sieht
+höchstens 256 Merkmalsvektoren.
+
+Zur Auswertung werden jedes Archiv mit seinem
+Readout und derselbe trainierte Backbone mit
+abgeschaltetem Readout geprüft. Die Grenzprobe
+hält die Testziele bei Historien bis 2.048 Tokens
+fest. Diese Läufe verwenden denselben NERVA-Kern
+und bleiben von der laufenden Größenreihe
+getrennt.

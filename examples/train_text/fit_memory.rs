@@ -1,6 +1,5 @@
 use super::{
-    BATCH, CONTEXT, PrefixAblation, full_evaluation_windows, normalize, score_windows,
-    training_window,
+    BATCH, CONTEXT, PrefixAblation, normalize, score_windows, training_window, windows_with_context,
 };
 use nerva::training::Sgd;
 use nerva_token::{
@@ -23,7 +22,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         } else {
             ""
         };
-        return Err(format!("usage: train_text {command} CHECKPOINT EXPORT UPDATES MIX VALIDATION [--prefix-ablation=warm|cold]{options} TRAIN... -- TEST...").into());
+        return Err(format!("usage: train_text {command} CHECKPOINT EXPORT UPDATES MIX VALIDATION [--prefix-ablation=warm|cold] [--train-context=N] [--predictions-per-update=N] [--eval-context=N]{options} TRAIN... -- TEST...").into());
     };
     let mut retention_rate = if command == "--fit-associative" {
         0.01
@@ -33,10 +32,20 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let mut slow_retention = 0.75;
     let mut max_slow_retention: f32 = 1.0;
     let mut prefix_ablation = None;
+    let default_context = NonZeroUsize::new(CONTEXT).expect("positive context");
+    let mut train_context = default_context;
+    let mut eval_context = default_context;
+    let mut predictions_per_update = BATCH * CONTEXT;
     let mut split = split;
     while let Some((option, remaining)) = split.split_first() {
         if let Some(arm) = option.strip_prefix("--prefix-ablation=") {
             prefix_ablation = Some(PrefixAblation::parse(arm)?);
+        } else if let Some(value) = option.strip_prefix("--train-context=") {
+            train_context = value.parse::<NonZeroUsize>()?;
+        } else if let Some(value) = option.strip_prefix("--eval-context=") {
+            eval_context = value.parse::<NonZeroUsize>()?;
+        } else if let Some(value) = option.strip_prefix("--predictions-per-update=") {
+            predictions_per_update = value.parse::<NonZeroUsize>()?.get();
         } else if command != "--fit-memory" {
             break;
         } else if let Some(rate) = option.strip_prefix("--retention-lr=") {
@@ -74,16 +83,20 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     if Path::new(output).exists() {
         return Err("choose a new path for the inference export".into());
     }
-    let prefix = prefix_ablation.map_or(0, |_| CONTEXT);
+    if !predictions_per_update.is_multiple_of(train_context.get()) {
+        return Err("training context must divide predictions per update".into());
+    }
+    let batch_size = predictions_per_update / train_context.get();
+    let prefix = prefix_ablation.map_or(0, |_| train_context.get());
     let supervision_start = prefix_ablation.map_or(0, |arm| arm.retained_prefix(prefix));
-    let sampled_context = CONTEXT + prefix;
+    let sampled_context = train_context.get().checked_add(prefix).ok_or("training context overflow")?;
     let discarded_prefix = prefix - supervision_start;
-    let tape_budget = NonZeroUsize::new(CONTEXT + supervision_start).expect("positive tape budget");
+    let tape_budget = NonZeroUsize::new(sampled_context - discarded_prefix).expect("positive tape budget");
+    eprintln!(
+        "training_context={train_context} evaluation_context={eval_context} batch_size={batch_size} predictions_per_update={predictions_per_update}"
+    );
     if let Some(arm) = prefix_ablation {
-        eprintln!(
-            "prefix_ablation={arm:?} sampled_context={sampled_context} prefix_tokens={prefix} predictions_per_update={}",
-            BATCH * CONTEXT
-        );
+        eprintln!("prefix_ablation={arm:?} sampled_context={sampled_context} prefix_tokens={prefix}");
     }
     let (mut model, tokenizer) = load_training_file(checkpoint)?;
     let mut seen = BTreeSet::new();
@@ -102,8 +115,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let evaluation = std::iter::once(validation)
         .chain(tests)
         .map(|path| {
-            let tokens = read(path, CONTEXT)?;
-            let windows = full_evaluation_windows(&tokens)
+            let tokens = read(path, eval_context.get())?;
+            let windows = windows_with_context(&tokens, eval_context)
                 .map(<[_]>::to_vec)
                 .collect::<Vec<_>>();
             Ok((path, windows))
@@ -114,7 +127,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         .map(|tokens| tokens.len() - sampled_context)
         .sum();
     let mut rng = SplitMix64::new(73);
-    let attention_window = NonZeroUsize::new(CONTEXT).expect("positive context");
+    let attention_window = train_context;
     let mut fit = match command {
         "--fit-attention" => {
             eprintln!("attention_window={attention_window} mix={mix}");
@@ -155,7 +168,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     };
     let started = std::time::Instant::now();
     for update in 1..=updates.get() {
-        let batch: Vec<_> = (0..BATCH)
+        let batch: Vec<_> = (0..batch_size)
             .map(|_| {
                 let position = (rng.next_u64() % training_windows as u64) as usize;
                 let window = training_window(&training, sampled_context, position)
@@ -191,7 +204,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                     supervision_start,
                 )?,
         };
-        if report.tokens != BATCH * CONTEXT {
+        if report.tokens != predictions_per_update {
             return Err("readout fit scored a different number of targets than planned".into());
         }
         if update == 1 || update % 64 == 0 || update == updates.get() {
@@ -272,28 +285,31 @@ mod tests {
             fs::write(&test, "cab ".repeat(7))?;
 
             for command in ["--fit-attention", "--fit-associative", "--fit-memory"] {
-                for arm in ["warm", "cold"] {
-                    let output = directory.join(format!("{command}-{arm}.nt"));
-                    run(
-                        &[
-                            checkpoint.display().to_string(),
-                            output.display().to_string(),
-                            "1".into(),
-                            "0.15".into(),
-                            validation.display().to_string(),
-                            format!("--prefix-ablation={arm}"),
-                            training.display().to_string(),
-                            "--".into(),
-                            test.display().to_string(),
-                        ],
-                        command,
-                    )?;
+                for (arm, context) in [("warm", CONTEXT), ("cold", CONTEXT), ("warm", 12)] {
+                    let output = directory.join(format!("{command}-{arm}-{context}.nt"));
+                    let mut args = vec![
+                        checkpoint.display().to_string(),
+                        output.display().to_string(),
+                        "1".into(),
+                        "0.15".into(),
+                        validation.display().to_string(),
+                        format!("--prefix-ablation={arm}"),
+                    ];
+                    if context != CONTEXT {
+                        args.extend([
+                            format!("--train-context={context}"),
+                            "--predictions-per-update=24".into(),
+                            "--eval-context=8".into(),
+                        ]);
+                    }
+                    args.extend([training.display().to_string(), "--".into(), test.display().to_string()]);
+                    run(&args, command)?;
                     let (_, restored, readout) = load_declarative_model(output)?;
                     assert_eq!(restored, tokenizer);
                     match readout {
                         DeclarativeReadout::Attention { options, .. } => {
                             assert_eq!(command, "--fit-attention");
-                            assert_eq!(options.window.get(), CONTEXT);
+                            assert_eq!(options.window.get(), context);
                         }
                         DeclarativeReadout::Associative { .. } => {
                             assert_eq!(command, "--fit-associative");
