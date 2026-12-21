@@ -1405,3 +1405,18 @@ der ersten 16 Schritte. Die Messung gilt für den
 jeweiligen Backbone-Readout und die ausgewählten
 Testpositionen.
 [Alle Historien, Verluste und Modellprüfsummen](text-pilot-gutenberg-expanded-small-horizon.tsv)
+
+## Medium-Replikation mit Seeds 37 und 91
+
+Die Seed-Reihe von Small wird für Medium mit den Seeds
+37 und 91 ergänzt. Pro Seed werden NERVA und die
+kalibrierte Transformer-Referenz von der jeweiligen
+Initialisierung aus über 512 Updates trainiert. Beide
+sehen 262.144 Trainingsübergänge in derselben Folge
+von Fenstern aus den 26 Trainingsbüchern. Tokenizer,
+Kontextlänge 256, Testsplits und die 24 Testprompts
+entsprechen dem Lauf mit Seed 17. Die NERVA-Head-
+Lernrate beträgt 0,002, die Transformer-Lernrate 0,0003.
+NERVA trainiert per CUDA, der Transformer per CPU.
+Beide Checkpoints werden für spätere Auswertungen
+gespeichert. Die zwei Wiederholungen laufen nacheinander.
