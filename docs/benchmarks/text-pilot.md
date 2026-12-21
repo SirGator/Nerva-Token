@@ -1255,3 +1255,52 @@ Die beiden Subword-Modelle unterscheiden sich bei
 Wiederholungen in dieser Stichprobe um vier Vierergruppen.
 [Verluste je Buch](text-pilot-gutenberg-matched-loss.tsv) ·
 [Prompts und Fortsetzungen](text-pilot-gutenberg-matched-generation.tsv)
+
+### Kleines Subword-Modell nach 4.096 Updates
+
+Der Lauf mit 1.306 Neuronen und 128 Merge-Regeln wird mit
+`--resume-from` von 2.048 auf 4.096 Updates fortgesetzt.
+Je Seed laden wir das zugehörige Subword-Trainingsarchiv.
+Die übrigen Argumente bleiben gleich. Die Transformer-
+Referenz wird auf denselben Fenstern bis zur neuen Zielzahl
+trainiert. Die drei Fortsetzungen liefen parallel.
+
+Für die Generierungskennzahlen bleiben die zehn bisherigen
+Prompts und die drei Sampling-Seeds bestehen. Eine zusätzliche
+Trefferprüfung verwendet 24 neue Prompts, zwölf je
+Testausschnitt. Ab den Offsets `floor(n * i / 13)` für
+`i = 1..12` wird jeweils das nächste Leerzeichen vor einem
+alphabetischen Wort gesucht. Die 48 unmittelbar vor diesem
+Wort liegenden Zeichen einschließlich des Leerzeichens bilden
+den Prompt. Alle 24 Prompts fehlen exakt in Training und
+Validierung. Als Treffer zählt das erste erzeugte Wort,
+wenn es dem tatsächlichen nächsten Wort entspricht.
+Auch passende alternative Fortsetzungen können bei dieser
+Kennzahl als Abweichung zählen.
+
+| Updates | NERVA-Test | Transformer-Test | Bigramm-Test |
+| ---: | ---: | ---: | ---: |
+| 2.048 | 2,0049 | 2,0370 | 1,8981 |
+| 4.096 | 1,9799 | 1,9984 | 1,8981 |
+
+Der NERVA-Testverlust sinkt bei allen drei Seeds. Beide
+Modelle bleiben auf dem prosaischen Zeichenmaßstab über
+dem Subword-Bigramm. Die Validierungspräfixe beim
+Wiederanlauf reproduzieren den früheren Endstand.
+
+| Updates | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen | Exakte erste Wörter auf 24 neuen Prompts |
+| ---: | ---: | ---: | ---: |
+| 2.048 | 648/1.085 | 170/5.490 | 0/216 |
+| 4.096 | 660/1.093 | 120/5.490 | 0/216 |
+
+Die Wortschatz- und Wiederholungskennzahlen beziehen sich
+auf die zehn bisherigen Prompts je Modell- und Sampling-Seed.
+Bei der neuen Trefferprüfung stammen die 216 Fortsetzungen
+je Budget aus 24 Prompts, drei Modellseeds und drei
+Sampling-Seeds. In dieser Stichprobe traf kein gesampeltes
+erstes Wort die Buchvorlage. Die Verbesserung des Testverlusts
+und der Wortformstatistik geht damit bisher ohne beobachteten
+Gewinn bei exakten freien nächsten Wörtern einher.
+[Verluste](text-pilot-gutenberg-matched-resume-loss.tsv) ·
+[Fortsetzungen](text-pilot-gutenberg-matched-resume-generation.tsv) ·
+[Offsets und Worttreffer](text-pilot-gutenberg-next-word.tsv)
