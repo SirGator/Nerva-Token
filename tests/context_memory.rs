@@ -228,3 +228,66 @@ fn disabled_associative_readout_matches_the_backbone() -> TokenResult<()> {
     );
     Ok(())
 }
+
+#[test]
+fn associative_suffix_training_matches_streaming_and_preserves_topology() -> TokenResult<()> {
+    use nerva::training::Sgd;
+    use nerva_token::{AssociativeReadout, AssociativeWriteRule, ModelSize};
+
+    let size = ModelSize {
+        neurons: 24,
+        layers: 4,
+        degree: 4,
+        steps: 4,
+        context_length: 6,
+        vocabulary_size: 8,
+    };
+    let initial = TokenModel::from_size_with_seed(size, 29)?
+        .into_model()
+        .training_checkpoint()?;
+    let tokens = vec![1, 2, 1, 3, 1, 2];
+    let sequences = [tokens.clone()];
+    let limit = NonZeroUsize::new(tokens.len() - 1).unwrap();
+    for rule in [AssociativeWriteRule::Additive, AssociativeWriteRule::Delta] {
+        let options = AssociativeReadout {
+            retention: 0.6,
+            mix: 0.5,
+            write_rule: rule,
+        };
+        let mut readout = TokenModel::from_checkpoint(&initial)?;
+        let mut joint = TokenModel::from_checkpoint(&initial)?;
+        let weights = readout.execution().edges().amplitudes().to_vec();
+        let ids = readout.execution().edges().synapse_ids().to_vec();
+        let (before, _) = readout.evaluate_associative_memory_suffix(&tokens, options, 2)?;
+        let optimizer = Sgd::new(0.1)?;
+        let mut readout_options = options;
+        let mut joint_options = options;
+        let frozen = readout.train_readout_with_associative_memory_on_suffix(
+            &sequences,
+            &mut readout_options,
+            optimizer,
+            limit,
+            2,
+        )?;
+        let trained = joint.train_batch_with_associative_memory_on_suffix(
+            &sequences,
+            &mut joint_options,
+            optimizer,
+            limit,
+            2,
+        )?;
+        assert_eq!(frozen.tokens, 3);
+        assert_eq!(trained.tokens, 3);
+        assert!((frozen.loss - before.loss).abs() < 1e-6);
+        assert!((trained.loss - before.loss).abs() < 1e-6);
+        assert_eq!(readout_options.retention, joint_options.retention);
+        assert_ne!(joint_options.retention, options.retention);
+        assert_eq!(joint_options.write_rule, rule);
+        assert_eq!(readout.execution().edges().amplitudes(), weights);
+        assert_ne!(joint.execution().edges().amplitudes(), weights);
+        assert_eq!(joint.execution().edges().synapse_ids(), ids);
+        let (after, _) = readout.evaluate_associative_memory_suffix(&tokens, readout_options, 2)?;
+        assert!(after.loss < before.loss);
+    }
+    Ok(())
+}

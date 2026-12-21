@@ -43,7 +43,7 @@ pub struct AssociativeReadout {
 }
 
 impl AssociativeReadout {
-    fn build(self, width: usize) -> TokenResult<LinearAssociativeMemory> {
+    pub(crate) fn build(self, width: usize) -> TokenResult<LinearAssociativeMemory> {
         if !(0.0..=1.0).contains(&self.mix) {
             return Err("memory readout mix must be finite and in [0, 1]".into());
         }
@@ -65,6 +65,41 @@ pub(crate) fn mix_features(features: &mut [f32], bank: &MemoryState, mix: f32, s
             .sum::<f64>()
             / scales as f64;
         *feature = ((1.0 - mix) * f64::from(*feature) + mix * context) as f32;
+    }
+}
+
+pub(crate) fn associative_norm(features: &[f32]) -> f64 {
+    features
+        .iter()
+        .map(|&x| f64::from(x).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
+pub(crate) fn associative_input(features: &[f32]) -> AssociativeInput {
+    let norm = associative_norm(features);
+    // Unit keys bound the overlap. A zero key applies only retention.
+    let key = if norm == 0.0 {
+        features.to_vec()
+    } else {
+        features
+            .iter()
+            .map(|&x| (f64::from(x) / norm) as f32)
+            .collect()
+    };
+    AssociativeInput {
+        query: key.clone(),
+        write: Some(KeyValueRow {
+            key,
+            value: features.to_vec(),
+        }),
+    }
+}
+
+pub(crate) fn mix_associative_features(features: &mut [f32], context: &[f32], mix: f32) {
+    let mix = f64::from(mix);
+    for (feature, &context) in features.iter_mut().zip(context) {
+        *feature = ((1.0 - mix) * f64::from(*feature) + mix * f64::from(context)) as f32;
     }
 }
 
@@ -221,35 +256,9 @@ impl TokenMemorySession<'_> {
                 *state = next;
             }
             Some(MemoryContext::Associative(memory, state)) => {
-                let norm = step
-                    .features
-                    .iter()
-                    .map(|&feature| f64::from(feature).powi(2))
-                    .sum::<f64>()
-                    .sqrt();
-                // Unit keys bound the overlap. Zero features write a zero
-                // key, so only the mechanism's retention step applies.
-                let key: Vec<_> = if norm == 0.0 {
-                    step.features.clone()
-                } else {
-                    step.features
-                        .iter()
-                        .map(|&x| (f64::from(x) / norm) as f32)
-                        .collect()
-                };
-                let input = AssociativeInput {
-                    query: key.clone(),
-                    write: Some(KeyValueRow {
-                        key,
-                        value: step.features.clone(),
-                    }),
-                };
+                let input = associative_input(&step.features);
                 let (context, next) = memory.transition(&input, state)?;
-                let mix = f64::from(self.mix);
-                for (feature, context) in step.features.iter_mut().zip(context) {
-                    *feature =
-                        ((1.0 - mix) * f64::from(*feature) + mix * f64::from(context)) as f32;
-                }
+                mix_associative_features(&mut step.features, &context, self.mix);
                 step.logits = self.model.project_readout_features(&step.features)?;
                 *state = next;
             }

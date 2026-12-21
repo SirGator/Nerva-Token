@@ -1,6 +1,67 @@
 use super::*;
-use crate::{MultiScaleReadout, memory::mix_features};
-use nerva::framework::mechanism::{ExecutionMode, Mechanism, MultiScaleGradients, RecurrentTape};
+use crate::{
+    AssociativeReadout, MultiScaleReadout,
+    memory::{associative_input, associative_norm, mix_associative_features, mix_features},
+};
+use nerva::framework::mechanism::{
+    AssociativeGradients, AssociativeInput, ExecutionMode, LinearAssociativeMemory, Mechanism,
+    MultiScaleGradients, MultiScaleMemory, RecurrentTape,
+};
+
+enum MemoryReadout<'a> {
+    MultiScale(&'a mut MultiScaleReadout),
+    Associative(&'a mut AssociativeReadout),
+}
+
+enum TrainingMemory {
+    MultiScale(MultiScaleMemory),
+    Associative(LinearAssociativeMemory),
+}
+
+enum TrainingTape<'a> {
+    MultiScale(RecurrentTape<'a, MultiScaleMemory, &'a [f32]>),
+    Associative(
+        &'a [AssociativeInput],
+        RecurrentTape<'a, LinearAssociativeMemory, AssociativeInput>,
+    ),
+}
+
+fn add_associative_seed(
+    direct: &mut [f32],
+    input: &AssociativeInput,
+    gradient: &AssociativeGradients,
+) {
+    let association = input
+        .write
+        .as_ref()
+        .expect("token memory writes at each position");
+    let write = gradient
+        .write
+        .as_ref()
+        .expect("recorded write has a gradient");
+    let norm = associative_norm(&association.value);
+    let dot: f64 = input
+        .query
+        .iter()
+        .zip(gradient.query.iter().zip(&write.key))
+        .map(|(&unit, (&query, &key))| f64::from(unit) * (f64::from(query) + f64::from(key)))
+        .sum();
+    for (((direct, &unit), (&query, &key)), &value) in direct
+        .iter_mut()
+        .zip(&input.query)
+        .zip(gradient.query.iter().zip(&write.key))
+        .zip(&write.value)
+    {
+        // At the zero feature vector the unit projection has no derivative;
+        // stop that path and retain the value gradient.
+        let projected = if norm == 0.0 {
+            0.0
+        } else {
+            (f64::from(query) + f64::from(key) - f64::from(unit) * dot) / norm
+        };
+        *direct += (projected + f64::from(value)) as f32;
+    }
+}
 
 #[derive(Clone, Copy)]
 struct MemoryTraining {
@@ -22,7 +83,7 @@ impl TokenModel {
     ) -> TokenResult<SequenceReport> {
         self.train_memory_batch(
             sequences,
-            options,
+            MemoryReadout::MultiScale(options),
             retention_optimizer,
             MemoryTraining {
                 step_limit,
@@ -66,7 +127,54 @@ impl TokenModel {
         }
         self.train_memory_batch(
             sequences,
-            options,
+            MemoryReadout::MultiScale(options),
+            retention_optimizer,
+            MemoryTraining {
+                step_limit,
+                supervision_start: first_supervised_prediction,
+                joint: true,
+            },
+        )
+    }
+
+    /// Train the vocabulary projection and associative retention on a
+    /// suffix while freezing the backbone, embeddings and topology.
+    pub fn train_readout_with_associative_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut AssociativeReadout,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
+        self.train_memory_batch(
+            sequences,
+            MemoryReadout::Associative(options),
+            retention_optimizer,
+            MemoryTraining {
+                step_limit,
+                supervision_start: first_supervised_prediction,
+                joint: false,
+            },
+        )
+    }
+
+    /// Train the continuous backbone and associative memory retention
+    /// through both recurrent states, with fixed topology.
+    pub fn train_batch_with_associative_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut AssociativeReadout,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
+        if self.execution.continuous_params().is_none() {
+            return Err("joint memory training requires a continuous backbone".into());
+        }
+        self.train_memory_batch(
+            sequences,
+            MemoryReadout::Associative(options),
             retention_optimizer,
             MemoryTraining {
                 step_limit,
@@ -79,7 +187,7 @@ impl TokenModel {
     fn train_memory_batch(
         &mut self,
         sequences: &[Vec<usize>],
-        options: &mut MultiScaleReadout,
+        options: MemoryReadout<'_>,
         retention_optimizer: Sgd,
         training: MemoryTraining,
     ) -> TokenResult<SequenceReport> {
@@ -104,7 +212,17 @@ impl TokenModel {
             }
         }
 
-        let memory = options.build(self.config.readout_width)?;
+        let width = self.config.readout_width;
+        let (memory, mix) = match &options {
+            MemoryReadout::MultiScale(options) => (
+                TrainingMemory::MultiScale(options.build(width)?),
+                options.mix,
+            ),
+            MemoryReadout::Associative(options) => (
+                TrainingMemory::Associative(options.build(width)?),
+                options.mix,
+            ),
+        };
         let settings = self.phase_settings();
         let factor = settings.map_or(1.0, |settings| settings.learning_rate_factor);
         let train_routing = self.config.train_routing
@@ -115,12 +233,15 @@ impl TokenModel {
         {
             return Err("scaled learning rates must be finite".into());
         }
-        let retention_optimizer = if options.mix != 0.0 && factor > 0.0 {
+        let retention_optimizer = if mix != 0.0 && factor > 0.0 {
             Some(Sgd::new(retention_optimizer.learning_rate * factor)?)
         } else {
             None
         };
-        let scales = memory.retentions().len();
+        let scales = match &memory {
+            TrainingMemory::MultiScale(memory) => memory.retentions().len(),
+            TrainingMemory::Associative(_) => 1,
+        };
         let (edges, rows) = if joint {
             (self.execution.edges().len(), self.execution.edges().rows())
         } else {
@@ -133,6 +254,7 @@ impl TokenModel {
             spikes: 0,
         };
         let mut retention_gradients = Vec::new();
+        let mut associative_gradients = Vec::new();
 
         for sequence in sequences {
             self.reset_state()?;
@@ -152,16 +274,37 @@ impl TokenModel {
                 .iter()
                 .map(|step| step.features.as_slice())
                 .collect::<Vec<_>>();
-            let tape = if options.mix == 0.0 {
+            let associative_inputs;
+            let tape = if mix == 0.0 {
                 None
             } else {
-                Some(RecurrentTape::record(
-                    &memory,
-                    &features,
-                    memory.initial_state()?,
-                    ExecutionMode::Research,
-                    step_limit.get(),
-                )?)
+                Some(match &memory {
+                    TrainingMemory::MultiScale(memory) => {
+                        TrainingTape::MultiScale(RecurrentTape::record(
+                            memory,
+                            &features,
+                            memory.initial_state()?,
+                            ExecutionMode::Research,
+                            step_limit.get(),
+                        )?)
+                    }
+                    TrainingMemory::Associative(memory) => {
+                        associative_inputs = features
+                            .iter()
+                            .map(|features| associative_input(features))
+                            .collect::<Vec<_>>();
+                        TrainingTape::Associative(
+                            &associative_inputs,
+                            RecurrentTape::record(
+                                memory,
+                                &associative_inputs,
+                                memory.initial_state()?,
+                                ExecutionMode::Research,
+                                step_limit.get(),
+                            )?,
+                        )
+                    }
+                })
             };
             let mut cotangents = Vec::new();
             let mut direct_seeds = Vec::new();
@@ -184,12 +327,16 @@ impl TokenModel {
                 }
                 let mut readout = step.clone();
                 if let Some(tape) = &tape {
-                    mix_features(
-                        &mut readout.features,
-                        &tape.outputs()[index],
-                        options.mix,
-                        scales,
-                    );
+                    match tape {
+                        TrainingTape::MultiScale(tape) => {
+                            mix_features(&mut readout.features, &tape.outputs()[index], mix, scales)
+                        }
+                        TrainingTape::Associative(_, tape) => mix_associative_features(
+                            &mut readout.features,
+                            &tape.outputs()[index],
+                            mix,
+                        ),
+                    }
                     readout.logits = model.readout_logits(&readout.features)?;
                 }
                 let delta = model.accumulate_head_gradients(
@@ -205,14 +352,14 @@ impl TokenModel {
                     if tape.is_some() {
                         let from_memory = seed
                             .iter()
-                            .map(|&value| value * (options.mix / scales as f32))
+                            .map(|&value| value * (mix / scales as f32))
                             .collect::<Vec<_>>();
                         cotangents.push(from_memory.repeat(scales));
                     }
                     if joint {
                         direct_seeds.push(
                             seed.into_iter()
-                                .map(|seed| (1.0 - options.mix) * seed)
+                                .map(|seed| (1.0 - mix) * seed)
                                 .collect::<Vec<_>>(),
                         );
                     }
@@ -220,22 +367,47 @@ impl TokenModel {
             }
 
             if let Some(tape) = tape.filter(|_| joint || retention_optimizer.is_some()) {
-                let terminal = vec![0.0; tape.final_state().as_ref().len()];
-                let gradients = tape.backward(&cotangents, &terminal)?;
-                if joint {
-                    for (direct, memory) in direct_seeds.iter_mut().zip(&gradients) {
-                        for (seed, &addition) in direct.iter_mut().zip(&memory.input) {
-                            *seed += addition;
+                match tape {
+                    TrainingTape::MultiScale(tape) => {
+                        let terminal = vec![0.0; tape.final_state().as_ref().len()];
+                        let gradients = tape.backward(&cotangents, &terminal)?;
+                        for (direct, memory) in direct_seeds.iter_mut().zip(&gradients) {
+                            for (seed, &addition) in direct.iter_mut().zip(&memory.input) {
+                                *seed += addition;
+                            }
                         }
+                        retention_gradients.extend(gradients.into_iter().map(|gradient| {
+                            MultiScaleGradients {
+                                retentions: gradient.retentions,
+                                input: Vec::new(),
+                                previous_state: Vec::new(),
+                            }
+                        }));
+                    }
+                    TrainingTape::Associative(inputs, tape) => {
+                        let terminal = vec![0.0; tape.final_state().as_ref().len()];
+                        let gradients = tape.backward(&cotangents, &terminal)?;
+                        // Inputs and gradients share the forward step order.
+                        for (direct, (input, gradient)) in
+                            direct_seeds.iter_mut().zip(inputs.iter().zip(&gradients))
+                        {
+                            add_associative_seed(direct, input, gradient);
+                        }
+                        associative_gradients.extend(gradients.into_iter().map(|gradient| {
+                            AssociativeGradients {
+                                query: Vec::new(),
+                                previous_state: Vec::new(),
+                                write: gradient.write.map(|write| {
+                                    nerva::framework::mechanism::AssociationWriteGradients {
+                                        key: Vec::new(),
+                                        value: Vec::new(),
+                                        retention: write.retention,
+                                    }
+                                }),
+                            }
+                        }));
                     }
                 }
-                retention_gradients.extend(gradients.into_iter().map(|gradient| {
-                    MultiScaleGradients {
-                        retentions: gradient.retentions,
-                        input: Vec::new(),
-                        previous_state: Vec::new(),
-                    }
-                }));
             }
             if joint {
                 let (model, execution) = self.sequence_parts();
@@ -253,13 +425,29 @@ impl TokenModel {
         report.loss *= inverse_tokens;
 
         let next_memory = retention_optimizer
-            .map(|optimizer| {
-                for step in &mut retention_gradients {
-                    for value in &mut step.retentions {
-                        *value *= inverse_tokens;
+            .map(|optimizer| -> TokenResult<TrainingMemory> {
+                Ok(match &memory {
+                    TrainingMemory::MultiScale(memory) => {
+                        for step in &mut retention_gradients {
+                            for value in &mut step.retentions {
+                                *value *= inverse_tokens;
+                            }
+                        }
+                        TrainingMemory::MultiScale(
+                            optimizer.update_multi_scale_memory(memory, &retention_gradients)?,
+                        )
                     }
-                }
-                optimizer.update_multi_scale_memory(&memory, &retention_gradients)
+                    TrainingMemory::Associative(memory) => {
+                        for step in &mut associative_gradients {
+                            if let Some(write) = &mut step.write {
+                                write.retention *= inverse_tokens;
+                            }
+                        }
+                        TrainingMemory::Associative(
+                            optimizer.update_associative_memory(memory, &associative_gradients)?,
+                        )
+                    }
+                })
             })
             .transpose()?;
 
@@ -288,8 +476,15 @@ impl TokenModel {
                 .copy_from_slice(&parameters.values()[bias_start..count]);
             self.host_optimizer = optimizer;
         }
-        if let Some(next) = next_memory {
-            options.retentions = next.retentions().to_vec();
+        match (options, next_memory) {
+            (MemoryReadout::MultiScale(options), Some(TrainingMemory::MultiScale(next))) => {
+                options.retentions = next.retentions().to_vec();
+            }
+            (MemoryReadout::Associative(options), Some(TrainingMemory::Associative(next))) => {
+                options.retention = next.retention();
+            }
+            (_, None) => {}
+            _ => unreachable!("retention update preserves the memory family"),
         }
         if let Some(progress) = &mut self.phase {
             progress.updates = progress.updates.saturating_add(batch.updates);
@@ -301,6 +496,46 @@ impl TokenModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn associative_projection_pullback_matches_centered_differences() {
+        use nerva::framework::mechanism::AssociationWriteGradients;
+
+        let features = [0.5, -0.3, 0.8];
+        let gradient = AssociativeGradients {
+            query: vec![0.4, -0.1, 0.8],
+            previous_state: vec![],
+            write: Some(AssociationWriteGradients {
+                key: vec![-0.2, 0.3, 0.5],
+                value: vec![0.5, -0.6, 0.2],
+                retention: 0.0,
+            }),
+        };
+        let mut analytic = [0.0; 3];
+        add_associative_seed(&mut analytic, &associative_input(&features), &gradient);
+        let dot = |x: &[f32], y: &[f32]| {
+            x.iter()
+                .zip(y)
+                .map(|(&x, &y)| f64::from(x) * f64::from(y))
+                .sum::<f64>()
+        };
+        let objective = |features: &[f32]| {
+            let input = associative_input(features);
+            let association = input.write.unwrap();
+            let write = gradient.write.as_ref().unwrap();
+            dot(&input.query, &gradient.query)
+                + dot(&association.key, &write.key)
+                + dot(&association.value, &write.value)
+        };
+        for (index, analytic) in analytic.into_iter().enumerate() {
+            let (mut plus, mut minus) = (features, features);
+            plus[index] += 0.001;
+            minus[index] -= 0.001;
+            let numeric =
+                (objective(&plus) - objective(&minus)) / f64::from(plus[index] - minus[index]);
+            assert!((numeric - f64::from(analytic)).abs() < 0.0001);
+        }
+    }
 
     #[test]
     fn memory_training_updates_readout_and_retention_but_keeps_backbone_frozen() -> TokenResult<()>
