@@ -1055,3 +1055,29 @@ gezogenen Token. Beim Small-Export bei Update
 4.096 stimmten die vollständigen Auswertungstabellen
 vor und nach dieser separaten Änderung für alle
 72 Fortsetzungen bytegenau überein.
+
+## Drei Modellgrößen bei 131.072 Trainingsübergängen
+
+Die Checkpoints wurden mit demselben BPE-Tokenizer
+und denselben beiden Testbüchern ausgewertet.
+Das Training verwendete in allen drei Läufen
+den Korpus mit neun Trainingsbüchern und 256
+Kontexttokens. Die Checkpoints entsprechen
+demselben kumulierten Budget an Zielübergängen.
+
+| Modell | Updates | Vollständige Validierung | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Small | 256 | 6,737445 | 6,630480 | 6,693544 |
+| Medium | 256 | 7,242594 | 7,227465 | 7,191590 |
+| Large | 512 | 7,207062 | 7,208433 | 7,162743 |
+
+Die Verluste sind Nats pro Token. Small erzielt
+bei diesem Budget auf beiden Büchern den besten
+Verlust. Large liegt auf beiden Büchern leicht
+vor Medium. Die größeren Modelle wurden mit
+kleineren Head-Lernraten trainiert. Large
+verwendet 256 Zielübergänge pro Update, Small
+und Medium 512. Die Seed-17-Messung trennt
+Modellgröße, Lernrate und Updatezahl deshalb
+nicht kausal. Der nächste gemeinsame
+Budgetpunkt liegt bei 262.144 Zielübergängen.
