@@ -1,0 +1,4 @@
+seed,validation_after,test_after,train_seconds,transformer_validation_after,transformer_test_after,transformer_train_seconds,test_bigram
+17,2.489462,2.548657,92.559,2.583064,2.620500,10.437,2.496366
+37,2.471260,2.544030,91.854,2.583743,2.576829,10.436,2.496366
+91,2.479234,2.584613,91.558,2.587170,2.597911,10.405,2.496366

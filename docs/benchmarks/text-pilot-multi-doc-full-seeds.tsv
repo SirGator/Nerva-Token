@@ -1,0 +1,10 @@
+seed	document	predictions	correct	loss
+17	NERVA/docs/development-field.md	4711	1233	2.782755001
+17	NERVA/docs/competitive-recovery.md	7353	2104	2.657356284
+17	NERVA/docs/contact-budget.md	2951	780	2.674489509
+37	NERVA/docs/development-field.md	4711	1253	2.747777840
+37	NERVA/docs/competitive-recovery.md	7353	2147	2.591544237
+37	NERVA/docs/contact-budget.md	2951	811	2.663326890
+91	NERVA/docs/development-field.md	4711	1250	2.808076051
+91	NERVA/docs/competitive-recovery.md	7353	2139	2.642159734
+91	NERVA/docs/contact-budget.md	2951	786	2.682204653

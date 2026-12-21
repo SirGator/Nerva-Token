@@ -217,3 +217,30 @@ bleibt der Verlust praktisch gleich. Die Top-1-Treffer steigen
 insgesamt von 4.104 auf 4.117. Der Vergleich untersucht nur
 die beiden exportierten NERVA-Modelle desselben Seeds.
 [Rohdaten](text-pilot-full-evaluation.tsv)
+
+## Wiederholung des Fünf-Dokumente-Laufs
+
+Der Fünf-Dokumente-Lauf wurde mit den Seeds 37 und 91 wiederholt.
+Parameterzahlen, 1.024 Updates, Trainingsfenster je Update,
+Validierungs- und Testauswertung blieben gleich. Wie im
+Ein-Dokument-Vergleich variiert nur die Modellinitialisierung
+zwischen Seeds. Die Reihenfolge der Trainingsfenster bleibt
+identisch.
+
+| Seed | NERVA-Testpräfix | Transformer-Testpräfix | Vollständige Dokumente, NERVA |
+| ---: | ---: | ---: | ---: |
+| 17 | 2,5487 | 2,6205 | 2,7001 |
+| 37 | 2,5440 | 2,5768 | 2,6547 |
+| 91 | 2,5846 | 2,5979 | 2,7021 |
+
+Die Verluste sind Nats pro Zeichen. Das Bigramm erreicht auf
+dem Testpräfix 2,4964. NERVA liegt im Mittel bei 2,5591,
+der Transformer bei 2,5984. Auf allen drei Seeds ist die
+Richtung des paarweisen Vergleichs gleich. Die 15.015
+Vorhersagen der vollständigen Dokumente wurden pro Seed
+aus dem exportierten NERVA-Modell ausgewertet. Für diese
+Gesamtauswertung liegt kein neuer Transformer-Vergleich vor.
+Beide neu trainierten Modelle wiederholen bei Greedy-Ausgabe
+weiterhin kurze Folgen.
+[Messwerte Testpräfix](text-pilot-multi-doc-seeds.csv)
+[Messwerte vollständige Dokumente](text-pilot-multi-doc-full-seeds.tsv)
