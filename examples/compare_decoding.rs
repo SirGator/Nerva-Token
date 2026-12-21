@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 enum Context {
     Mix(f32),
-    Archived,
+    Archived { backbone_only: bool },
     SpaceBoundary { archived: bool },
 }
 
@@ -14,7 +14,7 @@ fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [path, prompts @ ..] = args.as_slice() else {
         return Err(
-            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --space-boundary | --archived-space-boundary) [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
+            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --archived-backbone | --space-boundary | --archived-space-boundary) [--sample-seed=N] [--characters=N]] PROMPT [PROMPT ...]".into(),
         );
     };
     let mut context = None;
@@ -27,8 +27,8 @@ fn main() -> TokenResult<()> {
             }
             context = Some(Context::Mix(mix));
             remaining = rest;
-        } else if option == "--archived-readout" {
-            context = Some(Context::Archived);
+        } else if matches!(option.as_str(), "--archived-readout" | "--archived-backbone") {
+            context = Some(Context::Archived { backbone_only: option == "--archived-backbone" });
             remaining = rest;
         } else if matches!(option.as_str(), "--space-boundary" | "--archived-space-boundary") {
             context = Some(Context::SpaceBoundary { archived: option == "--archived-space-boundary" });
@@ -42,6 +42,18 @@ fn main() -> TokenResult<()> {
         (value.parse()?, rest)
     } else {
         (73, remaining)
+    };
+    let (characters, prompts) = if context.is_some()
+        && let Some((option, rest)) = prompts.split_first()
+        && let Some(value) = option.strip_prefix("--characters=")
+    {
+        let count = value.parse::<usize>()?;
+        if count == 0 || count == usize::MAX {
+            return Err("character count must be between 1 and usize::MAX - 1".into());
+        }
+        (count, rest)
+    } else {
+        (64, prompts)
     };
     if prompts.is_empty()
         || prompts
@@ -88,21 +100,26 @@ fn main() -> TokenResult<()> {
                 for prompt in prompts {
                     let mut rng = SplitMix64::new(seed);
                     let text = sample_space_boundary(
-                        &mut model, &tokenizer, prompt, 65, readout.clone(), base, &mut rng,
+                        &mut model, &tokenizer, prompt, characters + 1, readout.clone(), base, &mut rng,
                     )?;
-                    let characters: Vec<_> = text.chars().take(64).collect();
+                    let prefix: Vec<_> = text.chars().take(characters).collect();
                     report(
                         prompt,
                         "space-boundary",
-                        &characters,
-                        &characters.iter().collect::<String>(),
+                        &prefix,
+                        &prefix.iter().collect::<String>(),
                     );
                 }
                 return Ok(());
             }
-            Context::Archived => {
-                let (model, tokenizer, readout) = load_declarative_model(path)?;
-                (model, tokenizer, vec![("archived", readout)])
+            Context::Archived { backbone_only } => {
+                let (model, tokenizer, stored) = load_declarative_model(path)?;
+                let (policy, readout) = if backbone_only {
+                    ("archived-backbone", DeclarativeReadout::Backbone)
+                } else {
+                    ("archived", stored)
+                };
+                (model, tokenizer, vec![(policy, readout)])
             }
         };
         for prompt in prompts {
@@ -110,14 +127,14 @@ fn main() -> TokenResult<()> {
             for (policy, readout) in &readouts {
                 let mut rng = SplitMix64::new(seed);
                 let generated =
-                    model.sample_declarative(&encoded, 64, readout.clone(), base, &mut rng)?;
+                    model.sample_declarative(&encoded, characters, readout.clone(), base, &mut rng)?;
                 let text = tokenizer.decode(&generated[encoded.len()..])?;
-                let characters: Vec<_> = text.chars().take(64).collect();
+                let prefix: Vec<_> = text.chars().take(characters).collect();
                 report(
                     prompt,
                     policy,
-                    &characters,
-                    &characters.iter().collect::<String>(),
+                    &prefix,
+                    &prefix.iter().collect::<String>(),
                 );
             }
         }

@@ -1953,3 +1953,63 @@ ursprüngliche Referenz je drei Treffer.
 [Testverluste und Retentionen](text-pilot-gutenberg-memory-loss.tsv) ·
 [Wortpaare und Kontrollkontexte](text-pilot-gutenberg-memory-word.tsv) ·
 [Erstwort-Sampling](text-pilot-gutenberg-memory-sampling.tsv)
+
+### Freie Fortsetzungen bis 256 Zeichen
+
+Der Vergleich verwendet die drei 8.192-Update-Archive
+und die sechs daraus entstandenen Nachtrainingsarchive.
+Beim Speicherarm wählen wir zusätzlich den Backbone
+desselben Archivs. Pro Arm werden 20 Prompts über drei
+Modell- und drei Sampling-Seeds bei Temperatur 0,8
+fortgesetzt. Zehn 24-Zeichen-Prompts stammen aus der
+bisherigen Probe. Weitere zehn stammen aus zuvor
+unbenutzten Offsets derselben zwei zurückgehaltenen
+Testausschnitte. Der Bericht hält die ersten 64 und 256
+Zeichen derselben Fortsetzung fest. Die 90 bisherigen
+64-Zeichen-Referenzen reproduzieren ihre Textausgabe
+exakt.
+
+```sh
+cargo build --release --locked --features checkpoint --example compare_decoding
+python3 docs/benchmarks/tools/prose_long_generation.py "$CORPUS" \
+  target/release/examples/compare_decoding docs/benchmarks
+```
+
+Der Decoder erlaubt für deklarative Sampling-Modi
+`--characters=N` nach dem Sampling-Seed. Die
+Option `--archived-backbone` nutzt die Gewichte eines
+deklarativen Archivs mit dem Backbone-Readout.
+Jede Anfrage baut ihren eigenen Zustand aus dem
+Prompt auf.
+
+| Arm | Wiederholte Vierergruppen bei 64 Zeichen | Wiederholte Vierergruppen bei 256 Zeichen | Verschiedene bekannte Wortformen bei 256 Zeichen |
+| --- | ---: | ---: | ---: |
+| 8.192-Update-Referenz | 293/10.980 | 4.718/45.540 | 4.923/9.323 |
+| Nachtraining mit Mischanteil null | 337/10.980 | 4.907/45.540 | 4.767/9.163 |
+| Nachtraining mit Mehrskalen-Gedächtnis | 292/10.980 | 4.925/45.540 | 4.843/9.307 |
+| Derselbe Speicherarm mit abgeschalteter Speicherbahn | 294/10.980 | 5.684/45.540 | 5.041/9.351 |
+
+Wortformen werden innerhalb jeder Fortsetzung gezählt
+und anschließend summiert. Der Nenner umfasst
+vollständige alphabetische Wörter. Als bekannt gelten
+Wortformen aus den drei Trainingsbüchern.
+Im längeren Text reduziert die Speicherbahn die
+Zahl wiederholter Vierergruppen gegenüber denselben
+Gewichten ohne Readout. Der Kontrollarm mit
+Mischanteil null erreicht eine ähnliche Gesamtzahl
+wie der Speicherarm. Die Reihenfolge zwischen
+diesen beiden Armen wechselt zwischen den zwei
+Promptgruppen.
+
+Eine Vierergruppe erscheint bei 256 Zeichen mindestens
+achtmal in 15 von 180 Speicher-Fortsetzungen.
+In der Nullmix-Kontrolle trifft das auf keine
+Fortsetzung zu. Die ursprüngliche Referenz erreicht
+6 von 180 und der Speicherarm mit abgeschalteter
+Speicherbahn 10 von 180. Diese zusätzliche
+Beschreibung der stärksten Wiederholung je
+Fortsetzung wurde nach Sichtung der Messwerte
+gewählt. Die Texte enthalten weiterhin Wortfragmente.
+Die Wortform- und Wiederholungszahlen messen
+keine inhaltliche Kohärenz.
+[Fortsetzungen und Einzelmessungen](text-pilot-gutenberg-long-generation.tsv)
