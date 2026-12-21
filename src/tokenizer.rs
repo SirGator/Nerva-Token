@@ -42,18 +42,16 @@ impl Tokenizer {
             .iter()
             .map(|document| tokenizer.encode(document.as_ref()))
             .collect::<TokenResult<Vec<_>>>()?;
+        let mut dense = tokenizer
+            .vocab_size()
+            .checked_add(max_merges)
+            .and_then(DensePairCounts::new);
         for _ in 0..max_merges {
-            let mut frequencies = BTreeMap::new();
-            for sequence in &sequences {
-                for pair in sequence.windows(2) {
-                    *frequencies.entry((pair[0], pair[1])).or_insert(0usize) += 1;
-                }
-            }
-            let Some((pair, _)) = frequencies
-                .into_iter()
-                .filter(|&(_, count)| count >= 2)
-                .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
-            else {
+            let pair = match &mut dense {
+                Some(counts) => counts.most_frequent(&sequences),
+                None => most_frequent_sparse(&sequences),
+            };
+            let Some(pair) = pair else {
                 break;
             };
             let token = tokenizer.vocab_size();
@@ -164,6 +162,60 @@ impl Tokenizer {
     }
 }
 
+// Keep the direct-index table bounded and use sparse counts for larger vocabularies.
+struct DensePairCounts {
+    width: usize,
+    counts: Vec<usize>,
+    touched: Vec<usize>,
+}
+
+impl DensePairCounts {
+    fn new(width: usize) -> Option<Self> {
+        (width <= 4096).then(|| Self {
+            width,
+            counts: vec![0; width * width],
+            touched: Vec::new(),
+        })
+    }
+
+    fn most_frequent(&mut self, sequences: &[Vec<usize>]) -> Option<(usize, usize)> {
+        for sequence in sequences {
+            for pair in sequence.windows(2) {
+                let key = pair[0] * self.width + pair[1];
+                let count = &mut self.counts[key];
+                if *count == 0 {
+                    self.touched.push(key);
+                }
+                *count += 1;
+            }
+        }
+        let mut best = None;
+        let mut max_count = 1;
+        for key in self.touched.drain(..) {
+            let count = std::mem::take(&mut self.counts[key]);
+            if count > max_count || (count == max_count && best.is_some_and(|best| key < best)) {
+                max_count = count;
+                best = Some(key);
+            }
+        }
+        best.map(|key| (key / self.width, key % self.width))
+    }
+}
+
+fn most_frequent_sparse(sequences: &[Vec<usize>]) -> Option<(usize, usize)> {
+    let mut frequencies = BTreeMap::new();
+    for sequence in sequences {
+        for pair in sequence.windows(2) {
+            *frequencies.entry((pair[0], pair[1])).or_insert(0usize) += 1;
+        }
+    }
+    frequencies
+        .into_iter()
+        .filter(|&(_, count)| count >= 2)
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+        .map(|(pair, _)| pair)
+}
+
 fn apply_merge(tokens: &mut Vec<usize>, pair: (usize, usize), merged: usize) {
     let mut read = 0;
     let mut write = 0;
@@ -182,7 +234,7 @@ fn apply_merge(tokens: &mut Vec<usize>, pair: (usize, usize), merged: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::Tokenizer;
+    use super::{DensePairCounts, Tokenizer, most_frequent_sparse};
 
     #[test]
     fn encoding_and_decoding_round_trip() {
@@ -218,6 +270,21 @@ mod tests {
     fn archived_merges_reject_cycles_and_duplicate_rules() {
         assert!(Tokenizer::from_symbols(vec!['a'], vec![(0, 1)]).is_err());
         assert!(Tokenizer::from_symbols(vec!['a'], vec![(0, 0), (0, 0)]).is_err());
+    }
+
+    #[test]
+    fn bounded_dense_pair_count_replays_sparse_ties_and_clears_previous_counts() {
+        let documents = ["bc bc abc", "abc cabc", "a a", "bbaa"];
+        let dense = Tokenizer::train_bpe("abc ", &documents, 24).unwrap();
+        let sparse = Tokenizer::train_bpe("abc ", &documents, 4096).unwrap();
+        assert_eq!(dense, sparse);
+        let mut counts = DensePairCounts::new(4).unwrap();
+        for sequences in [vec![vec![2, 1, 2, 1], vec![0, 3, 0, 3]], vec![vec![2, 1]]] {
+            assert_eq!(
+                counts.most_frequent(&sequences),
+                most_frequent_sparse(&sequences)
+            );
+        }
     }
 
     #[test]
