@@ -3,7 +3,7 @@ mod transformer;
 
 use nerva_token::{
     DeclarativeReadout, ModelSize, MultiScaleReadout, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, export_model,
-    load_exported_model, load_training_file, sample, save_training_file,
+    load_declarative_model, load_exported_model, load_training_file, sample, save_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
 #[path = "train_text/bigram_mix.rs"]
@@ -175,7 +175,39 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum EvaluationReadout {
+    Plain,
+    Archived,
+    Ablated,
+}
+
+impl EvaluationReadout {
+    fn parse(args: &[String]) -> (Self, &[String]) {
+        match args.split_first() {
+            Some((option, remaining)) if option == "--archived-readout" => (Self::Archived, remaining),
+            Some((option, remaining)) if option == "--archived-backbone" => (Self::Ablated, remaining),
+            _ => (Self::Plain, args),
+        }
+    }
+
+    fn load(self, path: &str) -> TokenResult<(TokenModel, Tokenizer, DeclarativeReadout)> {
+        match self {
+            Self::Plain => {
+                let (model, tokenizer) = load_exported_model(path)?;
+                Ok((model, tokenizer, DeclarativeReadout::Backbone))
+            }
+            Self::Archived => load_declarative_model(path),
+            Self::Ablated => {
+                let (model, tokenizer, _) = load_declarative_model(path)?;
+                Ok((model, tokenizer, DeclarativeReadout::Backbone))
+            }
+        }
+    }
+}
+
 fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> {
+    let (selection, documents) = EvaluationReadout::parse(documents);
     let (context, documents) = if let Some((option, remaining)) = documents.split_first()
         && let Some(value) = option.strip_prefix("--context=")
     {
@@ -186,7 +218,7 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
     if documents.is_empty() {
         return Err("character evaluation needs at least one test document".into());
     }
-    let (mut model, tokenizer) = load_exported_model(path)?;
+    let (mut model, tokenizer, readout) = selection.load(path)?;
     println!("document\tpredicted_tokens\tpredicted_characters\tnats_per_token\tnats_per_character");
     for document in documents {
         let text = normalize(&fs::read_to_string(document)?);
@@ -198,7 +230,7 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
             .map(<[_]>::to_vec)
             .collect::<Vec<_>>();
         let (predictions, _, loss) =
-            score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
+            score_windows(&mut model, &windows, &readout)?;
         // Full evaluation scores every token except the first, even across window boundaries.
         let first = tokenizer.decode(&tokens[..1])?.chars().count();
         let characters = text.chars().count() - first;
@@ -208,8 +240,12 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
     Ok(())
 }
 
-fn score_suffixes(path: &str, cases: &str) -> TokenResult<()> {
-    let (mut model, tokenizer) = load_exported_model(path)?;
+fn score_suffixes(path: &str, args: &[String]) -> TokenResult<()> {
+    let (selection, args) = EvaluationReadout::parse(args);
+    let [cases] = args else {
+        return Err("usage: train_text --score-suffixes MODEL [--archived-readout|--archived-backbone] CASES".into());
+    };
+    let (mut model, tokenizer, readout) = selection.load(path)?;
     let source = fs::read_to_string(cases)?;
     println!("case\tprompt_tokens\tsuffix_tokens\tsuffix_characters\tnats_per_character");
     for (index, line) in source.lines().enumerate() {
@@ -231,7 +267,7 @@ fn score_suffixes(path: &str, cases: &str) -> TokenResult<()> {
         }
         let suffix_tokens = target.len();
         tokens.extend(target);
-        let (report, _) = model.evaluate_declarative_suffix(&tokens, prompt_tokens - 1, None)?;
+        let (report, _) = model.evaluate_declarative_suffix(&tokens, prompt_tokens - 1, readout.clone())?;
         if report.tokens != suffix_tokens {
             return Err("scored token count does not match the suffix".into());
         }
@@ -316,7 +352,7 @@ fn main() -> TokenResult<()> {
             return Err("--profile-cuda requires the cuda feature".into());
         }
     }
-    if let [command, path, cases] = args.as_slice()
+    if let [command, path, cases @ ..] = args.as_slice()
         && command == "--score-suffixes"
     {
         return score_suffixes(path, cases);

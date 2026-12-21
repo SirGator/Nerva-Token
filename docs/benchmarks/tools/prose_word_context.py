@@ -59,9 +59,9 @@ def prepare(cases, path):
     return groups
 
 
-def score(binary, model, path, groups, run):
+def score(binary, model, path, groups, run, options=()):
     label, seed = run
-    output = subprocess.check_output([binary, "--score-suffixes", model, path], text=True)
+    output = subprocess.check_output([binary, "--score-suffixes", model, *options, path], text=True)
     parsed = list(csv.DictReader(output.splitlines(), delimiter="\t"))
     check([int(row["case"]) for row in parsed] == list(range(1, 2 * sum(
         len(offsets) for _, _, _, offsets in groups
@@ -90,10 +90,10 @@ def score(binary, model, path, groups, run):
     return results
 
 
-def sample(decoder, model, prompts, run):
+def sample(decoder, model, prompts, run, option="--space-boundary"):
     label, seed, sample_seed = run
     output = subprocess.check_output(
-        [decoder, model, "--space-boundary", f"--sample-seed={sample_seed}", *prompts], text=True,
+        [decoder, model, option, f"--sample-seed={sample_seed}", *prompts], text=True,
     )
     by_prompt = {}
     for row in csv.DictReader(output.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE):

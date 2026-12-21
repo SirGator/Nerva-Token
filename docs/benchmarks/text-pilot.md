@@ -1871,3 +1871,85 @@ doppelter Trainingszeit.
 [Test- und Validierungsverluste](text-pilot-gutenberg-prefix-loss.tsv) ·
 [Wortpaare mit Kontrollkontexten](text-pilot-gutenberg-prefix-word.tsv) ·
 [Freies Erstwort-Sampling](text-pilot-gutenberg-prefix-sampling.tsv)
+
+## Mehrskalen-Gedächtnis auf dem Subword-Prosamodell
+
+Aus den drei 8.192-Update-Checkpoints werden je zwei
+Modelle mit `--fit-memory` über 256 weitere Updates
+trainiert. Beide Arme sehen pro Update dieselben vier
+Fenster mit je 24 Vorhersagen. Die Fensterziehung startet
+mit Seed 73. Beide Arme übernehmen den Modell- und
+Optimizerzustand aus dem Checkpoint. Der Speicherarm
+verwendet einen festen Mischanteil von 0,15 und trainiert
+die beiden Retentionen ab 0,25 und 0,75 mit SGD bei 0,01.
+Der Kontrollarm verwendet Mischanteil null. Der
+Mischanteil wurde als Versuchsparameter gesetzt.
+
+Zusätzlich wird der Speicherarm mit denselben trainierten
+Backbone-Gewichten und abgeschalteter Speicherbahn
+ausgewertet. Dadurch lässt sich der Beitrag der
+Speicherbahn zur Vorhersage von der gemeinsamen
+Veränderung der Gewichte unterscheiden. Die Auswertung
+nutzt die vollständigen Buchausschnitte bei 24 und 48
+Vorhersagen je Fenster. Die Wortproben verwenden
+dieselben 24 Zielwörter und Kontrollkontexte wie zuvor.
+Freie Erstwortproben verwenden auf beiden Archiven
+dieselbe Präfixbeschränkung für das führende Leerzeichen.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  for mix in 0 0.15; do
+    dest="$CORPUS/bpe128-memory-$mix-$seed"
+    target/release/examples/train_text --fit-memory \
+      "$CORPUS/bpe128-matched-8192-$seed/training.nt" "$dest.nt" 256 "$mix" \
+      "$CORPUS/pg514.txt" --retention-lr=0.01 \
+      "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" -- \
+      "$CORPUS/pg55.txt" "$CORPUS/pg16.txt" > "$dest.tsv" 2> "$dest.log"
+  done
+done
+python3 docs/benchmarks/tools/prose_memory_readout.py "$CORPUS" \
+  target/release/examples/train_text target/release/examples/compare_decoding docs/benchmarks
+```
+
+`--evaluate-characters` und `--score-suffixes` können
+mit `--archived-readout` das gespeicherte Readout und mit
+`--archived-backbone` nur den Backbone desselben Archivs
+prüfen. `compare_decoding --archived-space-boundary`
+kombiniert das gespeicherte Readout mit der
+Präfixbeschränkung.
+
+| Arm | Validierung bei 24 | Test bei 24 | Test bei 48 | Exakte erste Buchwörter |
+| --- | ---: | ---: | ---: | ---: |
+| 8.192-Update-Referenz | 2,0582 | 1,9589 | 1,9570 | 3/216 |
+| Nachtraining mit Mischanteil null | 2,0748 | 1,9678 | 1,9658 | 3/216 |
+| Nachtraining mit Mehrskalen-Gedächtnis | 2,0678 | 1,9618 | 1,9599 | 3/216 |
+| Derselbe Speicherarm mit abgeschalteter Speicherbahn | 2,1147 | 2,0030 | 2,0012 | — |
+
+Die Verluste sind Nats pro Zeichen im Mittel über
+drei Modellseeds. Bei beiden Resetabständen ist der
+Testverlust mit Speicher geringer als im Vergleichsarm
+mit Mischanteil null, und zwar bei allen drei Seeds.
+Bei beiden Nachtrainingsarmen steigen Validierungs-
+und Testverlust im Mittel gegenüber der
+8.192-Update-Referenz. Das Abschalten des Readouts
+im trainierten Speicherarm erhöht bei 24
+Vorhersagen den mittleren Testverlust von 1,9618
+auf 2,0030. Der trainierte Backbone nutzt also
+die Speicherbahn in diesem Versuch. Die beiden
+Retentionen liegen nach dem Training je Seed
+bei rund 0,305–0,307 und 0,804–0,806.
+
+Bei führendem Leerzeichen gewinnen beide
+nachtrainierten aktiven Readouts 40 von 72
+Buchwortpaaren. Der mittlere Margengewinn des
+Originalprompts gegenüber den Kontrollprompts
+liegt mit Speicher bei 0,0686 Nats pro
+Suffix-Zeichen und im Ansatz mit Mischanteil null
+bei 0,0796. Bei freiem Erstwort-Sampling
+erreichen beide Nachtrainingsarme und die
+ursprüngliche Referenz je drei Treffer.
+
+[Testverluste und Retentionen](text-pilot-gutenberg-memory-loss.tsv) ·
+[Wortpaare und Kontrollkontexte](text-pilot-gutenberg-memory-word.tsv) ·
+[Erstwort-Sampling](text-pilot-gutenberg-memory-sampling.tsv)

@@ -7,14 +7,14 @@ use std::collections::BTreeSet;
 enum Context {
     Mix(f32),
     Archived,
-    SpaceBoundary,
+    SpaceBoundary { archived: bool },
 }
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [path, prompts @ ..] = args.as_slice() else {
         return Err(
-            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --space-boundary) [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
+            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --space-boundary | --archived-space-boundary) [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
         );
     };
     let mut context = None;
@@ -30,8 +30,8 @@ fn main() -> TokenResult<()> {
         } else if option == "--archived-readout" {
             context = Some(Context::Archived);
             remaining = rest;
-        } else if option == "--space-boundary" {
-            context = Some(Context::SpaceBoundary);
+        } else if matches!(option.as_str(), "--space-boundary" | "--archived-space-boundary") {
+            context = Some(Context::SpaceBoundary { archived: option == "--archived-space-boundary" });
             remaining = rest;
         }
     }
@@ -78,12 +78,17 @@ fn main() -> TokenResult<()> {
                     ],
                 )
             }
-            Context::SpaceBoundary => {
-                let (mut model, tokenizer) = load_exported_model(path)?;
+            Context::SpaceBoundary { archived } => {
+                let (mut model, tokenizer, readout) = if archived {
+                    load_declarative_model(path)?
+                } else {
+                    let (model, tokenizer) = load_exported_model(path)?;
+                    (model, tokenizer, DeclarativeReadout::Backbone)
+                };
                 for prompt in prompts {
                     let mut rng = SplitMix64::new(seed);
                     let text = sample_space_boundary(
-                        &mut model, &tokenizer, prompt, 65, None, base, &mut rng,
+                        &mut model, &tokenizer, prompt, 65, readout.clone(), base, &mut rng,
                     )?;
                     let characters: Vec<_> = text.chars().take(64).collect();
                     report(
