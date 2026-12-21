@@ -22,8 +22,8 @@ def identity(corpus, run):
     arm, seed = run[:2]
     if arm == "original":
         return corpus / f"bpe128-matched-8192-{seed}" / "model.nt", ()
-    if arm == "slow95":
-        return corpus / f"bpe128-memory-slow95-{seed}.nt", ("--archived-readout",)
+    if arm in ("slow95", "cap97"):
+        return corpus / f"bpe128-memory-{arm}-{seed}.nt", ("--archived-readout",)
     mix = "0" if arm == "zero" else "0.15"
     option = "--archived-backbone" if arm == "ablated" else "--archived-readout"
     return corpus / f"bpe128-memory-{mix}-{seed}.nt", (option,)
@@ -35,7 +35,7 @@ def evaluate(binary, corpus, run):
     documents = [corpus / f"{book}.txt" for book in DOCUMENTS]
     rows = []
     train = {}
-    if arm in ("zero", "memory", "slow95"):
+    if arm in ("zero", "memory", "slow95", "cap97"):
         with model.with_suffix(".tsv").open() as stream:
             for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
                 train[Path(ast.literal_eval(row["document"])).stem] = row

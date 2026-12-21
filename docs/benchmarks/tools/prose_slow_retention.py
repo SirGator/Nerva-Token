@@ -15,7 +15,7 @@ from prose_memory_readout import evaluate
 from prose_repetition_control import HEADER, first_words, generate_split, totals
 from prose_update_budget import SEEDS, check, write_table
 
-ARM = "slow95"
+ARM_REPORTS = {"slow95": "slow-retention", "cap97": "capped-retention"}
 
 
 def prior(reports, name, arm):
@@ -30,10 +30,12 @@ def main():
     parser.add_argument("train_text", type=Path)
     parser.add_argument("compare_decoding", type=Path)
     parser.add_argument("reports", type=Path)
+    parser.add_argument("--arm", choices=ARM_REPORTS, default="slow95")
     args = parser.parse_args()
+    arm = args.arm
     books = corpus_for(args.corpus, args.reports)
     paths = [args.corpus / f"pg{book}.txt" for book, (split, _) in books.items() if split == "test"]
-    runs = list(product((ARM,), SEEDS))
+    runs = list(product((arm,), SEEDS))
     with ThreadPoolExecutor(max_workers=5) as pool:
         losses = [row for batch in pool.map(
             lambda run: evaluate(args.train_text, args.corpus, run), runs) for row in batch]
@@ -51,14 +53,14 @@ def main():
     margins = []
     for (_, seed), rows in zip(runs, swaps, strict=True):
         check({row[:-2] for row in rows} == source[seed], "context pairs differ")
-        margins.extend((ARM, seed, *row, f"{float(row[-1]) - float(row[-2]):.9f}") for row in rows)
+        margins.extend((arm, seed, *row, f"{float(row[-1]) - float(row[-2]):.9f}") for row in rows)
 
     lexicon = {word for split, text in books.values() if split == "train"
                for word in re.findall("[a-z]+", text)}
     penalties = ("1", "1.4")
-    generated = generate_split(args, "test", get_prompts(books), lexicon, penalties, (ARM,))
-    words = first_words(args, penalties, (ARM,))
-    prefix = "text-pilot-gutenberg-slow-retention"
+    generated = generate_split(args, "test", get_prompts(books), lexicon, penalties, (arm,))
+    words = first_words(args, penalties, (arm,))
+    prefix = f"text-pilot-gutenberg-{ARM_REPORTS[arm]}"
     write_table(args.reports / f"{prefix}-loss.tsv",
                 ("arm seed context book predicted_tokens predicted_characters nats_per_token "
                  "nats_per_character fast_retention slow_retention").split(), losses)

@@ -2234,3 +2234,74 @@ gleich viele starke Wiederholungen auf.
 [Kontexttausch](text-pilot-gutenberg-slow-retention-context.tsv) ·
 [Freie Fortsetzungen](text-pilot-gutenberg-slow-retention-generation.tsv) ·
 [Erstwortprobe](text-pilot-gutenberg-slow-retention-first-word.tsv)
+
+### Obergrenze für die langsame Retention
+
+Der Lauf mit langsamer Startretention 0,95 wird
+mit einer Obergrenze von 0,97 wiederholt. Nach
+jedem SGD-Update projiziert der Pilot nur die
+langsame Retention auf den erlaubten Bereich.
+Die schnelle Skala, die übrigen trainierbaren
+Parameter und die Trainingsfenster verwenden
+denselben Pfad wie zuvor. Der Export enthält
+den projizierten Endzustand. Die Option
+`--max-slow-retention` ist standardmäßig 1,0.
+
+Bei 0,97 beträgt das Eingangsgewicht der Skala
+0,03 statt nahezu null. Für eine konstante
+Eingabe erreicht der aus Null gestartete Zustand
+nach 48 Schritten etwa 76,8 % dieser Eingabe.
+Bei veränderlicher Eingabe ist das eine
+Amplitudenschranke und keine Mindestantwort.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  dest="$CORPUS/bpe128-memory-cap97-$seed"
+  target/release/examples/train_text --fit-memory \
+    "$CORPUS/bpe128-matched-8192-$seed/training.nt" "$dest.nt" 256 0.15 \
+    "$CORPUS/pg514.txt" --retention-lr=0.01 --slow-retention=0.95 --max-slow-retention=0.97 \
+    "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" -- \
+    "$CORPUS/pg55.txt" "$CORPUS/pg16.txt" > "$dest.tsv" 2> "$dest.log"
+done
+python3 docs/benchmarks/tools/prose_slow_retention.py "$CORPUS" \
+  target/release/examples/train_text target/release/examples/compare_decoding docs/benchmarks --arm cap97
+```
+
+Die langsame Retention endet bei 0,97 für die Seeds
+17 und 37 und bei 0,969786 für Seed 91. Die
+Obergrenze verhindert damit die zuvor beobachtete
+Sättigung nahe 1.
+
+| Start / Obergrenze | Test bei 24 | Test bei 48 | Kontextmarge bei 48 Prompt- und 16 Zieltokens | Marge für Zieltokens 5 bis 16 |
+| --- | ---: | ---: | ---: | ---: |
+| 0,75 / 1,00 | 1,96184 | 1,95993 | +0,000830 | +0,000386 |
+| 0,95 / 1,00 | 1,95897 | 1,95695 | +0,000566 | +0,000003 |
+| 0,95 / 0,97 | 1,96040 | 1,95865 | +0,000782 | +0,000210 |
+
+Die Testverluste sind Nats pro Zeichen,
+Kontextmargen Nats pro Zieltoken. Gegenüber
+dem unbeschränkten Lauf mit Start 0,95 steigt
+die Kontextmarge in allen drei Seeds. Der
+ursprüngliche Startwert 0,75 erzielt weiterhin
+die größere Marge für die letzten zwölf
+Vorhersagen. Der Testverlust mit Obergrenze
+liegt zwischen den beiden Referenzen.
+
+| Obergrenze bei Start 0,95 | Faktor | Wiederholte Vierergruppen | Starke Wiederholungen | Exakte erste Buchwörter |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,00 | 1,0 | 4.963/45.540 | 13/180 | 3/216 |
+| 0,97 | 1,0 | 5.026/45.540 | 11/180 | 3/216 |
+| 1,00 | 1,4 | 4.362/45.540 | 2/180 | 6/216 |
+| 0,97 | 1,4 | 4.228/45.540 | 2/180 | 6/216 |
+
+Die Anzahl exakter Erstworttreffer bleibt bei
+beiden Decodereinstellungen gleich. Der
+Kontexttausch zeigt einen messbaren Unterschied
+in vorgegebenen Fortsetzungen. Die freie
+Generierung liefert gemischte Wiederholungswerte.
+
+[Testverluste und Retentionen](text-pilot-gutenberg-capped-retention-loss.tsv) ·
+[Kontexttausch](text-pilot-gutenberg-capped-retention-context.tsv) ·
+[Freie Fortsetzungen](text-pilot-gutenberg-capped-retention-generation.tsv) ·
+[Erstwortprobe](text-pilot-gutenberg-capped-retention-first-word.tsv)

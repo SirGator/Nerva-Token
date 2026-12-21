@@ -9,18 +9,21 @@ use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::Path};
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
         return Err(
-            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION [--retention-lr=RATE] [--slow-retention=VALUE] TRAIN... -- TEST..."
+            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION [--retention-lr=RATE] [--slow-retention=VALUE] [--max-slow-retention=VALUE] TRAIN... -- TEST..."
                 .into(),
         );
     };
     let mut retention_rate = 0.1;
     let mut slow_retention = 0.75;
+    let mut max_slow_retention: f32 = 1.0;
     let mut split = split;
     while let Some((option, remaining)) = split.split_first() {
         if let Some(rate) = option.strip_prefix("--retention-lr=") {
             retention_rate = rate.parse()?;
         } else if let Some(retention) = option.strip_prefix("--slow-retention=") {
             slow_retention = retention.parse()?;
+        } else if let Some(retention) = option.strip_prefix("--max-slow-retention=") {
+            max_slow_retention = retention.parse()?;
         } else {
             break;
         }
@@ -28,6 +31,9 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     }
     if !(0.0..=1.0).contains(&slow_retention) {
         return Err("slow retention must be in [0, 1]".into());
+    }
+    if !(slow_retention..=1.0).contains(&max_slow_retention) {
+        return Err("maximum slow retention must be between its initial value and one".into());
     }
     let optimizer = Sgd::new(retention_rate)?;
     let separator = split
@@ -79,6 +85,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let tape_budget = NonZeroUsize::new(CONTEXT).expect("positive context");
     eprintln!("retention_lr={retention_rate}");
     eprintln!("initial_retentions=0.25,{slow_retention}");
+    eprintln!("max_slow_retention={max_slow_retention}");
     for update in 1..=updates.get() {
         let batch: Vec<_> = (0..BATCH)
             .map(|_| {
@@ -89,6 +96,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             })
             .collect();
         let report = model.train_batch_with_memory(&batch, &mut memory, optimizer, tape_budget)?;
+        memory.retentions[1] = memory.retentions[1].min(max_slow_retention);
         if update == 1 || update % 64 == 0 || update == updates.get() {
             eprintln!("update={update} train_loss={:.6}", report.loss);
         }
