@@ -2,7 +2,7 @@
 mod transformer;
 
 use nerva_token::{
-    ModelSize, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, export_model,
+    DeclarativeReadout, ModelSize, MultiScaleReadout, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, export_model,
     load_exported_model, sample, save_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
@@ -100,12 +100,13 @@ fn full_evaluation_windows(tokens: &[usize]) -> impl Iterator<Item = &[usize]> {
 fn score_windows(
     model: &mut TokenModel,
     windows: &[Vec<usize>],
+    readout: &DeclarativeReadout,
 ) -> TokenResult<(usize, usize, f64)> {
     let mut predictions = 0;
     let mut correct = 0;
     let mut loss = 0.0;
     for batch in windows.chunks(16) {
-        for (report, hits) in model.evaluate_declarative_batch_packed(batch, 0, None)? {
+        for (report, hits) in model.evaluate_declarative_batch_packed(batch, 0, readout.clone())? {
             predictions += report.tokens;
             correct += hits;
             loss += f64::from(report.loss) * report.tokens as f64;
@@ -140,8 +141,65 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
                     .collect(),
             ),
         ] {
-            let (predictions, correct, loss) = score_windows(&mut model, &windows)?;
+            let (predictions, correct, loss) = score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
             println!("{document:?}\t{scope}\t{predictions}\t{correct}\t{loss:.9}");
+        }
+    }
+    Ok(())
+}
+
+fn probe_memory(args: &[String]) -> TokenResult<()> {
+    let [path, validation, tests @ ..] = args else {
+        return Err("usage: train_text --probe-memory MODEL VALIDATION TEST [TEST ...]".into());
+    };
+    if tests.is_empty() {
+        return Err("provide a separate test document".into());
+    }
+    let (mut model, tokenizer) = load_exported_model(path)?;
+    let mut seen = BTreeSet::new();
+    let mut prepare = |path: &str| -> TokenResult<Vec<Vec<usize>>> {
+        let path = fs::canonicalize(path)?;
+        let text = normalize(&fs::read_to_string(path)?);
+        let tokens = tokenizer.encode(&text)?;
+        if !seen.insert(text) {
+            return Err("validation and test documents must contain distinct normalized text".into());
+        }
+        if tokens.len() < 2 {
+            return Err("each document requires at least one token transition".into());
+        }
+        Ok(full_evaluation_windows(&tokens).map(<[_]>::to_vec).collect())
+    };
+
+    let validation_windows = prepare(validation)?;
+    let readout = |mix| {
+        if mix == 0.0 {
+            DeclarativeReadout::Backbone
+        } else {
+            DeclarativeReadout::MultiScale(MultiScaleReadout {
+                mix,
+                retentions: vec![0.25, 0.75],
+            })
+        }
+    };
+    let mut best = (0.0, f64::INFINITY);
+    println!("document\tsplit\tmix\tpredictions\tcorrect\tloss");
+    for mix in [0.0, 0.05, 0.15, 0.35] {
+        let (predictions, correct, loss) =
+            score_windows(&mut model, &validation_windows, &readout(mix))?;
+        if !loss.is_finite() {
+            return Err("memory validation loss must be finite".into());
+        }
+        println!("{validation:?}\tvalidation\t{mix}\t{predictions}\t{correct}\t{loss:.9}");
+        if mix > 0.0 && loss < best.1 {
+            best = (mix, loss);
+        }
+    }
+    for test in tests {
+        let windows = prepare(test)?;
+        for mix in [0.0, best.0] {
+            let (predictions, correct, loss) =
+                score_windows(&mut model, &windows, &readout(mix))?;
+            println!("{test:?}\ttest\t{mix}\t{predictions}\t{correct}\t{loss:.9}");
         }
     }
     Ok(())
@@ -149,6 +207,11 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let Some((command, parameters)) = args.split_first()
+        && command == "--probe-memory"
+    {
+        return probe_memory(parameters);
+    }
     if args
         .first()
         .is_some_and(|command| command == "--generate-mix")
@@ -437,7 +500,7 @@ fn main() -> TokenResult<()> {
             let windows: Vec<_> = full_evaluation_windows(&tokens)
                 .map(<[_]>::to_vec)
                 .collect();
-            let (count, _, nerva_loss) = score_windows(&mut model, &windows)?;
+            let (count, _, nerva_loss) = score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
             let (transformer_loss, _) = transformer.evaluate_with_tail(&windows, 0)?;
             let bigram = bigram_loss_for_pairs(&train_tokens, tokens.windows(2), vocabulary);
             println!(

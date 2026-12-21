@@ -799,3 +799,49 @@ Präfixverlusts und erzeugte die Testfortsetzungen aus den
 geladenen Archiven.
 [Testverluste](text-pilot-train-memory-loss.tsv) ·
 [Fortsetzungen](text-pilot-train-memory-generation.tsv)
+
+## Mehrskalen-Gedächtnis auf eingefrorenen Textmodellen
+
+`--probe-memory` lädt ein Zeichenmodell aus dem
+Zwölf-Dokumente-Lauf mit 2.048 Updates. Der bestehende
+deklarative Mehrskalen-Readout ergänzt die Ausgabe mit zwei
+festen Retentionswerten (0,25 und 0,75). Der Versuch
+verändert keine trainierten Parameter. Der Gedächtnisanteil
+wird unter 0,05, 0,15 und 0,35 durch den niedrigsten Verlust
+auf dem vollständigen Validierungsdokument gewählt, separat
+je Seed. Der Backbone ohne Zusatzgedächtnis wird in beiden
+Splits als Kontrolle ausgewertet. Das Testdokument beeinflusst
+die Auswahl des Gedächtnisanteils nicht.
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  --probe-memory MODEL ../NERVA/docs/tissue-stability.md \
+  ../NERVA/docs/development-field.md ../NERVA/docs/competitive-recovery.md \
+  ../NERVA/docs/contact-budget.md
+```
+
+Der Aufruf wird mit den Zeichenarchiven der Seeds 17, 37 und
+91 wiederholt. Wie in der vollständigen bisherigen
+Dokumentauswertung beginnen Backbone und Zusatzgedächtnis
+nach höchstens 24 Vorhersagen mit frischem Zustand. Die
+Validierung umfasst 24.891 und der Test 15.015 Vorhersagen
+je Seed. Verglichen wird der Verlust bei vorgegebenem Kontext.
+
+| Seed | Gewählter Gedächtnisanteil | Backbone-Test | Mehrskalen-Test | Korrekte Vorhersagen Backbone / Mehrskalen |
+| ---: | ---: | ---: | ---: | ---: |
+| 17 | 0,05 | 2,481247 | 2,479811 | 4.303 / 4.324 |
+| 37 | 0,15 | 2,483095 | 2,477216 | 4.486 / 4.521 |
+| 91 | 0,15 | 2,485685 | 2,480351 | 4.451 / 4.514 |
+| Mittel | — | 2,483342 | 2,479126 | — |
+
+Der gewählte positive Anteil senkt den Testverlust bei allen
+drei Seeds um im Mittel 0,004216 Nats pro Zeichen. Bei
+einem Anteil von 0,35 ist der Validierungsverlust für jeden
+Seed höher als ohne Zusatzgedächtnis. Die protokollierten
+Backbone-Testverluste stimmen pro Dokument und Seed bis auf
+neun Nachkommastellen mit dem früheren Lauf überein. Das
+Experiment misst die Ergänzung eingefrorener Modelle unter
+vorgegebenem Kontext. Freie Fortsetzungen mit diesem
+Readout und gemeinsam trainierte Retentionswerte bleiben
+separate Versuche.
+[Validierungsgitter und Testdaten](text-pilot-probe-memory.tsv)
