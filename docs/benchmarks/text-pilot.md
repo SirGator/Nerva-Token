@@ -554,3 +554,63 @@ gelten für dieses Modellbudget und diese Decoder-Einstellungen.
 Die Testtabelle enthält alle Varianten zum Vergleich.
 Ein vollständiger Wiederholungslauf reproduzierte die Rohdaten bytegenau.
 [Prompts, Fortsetzungen und Einzelmessungen](text-pilot-decoder-validation.tsv)
+
+## Zwölf Trainingsdokumente bei festem Updatebudget
+
+Der Fünf-Dokumente-Lauf mit Backbone-Lernrate 0,001 wird um
+sieben englische NERVA-Dokumente erweitert. Die Zahl
+normalisierter Trainingszeichen steigt von 115.454 auf 151.765.
+Die Modellgrößen, die Seeds 17, 37 und 91, die drei
+Testdokumente und das Validierungsdokument bleiben gleich.
+Jeder Lauf enthält weiterhin 1.024 Updates mit 96 Vorhersagen
+pro Update. Das größere Korpus ändert die gezogenen Fenster.
+Innerhalb jedes Laufs erhalten NERVA und Transformer dieselben
+Trainingsbatches. Die drei neuen Läufe liefen parallel.
+
+Für die Reproduktion den Fünf-Dokumente-Befehl jeweils mit
+eigenem Ausgabepfad, `--backbone-lr=0.001`, den drei Seeds
+und beiden zusätzlichen Testdokumenten aus der Lernratenablation
+verwenden. Weitere Trainingsoptionen sind
+
+```text
+--train-extra=../NERVA/docs/framework.md
+--train-extra=../NERVA/docs/selective-development.md
+--train-extra=../NERVA/docs/emergent-functional-regionalization.md
+--train-extra=../NERVA/docs/weight-accumulation.md
+--train-extra=../NERVA/docs/intrinsic-motivation.md
+--train-extra=../NERVA/docs/local-growth-selection.md
+--train-extra=../NERVA/docs/dynamics-audit.md
+```
+
+Die freie Generierung verwendet die neun Testprompts und das
+Temperatur-Sampling aus der getrennten Decoderwahl. Kein Prompt
+kommt exakt in den sieben zusätzlichen normalisierten Dokumenten
+vor. Als Wortschatz für beide Bedingungen dienen die fünf
+ursprünglichen Trainingsdokumente. So ändert die Erweiterung
+weder den Decoder noch den Maßstab für bekannte Wörter.
+
+| Trainingsdokumente | NERVA | Transformer | Bigramm |
+| ---: | ---: | ---: | ---: |
+| 5 | 2,5904 | 2,6464 | 2,5561 |
+| 12 | 2,5323 | 2,6348 | 2,5326 |
+
+Die Tabelle zeigt Mittelwerte in Nats pro Zeichen über drei
+Seeds und jeweils 15.015 Testvorhersagen. Der NERVA-Testverlust
+sinkt bei allen drei Seeds. Auf dem Validierungspräfix steigt
+er von 2,4412 auf 2,4674. Beim größeren Korpus erzielt NERVA
+bei einem Seed einen niedrigeren Verlust als das Bigramm,
+bei den beiden anderen einen höheren. Der Unterschied im
+Mittel beträgt rund 0,0003 Nats pro Zeichen.
+
+| Trainingsdokumente | Verschiedene bekannte Wörter | Wiederholte Vierergruppen |
+| ---: | ---: | ---: |
+| 5 | 37/244 | 39/1.647 |
+| 12 | 46/183 | 109/1.647 |
+
+Beim Sampling steigt der Anteil verschiedener bekannter
+Wörter, während sich mehr Zeichenfolgen wiederholen. Auch
+die neuen Fortsetzungen enthalten viele Wortfragmente.
+Der Versuch vergleicht zwei fachlich eng verwandte Korpora
+bei festem Rechenbudget.
+[Testverluste je Dokument](text-pilot-expanded-loss.tsv) ·
+[Fortsetzungen und Einzelmessungen](text-pilot-expanded-generation.tsv)
