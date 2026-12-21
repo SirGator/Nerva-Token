@@ -26,9 +26,22 @@ const ATTENTION_VERSION: u16 = 7;
 const DISTANCE_BIAS_VERSION: u16 = 8;
 const SYNAPSE_INT8_VERSION: u16 = 9;
 const DECLARATIVE_VERSION: u16 = 10;
+const DECLARATIVE_SYNAPSE_INT8_VERSION: u16 = 11;
 const TRAINING: u8 = 1;
 const INFERENCE: u8 = 2;
 const INT8_INFERENCE: u8 = 3;
+
+fn has_declarative_readout(version: u16) -> bool {
+    matches!(version, DECLARATIVE_VERSION | DECLARATIVE_SYNAPSE_INT8_VERSION)
+}
+
+fn has_compressed_synapses(version: u16) -> bool {
+    matches!(version, SYNAPSE_INT8_VERSION | DECLARATIVE_SYNAPSE_INT8_VERSION)
+}
+
+fn has_relative_bias(version: u16) -> bool {
+    version == DISTANCE_BIAS_VERSION || has_compressed_synapses(version) || has_declarative_readout(version)
+}
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Archive {
@@ -93,6 +106,19 @@ pub fn export_declarative_model(
     save(model, tokenizer, path.as_ref(), INFERENCE, None, Some(operations))
 }
 
+/// Export a declarative inference model with INT8 synapse magnitudes.
+pub fn export_declarative_model_with_quantized_synapses(
+    model: &mut TokenModel,
+    tokenizer: &Tokenizer,
+    readout: &DeclarativeReadout,
+    path: impl AsRef<Path>,
+) -> TokenResult<()> {
+    let operations = context::encode(readout)?;
+    model.validate_declarative_readout(readout.clone())?;
+    let synapses = QuantizedSynapses::from_network(model.execution().network())?;
+    save(model, tokenizer, path.as_ref(), INFERENCE, Some(synapses), Some(operations))
+}
+
 /// Load an inference model and the declarative readout stored in its archive.
 pub fn load_declarative_model(
     path: impl AsRef<Path>,
@@ -133,7 +159,9 @@ fn save(
         let memory_offsets = archive.model.memory_offsets.clone();
         let attention_scales = archive.model.attention_scales.clone();
         let relative_bias = archive.model.attention_relative_bias.clone();
-        let version = if operations.is_some() {
+        let version = if operations.is_some() && synapses.is_some() {
+            DECLARATIVE_SYNAPSE_INT8_VERSION
+        } else if operations.is_some() {
             DECLARATIVE_VERSION
         } else if synapses.is_some() {
             SYNAPSE_INT8_VERSION
@@ -168,7 +196,7 @@ fn save(
             writer.write_all(&[kind])?;
             postcard::to_io(&archive, &mut writer)?;
         }
-        if matches!(version, ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
+        if version == ATTENTION_VERSION || has_relative_bias(version) {
             postcard::to_io(
                 &(halting, normalization, &gate_channels, &bias_offsets, &memory_offsets, &attention_scales),
                 &mut writer,
@@ -187,7 +215,7 @@ fn save(
         } else if let Some(halting) = halting {
             postcard::to_io(&halting, &mut writer)?;
         }
-        if matches!(version, DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
+        if has_relative_bias(version) {
             postcard::to_io(&relative_bias, &mut writer)?;
         }
         if let Some(synapses) = &synapses {
@@ -213,14 +241,14 @@ fn load(
         return Err("unrecognized NERVA Token archive".into());
     }
     let version = u16::from_le_bytes([header[8], header[9]]);
-    if !matches!(version, FIXED_VERSION | HALTING_VERSION | READOUT_VERSION | GATE_VERSION | BIAS_VERSION | MEMORY_VERSION | ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
+    if !matches!(version, FIXED_VERSION | HALTING_VERSION | READOUT_VERSION | GATE_VERSION | BIAS_VERSION | MEMORY_VERSION | ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION | DECLARATIVE_SYNAPSE_INT8_VERSION) {
         return Err(format!("unsupported NERVA Token archive version {version}").into());
     }
-    if declarative != (version == DECLARATIVE_VERSION) {
+    if declarative != has_declarative_readout(version) {
         return Err("NERVA Token archive requires the matching declarative or base loader".into());
     }
     let kind = header[10];
-    if version == SYNAPSE_INT8_VERSION && kind == TRAINING {
+    if has_compressed_synapses(version) && kind == TRAINING {
         return Err("compressed synapses require an inference archive".into());
     }
     if kind != expected_kind && !(expected_kind == INFERENCE && kind == INT8_INFERENCE) {
@@ -236,7 +264,7 @@ fn load(
         let (base, (reader, _)): (Archive, _) = postcard::from_io((reader, &mut scratch))?;
         (base, None, reader)
     };
-    if matches!(version, ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
+    if version == ATTENTION_VERSION || has_relative_bias(version) {
         let ((halting, normalization, gate_channels, bias_offsets, memory_offsets, attention_scales), (remaining, _)) =
             postcard::from_io((reader, &mut scratch))?;
         archive.model.halting = halting;
@@ -246,7 +274,7 @@ fn load(
         archive.model.memory_offsets = memory_offsets;
         archive.model.attention_scales = attention_scales;
         reader = remaining;
-        if matches!(version, DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
+        if has_relative_bias(version) {
             let (bias, (remaining, _)) = postcard::from_io((reader, &mut scratch))?;
             archive.model.attention_relative_bias = bias;
             reader = remaining;
@@ -285,7 +313,7 @@ fn load(
         archive.model.halting = Some(halting);
         reader = remaining;
     }
-    let compressed_synapses = if version == SYNAPSE_INT8_VERSION {
+    let compressed_synapses = if has_compressed_synapses(version) {
         let (synapses, (remaining, _)): (QuantizedSynapses, _) =
             postcard::from_io((reader, &mut scratch))?;
         let topology = &archive.model.topology;

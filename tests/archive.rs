@@ -454,12 +454,14 @@ fn declarative_export_restores_nested_readout_and_frozen_predictions() -> TokenR
     use nerva_token::{
         AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
         DeclarativeReadout, DiscardedMassBudget, MultiScaleReadout, WindowAttentionSelection,
-        export_declarative_model, load_declarative_model,
+        export_declarative_model, export_declarative_model_with_quantized_synapses,
+        load_declarative_model,
     };
     use std::num::NonZeroUsize;
 
     let files = TestFiles::new()?;
     let path = files.0.join("declarative.nt");
+    let compact_path = files.0.join("declarative-compact.nt");
     let tokenizer = Tokenizer::from_text("abcdef");
     let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
     model.use_continuous_backbone(ContinuousParams {
@@ -528,6 +530,34 @@ fn declarative_export_restores_nested_readout_and_frozen_predictions() -> TokenR
             restored.greedy_declarative(&tokens, 4, restored_readout)?
         );
         assert!(restored.train_sequence(&tokens).is_err());
+
+        let (mut rounded, _) = model.inference_with_rounded_synapses()?;
+        let expected = rounded.evaluate_declarative_suffix(&tokens, 1, readout.clone())?;
+        let prediction = rounded.greedy_declarative(&tokens, 4, readout.clone())?;
+        export_declarative_model_with_quantized_synapses(
+            &mut model,
+            &tokenizer,
+            &readout,
+            &compact_path,
+        )?;
+        assert!(fs::metadata(&compact_path)?.len() < fs::metadata(&path)?.len());
+        assert!(load_exported_model(&compact_path).is_err());
+        let (mut compact, _, compact_readout) = load_declarative_model(&compact_path)?;
+        assert_eq!(compact_readout, readout);
+        let edge_bytes = compact.execution().edges().amplitude_storage_bytes();
+        assert!(edge_bytes < rounded.execution().edges().amplitude_storage_bytes());
+        assert_eq!(
+            expected,
+            compact.evaluate_declarative_suffix(&tokens, 1, compact_readout.clone())?
+        );
+        assert_eq!(
+            prediction,
+            compact.greedy_declarative(&tokens, 4, compact_readout)?
+        );
+        assert_eq!(
+            edge_bytes,
+            compact.execution().edges().amplitude_storage_bytes()
+        );
     }
 
     let original = fs::read(&path)?;
