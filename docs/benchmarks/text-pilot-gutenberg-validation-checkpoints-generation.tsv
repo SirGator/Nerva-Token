@@ -1,0 +1,865 @@
+arm	seed	sample_seed	ebook	target_offset	prompt_characters	target_word	first_word	exact_match	repeated_4grams	total_4grams	max_4gram_count	complete_words	known_words	unique_known_words	continuation_prefix
+selected	17	73	55	1234	48	forget	the	0	0	61	1	10	5	5	'the one, or renm bogoure mord! ) with, we it isher fordeel gundo'
+selected	17	73	55	1234	192	forget	the	0	0	61	1	10	5	5	'the one, or renm bogoure mord! ) with, we it isher fordeel gundo'
+selected	17	73	55	2464	48	crying	tomeen	0	0	61	1	12	11	11	'tomeen said, of thing, a he went one know why was another gunt s'
+selected	17	73	55	2464	192	crying	tomeen	0	0	61	1	12	11	11	'tomeen said, of thing, a he went one know why was another gunt s'
+selected	17	73	55	3696	48	i	sell	0	2	61	2	12	9	9	"sell, i negucons. she saide of the ongit, said a warn't nothing "
+selected	17	73	55	3696	192	i	sell	0	2	61	2	12	9	9	"sell, i negucons. she saide of the ongit, said a warn't nothing "
+selected	17	73	55	4925	48	before	they	0	0	61	1	8	4	4	"they 'er ablowever, ind seepleaged down and herseefilling, said "
+selected	17	73	55	4925	192	before	they	0	0	61	1	8	4	4	"they 'er ablowever, ind seepleaged down and herseefilling, said "
+selected	17	73	55	6156	48	hurt	the	0	0	61	1	10	5	5	'the one, or renm bogoure mord! ) with, we it isher fordeel gundo'
+selected	17	73	55	6156	192	hurt	the	0	0	61	1	10	5	5	'the one, or renm bogoure mord! ) with, we it isher fordeel gundo'
+selected	17	73	55	7387	48	dark	another	0	0	61	1	13	9	9	"another woulde stanobe's me and hent of to ke. we tim, said a ch"
+selected	17	73	55	7387	192	dark	another	0	0	61	1	13	9	9	"another woulde stanobe's me and hent of to ke. we tim, said a ch"
+selected	17	73	55	8617	48	suspect	then	0	0	61	1	11	7	7	"then the mack, 'nind toed about his in't.. and strsped ight woul"
+selected	17	73	55	8617	192	suspect	then	0	0	61	1	11	7	7	"then the mack, 'nind toed about his in't.. and strsped ight woul"
+selected	17	73	55	9849	48	what	my	0	1	61	2	12	7	7	"my patter joks ifell, it's whears then just caubout the word a d"
+selected	17	73	55	9849	192	what	my	0	1	61	2	12	7	7	"my patter joks ifell, it's whears then just caubout the word a d"
+selected	17	73	55	11078	48	trees	you	0	0	61	1	9	4	4	'you would trunis-fionarred mord: nothing sodnext he was quees il'
+selected	17	73	55	11078	192	trees	you	0	0	61	1	9	4	4	'you would trunis-fionarred mord: nothing sodnext he was quees il'
+selected	17	73	55	12312	48	viii	don't	0	2	61	2	12	9	8	"don't know oyeveired in the ti de hapter. and see the was aryber"
+selected	17	73	55	12312	192	viii	don't	0	2	61	2	12	9	8	"don't know oyeveired in the ti de hapter. and see the was aryber"
+selected	17	73	55	13539	48	tin	by	0	0	61	1	8	5	5	'by soordebans to veepleaged down and herseefilling, said the dus'
+selected	17	73	55	13539	192	tin	by	0	0	61	1	8	5	5	'by soordebans to veepleaged down and herseefilling, said the dus'
+selected	17	73	55	14770	48	any	a	0	0	61	1	12	8	8	'a little thyw: we p as all geif, one you drunder-down opluck. th'
+selected	17	73	55	14770	192	any	a	0	0	61	1	12	8	8	'a little thyw: we p as all geif, one you drunder-down opluck. th'
+selected	17	73	16	1232	48	and	spet	0	0	61	1	13	10	9	"spet it isak a hodand one of the ongit, said a warn't nothing to"
+selected	17	73	16	1232	192	and	spet	0	0	61	1	13	10	9	"spet it isak a hodand one of the ongit, said a warn't nothing to"
+selected	17	73	16	2467	48	ay	comebbef	0	3	61	2	8	6	6	'comebbef by then (sherselted down and herseefilling, said the du'
+selected	17	73	16	2467	192	ay	comebbef	0	3	61	2	8	6	6	'comebbef by then (sherselted down and herseefilling, said the du'
+selected	17	73	16	3693	48	about	trous	0	1	61	2	12	8	8	"trous, or saiciongold hime warn't me tan'next he was quees ils s"
+selected	17	73	16	3693	192	about	trous	0	1	61	2	12	8	8	"trous, or saiciongold hime warn't me tan'next he was quees ils s"
+selected	17	73	16	4926	48	their	maumboor	0	2	61	2	10	9	9	'maumboor pine. ly, said the dime out his one thefeling without t'
+selected	17	73	16	4926	192	their	maumboor	0	2	61	2	10	9	9	'maumboor pine. ly, said the dime out his one thefeling without t'
+selected	17	73	16	6159	48	tink	once	0	2	61	2	11	8	8	'once had polls nothing toy, said the dime out his one thefeling '
+selected	17	73	16	6159	192	tink	once	0	2	61	2	11	8	8	'once had polls nothing toy, said the dime out his one thefeling '
+selected	17	73	16	7388	48	days	she	0	4	61	2	9	6	6	'she went of the waynestiing to herselted down and herseefilling,'
+selected	17	73	16	7388	192	days	she	0	4	61	2	9	6	6	'she went of the waynestiing to herselted down and herseefilling,'
+selected	17	73	16	8618	48	in	cone	0	1	61	2	12	8	8	"cone for the we up to chea forder n't anything buten grshely ash"
+selected	17	73	16	8618	192	in	cone	0	1	61	2	12	8	8	"cone for the we up to chea forder n't anything buten grshely ash"
+selected	17	73	16	9851	48	to	boceles	0	0	61	1	8	3	3	'boceles, and ity wouldch nothing tol grather in acornexpepread a'
+selected	17	73	16	9851	192	to	boceles	0	0	61	1	8	3	3	'boceles, and ity wouldch nothing tol grather in acornexpepread a'
+selected	17	73	16	11077	48	the	see	0	1	61	2	11	8	8	'see. and son out oordised as ion done said the sampentyle thing '
+selected	17	73	16	11077	192	the	see	0	1	61	2	11	8	8	'see. and son out oordised as ion done said the sampentyle thing '
+selected	17	73	16	12310	48	chariot	nixicory	0	6	61	2	13	11	8	"nixicory be of the t hime of the ongit, said a warn't nothing to"
+selected	17	73	16	12310	192	chariot	nixicory	0	6	61	2	13	11	8	"nixicory be of the t hime of the ongit, said a warn't nothing to"
+selected	17	73	16	13540	48	somewhat	was	0	0	61	1	8	4	4	'was the catiain. i wouldch nothing tol grather in acornexpepread'
+selected	17	73	16	13540	192	somewhat	was	0	0	61	1	8	4	4	'was the catiain. i wouldch nothing tol grather in acornexpepread'
+selected	17	73	16	14770	48	so	mean	0	0	61	1	10	6	6	"mean' got rs. i g him.... puelittle. the trungers en dobeling th"
+selected	17	73	16	14770	192	so	mean	0	0	61	1	10	6	6	"mean' got rs. i g him.... puelittle. the trungers en dobeling th"
+selected	17	149	55	1234	48	forget	adidn't	0	0	61	1	11	7	7	"adidn't know jumplde, inking i! the fiongund that a gainl gun th"
+selected	17	149	55	1234	192	forget	adidn't	0	0	61	1	11	7	7	"adidn't know jumplde, inking i! the fiongund that a gainl gun th"
+selected	17	149	55	2464	48	crying	the	0	0	61	1	13	8	8	"the ongge-bsterty. i chime mor pof his back and sde', you a ain "
+selected	17	149	55	2464	192	crying	the	0	0	61	1	13	8	8	"the ongge-bsterty. i chime mor pof his back and sde', you a ain "
+selected	17	149	55	3696	48	i	lad	0	4	61	2	10	7	6	'lad to headle, and pleacts one, and youone. it was breast acopen'
+selected	17	149	55	3696	192	i	lad	0	4	61	2	10	7	6	'lad to headle, and pleacts one, and youone. it was breast acopen'
+selected	17	149	55	4925	48	before	the	0	1	61	2	10	5	5	'the hapter jules. jobst he was rbottle thing adon, till pet here'
+selected	17	149	55	4925	192	before	the	0	1	61	2	10	5	5	'the hapter jules. jobst he was rbottle thing adon, till pet here'
+selected	17	149	55	6156	48	hurt	adidn't	0	0	61	1	11	7	7	"adidn't know jumplde, inking i! the fiongund that a gainl gun th"
+selected	17	149	55	6156	192	hurt	adidn't	0	0	61	1	11	7	7	"adidn't know jumplde, inking i! the fiongund that a gainl gun th"
+selected	17	149	55	7387	48	dark	a	0	0	61	1	12	6	6	"a gaink. ext down chearly tied's getty, the tter a grather our t"
+selected	17	149	55	7387	192	dark	a	0	0	61	1	12	6	6	"a gaink. ext down chearly tied's getty, the tter a grather our t"
+selected	17	149	55	8617	48	suspect	the	0	3	61	3	9	6	5	'the bock, and the without another sevely: the m grys weegnestate'
+selected	17	149	55	8617	192	suspect	the	0	3	61	3	9	6	5	'the bock, and the without another sevely: the m grys weegnestate'
+selected	17	149	55	9849	48	what	sore	0	2	61	2	12	7	5	"sore the s. ext down chearly tied's getty, the tter a grather ou"
+selected	17	149	55	9849	192	what	sore	0	2	61	2	12	7	5	"sore the s. ext down chearly tied's getty, the tter a grather ou"
+selected	17	149	55	11078	48	trees	uppop	0	0	61	1	12	9	9	'uppop, she stuck as lastill gs, i good to the drillat, in one yo'
+selected	17	149	55	11078	192	trees	uppop	0	0	61	1	12	9	9	'uppop, she stuck as lastill gs, i good to the drillat, in one yo'
+selected	17	149	55	12312	48	viii	longgni	0	8	61	2	10	7	6	'longgni mes me nothing to the wuvenes. and she? nothing toceore '
+selected	17	149	55	12312	192	viii	longgni	0	8	61	2	10	7	6	'longgni mes me nothing to the wuvenes. and she? nothing toceore '
+selected	17	149	55	13539	48	tin	goods	0	0	61	1	12	7	7	"goods ce; but the drept on as e, i' bectabkings extat's cakns wh"
+selected	17	149	55	13539	192	tin	goods	0	0	61	1	12	7	7	"goods ce; but the drept on as e, i' bectabkings extat's cakns wh"
+selected	17	149	55	14770	48	any	overy	0	0	61	1	12	9	9	'overy alk tils a tie. so. alive, said the ti would light., and h'
+selected	17	149	55	14770	192	any	overy	0	0	61	1	12	9	9	'overy alk tils a tie. so. alive, said the ti would light., and h'
+selected	17	149	16	1232	48	and	unking	0	3	61	2	12	9	8	'unking a couble head another up the liwhere he was at onon the m'
+selected	17	149	16	1232	192	and	unking	0	3	61	2	12	9	8	'unking a couble head another up the liwhere he was at onon the m'
+selected	17	149	16	2467	48	ay	said	0	3	61	2	12	7	6	'said alice. it fee, said it ons. wh i smeeple twen copl and satc'
+selected	17	149	16	2467	192	ay	said	0	3	61	2	12	7	6	'said alice. it fee, said it ons. wh i smeeple twen copl and satc'
+selected	17	149	16	3693	48	about	a	0	0	61	1	11	6	6	'a rather get a that. and iers! nivs icted to fet peactort herset'
+selected	17	149	16	3693	192	about	a	0	0	61	1	11	6	6	'a rather get a that. and iers! nivs icted to fet peactort herset'
+selected	17	149	16	4926	48	their	to	0	0	61	1	14	7	7	"to dold sel gigg-ty one that,'o my juck 'olfill said he ust was "
+selected	17	149	16	4926	192	their	to	0	0	61	1	14	7	7	"to dold sel gigg-ty one that,'o my juck 'olfill said he ust was "
+selected	17	149	16	6159	48	tink	the	0	4	61	3	9	7	6	'the mock, and the without another sevely: the m grys weegnestate'
+selected	17	149	16	6159	192	tink	the	0	4	61	3	9	7	6	'the mock, and the without another sevely: the m grys weegnestate'
+selected	17	149	16	7388	48	days	that	0	4	61	2	10	7	6	'that... you look up the one yourseltard look gain of mainking sa'
+selected	17	149	16	7388	192	days	that	0	4	61	2	10	7	6	'that... you look up the one yourseltard look gain of mainking sa'
+selected	17	149	16	8618	48	in	said	0	3	61	2	12	7	6	'said alice. it fee, said it ons. wh i smeeple twen copl and satc'
+selected	17	149	16	8618	192	in	said	0	3	61	2	12	7	6	'said alice. it fee, said it ons. wh i smeeple twen copl and satc'
+selected	17	149	16	9851	48	to	it	0	1	61	2	11	8	8	'it, and she pettes. then what, said the liise his heaseled s any'
+selected	17	149	16	9851	192	to	it	0	1	61	2	11	8	8	'it, and she pettes. then what, said the liise his heaseled s any'
+selected	17	149	16	11077	48	the	goods	0	0	61	1	12	7	7	"goods ce; but the drept on as e, i' bectabkings extat's cakns wh"
+selected	17	149	16	11077	192	the	goods	0	0	61	1	12	7	7	"goods ce; but the drept on as e, i' bectabkings extat's cakns wh"
+selected	17	149	16	12310	48	chariot	foor	0	3	61	3	10	5	4	'foor hows at malled seld. and astunnextilsy say; and ie the, and'
+selected	17	149	16	12310	192	chariot	foor	0	3	61	3	10	5	4	'foor hows at malled seld. and astunnextilsy say; and ie the, and'
+selected	17	149	16	13540	48	somewhat	longgni	0	8	61	2	10	7	6	'longgni mes me nothing to the wuvenes. and she? nothing toceore '
+selected	17	149	16	13540	192	somewhat	longgni	0	8	61	2	10	7	6	'longgni mes me nothing to the wuvenes. and she? nothing toceore '
+selected	17	149	16	14770	48	so	the	0	2	61	2	9	5	5	'the pilled y to have fillabling the bixt caploplastly! nothing s'
+selected	17	149	16	14770	192	so	the	0	2	61	2	9	5	5	'the pilled y to have fillabling the bixt caploplastly! nothing s'
+selected	17	223	55	1234	48	forget	to	0	0	61	1	11	8	8	"to findheadown, the done. i mee warn't nothing a doorsold self, "
+selected	17	223	55	1234	192	forget	to	0	0	61	1	11	8	8	"to findheadown, the done. i mee warn't nothing a doorsold self, "
+selected	17	223	55	2464	48	crying	a	0	1	61	2	11	9	9	"a look everyth'ely, both of light down? with, it was hook gantee"
+selected	17	223	55	2464	192	crying	a	0	1	61	2	11	9	9	"a look everyth'ely, both of light down? with, it was hook gantee"
+selected	17	223	55	3696	48	i	they	0	0	61	1	12	7	7	'they mor have a-scas? wenty queeshow pere, and one of to his dni'
+selected	17	223	55	3696	192	i	they	0	0	61	1	12	7	7	'they mor have a-scas? wenty queeshow pere, and one of to his dni'
+selected	17	223	55	4925	48	before	of	0	0	61	1	12	9	9	'of cour one peard and by we out of the thing abancainking. that '
+selected	17	223	55	4925	192	before	of	0	0	61	1	12	9	9	'of cour one peard and by we out of the thing abancainking. that '
+selected	17	223	55	6156	48	hurt	to	0	0	61	1	11	8	8	"to findheadown, the done. i mee warn't nothing a doorsold self, "
+selected	17	223	55	6156	192	hurt	to	0	0	61	1	11	8	8	"to findheadown, the done. i mee warn't nothing a doorsold self, "
+selected	17	223	55	7387	48	dark	the	0	1	61	2	12	9	9	'the matterle.., so the wint it, or hand him dat a doorsold self,'
+selected	17	223	55	7387	192	dark	the	0	1	61	2	12	9	9	'the matterle.., so the wint it, or hand him dat a doorsold self,'
+selected	17	223	55	8617	48	suspect	a	0	0	61	1	12	6	6	'a good hime for me sanch bigsumpl gay to his ite que, ady picoul'
+selected	17	223	55	8617	192	suspect	a	0	0	61	1	12	6	6	'a good hime for me sanch bigsumpl gay to his ite que, ady picoul'
+selected	17	223	55	9849	48	what	troube	0	0	61	1	12	10	10	"troube that's inead and hat on put was one of fourunder were poa"
+selected	17	223	55	9849	192	what	troube	0	0	61	1	12	10	10	"troube that's inead and hat on put was one of fourunder were poa"
+selected	17	223	55	11078	48	trees	doe	0	0	61	1	11	8	7	"doe puppoed and drat a raight warn't nothing a doorsold self, an"
+selected	17	223	55	11078	192	trees	doe	0	0	61	1	11	8	7	"doe puppoed and drat a raight warn't nothing a doorsold self, an"
+selected	17	223	55	12312	48	viii	haveeck	0	0	61	1	12	10	10	'haveeck. and it to gancon my ling about said fill ever do your a'
+selected	17	223	55	12312	192	viii	haveeck	0	0	61	1	12	10	10	'haveeck. and it to gancon my ling about said fill ever do your a'
+selected	17	223	55	13539	48	tin	you	0	1	61	2	8	5	5	'you woulded one canueconglittaind to them whatter throw the heat'
+selected	17	223	55	13539	192	tin	you	0	1	61	2	8	5	5	'you woulded one canueconglittaind to them whatter throw the heat'
+selected	17	223	55	14770	48	any	and	0	0	61	1	13	9	9	'and she sup the derlish low you, me aspl gay to his ite que, ady'
+selected	17	223	55	14770	192	any	and	0	0	61	1	13	9	9	'and she sup the derlish low you, me aspl gay to his ite que, ady'
+selected	17	223	16	1232	48	and	that's	0	1	61	2	13	9	9	"that's wrill. to be doe bead tore she ridnong, and tos. it we it"
+selected	17	223	16	1232	192	and	that's	0	1	61	2	13	9	9	"that's wrill. to be doe bead tore she ridnong, and tos. it we it"
+selected	17	223	16	2467	48	ay	stryor	0	9	61	2	9	5	3	'stryor nothing ascts tillare of the liest tilled? nothing, the r'
+selected	17	223	16	2467	192	ay	stryor	0	9	61	2	9	5	3	'stryor nothing ascts tillare of the liest tilled? nothing, the r'
+selected	17	223	16	3693	48	about	them	0	0	61	1	9	4	4	"them forle thingsonly: the sam i'snextrabbout his dords bad., wh"
+selected	17	223	16	3693	192	about	them	0	0	61	1	9	4	4	"them forle thingsonly: the sam i'snextrabbout his dords bad., wh"
+selected	17	223	16	4926	48	their	how	0	0	61	1	10	5	5	'how..s: roselftown, all nys: queballi could. and we iss ick time'
+selected	17	223	16	4926	192	their	how	0	0	61	1	10	5	5	'how..s: roselftown, all nys: queballi could. and we iss ick time'
+selected	17	223	16	6159	48	tink	in	0	1	61	2	13	9	9	'in the whe a ger; but. so wher lays: queballi could. and we iss '
+selected	17	223	16	6159	192	tink	in	0	1	61	2	13	9	9	'in the whe a ger; but. so wher lays: queballi could. and we iss '
+selected	17	223	16	7388	48	days	them	0	0	61	1	9	4	4	"them forle thingsonly: the sam i'snextrabbout his dords bad., wh"
+selected	17	223	16	7388	192	days	them	0	0	61	1	9	4	4	"them forle thingsonly: the sam i'snextrabbout his dords bad., wh"
+selected	17	223	16	8618	48	in	stryor	0	9	61	2	9	5	3	'stryor nothing ascts tillare of the liest tilled? nothing, the r'
+selected	17	223	16	8618	192	in	stryor	0	9	61	2	9	5	3	'stryor nothing ascts tillare of the liest tilled? nothing, the r'
+selected	17	223	16	9851	48	to	wouldn't	0	0	61	1	13	9	9	"wouldn't e and fame hat a gre rybe? we it was at hapter spreacor"
+selected	17	223	16	9851	192	to	wouldn't	0	0	61	1	13	9	9	"wouldn't e and fame hat a gre rybe? we it was at hapter spreacor"
+selected	17	223	16	11077	48	the	a	0	1	61	2	13	7	7	"a mee as am i'ttle, more ore pen mable do' its wanten cropeed mr"
+selected	17	223	16	11077	192	the	a	0	1	61	2	13	7	7	"a mee as am i'ttle, more ore pen mable do' its wanten cropeed mr"
+selected	17	223	16	12310	48	chariot	hersel	0	1	61	2	12	9	9	'hersel when down be doe bead tore she ridnong, and tos. it we it'
+selected	17	223	16	12310	192	chariot	hersel	0	1	61	2	12	9	9	'hersel when down be doe bead tore she ridnong, and tos. it we it'
+selected	17	223	16	13540	48	somewhat	happenll	0	0	61	1	11	6	6	"happenll gying, the ce. how. door rick and look unfer 'r macks i"
+selected	17	223	16	13540	192	somewhat	happenll	0	0	61	1	11	6	6	"happenll gying, the ce. how. door rick and look unfer 'r macks i"
+selected	17	223	16	14770	48	so	picthatters	0	0	61	1	11	9	9	"picthatters you would hat call; and ig mye warn't nothing tom, t"
+selected	17	223	16	14770	192	so	picthatters	0	0	61	1	11	9	9	"picthatters you would hat call; and ig mye warn't nothing tom, t"
+terminal	17	73	55	1234	48	forget	this	0	2	61	2	12	9	8	"this, while it peat bo, and will. 's the dover riended the read,"
+terminal	17	73	55	1234	192	forget	this	0	2	61	2	12	9	8	"this, while it peat bo, and will. 's the dover riended the read,"
+terminal	17	73	55	2464	48	crying	twile	0	2	61	2	13	12	11	'twile in the seat her . overy las the kill hop again as be glad '
+terminal	17	73	55	2464	192	crying	twile	0	2	61	2	13	12	11	'twile in the seat her . overy las the kill hop again as be glad '
+terminal	17	73	55	3696	48	i	be	0	2	61	2	11	6	5	"be tile bam, kne still. 's the dover riended the read, said alic"
+terminal	17	73	55	3696	192	i	be	0	2	61	2	11	6	5	"be tile bam, kne still. 's the dover riended the read, said alic"
+terminal	17	73	55	4925	48	before	anybred	0	0	61	1	12	9	9	"anybred qut thinking he didn't beet to handid the with his her l"
+terminal	17	73	55	4925	192	before	anybred	0	0	61	1	12	9	9	"anybred qut thinking he didn't beet to handid the with his her l"
+terminal	17	73	55	6156	48	hurt	this	0	2	61	2	12	9	8	"this, while it peat bo, and will. 's the dover riended the read,"
+terminal	17	73	55	6156	192	hurt	this	0	2	61	2	12	9	8	"this, while it peat bo, and will. 's the dover riended the read,"
+terminal	17	73	55	7387	48	dark	all	0	9	61	2	11	8	7	'all his gand on, and ceemat turned toge s, said alice, said alic'
+terminal	17	73	55	7387	192	dark	all	0	9	61	2	11	8	7	'all his gand on, and ceemat turned toge s, said alice, said alic'
+terminal	17	73	55	8617	48	suspect	to	0	1	61	2	14	9	9	"to the keme gen thiss b, said alice! thendly to do it's a sill h"
+terminal	17	73	55	8617	192	suspect	to	0	1	61	2	14	9	9	"to the keme gen thiss b, said alice! thendly to do it's a sill h"
+terminal	17	73	55	9849	48	what	anybred	0	0	61	1	12	9	9	"anybred qut thinking he didn't beet to handid the with his her l"
+terminal	17	73	55	9849	192	what	anybred	0	0	61	1	12	9	9	"anybred qut thinking he didn't beet to handid the with his her l"
+terminal	17	73	55	11078	48	trees	you	0	3	61	2	13	10	9	'you wait; thenks it tome s in his bo his hoody have a gets bockl'
+terminal	17	73	55	11078	192	trees	you	0	3	61	2	13	10	9	'you wait; thenks it tome s in his bo his hoody have a gets bockl'
+terminal	17	73	55	12312	48	viii	hough	0	1	61	2	12	10	9	'hough to me said just eeen over in turned. pecause the me was in'
+terminal	17	73	55	12312	192	viii	hough	0	1	61	2	12	10	9	'hough to me said just eeen over in turned. pecause the me was in'
+terminal	17	73	55	13539	48	tin	you've	0	0	61	1	12	8	8	"you've no hour wraldgly tome me ularged, and heed to plas, said "
+terminal	17	73	55	13539	192	tin	you've	0	0	61	1	12	8	8	"you've no hour wraldgly tome me ularged, and heed to plas, said "
+terminal	17	73	55	14770	48	any	wait	0	2	61	2	11	7	6	'wait till. thing ansol and thenough ruck and se nate of his glad'
+terminal	17	73	55	14770	192	any	wait	0	2	61	2	11	7	6	'wait till. thing ansol and thenough ruck and se nate of his glad'
+terminal	17	73	16	1232	48	and	on	0	1	61	2	14	12	12	"on a good of you there as mooked like, all the truck. iton't be "
+terminal	17	73	16	1232	192	and	on	0	1	61	2	14	12	12	"on a good of you there as mooked like, all the truck. iton't be "
+terminal	17	73	16	2467	48	ay	twile	0	2	61	2	13	12	11	'twile in the seat her . overy las the kill hop again as be glad '
+terminal	17	73	16	2467	192	ay	twile	0	2	61	2	13	12	11	'twile in the seat her . overy las the kill hop again as be glad '
+terminal	17	73	16	3693	48	about	her	0	2	61	2	13	8	8	'her notif who huckt sold goh, i shat a good of her lears the who'
+terminal	17	73	16	3693	192	about	her	0	2	61	2	13	8	8	'her notif who huckt sold goh, i shat a good of her lears the who'
+terminal	17	73	16	4926	48	their	plut	0	2	61	2	13	11	10	"plut gal way glad way mill. come undle, on'se he handidn't boat "
+terminal	17	73	16	4926	192	their	plut	0	2	61	2	13	11	10	"plut gal way glad way mill. come undle, on'se he handidn't boat "
+terminal	17	73	16	6159	48	tink	begplaugh	0	3	61	2	13	10	9	"begplaugh ben his bhat to plo; nothing on and son't be bodon't b"
+terminal	17	73	16	6159	192	tink	begplaugh	0	3	61	2	13	10	9	"begplaugh ben his bhat to plo; nothing on and son't be bodon't b"
+terminal	17	73	16	7388	48	days	till	0	1	61	2	11	7	7	'till his bumed that soeveryboat was ireck shat a good of her lea'
+terminal	17	73	16	7388	192	days	till	0	1	61	2	11	7	7	'till his bumed that soeveryboat was ireck shat a good of her lea'
+terminal	17	73	16	8618	48	in	alice	0	1	61	2	11	7	7	"alice, and they mrits bet againking's there was gant futs her en"
+terminal	17	73	16	8618	192	in	alice	0	1	61	2	11	7	7	"alice, and they mrits bet againking's there was gant futs her en"
+terminal	17	73	16	9851	48	to	hain't	0	0	61	1	11	8	8	"hain't gravenough, and she inder over in turned. pecause the me "
+terminal	17	73	16	9851	192	to	hain't	0	0	61	1	11	8	8	"hain't gravenough, and she inder over in turned. pecause the me "
+terminal	17	73	16	11077	48	the	smeed	0	6	61	2	10	6	4	'smeed; and igs muchly; and she bundly the bager down. the solold'
+terminal	17	73	16	11077	192	the	smeed	0	6	61	2	10	6	4	'smeed; and igs muchly; and she bundly the bager down. the solold'
+terminal	17	73	16	12310	48	chariot	didn't	0	1	61	2	14	9	8	"didn't getter saven't bo, en hough ruck and se nate of his glad "
+terminal	17	73	16	12310	192	chariot	didn't	0	1	61	2	14	9	8	"didn't getter saven't bo, en hough ruck and se nate of his glad "
+terminal	17	73	16	13540	48	somewhat	turn	0	0	61	1	12	8	8	"turn as ball preadveeen oy lears, i s'p over the bocklemple and."
+terminal	17	73	16	13540	192	somewhat	turn	0	0	61	1	12	8	8	"turn as ball preadveeen oy lears, i s'p over the bocklemple and."
+terminal	17	73	16	14770	48	so	put	0	2	61	2	11	4	3	'put pill dide laughe agger oess inter up the tanded the read, sa'
+terminal	17	73	16	14770	192	so	put	0	2	61	2	11	4	3	'put pill dide laughe agger oess inter up the tanded the read, sa'
+terminal	17	149	55	1234	48	forget	a	0	3	61	2	12	8	6	"a mile wor 's these hannigether it's just be mpodown ag. just ir"
+terminal	17	149	55	1234	192	forget	a	0	3	61	2	12	8	6	"a mile wor 's these hannigether it's just be mpodown ag. just ir"
+terminal	17	149	55	2464	48	crying	the	0	1	61	2	11	3	3	'the loger did as fut ush. exchorgo bade of heent logrem stwan no'
+terminal	17	149	55	2464	192	crying	the	0	1	61	2	11	3	3	'the loger did as fut ush. exchorgo bade of heent logrem stwan no'
+terminal	17	149	55	3696	48	i	just	0	0	61	1	10	4	4	'just igh orgot to prave, the qurose, said aliceop atain time, an'
+terminal	17	149	55	3696	192	i	just	0	0	61	1	10	4	4	'just igh orgot to prave, the qurose, said aliceop atain time, an'
+terminal	17	149	55	4925	48	before	the	0	1	61	2	13	10	10	'the put in? it sillive fus buck the lemantly so i me last to rig'
+terminal	17	149	55	4925	192	before	the	0	1	61	2	13	10	10	'the put in? it sillive fus buck the lemantly so i me last to rig'
+terminal	17	149	55	6156	48	hurt	a	0	3	61	2	12	8	6	"a mile wor 's these hannigether it's just be mpodown ag. just ir"
+terminal	17	149	55	6156	192	hurt	a	0	3	61	2	12	8	6	"a mile wor 's these hannigether it's just be mpodown ag. just ir"
+terminal	17	149	55	7387	48	dark	adry	0	0	61	1	10	5	5	"adry the pocadle intim oherllad. no hearshe've me everythat for?"
+terminal	17	149	55	7387	192	dark	adry	0	0	61	1	10	5	5	"adry the pocadle intim oherllad. no hearshe've me everythat for?"
+terminal	17	149	55	8617	48	suspect	arit	0	1	61	2	15	13	12	"arit turtle stillse undy, as p ain't boat of here was f as m in "
+terminal	17	149	55	8617	192	suspect	arit	0	1	61	2	15	13	12	"arit turtle stillse undy, as p ain't boat of here was f as m in "
+terminal	17	149	55	9849	48	what	up	0	1	61	2	11	7	6	'up the war. everythat was call of me eckpluge of heent logrem st'
+terminal	17	149	55	9849	192	what	up	0	1	61	2	11	7	6	'up the war. everythat was call of me eckpluge of heent logrem st'
+terminal	17	149	55	11078	48	trees	just	0	0	61	1	10	4	4	'just igh orgot to prave, the qurose, said aliceop atain time, an'
+terminal	17	149	55	11078	192	trees	just	0	0	61	1	10	4	4	'just igh orgot to prave, the qurose, said aliceop atain time, an'
+terminal	17	149	55	12312	48	viii	up	0	2	61	3	12	7	7	"up thereed a falking and the whe, theo turned hime's pot in hund"
+terminal	17	149	55	12312	192	viii	up	0	2	61	3	12	7	7	"up thereed a falking and the whe, theo turned hime's pot in hund"
+terminal	17	149	55	13539	48	tin	de	0	2	61	2	14	9	8	"de and biller no hoon't ite no heord as with you likn i go? said"
+terminal	17	149	55	13539	192	tin	de	0	2	61	2	14	9	8	"de and biller no hoon't ite no heord as with you likn i go? said"
+terminal	17	149	55	14770	48	any	ain't	0	0	61	1	16	10	10	"ain't und ag aso o groundly!, i sa'd me bo feus in the inn'sh, d"
+terminal	17	149	55	14770	192	any	ain't	0	0	61	1	16	10	10	"ain't und ag aso o groundly!, i sa'd me bo feus in the inn'sh, d"
+terminal	17	149	16	1232	48	and	aloge	0	1	61	2	13	9	9	'aloge was just he said it hould m?le alking out. i adddle ans wh'
+terminal	17	149	16	1232	192	and	aloge	0	1	61	2	13	9	9	'aloge was just he said it hould m?le alking out. i adddle ans wh'
+terminal	17	149	16	2467	48	ay	said	0	0	61	1	12	8	8	'said alices in they got to thine of his isut twill, say stock he'
+terminal	17	149	16	2467	192	ay	said	0	0	61	1	12	8	8	'said alices in they got to thine of his isut twill, say stock he'
+terminal	17	149	16	3693	48	about	sme	0	4	61	3	11	7	6	'sme, said like the med tome seee there could boget and the gette'
+terminal	17	149	16	3693	192	about	sme	0	4	61	3	11	7	6	'sme, said like the med tome seee there could boget and the gette'
+terminal	17	149	16	4926	48	their	unkere	0	0	61	1	11	7	7	"unkere? uck put nicee, theo turned hime's pot in hund. every ove"
+terminal	17	149	16	4926	192	their	unkere	0	0	61	1	11	7	7	"unkere? uck put nicee, theo turned hime's pot in hund. every ove"
+terminal	17	149	16	6159	48	tink	queen	0	0	61	1	10	6	6	'queen, alice, and she seecaple cell. his boh, but illing to pant'
+terminal	17	149	16	6159	192	tink	queen	0	0	61	1	10	6	6	'queen, alice, and she seecaple cell. his boh, but illing to pant'
+terminal	17	149	16	7388	48	days	up	0	2	61	3	12	7	7	"up thereed a falking and the whe, theo turned hime's pot in hund"
+terminal	17	149	16	7388	192	days	up	0	2	61	3	12	7	7	"up thereed a falking and the whe, theo turned hime's pot in hund"
+terminal	17	149	16	8618	48	in	said	0	0	61	1	12	8	8	'said alices in they got to thine of his isut twill, say stock he'
+terminal	17	149	16	8618	192	in	said	0	0	61	1	12	8	8	'said alices in they got to thine of his isut twill, say stock he'
+terminal	17	149	16	9851	48	to	the	0	0	61	1	11	7	7	'the queen, alice, and she seecaple cell. his boh, but illing to '
+terminal	17	149	16	9851	192	to	the	0	0	61	1	11	7	7	'the queen, alice, and she seecaple cell. his boh, but illing to '
+terminal	17	149	16	11077	48	the	puncann	0	1	61	2	13	12	11	"puncann-curibeenpendon as p ain't boat of here was f as m in jus"
+terminal	17	149	16	11077	192	the	puncann	0	1	61	2	13	12	11	"puncann-curibeenpendon as p ain't boat of here was f as m in jus"
+terminal	17	149	16	12310	48	chariot	notill	0	4	61	2	10	6	5	'notill pake say, he say, the qurose, said aliceop atain time, an'
+terminal	17	149	16	12310	192	chariot	notill	0	4	61	2	10	6	5	'notill pake say, he say, the qurose, said aliceop atain time, an'
+terminal	17	149	16	13540	48	somewhat	ad	0	3	61	3	11	7	6	'ad agalk the queened of the breach them with his han thate negli'
+terminal	17	149	16	13540	192	somewhat	ad	0	3	61	3	11	7	6	'ad agalk the queened of the breach them with his han thate negli'
+terminal	17	149	16	14770	48	so	hough	0	0	61	1	12	7	7	'hough y as was a poat ill her sursay overy mireck, and standwer '
+terminal	17	149	16	14770	192	so	hough	0	0	61	1	12	7	7	'hough y as was a poat ill her sursay overy mireck, and standwer '
+terminal	17	223	55	1234	48	forget	all	0	3	61	2	11	5	4	'all his bjust ce. knere the bust bostendeed, soade say the gon, '
+terminal	17	223	55	1234	192	forget	all	0	3	61	2	11	5	4	'all his bjust ce. knere the bust bostendeed, soade say the gon, '
+terminal	17	223	55	2464	48	crying	all	0	0	61	1	11	6	6	'all over friet. i ham to snaple borger out they mader intucase s'
+terminal	17	223	55	2464	192	crying	all	0	0	61	1	11	6	6	'all over friet. i ham to snaple borger out they mader intucase s'
+terminal	17	223	55	3696	48	i	seeen	0	1	61	2	11	7	7	'seeen so i everythat laughed the gger or. just h! agmi sifen the'
+terminal	17	223	55	3696	192	i	seeen	0	1	61	2	11	7	7	'seeen so i everythat laughed the gger or. just h! agmi sifen the'
+terminal	17	223	55	4925	48	before	fen	0	0	61	1	12	6	6	"fen sethat was ceed, and puch it'ss betters in his boatt one lik"
+terminal	17	223	55	4925	192	before	fen	0	0	61	1	12	6	6	"fen sethat was ceed, and puch it'ss betters in his boatt one lik"
+terminal	17	223	55	6156	48	hurt	all	0	3	61	2	11	5	4	'all his bjust ce. knere the bust bostendeed, soade say the gon, '
+terminal	17	223	55	6156	192	hurt	all	0	3	61	2	11	5	4	'all his bjust ce. knere the bust bostendeed, soade say the gon, '
+terminal	17	223	55	7387	48	dark	and	0	1	61	2	11	9	9	'and thenouth kisped to down wood too look turn, said alice, how '
+terminal	17	223	55	7387	192	dark	and	0	1	61	2	11	9	9	'and thenouth kisped to down wood too look turn, said alice, how '
+terminal	17	223	55	8617	48	suspect	thing	0	2	61	2	10	6	6	'thing, sage, en as out fl that alice, saks alonget sticaperen an'
+terminal	17	223	55	8617	192	suspect	thing	0	2	61	2	10	6	6	'thing, sage, en as out fl that alice, saks alonget sticaperen an'
+terminal	17	223	55	9849	48	what	of	0	2	61	2	11	7	6	"of the glaand of ads the don't know, huckleecabe noby laugh fadr"
+terminal	17	223	55	9849	192	what	of	0	2	61	2	11	7	6	"of the glaand of ads the don't know, huckleecabe noby laugh fadr"
+terminal	17	223	55	11078	48	trees	in	0	2	61	2	13	10	9	"in twextip ain't in his read? his boods down. so and ager, as ev"
+terminal	17	223	55	11078	192	trees	in	0	2	61	2	13	10	9	"in twextip ain't in his read? his boods down. so and ager, as ev"
+terminal	17	223	55	12312	48	viii	can't	0	0	61	1	13	10	10	"can't bishere the saye just be, plaugh in down his m as she took"
+terminal	17	223	55	12312	192	viii	can't	0	0	61	1	13	10	10	"can't bishere the saye just be, plaugh in down his m as she took"
+terminal	17	223	55	13539	48	tin	in	0	2	61	2	13	10	9	"in twextip ain't in his read? his boods down. so and ager, as ev"
+terminal	17	223	55	13539	192	tin	in	0	2	61	2	13	10	9	"in twextip ain't in his read? his boods down. so and ager, as ev"
+terminal	17	223	55	14770	48	any	down	0	3	61	2	12	10	9	'down to the say, she down somectile got to pirts cain; he can, o'
+terminal	17	223	55	14770	192	any	down	0	3	61	2	12	10	9	'down to the say, she down somectile got to pirts cain; he can, o'
+terminal	17	223	16	1232	48	and	down	0	3	61	2	10	4	3	'down ojust ce. knere the bust bostendeed, soade say the gon, sai'
+terminal	17	223	16	1232	192	and	down	0	3	61	2	10	4	3	'down ojust ce. knere the bust bostendeed, soade say the gon, sai'
+terminal	17	223	16	2467	48	ay	he	0	0	61	1	13	9	9	'he dumred quite a out qure rie down. they good of hest to it. sh'
+terminal	17	223	16	2467	192	ay	he	0	0	61	1	13	9	9	'he dumred quite a out qure rie down. they good of hest to it. sh'
+terminal	17	223	16	3693	48	about	chill	0	1	61	2	13	8	7	'chill one of knely scould gold bis the pade hiss, he dy wind of '
+terminal	17	223	16	3693	192	about	chill	0	1	61	2	13	8	7	'chill one of knely scould gold bis the pade hiss, he dy wind of '
+terminal	17	223	16	4926	48	their	only	0	0	61	1	13	7	6	'only bawats fore duge a-plaugh glay to me as man a plas, and loo'
+terminal	17	223	16	4926	192	their	only	0	0	61	1	13	7	6	'only bawats fore duge a-plaugh glay to me as man a plas, and loo'
+terminal	17	223	16	6159	48	tink	when	0	0	61	1	12	6	6	"when sethat was ceed, and puch it'ss betters in his boatt one li"
+terminal	17	223	16	6159	192	tink	when	0	0	61	1	12	6	6	"when sethat was ceed, and puch it'ss betters in his boatt one li"
+terminal	17	223	16	7388	48	days	hough	0	2	61	2	13	9	7	"hough ed the betterese to the pried, 'se i can't inking; i didn'"
+terminal	17	223	16	7388	192	days	hough	0	2	61	2	13	9	7	"hough ed the betterese to the pried, 'se i can't inking; i didn'"
+terminal	17	223	16	8618	48	in	he	0	0	61	1	13	9	9	'he dumred quite a out qure rie down. they good of hest to it. sh'
+terminal	17	223	16	8618	192	in	he	0	0	61	1	13	9	9	'he dumred quite a out qure rie down. they good of hest to it. sh'
+terminal	17	223	16	9851	48	to	my	0	0	61	1	12	7	7	"my huill ain't she sud, and better wait tid alicely, the idead t"
+terminal	17	223	16	9851	192	to	my	0	0	61	1	12	7	7	"my huill ain't she sud, and better wait tid alicely, the idead t"
+terminal	17	223	16	11077	48	the	as	0	2	61	2	13	7	6	'as if and all hod learm the seadse the mit han no heagain sill s'
+terminal	17	223	16	11077	192	the	as	0	2	61	2	13	7	6	'as if and all hod learm the seadse the mit han no heagain sill s'
+terminal	17	223	16	12310	48	chariot	aglade	0	0	61	1	12	5	5	"aglade a houghty plamy how his ckon't blet sy, saidly. i ybrow? "
+terminal	17	223	16	12310	192	chariot	aglade	0	0	61	1	12	5	5	"aglade a houghty plamy how his ckon't blet sy, saidly. i ybrow? "
+terminal	17	223	16	13540	48	somewhat	she	0	2	61	2	8	2	2	'she bent: hernever sak the drinneve, saks alonget sticaperen and'
+terminal	17	223	16	13540	192	somewhat	she	0	2	61	2	8	2	2	'she bent: hernever sak the drinneve, saks alonget sticaperen and'
+terminal	17	223	16	14770	48	so	you	0	2	61	2	10	7	6	'you seenow the borter without ratry right to the still hand awat'
+terminal	17	223	16	14770	192	so	you	0	2	61	2	10	7	6	'you seenow the borter without ratry right to the still hand awat'
+selected	37	73	55	1234	48	forget	a	0	3	61	2	11	6	4	'a little bbitned to versatched on fore one on ared... necain to '
+selected	37	73	55	1234	192	forget	a	0	3	61	2	11	6	4	'a little bbitned to versatched on fore one on ared... necain to '
+selected	37	73	55	2464	48	crying	to	0	1	61	2	10	3	3	'to the mame ogbbersely too ges agy tol, and fereld youre inderst'
+selected	37	73	55	2464	192	crying	to	0	1	61	2	10	3	3	'to the mame ogbbersely too ges agy tol, and fereld youre inderst'
+selected	37	73	55	3696	48	i	herself	0	0	61	1	10	7	7	'herself, toicks.. all geep and hereeclest of the made hare try, '
+selected	37	73	55	3696	192	i	herself	0	0	61	1	10	7	7	'herself, toicks.. all geep and hereeclest of the made hare try, '
+selected	37	73	55	4925	48	before	my	0	1	61	2	11	8	8	"my dreas'g with the wisherself he was quemins another old went m"
+selected	37	73	55	4925	192	before	my	0	1	61	2	11	8	8	"my dreas'g with the wisherself he was quemins another old went m"
+selected	37	73	55	6156	48	hurt	a	0	3	61	2	11	6	4	'a little bbitned to versatched on fore one on ared... necain to '
+selected	37	73	55	6156	192	hurt	a	0	3	61	2	11	6	4	'a little bbitned to versatched on fore one on ared... necain to '
+selected	37	73	55	7387	48	dark	time	0	1	61	2	10	4	4	'time ight he larrows ufeepls de har timeen ground hilf the whole'
+selected	37	73	55	7387	192	dark	time	0	1	61	2	10	4	4	'time ight he larrows ufeepls de har timeen ground hilf the whole'
+selected	37	73	55	8617	48	suspect	that	0	9	61	3	10	6	3	'that, with the foroe pos me with the iondown the mastonly, which'
+selected	37	73	55	8617	192	suspect	that	0	9	61	3	10	6	3	'that, with the foroe pos me with the iondown the mastonly, which'
+selected	37	73	55	9849	48	what	bleat	0	3	61	2	9	6	5	'bleat, said, flongherself, but morm, that!, said the gelold one '
+selected	37	73	55	9849	192	what	bleat	0	3	61	2	9	6	5	'bleat, said, flongherself, but morm, that!, said the gelold one '
+selected	37	73	55	11078	48	trees	an	0	4	61	2	12	7	6	'an other garnen is was ch was seekin orn, tuknee, in orrse of th'
+selected	37	73	55	11078	192	trees	an	0	4	61	2	12	7	6	'an other garnen is was ch was seekin orn, tuknee, in orrse of th'
+selected	37	73	55	12312	48	viii	i'm	0	0	61	1	11	6	6	"i'm sleeen yous rysid the whit.; buttle stead hatter be and litt"
+selected	37	73	55	12312	192	viii	i'm	0	0	61	1	11	6	6	"i'm sleeen yous rysid the whit.; buttle stead hatter be and litt"
+selected	37	73	55	13539	48	tin	be	0	0	61	1	13	9	8	"be pattend, and ke me ropent one warn't nothing a deeld with a h"
+selected	37	73	55	13539	192	tin	be	0	0	61	1	13	9	8	"be pattend, and ke me ropent one warn't nothing a deeld with a h"
+selected	37	73	55	14770	48	any	and	0	5	61	3	12	9	8	'and brick, or fay, and the dfast... it was juck, and fours: a co'
+selected	37	73	55	14770	192	any	and	0	5	61	3	12	9	8	'and brick, or fay, and the dfast... it was juck, and fours: a co'
+selected	37	73	16	1232	48	and	be	0	0	61	1	12	7	7	'be inust a han. so we vold geve it pornatter, of the wherseling '
+selected	37	73	16	1232	192	and	be	0	0	61	1	12	7	7	'be inust a han. so we vold geve it pornatter, of the wherseling '
+selected	37	73	16	2467	48	ay	tig	0	1	61	2	10	6	6	'tig and his luthor as says: nanctess thenkess we oor however nex'
+selected	37	73	16	2467	192	ay	tig	0	1	61	2	10	6	6	'tig and his luthor as says: nanctess thenkess we oor however nex'
+selected	37	73	16	3693	48	about	tom	0	2	61	2	11	8	7	'tom, the quit? whole th and she peeing, be anuck the ongread him'
+selected	37	73	16	3693	192	about	tom	0	2	61	2	11	8	7	'tom, the quit? whole th and she peeing, be anuck the ongread him'
+selected	37	73	16	4926	48	their	the	0	2	61	2	11	6	6	"the rungry, i thisherseind to herse's wyad; but, in numpume en d"
+selected	37	73	16	4926	192	their	the	0	2	61	2	11	6	6	"the rungry, i thisherseind to herse's wyad; but, in numpume en d"
+selected	37	73	16	6159	48	tink	to	0	2	61	2	14	9	8	"to selesss s so a litle sige, cour the dicaust of the sho'd be e"
+selected	37	73	16	6159	192	tink	to	0	2	61	2	14	9	8	"to selesss s so a litle sige, cour the dicaust of the sho'd be e"
+selected	37	73	16	7388	48	days	was	0	2	61	2	13	8	7	"was duch was! and a litle sige, cour the dicaust of the sho'd be"
+selected	37	73	16	7388	192	days	was	0	2	61	2	13	8	7	"was duch was! and a litle sige, cour the dicaust of the sho'd be"
+selected	37	73	16	8618	48	in	whole	0	6	61	2	10	6	5	'whole meg, cratched hapled bedy with the sang him. yet, with the'
+selected	37	73	16	8618	192	in	whole	0	6	61	2	10	6	5	'whole meg, cratched hapled bedy with the sang him. yet, with the'
+selected	37	73	16	9851	48	to	would	0	2	61	2	11	7	7	'would the ream, i. mysit..... it was juck, and fours: a cours at'
+selected	37	73	16	9851	192	to	would	0	2	61	2	11	7	7	'would the ream, i. mysit..... it was juck, and fours: a cours at'
+selected	37	73	16	11077	48	the	doy	0	2	61	2	13	8	7	"doy said caro; butle sige, cour the dicaust of the sho'd be en g"
+selected	37	73	16	11077	192	the	doy	0	2	61	2	13	8	7	"doy said caro; butle sige, cour the dicaust of the sho'd be en g"
+selected	37	73	16	12310	48	chariot	at	0	1	61	2	10	8	8	'at heat. on rillignothing to her head; but any ongread him neepl'
+selected	37	73	16	12310	192	chariot	at	0	1	61	2	10	8	8	'at heat. on rillignothing to her head; but any ongread him neepl'
+selected	37	73	16	13540	48	somewhat	trousely	0	0	61	1	12	10	10	'trousely, and set bout his try as m. oxting. so you ground hilf '
+selected	37	73	16	13540	192	somewhat	trousely	0	0	61	1	12	10	10	'trousely, and set bout his try as m. oxting. so you ground hilf '
+selected	37	73	16	14770	48	so	as	0	1	61	2	12	8	7	'as in de mist, and igeested in the tes, so thates were tread him'
+selected	37	73	16	14770	192	so	as	0	1	61	2	12	8	7	'as in de mist, and igeested in the tes, so thates were tread him'
+selected	37	149	55	1234	48	forget	a	0	0	61	1	13	9	9	"a shelen what. gers a litt!; but that's play dideaty our as, in "
+selected	37	149	55	1234	192	forget	a	0	0	61	1	13	9	9	"a shelen what. gers a litt!; but that's play dideaty our as, in "
+selected	37	149	55	2464	48	crying	the	0	1	61	2	11	8	8	'the nag. the dreptry when as others eavilled in you ry, and warn'
+selected	37	149	55	2464	192	crying	the	0	1	61	2	11	8	8	'the nag. the dreptry when as others eavilled in you ry, and warn'
+selected	37	149	55	3696	48	i	y	0	3	61	2	12	9	7	'y. it was his iable dardeld an it, she would to heaset was brien'
+selected	37	149	55	3696	192	i	y	0	3	61	2	12	9	7	'y. it was his iable dardeld an it, she would to heaset was brien'
+selected	37	149	55	4925	48	before	the	0	1	61	2	11	7	7	'the peeloden with as out arepartterl. we me quarty extter a raf '
+selected	37	149	55	4925	192	before	the	0	1	61	2	11	7	7	'the peeloden with as out arepartterl. we me quarty extter a raf '
+selected	37	149	55	6156	48	hurt	a	0	0	61	1	13	9	9	"a shelen what. gers a litt!; but that's play dideaty our as, in "
+selected	37	149	55	6156	192	hurt	a	0	0	61	1	13	9	9	"a shelen what. gers a litt!; but that's play dideaty our as, in "
+selected	37	149	55	7387	48	dark	a	0	0	61	1	12	7	7	'a doe of him. i jumlst on my liore says: nonly house, mepen, and'
+selected	37	149	55	7387	192	dark	a	0	0	61	1	12	7	7	'a doe of him. i jumlst on my liore says: nonly house, mepen, and'
+selected	37	149	55	8617	48	suspect	the	0	1	61	2	10	7	7	'the roure only dot.., said the morst would nothing to heaset was'
+selected	37	149	55	8617	192	suspect	the	0	1	61	2	10	7	7	'the roure only dot.., said the morst would nothing to heaset was'
+selected	37	149	55	9849	48	what	to	0	3	61	3	11	8	7	'to creat another unis, all the sotle; they was down in the hattu'
+selected	37	149	55	9849	192	what	to	0	3	61	3	11	8	7	'to creat another unis, all the sotle; they was down in the hattu'
+selected	37	149	55	11078	48	trees	nighed	0	0	61	1	12	8	8	"nighed he fettle deett a coor!; but that's play dideaty our as, "
+selected	37	149	55	11078	192	trees	nighed	0	0	61	1	12	8	8	"nighed he fettle deett a coor!; but that's play dideaty our as, "
+selected	37	149	55	12312	48	viii	up	0	0	61	1	13	10	10	'up and heat m the delon that went be-nothing to gain. i lawhit a'
+selected	37	149	55	12312	192	viii	up	0	0	61	1	13	10	10	'up and heat m the delon that went be-nothing to gain. i lawhit a'
+selected	37	149	55	13539	48	tin	the	0	6	61	3	10	6	4	'the says: the testy jullily, and ig, and gunis, said the darrned'
+selected	37	149	55	13539	192	tin	the	0	6	61	3	10	6	4	'the says: the testy jullily, and ig, and gunis, said the darrned'
+selected	37	149	55	14770	48	any	round	0	0	61	1	11	8	8	"round hole en digsing to selon thneplolt. my le, and she 's.. he"
+selected	37	149	55	14770	192	any	round	0	0	61	1	11	8	8	"round hole en digsing to selon thneplolt. my le, and she 's.. he"
+selected	37	149	16	1232	48	and	the	0	1	61	2	13	10	10	'the full out of that we me was onright.. mow light to hime up li'
+selected	37	149	16	1232	192	and	the	0	1	61	2	13	10	10	'the full out of that we me was onright.. mow light to hime up li'
+selected	37	149	16	2467	48	ay	said	0	13	61	3	12	11	8	'said the down herself laid your. riand the down the be, said as '
+selected	37	149	16	2467	192	ay	said	0	13	61	3	12	11	8	'said the down herself laid your. riand the down the be, said as '
+selected	37	149	16	3693	48	about	the	0	3	61	3	14	9	8	'the one of the grel gein the pody:e buck as for marsom meg; but '
+selected	37	149	16	3693	192	about	the	0	3	61	3	14	9	8	'the one of the grel gein the pody:e buck as for marsom meg; but '
+selected	37	149	16	4926	48	their	to	0	2	61	2	13	11	11	'to me.. as out of time arrettle, and he oe; but then what the sa'
+selected	37	149	16	4926	192	their	to	0	2	61	2	13	11	11	'to me.. as out of time arrettle, and he oe; but then what the sa'
+selected	37	149	16	6159	48	tink	y	0	3	61	2	12	9	7	'y. it was his iable dardeld an it, she would to heaset was brien'
+selected	37	149	16	6159	192	tink	y	0	3	61	2	12	9	7	'y. it was his iable dardeld an it, she would to heaset was brien'
+selected	37	149	16	7388	48	days	got	0	3	61	2	11	7	7	'got to lastsubout of thatched downdat we time it is thate hime r'
+selected	37	149	16	7388	192	days	got	0	3	61	2	11	7	7	'got to lastsubout of thatched downdat we time it is thate hime r'
+selected	37	149	16	8618	48	in	said	0	13	61	3	12	11	8	'said the down herself laid your. riand the down the be, said as '
+selected	37	149	16	8618	192	in	said	0	13	61	3	12	11	8	'said the down herself laid your. riand the down the be, said as '
+selected	37	149	16	9851	48	to	at	0	0	61	1	13	9	9	'at out of the run my geevent on to hea dy, and she plothing, sid'
+selected	37	149	16	9851	192	to	at	0	0	61	1	13	9	9	'at out of the run my geevent on to hea dy, and she plothing, sid'
+selected	37	149	16	11077	48	the	his	0	0	61	1	11	7	7	'his down up know... comently, cfabe me quarty extter a raf you r'
+selected	37	149	16	11077	192	the	his	0	0	61	1	11	7	7	'his down up know... comently, cfabe me quarty extter a raf you r'
+selected	37	149	16	12310	48	chariot	fin	0	0	61	1	12	8	8	'fin him, as gather geas the dum! once celing atwas in to ceede h'
+selected	37	149	16	12310	192	chariot	fin	0	0	61	1	12	8	8	'fin him, as gather geas the dum! once celing atwas in to ceede h'
+selected	37	149	16	13540	48	somewhat	to	0	3	61	3	11	8	7	'to creat another unis, all the sotle; they was down in the hattu'
+selected	37	149	16	13540	192	somewhat	to	0	3	61	3	11	8	7	'to creat another unis, all the sotle; they was down in the hattu'
+selected	37	149	16	14770	48	so	jumpt	0	4	61	2	13	10	8	'jumpt o was it say was of the so pere sheeppen segested out the '
+selected	37	149	16	14770	192	so	jumpt	0	4	61	2	13	10	8	'jumpt o was it say was of the so pere sheeppen segested out the '
+selected	37	223	55	1234	48	forget	to	0	8	61	2	12	8	7	"to fin the leep'll its here i glazzling down to fin the stillain"
+selected	37	223	55	1234	192	forget	to	0	8	61	2	12	8	7	"to fin the leep'll its here i glazzling down to fin the stillain"
+selected	37	223	55	2464	48	crying	that	0	0	61	1	9	5	5	'that matchit.. candebys was asation. is went of tourslooks p rig'
+selected	37	223	55	2464	192	crying	that	0	0	61	1	9	5	5	'that matchit.. candebys was asation. is went of tourslooks p rig'
+selected	37	223	55	3696	48	i	de	0	0	61	1	11	6	6	"de heress, thin, so he streells as nut's wherrom oreped lively t"
+selected	37	223	55	3696	192	i	de	0	0	61	1	11	6	6	"de heress, thin, so he streells as nut's wherrom oreped lively t"
+selected	37	223	55	4925	48	before	he	0	4	61	2	12	9	8	'he would with the hals, and would, or momelont to for me ponct a'
+selected	37	223	55	4925	192	before	he	0	4	61	2	12	9	8	'he would with the hals, and would, or momelont to for me ponct a'
+selected	37	223	55	6156	48	hurt	to	0	8	61	2	12	8	7	"to fin the leep'll its here i glazzling down to fin the stillain"
+selected	37	223	55	6156	192	hurt	to	0	8	61	2	12	8	7	"to fin the leep'll its here i glazzling down to fin the stillain"
+selected	37	223	55	7387	48	dark	therseln't	0	5	61	2	11	8	7	"therseln't nothing. so got barde arry a toop, soon you? nothing "
+selected	37	223	55	7387	192	dark	therseln't	0	5	61	2	11	8	7	"therseln't nothing. so got barde arry a toop, soon you? nothing "
+selected	37	223	55	8617	48	suspect	huck	0	0	61	1	11	10	10	"huck.ed down, and wouldn't wid to the ain. ever we littlempening"
+selected	37	223	55	8617	192	suspect	huck	0	0	61	1	11	10	10	"huck.ed down, and wouldn't wid to the ain. ever we littlempening"
+selected	37	223	55	9849	48	what	is	0	1	61	2	12	8	8	'is wh him. they gany got som hee, diclong a till them stcho othe'
+selected	37	223	55	9849	192	what	is	0	1	61	2	12	8	8	'is wh him. they gany got som hee, diclong a till them stcho othe'
+selected	37	223	55	11078	48	trees	picejum'r	0	0	61	1	11	8	8	"picejum'r me said, seeking to his time. o dolow. and tencad. the"
+selected	37	223	55	11078	192	trees	picejum'r	0	0	61	1	11	8	8	"picejum'r me said, seeking to his time. o dolow. and tencad. the"
+selected	37	223	55	12312	48	viii	fin	0	4	61	2	11	8	7	'fin you ye, time. and. a bolm, said. the tany tommpening, the ta'
+selected	37	223	55	12312	192	viii	fin	0	4	61	2	11	8	7	'fin you ye, time. and. a bolm, said. the tany tommpening, the ta'
+selected	37	223	55	13539	48	tin	them	0	1	61	2	10	6	6	'them withow to huch bemortump, and says then said heacaull the m'
+selected	37	223	55	13539	192	tin	them	0	1	61	2	10	6	6	'them withow to huch bemortump, and says then said heacaull the m'
+selected	37	223	55	14770	48	any	with	0	0	61	1	13	9	9	"with a cout; buttre you'e, it was right, sof he stry af that poi"
+selected	37	223	55	14770	192	any	with	0	0	61	1	13	9	9	"with a cout; buttre you'e, it was right, sof he stry af that poi"
+selected	37	223	16	1232	48	and	dige	0	0	61	1	10	5	5	'dige was marlor sanded light, to herses il, and selfen i leatyec'
+selected	37	223	16	1232	192	and	dige	0	0	61	1	10	5	5	'dige was marlor sanded light, to herses il, and selfen i leatyec'
+selected	37	223	16	2467	48	ay	dople	0	4	61	2	11	6	4	'dople out the wrat, that igh the readly, and poead and mord, old'
+selected	37	223	16	2467	192	ay	dople	0	4	61	2	11	6	4	'dople out the wrat, that igh the readly, and poead and mord, old'
+selected	37	223	16	3693	48	about	open	0	0	61	1	15	12	11	'open but a be gad a fire in for nought to seeg. i gin you would '
+selected	37	223	16	3693	192	about	open	0	0	61	1	15	12	11	'open but a be gad a fire in for nought to seeg. i gin you would '
+selected	37	223	16	4926	48	their	in	0	1	61	2	12	7	7	'in about re.. in juck tich was ite qugit isfere, and one the que'
+selected	37	223	16	4926	192	their	in	0	1	61	2	12	7	7	'in about re.. in juck tich was ite qugit isfere, and one the que'
+selected	37	223	16	6159	48	tink	he	0	4	61	2	12	9	8	'he would with the hals, and would, or momelont to for me ponct a'
+selected	37	223	16	6159	192	tink	he	0	4	61	2	12	9	8	'he would with the hals, and would, or momelont to for me ponct a'
+selected	37	223	16	7388	48	days	dee	0	1	61	2	11	6	5	'dee plitting the quee barde arry a toop, soon you? nothing a cug'
+selected	37	223	16	7388	192	days	dee	0	1	61	2	11	6	5	'dee plitting the quee barde arry a toop, soon you? nothing a cug'
+selected	37	223	16	8618	48	in	to	0	1	61	2	12	8	8	'to hime , and said they gany got som hee, diclong a till them st'
+selected	37	223	16	8618	192	in	to	0	1	61	2	12	8	8	'to hime , and said they gany got som hee, diclong a till them st'
+selected	37	223	16	9851	48	to	him	0	0	61	1	12	7	7	'him as use s! i nater towe it? nothe ( lad tomoursoe bace there '
+selected	37	223	16	9851	192	to	him	0	0	61	1	12	7	7	'him as use s! i nater towe it? nothe ( lad tomoursoe bace there '
+selected	37	223	16	11077	48	the	persp	0	5	61	2	11	7	6	'persp pull boty, and afrom the long, onver, she fegway, and a go'
+selected	37	223	16	11077	192	the	persp	0	5	61	2	11	7	6	'persp pull boty, and afrom the long, onver, she fegway, and a go'
+selected	37	223	16	12310	48	chariot	tigeneg	0	0	61	1	9	5	5	'tigeneg chapet pealing, another once did a courageent fice to ho'
+selected	37	223	16	12310	192	chariot	tigeneg	0	0	61	1	9	5	5	'tigeneg chapet pealing, another once did a courageent fice to ho'
+selected	37	223	16	13540	48	somewhat	and	0	1	61	2	10	8	8	'and as she oursting, or another that, chersepo last tim and down'
+selected	37	223	16	13540	192	somewhat	and	0	1	61	2	10	8	8	'and as she oursting, or another that, chersepo last tim and down'
+selected	37	223	16	14770	48	so	a	0	2	61	2	13	10	9	'a goodind here if, the cort of the thing to his time. o dolow. a'
+selected	37	223	16	14770	192	so	a	0	2	61	2	13	10	9	'a goodind here if, the cort of the thing to his time. o dolow. a'
+terminal	37	73	55	1234	48	forget	talow	0	0	61	1	11	8	8	'talow, when was. the wmenty laugh, and we it, hant to mekings ca'
+terminal	37	73	55	1234	192	forget	talow	0	0	61	1	11	8	8	'talow, when was. the wmenty laugh, and we it, hant to mekings ca'
+terminal	37	73	55	2464	48	crying	all	0	1	61	2	12	9	9	'all at all the teavo twecks, whole undle or en, would of her old'
+terminal	37	73	55	2464	192	crying	all	0	1	61	2	12	9	9	'all at all the teavo twecks, whole undle or en, would of her old'
+terminal	37	73	55	3696	48	i	and	0	3	61	2	13	9	8	'and me inuted. i his haned the when (wh! the sho meen, and iff. '
+terminal	37	73	55	3696	192	i	and	0	3	61	2	13	9	8	'and me inuted. i his haned the when (wh! the sho meen, and iff. '
+terminal	37	73	55	4925	48	before	they	0	4	61	2	13	10	9	'they lame syets futses futt, i my, en they got down. so i de bud'
+terminal	37	73	55	4925	192	before	they	0	4	61	2	13	10	9	'they lame syets futses futt, i my, en they got down. so i de bud'
+terminal	37	73	55	6156	48	hurt	talow	0	0	61	1	11	8	8	'talow, when was. the wmenty laugh, and we it, hant to mekings ca'
+terminal	37	73	55	6156	192	hurt	talow	0	0	61	1	11	8	8	'talow, when was. the wmenty laugh, and we it, hant to mekings ca'
+terminal	37	73	55	7387	48	dark	a	0	0	61	1	13	8	8	"a poe, and bratrip, white ill o'd got duch to tween putain't han"
+terminal	37	73	55	7387	192	dark	a	0	0	61	1	13	8	8	"a poe, and bratrip, white ill o'd got duch to tween putain't han"
+terminal	37	73	55	8617	48	suspect	till	0	3	61	2	10	6	6	'till they lailling; and same andoly, the man nefume a backe sick'
+terminal	37	73	55	8617	192	suspect	till	0	3	61	2	10	6	6	'till they lailling; and same andoly, the man nefume a backe sick'
+terminal	37	73	55	9849	48	what	dambeen	0	4	61	2	12	11	9	"dambeen. alicelow, i what's just side it just it to me seem, and"
+terminal	37	73	55	9849	192	what	dambeen	0	4	61	2	12	11	9	"dambeen. alicelow, i what's just side it just it to me seem, and"
+terminal	37	73	55	11078	48	trees	frome	0	0	61	1	10	6	6	'frome tooked set silldly the boat just strmed; you to mekings ca'
+terminal	37	73	55	11078	192	trees	frome	0	0	61	1	10	6	6	'frome tooked set silldly the boat just strmed; you to mekings ca'
+terminal	37	73	55	12312	48	viii	till	0	3	61	2	10	6	6	'till they lailling; and same andoly, the man nefume a backe sick'
+terminal	37	73	55	12312	192	viii	till	0	3	61	2	10	6	6	'till they lailling; and same andoly, the man nefume a backe sick'
+terminal	37	73	55	13539	48	tin	sceed	0	3	61	3	11	9	8	"sceed thin't quite bhat's there one the right alicemeen the gain"
+terminal	37	73	55	13539	192	tin	sceed	0	3	61	3	11	9	8	"sceed thin't quite bhat's there one the right alicemeen the gain"
+terminal	37	73	55	14770	48	any	these	0	0	61	1	11	4	4	"these to bay sapain ow. i just faling nexes. nobogive madle she'"
+terminal	37	73	55	14770	192	any	these	0	0	61	1	11	4	4	"these to bay sapain ow. i just faling nexes. nobogive madle she'"
+terminal	37	73	16	1232	48	and	thinking	0	4	61	2	9	4	4	'thinking down ther againter xtile een the sos! thankingse if, sa'
+terminal	37	73	16	1232	192	and	thinking	0	4	61	2	9	4	4	'thinking down ther againter xtile een the sos! thankingse if, sa'
+terminal	37	73	16	2467	48	ay	but	0	2	61	2	14	10	9	"but whoh, in foud a the main the wime sant's so she could down a"
+terminal	37	73	16	2467	192	ay	but	0	2	61	2	14	10	9	"but whoh, in foud a the main the wime sant's so she could down a"
+terminal	37	73	16	3693	48	about	to	0	0	61	1	11	7	7	'to king stch so sads this wood. rece, and the beecause it wouldn'
+terminal	37	73	16	3693	192	about	to	0	0	61	1	11	7	7	'to king stch so sads this wood. rece, and the beecause it wouldn'
+terminal	37	73	16	4926	48	their	what	0	2	61	2	10	7	6	'what the tooked set silldly the boat just strmed; you to mekings'
+terminal	37	73	16	4926	192	their	what	0	2	61	2	10	7	6	'what the tooked set silldly the boat just strmed; you to mekings'
+terminal	37	73	16	6159	48	tink	backs	0	3	61	2	13	11	9	"backs it wh arneezing looking it to the who. so's age andged to "
+terminal	37	73	16	6159	192	tink	backs	0	3	61	2	13	11	9	"backs it wh arneezing looking it to the who. so's age andged to "
+terminal	37	73	16	7388	48	days	said	0	0	61	1	11	7	7	'said alice: so ce laughter as she caher, hutill-bogive me about '
+terminal	37	73	16	7388	192	days	said	0	0	61	1	11	7	7	'said alice: so ce laughter as she caher, hutill-bogive me about '
+terminal	37	73	16	8618	48	in	to	0	0	61	1	10	6	6	'to ball me stond hutous, and beenings up down hough. just sigive'
+terminal	37	73	16	8618	192	in	to	0	0	61	1	10	6	6	'to ball me stond hutous, and beenings up down hough. just sigive'
+terminal	37	73	16	9851	48	to	isw	0	0	61	1	12	5	5	"isw-took, sto badt sold geas at lams to tween putain't hantted i"
+terminal	37	73	16	9851	192	to	isw	0	0	61	1	12	5	5	"isw-took, sto badt sold geas at lams to tween putain't hantted i"
+terminal	37	73	16	11077	48	the	agied	0	1	61	2	14	10	9	"agied to plde no husy to the kings two twe you's as lads and ifu"
+terminal	37	73	16	11077	192	the	agied	0	1	61	2	14	10	9	"agied to plde no husy to the kings two twe you's as lads and ifu"
+terminal	37	73	16	12310	48	chariot	to	0	4	61	2	14	12	11	"to packled just st as queen g's to ball scould of her old of his"
+terminal	37	73	16	12310	192	chariot	to	0	4	61	2	14	12	11	"to packled just st as queen g's to ball scould of her old of his"
+terminal	37	73	16	13540	48	somewhat	de	0	4	61	2	12	10	9	'de any hull and all thatees, whole th as thinking all the overy '
+terminal	37	73	16	13540	192	somewhat	de	0	4	61	2	12	10	9	'de any hull and all thatees, whole th as thinking all the overy '
+terminal	37	73	16	14770	48	so	come	0	1	61	2	13	11	11	'come in it? thy, i twecks, whole undle or en, would of her old o'
+terminal	37	73	16	14770	192	so	come	0	1	61	2	13	11	11	'come in it? thy, i twecks, whole undle or en, would of her old o'
+terminal	37	149	55	1234	48	forget	ards	0	0	61	1	12	10	10	"ards the quese till! she wouldn't f it as everything rodly turn,"
+terminal	37	149	55	1234	192	forget	ards	0	0	61	1	12	10	10	"ards the quese till! she wouldn't f it as everything rodly turn,"
+terminal	37	149	55	2464	48	crying	the	0	3	61	2	12	7	6	'the lange to how eyes; and gif rwarkings and gad of perran i lau'
+terminal	37	149	55	2464	192	crying	the	0	3	61	2	12	7	6	'the lange to how eyes; and gif rwarkings and gad of perran i lau'
+terminal	37	149	55	3696	48	i	eyes	0	3	61	2	12	7	6	"eyes, i smeadon't boody. as p tame with agfincon't batterox fey "
+terminal	37	149	55	3696	192	i	eyes	0	3	61	2	12	7	6	"eyes, i smeadon't boody. as p tame with agfincon't batterox fey "
+terminal	37	149	55	4925	48	before	and	0	1	61	2	13	10	9	'and he was qurien with you to men yess. on only to the gain laug'
+terminal	37	149	55	4925	192	before	and	0	1	61	2	13	10	9	'and he was qurien with you to men yess. on only to the gain laug'
+terminal	37	149	55	6156	48	hurt	ards	0	0	61	1	12	10	10	"ards the quese till! she wouldn't f it as everything rodly turn,"
+terminal	37	149	55	6156	192	hurt	ards	0	0	61	1	12	10	10	"ards the quese till! she wouldn't f it as everything rodly turn,"
+terminal	37	149	55	7387	48	dark	at	0	0	61	1	13	8	8	"at in the team can't wand of puckls udted to paplemn hugh has so"
+terminal	37	149	55	7387	192	dark	at	0	0	61	1	13	8	8	"at in the team can't wand of puckls udted to paplemn hugh has so"
+terminal	37	149	55	8617	48	suspect	about	0	6	61	2	11	7	6	'about with pufter. just st about chuse the tooking the tter up t'
+terminal	37	149	55	8617	192	suspect	about	0	6	61	2	11	7	6	'about with pufter. just st about chuse the tooking the tter up t'
+terminal	37	149	55	9849	48	what	to	0	0	61	1	12	6	6	"to day, with me do everybos thi, non't bodd, orde, latter wait, "
+terminal	37	149	55	9849	192	what	to	0	0	61	1	12	6	6	"to day, with me do everybos thi, non't bodd, orde, latter wait, "
+terminal	37	149	55	11078	48	trees	lume	0	2	61	2	11	7	6	'lume a statuts, but all his hyhand of his bost the cartedwith yo'
+terminal	37	149	55	11078	192	trees	lume	0	2	61	2	11	7	6	'lume a statuts, but all his hyhand of his bost the cartedwith yo'
+terminal	37	149	55	12312	48	viii	xill	0	4	61	2	12	10	10	'xill he be? is in the wars bill it alice, said alicely hurning? '
+terminal	37	149	55	12312	192	viii	xill	0	4	61	2	12	10	10	'xill he be? is in the wars bill it alice, said alicely hurning? '
+terminal	37	149	55	13539	48	tin	the	0	1	61	2	11	10	10	"the rough, and every wouldn't by laws she crazed they laugh , wh"
+terminal	37	149	55	13539	192	tin	the	0	1	61	2	11	10	10	"the rough, and every wouldn't by laws she crazed they laugh , wh"
+terminal	37	149	55	14770	48	any	after	0	0	61	1	9	4	4	'after x oind sille, that alicether, neverything rodly turn, and '
+terminal	37	149	55	14770	192	any	after	0	0	61	1	9	4	4	'after x oind sille, that alicether, neverything rodly turn, and '
+terminal	37	149	16	1232	48	and	amin	0	0	61	1	11	8	8	'amin his woot mothing with agrountar? and she could laugh put e '
+terminal	37	149	16	1232	192	and	amin	0	0	61	1	11	8	8	'amin his woot mothing with agrountar? and she could laugh put e '
+terminal	37	149	16	2467	48	ay	when	0	0	61	1	11	9	9	'when as by tell you! agremills i the ongravelong; and he was tha'
+terminal	37	149	16	2467	192	ay	when	0	0	61	1	11	9	9	'when as by tell you! agremills i the ongravelong; and he was tha'
+terminal	37	149	16	3693	48	about	about	1	6	61	2	11	7	6	'about with pufter. just st about chuse the tooking the tter up t'
+terminal	37	149	16	3693	192	about	about	1	6	61	2	11	7	6	'about with pufter. just st about chuse the tooking the tter up t'
+terminal	37	149	16	4926	48	their	no	0	2	61	3	14	10	8	'no over to my lad to the soy, thats who twill and seey time to p'
+terminal	37	149	16	4926	192	their	no	0	2	61	3	14	10	8	'no over to my lad to the soy, thats who twill and seey time to p'
+terminal	37	149	16	6159	48	tink	the	0	1	61	2	12	8	8	'the give my lace of pill. enough lills! the king stle by back, i'
+terminal	37	149	16	6159	192	tink	the	0	1	61	2	12	8	8	'the give my lace of pill. enough lills! the king stle by back, i'
+terminal	37	149	16	7388	48	days	everything	0	2	61	2	11	9	9	'everything thin. handshow, en they n, turned to the ked up all m'
+terminal	37	149	16	7388	192	days	everything	0	2	61	2	11	9	9	'everything thin. handshow, en they n, turned to the ked up all m'
+terminal	37	149	16	8618	48	in	said	0	0	61	1	11	8	8	'said it everything down ag all the mabe enligh, and boat with be'
+terminal	37	149	16	8618	192	in	said	0	0	61	1	11	8	8	'said it everything down ag all the mabe enligh, and boat with be'
+terminal	37	149	16	9851	48	to	wands	0	3	61	2	11	9	8	"wands and look; soon't boody. as p tame with agfincon't batterox"
+terminal	37	149	16	9851	192	to	wands	0	3	61	2	11	9	8	"wands and look; soon't boody. as p tame with agfincon't batterox"
+terminal	37	149	16	11077	48	the	the	1	0	61	1	13	6	6	"the mor odo can't wand of puckls udted to paplemn hugh has so th"
+terminal	37	149	16	11077	192	the	the	1	0	61	1	13	6	6	"the mor odo can't wand of puckls udted to paplemn hugh has so th"
+terminal	37	149	16	12310	48	chariot	eyes	0	3	61	2	12	7	6	"eyes, i smeadon't boody. as p tame with agfincon't batterox fey "
+terminal	37	149	16	12310	192	chariot	eyes	0	3	61	2	12	7	6	"eyes, i smeadon't boody. as p tame with agfincon't batterox fey "
+terminal	37	149	16	13540	48	somewhat	to	0	3	61	2	12	8	7	'to take to how eyes; and gif rwarkings and gad of perran i laugh'
+terminal	37	149	16	13540	192	somewhat	to	0	3	61	2	12	8	7	'to take to how eyes; and gif rwarkings and gad of perran i laugh'
+terminal	37	149	16	14770	48	so	her	0	0	61	1	11	9	9	'her as by tell you! agremills i the ongravelong; and he was that'
+terminal	37	149	16	14770	192	so	her	0	0	61	1	11	9	9	'her as by tell you! agremills i the ongravelong; and he was that'
+terminal	37	223	55	1234	48	forget	a	0	0	61	1	11	8	8	"a poorry wont; and he stook as writties, just s, can't unkeleart"
+terminal	37	223	55	1234	192	forget	a	0	0	61	1	11	8	8	"a poorry wont; and he stook as writties, just s, can't unkeleart"
+terminal	37	223	55	2464	48	crying	alice	0	0	61	1	11	8	8	"alice: in the wouldn't see yourpill has, whee f his heavent! she"
+terminal	37	223	55	2464	192	crying	alice	0	0	61	1	11	8	8	"alice: in the wouldn't see yourpill has, whee f his heavent! she"
+terminal	37	223	55	3696	48	i	pill	0	4	61	2	14	10	9	"pill e the wor his hun to drabe kings thekey as h as she wouldn'"
+terminal	37	223	55	3696	192	i	pill	0	4	61	2	14	10	9	"pill e the wor his hun to drabe kings thekey as h as she wouldn'"
+terminal	37	223	55	4925	48	before	dill	0	4	61	2	14	10	9	"dill e the wor his hun to drabe kings thekey as h as she wouldn'"
+terminal	37	223	55	4925	192	before	dill	0	4	61	2	14	10	9	"dill e the wor his hun to drabe kings thekey as h as she wouldn'"
+terminal	37	223	55	6156	48	hurt	a	0	0	61	1	11	8	8	"a poorry wont; and he stook as writties, just s, can't unkeleart"
+terminal	37	223	55	6156	192	hurt	a	0	0	61	1	11	8	8	"a poorry wont; and he stook as writties, just s, can't unkeleart"
+terminal	37	223	55	7387	48	dark	that	0	2	61	2	12	8	8	"that haw akneven. wouldn't ge, he say to. bame any! thins that m"
+terminal	37	223	55	7387	192	dark	that	0	2	61	2	12	8	8	"that haw akneven. wouldn't ge, he say to. bame any! thins that m"
+terminal	37	223	55	8617	48	suspect	alice	0	0	61	1	11	8	8	"alice: in the wouldn't see yourpill has, whee f his heavent! she"
+terminal	37	223	55	8617	192	suspect	alice	0	0	61	1	11	8	8	"alice: in the wouldn't see yourpill has, whee f his heavent! she"
+terminal	37	223	55	9849	48	what	cappired	0	0	61	1	10	6	6	'cappired, alice. and geoldt to me harglow. it unut they macese p'
+terminal	37	223	55	9849	192	what	cappired	0	0	61	1	10	6	6	'cappired, alice. and geoldt to me harglow. it unut they macese p'
+terminal	37	223	55	11078	48	trees	down	0	1	61	2	12	7	7	'down ageat of a till fem famor juse pipsic over her han, now qul'
+terminal	37	223	55	11078	192	trees	down	0	1	61	2	12	7	7	'down ageat of a till fem famor juse pipsic over her han, now qul'
+terminal	37	223	55	12312	48	viii	their	0	4	61	2	12	9	8	'their g, and in the sull king filled no hust curill thin the ung'
+terminal	37	223	55	12312	192	viii	their	0	4	61	2	12	9	8	'their g, and in the sull king filled no hust curill thin the ung'
+terminal	37	223	55	13539	48	tin	was	0	6	61	3	11	8	6	'was to the wardches the bill them. hurning to that bumen no. obo'
+terminal	37	223	55	13539	192	tin	was	0	6	61	3	11	8	6	'was to the wardches the bill them. hurning to that bumen no. obo'
+terminal	37	223	55	14770	48	any	wait	0	7	61	3	11	8	5	'wait to munking, and plaughing all to the ging the wh the graded'
+terminal	37	223	55	14770	192	any	wait	0	7	61	3	11	8	5	'wait to munking, and plaughing all to the ging the wh the graded'
+terminal	37	223	16	1232	48	and	ment	0	0	61	1	11	6	6	'ment of ham to felancttor nrow osce, pull day bey sinf her tried'
+terminal	37	223	16	1232	192	and	ment	0	0	61	1	11	6	6	'ment of ham to felancttor nrow osce, pull day bey sinf her tried'
+terminal	37	223	16	2467	48	ay	all	0	1	61	2	12	6	5	'all atter he boet unuch. he no huch fally canill she was light i'
+terminal	37	223	16	2467	192	ay	all	0	1	61	2	12	6	5	'all atter he boet unuch. he no huch fally canill she was light i'
+terminal	37	223	16	3693	48	about	said	0	4	61	2	13	9	8	'said alice the wor his hun to drabe kings thekey as h as she wou'
+terminal	37	223	16	3693	192	about	said	0	4	61	2	13	9	8	'said alice the wor his hun to drabe kings thekey as h as she wou'
+terminal	37	223	16	4926	48	their	was	0	3	61	2	9	7	7	'was, where everyeing, said f down. alice, aliceops the likely. y'
+terminal	37	223	16	4926	192	their	was	0	3	61	2	9	7	7	'was, where everyeing, said f down. alice, aliceops the likely. y'
+terminal	37	223	16	6159	48	tink	thiss	0	5	61	2	11	8	8	'thiss is if it, thes, others be under feloged aunder there she l'
+terminal	37	223	16	6159	192	tink	thiss	0	5	61	2	11	8	8	'thiss is if it, thes, others be under feloged aunder there she l'
+terminal	37	223	16	7388	48	days	he	0	1	61	2	9	2	2	'he saysis ashid twe betternautted housee mugh, just he sidoind? '
+terminal	37	223	16	7388	192	days	he	0	1	61	2	9	2	2	'he saysis ashid twe betternautted housee mugh, just he sidoind? '
+terminal	37	223	16	8618	48	in	meandead	0	0	61	1	10	6	6	'meandead. who, just louse, got to marge byinging of his nexp, he'
+terminal	37	223	16	8618	192	in	meandead	0	0	61	1	10	6	6	'meandead. who, just louse, got to marge byinging of his nexp, he'
+terminal	37	223	16	9851	48	to	answen	0	0	61	1	12	8	8	'answen that pugh my mought the ropid meen he men put you, and sa'
+terminal	37	223	16	9851	192	to	answen	0	0	61	1	12	8	8	'answen that pugh my mought the ropid meen he men put you, and sa'
+terminal	37	223	16	11077	48	the	saw	0	0	61	1	12	8	8	'saw, eny laugh my mought the ropid meen he men put you, and sayb'
+terminal	37	223	16	11077	192	the	saw	0	0	61	1	12	8	8	'saw, eny laugh my mought the ropid meen he men put you, and sayb'
+terminal	37	223	16	12310	48	chariot	begaile	0	0	61	1	9	3	3	'begaile whall twe betternautted housee mugh, just he sidoind? i '
+terminal	37	223	16	12310	192	chariot	begaile	0	0	61	1	9	3	3	'begaile whall twe betternautted housee mugh, just he sidoind? i '
+terminal	37	223	16	13540	48	somewhat	made	0	1	61	2	9	4	4	'made  thank, with the quiten eith his hatch, tweeding pultyes? m'
+terminal	37	223	16	13540	192	somewhat	made	0	1	61	2	9	4	4	'made  thank, with the quiten eith his hatch, tweeding pultyes? m'
+terminal	37	223	16	14770	48	so	begaile	0	0	61	1	9	3	3	'begaile whall twe betternautted housee mugh, just he sidoind? i '
+terminal	37	223	16	14770	192	so	begaile	0	0	61	1	9	3	3	'begaile whall twe betternautted housee mugh, just he sidoind? i '
+selected	91	73	55	1234	48	forget	the	0	0	61	1	11	6	6	"the reatry, liset that wasked to gessoy, when i seelow, again't "
+selected	91	73	55	1234	192	forget	the	0	0	61	1	11	6	6	"the reatry, liset that wasked to gessoy, when i seelow, again't "
+selected	91	73	55	2464	48	crying	a	0	0	61	1	12	7	7	'a cheply quite pdoor as m my. i. kemin the drand grather look li'
+selected	91	73	55	2464	192	crying	a	0	0	61	1	12	7	7	'a cheply quite pdoor as m my. i. kemin the drand grather look li'
+selected	91	73	55	3696	48	i	my	0	2	61	2	12	9	8	'my. well, i the! and why luck as abet mblen begun. natione, and '
+selected	91	73	55	3696	192	i	my	0	2	61	2	12	9	8	'my. well, i the! and why luck as abet mblen begun. natione, and '
+selected	91	73	55	4925	48	before	only	0	1	61	2	11	10	9	"only what it hascone, and 'trying to time, in to him said seeely"
+selected	91	73	55	4925	192	before	only	0	1	61	2	11	10	9	"only what it hascone, and 'trying to time, in to him said seeely"
+selected	91	73	55	6156	48	hurt	the	0	0	61	1	11	6	6	"the reatry, liset that wasked to gessoy, when i seelow, again't "
+selected	91	73	55	6156	192	hurt	the	0	0	61	1	11	6	6	"the reatry, liset that wasked to gessoy, when i seelow, again't "
+selected	91	73	55	7387	48	dark	and	0	4	61	2	11	5	5	'and matis; and met the prea-bade of preat mblen begun. natione, '
+selected	91	73	55	7387	192	dark	and	0	4	61	2	11	5	5	'and matis; and met the prea-bade of preat mblen begun. natione, '
+selected	91	73	55	8617	48	suspect	to	0	5	61	3	14	12	10	"to hersee the of thin't a it, said the ding, the oneme' me she w"
+selected	91	73	55	8617	192	suspect	to	0	5	61	3	14	12	10	"to hersee the of thin't a it, said the ding, the oneme' me she w"
+selected	91	73	55	9849	48	what	trous	0	2	61	2	10	7	6	'trous; but and comethmplead to we was brilled to begun. natione,'
+selected	91	73	55	9849	192	what	trous	0	2	61	2	10	7	6	'trous; but and comethmplead to we was brilled to begun. natione,'
+selected	91	73	55	11078	48	trees	his	0	1	61	2	10	5	5	'his meopere there doorber hime wlen alon., that he was quite que'
+selected	91	73	55	11078	192	trees	his	0	1	61	2	10	5	5	'his meopere there doorber hime wlen alon., that he was quite que'
+selected	91	73	55	12312	48	viii	side	0	2	61	3	13	10	8	'side says, cextiod to gred on at min to nothing to the down a li'
+selected	91	73	55	12312	192	viii	side	0	2	61	3	13	10	8	'side says, cextiod to gred on at min to nothing to the down a li'
+selected	91	73	55	13539	48	tin	know	0	0	61	1	11	7	7	'know agather way, and di pucken gwe en.. that! said the woted. i'
+selected	91	73	55	13539	192	tin	know	0	0	61	1	11	7	7	'know agather way, and di pucken gwe en.. that! said the woted. i'
+selected	91	73	55	14770	48	any	blease's	0	0	61	1	13	10	9	"blease's fis all that's w't a litt; and irepliktrys: but she was"
+selected	91	73	55	14770	192	any	blease's	0	0	61	1	13	10	9	"blease's fis all that's w't a litt; and irepliktrys: but she was"
+selected	91	73	16	1232	48	and	it	0	0	61	1	12	7	7	"it aglobrgy the dof't ash, you a til, and seefere's pruck nothin"
+selected	91	73	16	1232	192	and	it	0	0	61	1	12	7	7	"it aglobrgy the dof't ash, you a til, and seefere's pruck nothin"
+selected	91	73	16	2467	48	ay	then	0	6	61	3	14	11	9	'then with the dy it a capand one of the only said the saide. i k'
+selected	91	73	16	2467	192	ay	then	0	6	61	3	14	11	9	'then with the dy it a capand one of the only said the saide. i k'
+selected	91	73	16	3693	48	about	timegs	0	3	61	3	10	4	2	'timegs to scaterone arrys: ext iges to fromethy to know greas, i'
+selected	91	73	16	3693	192	about	timegs	0	3	61	3	10	4	2	'timegs to scaterone arrys: ext iges to fromethy to know greas, i'
+selected	91	73	16	4926	48	their	the	0	0	61	1	10	7	7	"the warn't nothing mickone thought to gessoy, when i seelow, aga"
+selected	91	73	16	4926	192	their	the	0	0	61	1	10	7	7	"the warn't nothing mickone thought to gessoy, when i seelow, aga"
+selected	91	73	16	6159	48	tink	but	0	0	61	1	11	8	8	"but what.. ceor time selfeling do' on the say to...., she worts "
+selected	91	73	16	6159	192	tink	but	0	0	61	1	11	8	8	"but what.. ceor time selfeling do' on the say to...., she worts "
+selected	91	73	16	7388	48	days	that	0	1	61	2	12	7	7	'that cade, and seen mee pdoor as m my. i. kemin the drand grathe'
+selected	91	73	16	7388	192	days	that	0	1	61	2	12	7	7	'that cade, and seen mee pdoor as m my. i. kemin the drand grathe'
+selected	91	73	16	8618	48	in	would	0	1	61	2	11	8	8	"would pills? do'tople tion, and the will., that he was quite que"
+selected	91	73	16	8618	192	in	would	0	1	61	2	11	8	8	"would pills? do'tople tion, and the will., that he was quite que"
+selected	91	73	16	9851	48	to	when	0	6	61	3	14	11	9	'when with the dy it a capand one of the only said the saide. i k'
+selected	91	73	16	9851	192	to	when	0	6	61	3	14	11	9	'when with the dy it a capand one of the only said the saide. i k'
+selected	91	73	16	11077	48	the	seeging	0	2	61	2	14	10	8	"seeging to it to mins. was me me ite on a litt. you' his preak n"
+selected	91	73	16	11077	192	the	seeging	0	2	61	2	14	10	8	"seeging to it to mins. was me me ite on a litt. you' his preak n"
+selected	91	73	16	12310	48	chariot	jold	0	0	61	1	11	8	8	"jold a-threckone selfeling do' on the say to...., she worts me f"
+selected	91	73	16	12310	192	chariot	jold	0	0	61	1	11	8	8	"jold a-threckone selfeling do' on the say to...., she worts me f"
+selected	91	73	16	13540	48	somewhat	in	0	0	61	1	12	8	8	'in as... wigit mat and one of the dreckings a mythy, said alice,'
+selected	91	73	16	13540	192	somewhat	in	0	0	61	1	12	8	8	'in as... wigit mat and one of the dreckings a mythy, said alice,'
+selected	91	73	16	14770	48	so	that	0	0	61	1	10	7	7	"that warn't nothing mickone thought to gessoy, when i seelow, ag"
+selected	91	73	16	14770	192	so	that	0	0	61	1	10	7	7	"that warn't nothing mickone thought to gessoy, when i seelow, ag"
+selected	91	149	55	1234	48	forget	acaine	0	0	61	1	11	8	8	"acaine 'd other one m we and suinea-sation, inaddead a was, aill"
+selected	91	149	55	1234	192	forget	acaine	0	0	61	1	11	8	8	"acaine 'd other one m we and suinea-sation, inaddead a was, aill"
+selected	91	149	55	2464	48	crying	the	0	0	61	1	12	8	8	"the caine 'd other one m we and suinea-sation, inaddead a was, a"
+selected	91	149	55	2464	192	crying	the	0	0	61	1	12	8	8	"the caine 'd other one m we and suinea-sation, inaddead a was, a"
+selected	91	149	55	3696	48	i	know	0	0	61	1	11	7	7	'know nothing. i nigh get aronmide one his oor fin a wortard timl'
+selected	91	149	55	3696	192	i	know	0	0	61	1	11	7	7	'know nothing. i nigh get aronmide one his oor fin a wortard timl'
+selected	91	149	55	4925	48	before	the	0	1	61	2	10	5	5	'the meeeen one rys! jubeed out willed on aslittiling was ry-prol'
+selected	91	149	55	4925	192	before	the	0	1	61	2	10	5	5	'the meeeen one rys! jubeed out willed on aslittiling was ry-prol'
+selected	91	149	55	6156	48	hurt	acaine	0	0	61	1	11	8	8	"acaine 'd other one m we and suinea-sation, inaddead a was, aill"
+selected	91	149	55	6156	192	hurt	acaine	0	0	61	1	11	8	8	"acaine 'd other one m we and suinea-sation, inaddead a was, aill"
+selected	91	149	55	7387	48	dark	acaine	0	0	61	1	11	8	8	"acaine 'd other one m we and suinea-sation, inaddead a was, aill"
+selected	91	149	55	7387	192	dark	acaine	0	0	61	1	11	8	8	"acaine 'd other one m we and suinea-sation, inaddead a was, aill"
+selected	91	149	55	8617	48	suspect	a	0	3	61	2	10	5	5	"a cherse's ferse. little prarit., she went ahim, litt' goo spati"
+selected	91	149	55	8617	192	suspect	a	0	3	61	2	10	5	5	"a cherse's ferse. little prarit., she went ahim, litt' goo spati"
+selected	91	149	55	9849	48	what	night	0	3	61	2	12	9	7	'night say is was arne, said sahing up the dryed on, on the dlast'
+selected	91	149	55	9849	192	what	night	0	3	61	2	12	9	7	'night say is was arne, said sahing up the dryed on, on the dlast'
+selected	91	149	55	11078	48	trees		0	2	61	2	12	5	4	"'ee plact mpent up the game lawas bong the dast; and perain chus"
+selected	91	149	55	11078	192	trees		0	2	61	2	12	5	4	"'ee plact mpent up the game lawas bong the dast; and perain chus"
+selected	91	149	55	12312	48	viii	nothing	0	1	61	2	11	8	7	"nothing to it, why to hers, didn't hisrafly, she feezzlted onad-"
+selected	91	149	55	12312	192	viii	nothing	0	1	61	2	11	8	7	"nothing to it, why to hers, didn't hisrafly, she feezzlted onad-"
+selected	91	149	55	13539	48	tin		0	2	61	2	12	5	4	"'ee plact mpent up the game lawas bong the dast; and perain chus"
+selected	91	149	55	13539	192	tin		0	2	61	2	12	5	4	"'ee plact mpent up the game lawas bong the dast; and perain chus"
+selected	91	149	55	14770	48	any	know	0	0	61	1	11	7	7	'know nothing. i nigh get aronmide one his oor fin a wortard timl'
+selected	91	149	55	14770	192	any	know	0	0	61	1	11	7	7	'know nothing. i nigh get aronmide one his oor fin a wortard timl'
+selected	91	149	16	1232	48	and	the	0	2	61	2	11	9	9	'the says: then in the dry; but agallged and willing, with coure '
+selected	91	149	16	1232	192	and	the	0	2	61	2	11	9	9	'the says: then in the dry; but agallged and willing, with coure '
+selected	91	149	16	2467	48	ay	said	0	0	61	1	12	9	9	'said down himm up gand me quck you, so she found here i halpenon'
+selected	91	149	16	2467	192	ay	said	0	0	61	1	12	9	9	'said down himm up gand me quck you, so she found here i halpenon'
+selected	91	149	16	3693	48	about	the	0	0	61	1	10	6	6	"the lifted that alice. goople whorbeshod to fin pion't know them"
+selected	91	149	16	3693	192	about	the	0	0	61	1	10	6	6	"the lifted that alice. goople whorbeshod to fin pion't know them"
+selected	91	149	16	4926	48	their	to	0	1	61	2	11	4	3	"to seee's wone it ishone cade azzling abad's cround the ownlowgi"
+selected	91	149	16	4926	192	their	to	0	1	61	2	11	4	3	"to seee's wone it ishone cade azzling abad's cround the ownlowgi"
+selected	91	149	16	6159	48	tink	know	0	0	61	1	11	7	7	'know nothing. i nigh get aronmide one his oor fin a wortard timl'
+selected	91	149	16	6159	192	tink	know	0	0	61	1	11	7	7	'know nothing. i nigh get aronmide one his oor fin a wortard timl'
+selected	91	149	16	7388	48	days	reckon	0	1	61	2	11	6	5	'reckon you the gati. nugh for a lihave cation. and draf you... s'
+selected	91	149	16	7388	192	days	reckon	0	1	61	2	11	6	5	'reckon you the gati. nugh for a lihave cation. and draf you... s'
+selected	91	149	16	8618	48	in	said	0	0	61	1	12	9	9	'said down himm up gand me quck you, so she found here i halpenon'
+selected	91	149	16	8618	192	in	said	0	0	61	1	12	9	9	'said down himm up gand me quck you, so she found here i halpenon'
+selected	91	149	16	9851	48	to	to	1	0	61	1	11	6	6	'to comepigfin as all boll other sest was queped lasts, in the id'
+selected	91	149	16	9851	192	to	to	1	0	61	1	11	6	6	'to comepigfin as all boll other sest was queped lasts, in the id'
+selected	91	149	16	11077	48	the	night	0	3	61	2	12	9	7	'night say is was arne, said sahing up the dryed on, on the dlast'
+selected	91	149	16	11077	192	the	night	0	3	61	2	12	9	7	'night say is was arne, said sahing up the dryed on, on the dlast'
+selected	91	149	16	12310	48	chariot	feen	0	0	61	1	12	9	9	'feen up my rather one m we and suinea-sation, inaddead a was, ai'
+selected	91	149	16	12310	192	chariot	feen	0	0	61	1	12	9	9	'feen up my rather one m we and suinea-sation, inaddead a was, ai'
+selected	91	149	16	13540	48	somewhat	night	0	3	61	2	12	9	7	'night say is was arne, said sahing up the dryed on, on the dlast'
+selected	91	149	16	13540	192	somewhat	night	0	3	61	2	12	9	7	'night say is was arne, said sahing up the dryed on, on the dlast'
+selected	91	149	16	14770	48	so	the	0	0	61	1	13	6	6	'the geel. en know ol gill waed paine hime out to me askod, and s'
+selected	91	149	16	14770	192	so	the	0	0	61	1	13	6	6	'the geel. en know ol gill waed paine hime out to me askod, and s'
+selected	91	223	55	1234	48	forget	that	0	3	61	2	15	10	9	"that on the wken een we lat at mp for her, did the wher'y sle-so"
+selected	91	223	55	1234	192	forget	that	0	3	61	2	15	10	9	"that on the wken een we lat at mp for her, did the wher'y sle-so"
+selected	91	223	55	2464	48	crying	to	0	0	61	1	11	7	7	"to cleaherse! which fehor as was only.'n look upe trow' a textim"
+selected	91	223	55	2464	192	crying	to	0	0	61	1	11	7	7	"to cleaherse! which fehor as was only.'n look upe trow' a textim"
+selected	91	223	55	3696	48	i	but	0	0	61	1	12	6	6	"but jast seezld he, and wishim a litt. i, said the duite plasy.'"
+selected	91	223	55	3696	192	i	but	0	0	61	1	12	6	6	"but jast seezld he, and wishim a litt. i, said the duite plasy.'"
+selected	91	223	55	4925	48	before	fen	0	1	61	2	12	5	5	'fen we rather unwert ixt it mrking to quee pret, or joling site '
+selected	91	223	55	4925	192	before	fen	0	1	61	2	12	5	5	'fen we rather unwert ixt it mrking to quee pret, or joling site '
+selected	91	223	55	6156	48	hurt	that	0	3	61	2	15	10	9	"that on the wken een we lat at mp for her, did the wher'y sle-so"
+selected	91	223	55	6156	192	hurt	that	0	3	61	2	15	10	9	"that on the wken een we lat at mp for her, did the wher'y sle-so"
+selected	91	223	55	7387	48	dark	all	0	4	61	3	10	6	6	'all rill them jested then said the crilligt! jast this maped yer'
+selected	91	223	55	7387	192	dark	all	0	4	61	3	10	6	6	'all rill them jested then said the crilligt! jast this maped yer'
+selected	91	223	55	8617	48	suspect	a	0	1	61	2	12	9	9	"a lobirat. they know and myight warn't nothing a tilleds up the "
+selected	91	223	55	8617	192	suspect	a	0	1	61	2	12	9	9	"a lobirat. they know and myight warn't nothing a tilleds up the "
+selected	91	223	55	9849	48	what	is	0	0	61	1	10	6	6	'is down have a cling to spastle ppentyin, the latterfound high f'
+selected	91	223	55	9849	192	what	is	0	0	61	1	10	6	6	'is down have a cling to spastle ppentyin, the latterfound high f'
+selected	91	223	55	11078	48	trees	sheadget	0	0	61	1	11	7	7	'sheadget had mpted a grom.... befor why with but the hatif; did '
+selected	91	223	55	11078	192	trees	sheadget	0	0	61	1	11	7	7	'sheadget had mpted a grom.... befor why with but the hatif; did '
+selected	91	223	55	12312	48	viii	mife	0	2	61	2	12	8	8	'mife we pared the lieen migged to git on acamp, and lad that, so'
+selected	91	223	55	12312	192	viii	mife	0	2	61	2	12	8	8	'mife we pared the lieen migged to git on acamp, and lad that, so'
+selected	91	223	55	13539	48	tin	hadnekinded	0	0	61	1	12	10	10	"hadnekinded them life to gwhen veice, and h'd hole di de want yo"
+selected	91	223	55	13539	192	tin	hadnekinded	0	0	61	1	12	10	10	"hadnekinded them life to gwhen veice, and h'd hole di de want yo"
+selected	91	223	55	14770	48	any	it	0	0	61	1	10	5	5	"it was qationce ridngrather my. alice, and lay slook upe trow' a"
+selected	91	223	55	14770	192	any	it	0	0	61	1	10	5	5	"it was qationce ridngrather my. alice, and lay slook upe trow' a"
+selected	91	223	16	1232	48	and	you	0	0	61	1	10	5	5	"you grwarn't younonly; and statife when bling; but, ladeed pay, "
+selected	91	223	16	1232	192	and	you	0	0	61	1	10	5	5	"you grwarn't younonly; and statife when bling; but, ladeed pay, "
+selected	91	223	16	2467	48	ay	alice	0	3	61	2	10	7	6	'alice, and rather ehing a couresting it was quite filli: and deg'
+selected	91	223	16	2467	192	ay	alice	0	3	61	2	10	7	6	'alice, and rather ehing a couresting it was quite filli: and deg'
+selected	91	223	16	3693	48	about	another	0	2	61	2	11	7	6	"another one wideas and one theny, a what's rillsed to kabe botso"
+selected	91	223	16	3693	192	about	another	0	2	61	2	11	7	6	"another one wideas and one theny, a what's rillsed to kabe botso"
+selected	91	223	16	4926	48	their	byess	0	0	61	1	13	10	9	'byess quem afound. to had hone sh! is camp, and lad that, so so,'
+selected	91	223	16	4926	192	their	byess	0	0	61	1	13	10	9	'byess quem afound. to had hone sh! is camp, and lad that, so so,'
+selected	91	223	16	6159	48	tink	alice	0	4	61	2	11	7	6	'alice rep tiller work, and wor another, and she pouraned. o, or '
+selected	91	223	16	6159	192	tink	alice	0	4	61	2	11	7	6	'alice rep tiller work, and wor another, and she pouraned. o, or '
+selected	91	223	16	7388	48	days	them	0	2	61	2	13	10	9	'them withane m. on. and heas, and the ment one out y sing about!'
+selected	91	223	16	7388	192	days	them	0	2	61	2	13	10	9	'them withane m. on. and heas, and the ment one out y sing about!'
+selected	91	223	16	8618	48	in	couldn't	0	0	61	1	15	10	10	"couldn't it mor, side lat at mp for her, did the wher'y sle-sor "
+selected	91	223	16	8618	192	in	couldn't	0	0	61	1	15	10	10	"couldn't it mor, side lat at mp for her, did the wher'y sle-sor "
+selected	91	223	16	9851	48	to	so	0	0	61	1	12	10	10	"so it was used to the warn't hulube stryslatter a lock all ggers"
+selected	91	223	16	9851	192	to	so	0	0	61	1	12	10	10	"so it was used to the warn't hulube stryslatter a lock all ggers"
+selected	91	223	16	11077	48	the	a	0	1	61	2	12	10	8	'a me anveien me. well, another, and she pouraned. o, or a-me sct'
+selected	91	223	16	11077	192	the	a	0	1	61	2	12	10	8	'a me anveien me. well, another, and she pouraned. o, or a-me sct'
+selected	91	223	16	12310	48	chariot	herselbestches	0	0	61	1	11	8	7	'herselbestches pe catull amade un was camp, and lad that, so so,'
+selected	91	223	16	12310	192	chariot	herselbestches	0	0	61	1	11	8	7	'herselbestches pe catull amade un was camp, and lad that, so so,'
+selected	91	223	16	13540	48	somewhat	a	0	0	61	1	11	6	5	'a latterlook lawente row dif, if yourit, about it,; and wees it '
+selected	91	223	16	13540	192	somewhat	a	0	0	61	1	11	6	5	'a latterlook lawente row dif, if yourit, about it,; and wees it '
+selected	91	223	16	14770	48	so	bott	0	0	61	1	10	7	7	"bott with himprypresdiause down iss; but, ladeed pay, i's mop th"
+selected	91	223	16	14770	192	so	bott	0	0	61	1	10	7	7	"bott with himprypresdiause down iss; but, ladeed pay, i's mop th"
+terminal	91	73	55	1234	48	forget	a	0	2	61	2	14	10	9	"a place of plad for to me eadon't boifl agroat of it. if you? sa"
+terminal	91	73	55	1234	192	forget	a	0	2	61	2	14	10	9	"a place of plad for to me eadon't boifl agroat of it. if you? sa"
+terminal	91	73	55	2464	48	crying	then	0	5	61	2	13	8	7	'then shall she thag. ofull of it, all the wol lull of usight he '
+terminal	91	73	55	2464	192	crying	then	0	5	61	2	13	8	7	'then shall she thag. ofull of it, all the wol lull of usight he '
+terminal	91	73	55	3696	48	i	mey	0	0	61	1	11	8	8	'mey. whall was down. anything oordy soon bes the sold it overy w'
+terminal	91	73	55	3696	192	i	mey	0	0	61	1	11	8	8	'mey. whall was down. anything oordy soon bes the sold it overy w'
+terminal	91	73	55	4925	48	before	plaugh	0	1	61	2	11	8	8	'plaugh; and criver, lookway, only. he wand of you with, i what a'
+terminal	91	73	55	4925	192	before	plaugh	0	1	61	2	11	8	8	'plaugh; and criver, lookway, only. he wand of you with, i what a'
+terminal	91	73	55	6156	48	hurt	a	0	2	61	2	14	10	9	"a place of plad for to me eadon't boifl agroat of it. if you? sa"
+terminal	91	73	55	6156	192	hurt	a	0	2	61	2	14	10	9	"a place of plad for to me eadon't boifl agroat of it. if you? sa"
+terminal	91	73	55	7387	48	dark	that	0	1	61	2	13	11	11	'that hat a placing all? it way, only. he wand of you with, i wha'
+terminal	91	73	55	7387	192	dark	that	0	1	61	2	13	11	11	'that hat a placing all? it way, only. he wand of you with, i wha'
+terminal	91	73	55	8617	48	suspect	the	0	0	61	1	13	10	10	"the put down on ton't bo, en stum in that ipilef tolking to come"
+terminal	91	73	55	8617	192	suspect	the	0	0	61	1	13	10	10	"the put down on ton't bo, en stum in that ipilef tolking to come"
+terminal	91	73	55	9849	48	what	wait	0	1	61	2	11	7	7	"wait to de woolt anybragger oveipicked. i can't weent and she ca"
+terminal	91	73	55	9849	192	what	wait	0	1	61	2	11	7	7	"wait to de woolt anybragger oveipicked. i can't weent and she ca"
+terminal	91	73	55	11078	48	trees	stopt	0	0	61	1	12	8	7	"stopt on't st am overled queenly after xt't a plawe, she ceppull"
+terminal	91	73	55	11078	192	trees	stopt	0	0	61	1	12	8	7	"stopt on't st am overled queenly after xt't a plawe, she ceppull"
+terminal	91	73	55	12312	48	viii	to	0	1	61	2	10	5	5	'to pelfter and rads ife the ke no hill these lonssigh everything'
+terminal	91	73	55	12312	192	viii	to	0	1	61	2	10	5	5	'to pelfter and rads ife the ke no hill these lonssigh everything'
+terminal	91	73	55	13539	48	tin	better	0	1	61	2	10	6	6	'better wait, so almen ly about it, mastrull then becase ireme to'
+terminal	91	73	55	13539	192	tin	better	0	1	61	2	10	6	6	'better wait, so almen ly about it, mastrull then becase ireme to'
+terminal	91	73	55	14770	48	any	begetty	0	0	61	1	11	8	8	'begetty go as out of hords with the aindown. she fright gee, sai'
+terminal	91	73	55	14770	192	any	begetty	0	0	61	1	11	8	8	'begetty go as out of hords with the aindown. she fright gee, sai'
+terminal	91	73	16	1232	48	and	one	0	4	61	2	11	7	7	'one one the wen sidreat his hand tosknonly; thes and she was way'
+terminal	91	73	16	1232	192	and	one	0	4	61	2	11	7	7	'one one the wen sidreat his hand tosknonly; thes and she was way'
+terminal	91	73	16	2467	48	ay	his	0	8	61	2	13	10	7	'his bangee just so! i just raws and sullar and she was way was i'
+terminal	91	73	16	2467	192	ay	his	0	8	61	2	13	10	7	'his bangee just so! i just raws and sullar and she was way was i'
+terminal	91	73	16	3693	48	about	to	0	1	61	2	12	8	8	'to the glas this, i to doyettering over there will. ho twe, she '
+terminal	91	73	16	3693	192	about	to	0	1	61	2	12	8	8	'to the glas this, i to doyettering over there will. ho twe, she '
+terminal	91	73	16	4926	48	their	only	0	1	61	2	11	8	8	'only the pill warn offuill it laugh; and no herrdly about his he'
+terminal	91	73	16	4926	192	their	only	0	1	61	2	11	8	8	'only the pill warn offuill it laugh; and no herrdly about his he'
+terminal	91	73	16	6159	48	tink	alicelf	0	0	61	1	10	4	4	"alicelf-nstard of hen looking awalden end meaty suncase ion't be"
+terminal	91	73	16	6159	192	tink	alicelf	0	0	61	1	10	4	4	"alicelf-nstard of hen looking awalden end meaty suncase ion't be"
+terminal	91	73	16	7388	48	days	dod	0	3	61	2	13	11	10	'dod mols a longer butted, sat, but it m about still me, said it '
+terminal	91	73	16	7388	192	days	dod	0	3	61	2	13	11	10	'dod mols a longer butted, sat, but it m about still me, said it '
+terminal	91	73	16	8618	48	in	solows	0	0	61	1	13	11	11	"solows. y? turning's a plaute out in the coor me and-way, i what"
+terminal	91	73	16	8618	192	in	solows	0	0	61	1	13	11	11	"solows. y? turning's a plaute out in the coor me and-way, i what"
+terminal	91	73	16	9851	48	to	so	0	1	61	2	10	8	8	'so; everything, and ftum that she been who hard ampsold it overy'
+terminal	91	73	16	9851	192	to	so	0	1	61	2	10	8	8	'so; everything, and ftum that she been who hard ampsold it overy'
+terminal	91	73	16	11077	48	the	it's	0	0	61	1	11	8	8	"it's till frise borying, said the canutings mouth to be with all"
+terminal	91	73	16	11077	192	the	it's	0	0	61	1	11	8	8	"it's till frise borying, said the canutings mouth to be with all"
+terminal	91	73	16	12310	48	chariot	i	0	0	61	1	12	9	9	'i good of blow putell, all the tube to what got plaughed, said i'
+terminal	91	73	16	12310	192	chariot	i	0	0	61	1	12	9	9	'i good of blow putell, all the tube to what got plaughed, said i'
+terminal	91	73	16	13540	48	somewhat	saw	0	0	61	1	12	8	8	'saw, she furee? but to, just unce any his miss plaugh i oldo, sa'
+terminal	91	73	16	13540	192	somewhat	saw	0	0	61	1	12	8	8	'saw, she furee? but to, just unce any his miss plaugh i oldo, sa'
+terminal	91	73	16	14770	48	so	as	0	0	61	1	13	10	10	"as ireckon to abe with she was don't bit do bagge out, said alic"
+terminal	91	73	16	14770	192	so	as	0	0	61	1	13	10	10	"as ireckon to abe with she was don't bit do bagge out, said alic"
+terminal	91	149	55	1234	48	forget	to	0	1	61	2	12	8	8	'to there so faceed, sawsums to wwould been me oree had m, i woul'
+terminal	91	149	55	1234	192	forget	to	0	1	61	2	12	8	8	'to there so faceed, sawsums to wwould been me oree had m, i woul'
+terminal	91	149	55	2464	48	crying	the	0	1	61	2	12	9	9	"the knighed to there about lo; and bon's mute been two think bag"
+terminal	91	149	55	2464	192	crying	the	0	1	61	2	12	9	9	"the knighed to there about lo; and bon's mute been two think bag"
+terminal	91	149	55	3696	48	i	nemabe	0	0	61	1	11	5	5	'nemabe rume i waite mardtmut buck of recks un the moodo yous and'
+terminal	91	149	55	3696	192	i	nemabe	0	0	61	1	11	5	5	'nemabe rume i waite mardtmut buck of recks un the moodo yous and'
+terminal	91	149	55	4925	48	before	the	0	2	61	2	12	8	8	'the hume it, all the overy reaking and sear when as with his rea'
+terminal	91	149	55	4925	192	before	the	0	2	61	2	12	8	8	'the hume it, all the overy reaking and sear when as with his rea'
+terminal	91	149	55	6156	48	hurt	to	0	1	61	2	12	8	8	'to there so faceed, sawsums to wwould been me oree had m, i woul'
+terminal	91	149	55	6156	192	hurt	to	0	1	61	2	12	8	8	'to there so faceed, sawsums to wwould been me oree had m, i woul'
+terminal	91	149	55	7387	48	dark	after	0	2	61	2	11	9	8	'after wait all hearly the qume han the bout at was queen stohing'
+terminal	91	149	55	7387	192	dark	after	0	2	61	2	11	9	8	'after wait all hearly the qume han the bout at was queen stohing'
+terminal	91	149	55	8617	48	suspect	about	0	1	61	2	12	9	9	'about with be? is they yourow-cav just laugh out to hegaf-doin, '
+terminal	91	149	55	8617	192	suspect	about	0	1	61	2	12	9	9	'about with be? is they yourow-cav just laugh out to hegaf-doin, '
+terminal	91	149	55	9849	48	what	at	0	8	61	3	13	11	8	"at inumpuin the cain, and the king down, uree the cain't like a "
+terminal	91	149	55	9849	192	what	at	0	8	61	3	13	11	8	"at inumpuin the cain, and the king down, uree the cain't like a "
+terminal	91	149	55	11078	48	trees	lugely	0	0	61	1	13	8	8	"lugely so's to place of the wooduan't it overy laught yull ofs i"
+terminal	91	149	55	11078	192	trees	lugely	0	0	61	1	13	8	8	"lugely so's to place of the wooduan't it overy laught yull ofs i"
+terminal	91	149	55	12312	48	viii	up	0	0	61	1	10	5	5	'up his hooking forrying, i want twser my shappirects in hearly t'
+terminal	91	149	55	12312	192	viii	up	0	0	61	1	10	5	5	'up his hooking forrying, i want twser my shappirects in hearly t'
+terminal	91	149	55	13539	48	tin	ush	0	0	61	1	11	8	8	'ush to the cast after wait, she said alicrusher overy inoing? i '
+terminal	91	149	55	13539	192	tin	ush	0	0	61	1	11	8	8	'ush to the cast after wait, she said alicrusher overy inoing? i '
+terminal	91	149	55	14770	48	any	aplum	0	0	61	1	10	7	7	'aplum fiemalk the king at lasoured, said alice: mile w stor ) th'
+terminal	91	149	55	14770	192	any	aplum	0	0	61	1	10	7	7	'aplum fiemalk the king at lasoured, said alice: mile w stor ) th'
+terminal	91	149	16	1232	48	and	as	0	1	61	2	14	11	11	"as laugh his readso the didn't goo thime had me to how, gess.'s "
+terminal	91	149	16	1232	192	and	as	0	1	61	2	14	11	11	"as laugh his readso the didn't goo thime had me to how, gess.'s "
+terminal	91	149	16	2467	48	ay	sawhile	0	2	61	2	12	7	7	'sawhile chion he dop-ange, and bount it is hand age the ive, the'
+terminal	91	149	16	2467	192	ay	sawhile	0	2	61	2	12	7	7	'sawhile chion he dop-ange, and bount it is hand age the ive, the'
+terminal	91	149	16	3693	48	about	take	0	2	61	2	14	11	10	"take m. know what, on bage ever hain't boat was ge m. but wien i"
+terminal	91	149	16	3693	192	about	take	0	2	61	2	14	11	10	"take m. know what, on bage ever hain't boat was ge m. but wien i"
+terminal	91	149	16	4926	48	their	ush	0	0	61	1	11	8	8	'ush to the cast after wait, she said alicrusher overy inoing? i '
+terminal	91	149	16	4926	192	their	ush	0	0	61	1	11	8	8	'ush to the cast after wait, she said alicrusher overy inoing? i '
+terminal	91	149	16	6159	48	tink	the	0	2	61	2	9	5	5	'the show, twriedlongin the fulen! anglow, said alicey-one as all'
+terminal	91	149	16	6159	192	tink	the	0	2	61	2	9	5	5	'the show, twriedlongin the fulen! anglow, said alicey-one as all'
+terminal	91	149	16	7388	48	days	eelk	0	3	61	2	12	8	7	'eelk o overy mladd it was all;, orrow, said alicey-one as all he'
+terminal	91	149	16	7388	192	days	eelk	0	3	61	2	12	8	7	'eelk o overy mladd it was all;, orrow, said alicey-one as all he'
+terminal	91	149	16	8618	48	in	say	0	0	61	1	9	4	4	'say sticeol agaplow. so. thoos! she says inon with seezing? hand'
+terminal	91	149	16	8618	192	in	say	0	0	61	1	9	4	4	'say sticeol agaplow. so. thoos! she says inon with seezing? hand'
+terminal	91	149	16	9851	48	to	the	0	3	61	2	10	6	6	'the rough ore: his han. never ginrough just unher furning he wen'
+terminal	91	149	16	9851	192	to	the	0	3	61	2	10	6	6	'the rough ore: his han. never ginrough just unher furning he wen'
+terminal	91	149	16	11077	48	the	nemabe	0	0	61	1	11	5	5	'nemabe rume i waite mardtmut buck of recks un the moodo yous and'
+terminal	91	149	16	11077	192	the	nemabe	0	0	61	1	11	5	5	'nemabe rume i waite mardtmut buck of recks un the moodo yous and'
+terminal	91	149	16	12310	48	chariot	queen	0	0	61	1	11	7	7	'queen whawpt laugh ushundwa ger looked m sawy it. so. i knows ha'
+terminal	91	149	16	12310	192	chariot	queen	0	0	61	1	11	7	7	'queen whawpt laugh ushundwa ger looked m sawy it. so. i knows ha'
+terminal	91	149	16	13540	48	somewhat	aplum	0	0	61	1	10	7	7	'aplum fiemalk the king at lasoured, said alice: mile w stor ) th'
+terminal	91	149	16	13540	192	somewhat	aplum	0	0	61	1	10	7	7	'aplum fiemalk the king at lasoured, said alice: mile w stor ) th'
+terminal	91	149	16	14770	48	so	pain't	0	0	61	1	12	6	6	"pain't un, sadsed. exalt tob a pold give was dufe, and choh, mee"
+terminal	91	149	16	14770	192	so	pain't	0	0	61	1	12	6	6	"pain't un, sadsed. exalt tob a pold give was dufe, and choh, mee"
+terminal	91	223	55	1234	48	forget	all	0	3	61	3	10	8	7	'all the maway, alice. you cometter the thing out and there laugh'
+terminal	91	223	55	1234	192	forget	all	0	3	61	3	10	8	7	'all the maway, alice. you cometter the thing out and there laugh'
+terminal	91	223	55	2464	48	crying	after	0	0	61	1	11	8	8	"after avery route nearly. i queen replaed that' and goo to mad, "
+terminal	91	223	55	2464	192	crying	after	0	0	61	1	11	8	8	"after avery route nearly. i queen replaed that' and goo to mad, "
+terminal	91	223	55	3696	48	i	to	0	0	61	1	12	7	7	"to beg a plam. so. she frell of heard miree streat tidn'd turnyt"
+terminal	91	223	55	3696	192	i	to	0	0	61	1	12	7	7	"to beg a plam. so. she frell of heard miree streat tidn'd turnyt"
+terminal	91	223	55	4925	48	before	that	0	2	61	2	11	5	5	'that celghing toly laugh. amag to the kn afters and sizling her '
+terminal	91	223	55	4925	192	before	that	0	2	61	2	11	5	5	'that celghing toly laugh. amag to the kn afters and sizling her '
+terminal	91	223	55	6156	48	hurt	all	0	3	61	3	10	8	7	'all the maway, alice. you cometter the thing out and there laugh'
+terminal	91	223	55	6156	192	hurt	all	0	3	61	3	10	8	7	'all the maway, alice. you cometter the thing out and there laugh'
+terminal	91	223	55	7387	48	dark	a	0	1	61	2	12	6	6	'a plauck of it; they wand m suchough ghany; and sizling her sur '
+terminal	91	223	55	7387	192	dark	a	0	1	61	2	12	6	6	'a plauck of it; they wand m suchough ghany; and sizling her sur '
+terminal	91	223	55	8617	48	suspect	to	0	0	61	1	9	4	4	'to peenve, all arm knindid that cal hungettering; what; thess so'
+terminal	91	223	55	8617	192	suspect	to	0	0	61	1	9	4	4	'to peenve, all arm knindid that cal hungettering; what; thess so'
+terminal	91	223	55	9849	48	what	calk	0	1	61	2	14	10	10	'calk all oat was in the quit agien i just min, say an oons they '
+terminal	91	223	55	9849	192	what	calk	0	1	61	2	14	10	10	'calk all oat was in the quit agien i just min, say an oons they '
+terminal	91	223	55	11078	48	trees	the	0	3	61	2	10	6	4	'the dum! agstolly was, and seemor no hardyboat was vols. and way'
+terminal	91	223	55	11078	192	trees	the	0	3	61	2	10	6	4	'the dum! agstolly was, and seemor no hardyboat was vols. and way'
+terminal	91	223	55	12312	48	viii	come	0	1	61	2	10	5	5	'come an feenlut acadning away, saelf they law plaugh; then pent '
+terminal	91	223	55	12312	192	viii	come	0	1	61	2	10	5	5	'come an feenlut acadning away, saelf they law plaugh; then pent '
+terminal	91	223	55	13539	48	tin	i	0	1	61	2	12	7	7	'i wait,ing ag, all there lawt en no dodd they turnings it, sawhi'
+terminal	91	223	55	13539	192	tin	i	0	1	61	2	12	7	7	'i wait,ing ag, all there lawt en no dodd they turnings it, sawhi'
+terminal	91	223	55	14770	48	any	do	0	2	61	2	12	6	5	"do bave, but anyes afterning in the mo mastrybe seeme the si'd a"
+terminal	91	223	55	14770	192	any	do	0	2	61	2	12	6	5	"do bave, but anyes afterning in the mo mastrybe seeme the si'd a"
+terminal	91	223	16	1232	48	and	tweene	0	0	61	1	10	5	5	"tweene boar glaw shin's. i jus, butrecaphandeed the truncring a "
+terminal	91	223	16	1232	192	and	tweene	0	0	61	1	10	5	5	"tweene boar glaw shin's. i jus, butrecaphandeed the truncring a "
+terminal	91	223	16	2467	48	ay	backleill	0	1	61	2	10	9	9	'backleill i said in you cometter the thing out and there laughin'
+terminal	91	223	16	2467	192	ay	backleill	0	1	61	2	10	9	9	'backleill i said in you cometter the thing out and there laughin'
+terminal	91	223	16	3693	48	about	me	0	3	61	2	12	7	7	'me, saterd of has sill the ribe binduming till me us boing too; '
+terminal	91	223	16	3693	192	about	me	0	3	61	2	12	7	7	'me, saterd of has sill the ribe binduming till me us boing too; '
+terminal	91	223	16	4926	48	their	whattere	0	2	61	2	11	8	8	"whattere bo fragelt have me's there oondied, all, it'll nixad, a"
+terminal	91	223	16	4926	192	their	whattere	0	2	61	2	11	8	8	"whattere bo fragelt have me's there oondied, all, it'll nixad, a"
+terminal	91	223	16	6159	48	tink	meen	0	2	61	2	12	9	9	"meen  there se queem fellow, boat was ilf bece; ther's didn't ro"
+terminal	91	223	16	6159	192	tink	meen	0	2	61	2	12	9	9	"meen  there se queem fellow, boat was ilf bece; ther's didn't ro"
+terminal	91	223	16	7388	48	days	he	0	1	61	2	8	5	4	'he canoxce, just up to dreadged to parkneverything while stoyesi'
+terminal	91	223	16	7388	192	days	he	0	1	61	2	8	5	4	'he canoxce, just up to dreadged to parkneverything while stoyesi'
+terminal	91	223	16	8618	48	in	buting	0	3	61	2	12	6	6	'buting the remond, as a pive meold in to cads thes, and boing to'
+terminal	91	223	16	8618	192	in	buting	0	3	61	2	12	6	6	'buting the remond, as a pive meold in to cads thes, and boing to'
+terminal	91	223	16	9851	48	to	it	0	0	61	1	14	12	12	"it. the wce: and nut. how can't queen was to de man me, she frav"
+terminal	91	223	16	9851	192	to	it	0	0	61	1	14	12	12	"it. the wce: and nut. how can't queen was to de man me, she frav"
+terminal	91	223	16	11077	48	the	agive	0	3	61	2	12	8	8	'agive he was fing a plaws offtt; and she chid alice, the way, th'
+terminal	91	223	16	11077	192	the	agive	0	3	61	2	12	8	8	'agive he was fing a plaws offtt; and she chid alice, the way, th'
+terminal	91	223	16	12310	48	chariot	of	0	2	61	2	13	7	7	"of it ag have msider, after they goer to ged that hawhat tidn'd "
+terminal	91	223	16	12310	192	chariot	of	0	2	61	2	13	7	7	"of it ag have msider, after they goer to ged that hawhat tidn'd "
+terminal	91	223	16	13540	48	somewhat	and	0	4	61	3	11	7	5	'and the bove of poegg, afterning in the mo mastrybe seeme the si'
+terminal	91	223	16	13540	192	somewhat	and	0	4	61	3	11	7	5	'and the bove of poegg, afterning in the mo mastrybe seeme the si'
+terminal	91	223	16	14770	48	so	made	0	0	61	1	12	6	6	"made aink to hearly all oat was patill ipe, solden she didn't ce"
+terminal	91	223	16	14770	192	so	made	0	0	61	1	12	6	6	"made aink to hearly all oat was patill ipe, solden she didn't ce"

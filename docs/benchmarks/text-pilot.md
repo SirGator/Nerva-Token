@@ -2768,3 +2768,82 @@ geringfügig. Diese Probe bewertet Vorhersageverluste
 und lässt die freie Generierung mit der Mischung offen.
 
 [Validierungsraster und Testverluste](text-pilot-gutenberg-10240-mixture.tsv)
+
+### Export nach vollständigem Validierungsverlust
+
+`--best-validation-every=N` bewertet die gesamte
+Validierungsdatei zu Beginn, an absoluten Update-
+Vielfachen von `N` und am Laufende. Jede Vorhersage
+nach dem ersten Token des Buchs zählt einmal. Der
+Zustand wird wie beim vollständigen Dokumenttest
+alle 24 Vorhersagen zurückgesetzt. Bei Gleichstand
+bleibt der frühere Checkpoint ausgewählt.
+
+Jede Verbesserung veröffentlicht ein Verzeichnis
+`validation-UPDATE`. Es enthält `training.nt` für
+den Wiedereinstieg einschließlich Optimizerzustand
+und das feste Inferenzarchiv `model.nt`. Vor der
+Veröffentlichung prüft die CLI beim erneuten Laden
+Tokenizer und Validierungsverlust. Die Zeile
+`best_validation_update` identifiziert die Auswahl.
+Der Abschlussstand wird zusätzlich wie bisher als
+`training.nt` und `model.nt` ausgegeben.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --bin nerva-token
+for seed in 17 37 91; do
+  target/release/examples/train_text "$CORPUS/pg11.txt" "$CORPUS/pg514.txt" "$CORPUS/pg55.txt" \
+    "$CORPUS/bpe128-validation-10240-$seed" 10240 \
+    "--resume-from=$CORPUS/bpe128-matched-8192-$seed/training.nt" \
+    --best-validation-every=256 "--seed=$seed" --backbone-lr=0.001 --bpe-merges=128 --neurons=1306 \
+    "--train-extra=$CORPUS/pg12.txt" "--train-extra=$CORPUS/pg76.txt" \
+    "--test-extra=$CORPUS/pg16.txt" > "$CORPUS/bpe128-validation-10240-$seed.log"
+done
+python3 docs/benchmarks/tools/prose_validation_checkpoints.py \
+  "$CORPUS" target/release/examples/train_text docs/benchmarks \
+  --nerva-token target/release/nerva-token
+```
+
+Der Prosalauf prüft alle 256 Updates die vollständige
+Validierung, einschließlich des Startstands bei 8.192
+und des Abschlussstands bei 10.240. Die Auswertung
+vergleicht Start, Auswahl und Abschluss auf den
+beiden Testbüchern. Für den gewählten und terminalen
+Stand zieht sie je Prompt 96 Tokens bei Temperatur 0,8
+und vergleicht auf den bekannten 24 Testpositionen mit
+48 und 192 Promptzeichen die ersten 64 generierten
+Zeichen sowie das erste Wort. Das Trainingsarchiv bei
+Update 9.472 für Seed 17 wurde bis 9.480 fortgesetzt.
+Dort stimmte der Trainingsverlust mit dem
+ununterbrochenen Lauf bis zur ausgegebenen Präzision
+überein.
+
+| Stand | Updates | Validierung | Test |
+| --- | ---: | ---: | ---: |
+| Start | 8.192 | 2,058215 | 1,958908 |
+| Per Validierung gewählt | 9.728 | 2,024212 | 1,957583 |
+| Abschluss | 10.240 | 2,048839 | 1,956508 |
+
+Verluste sind Nats pro Zeichen, gemittelt über Seeds
+und Bücher innerhalb der jeweiligen Aufteilung.
+Die vollständige Validierung wählt bei allen drei
+Seeds Update 9.728. Gegenüber dem Abschlussstand
+ist der mittlere Testverlust rund 0,00108 Nats pro
+Zeichen höher. Der gewählte Stand liegt bei zwei
+Seeds auf den Testbüchern vorn. Seed 91 zieht den
+Mittelwert zugunsten des Abschlussstands. Die
+Trainings- und Inferenzarchive des Abschlussstands
+sind bei allen Seeds bytegleich mit den Exporten
+des ursprünglichen 10.240-Update-Laufs.
+
+[Verluste und Archivprüfsummen](text-pilot-gutenberg-validation-checkpoints-loss.tsv) ·
+[Auswahlverlauf](text-pilot-gutenberg-validation-checkpoints-trajectory.tsv)
+
+Bei beiden Promptlängen erzielt der ausgewählte Stand
+1/216 exakte Erstworttreffer und enthält 344/13.176
+wiederholte Zeichen-Vierergruppen. Der Abschlussstand
+erzielt 2/216 Erstworttreffer und enthält 329/13.176
+wiederholte Vierergruppen. Die kleine Stichprobe zeigt
+keinen Vorteil des ausgewählten Zwischenstands bei
+diesen zwei Messwerten der freien Generierung.
+[Einzelmessungen und Fortsetzungen](text-pilot-gutenberg-validation-checkpoints-generation.tsv)

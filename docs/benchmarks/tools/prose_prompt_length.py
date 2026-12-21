@@ -35,11 +35,16 @@ def prompts_for(books, cases):
 
 
 def sample(binary, corpus, prompts, lexicon, run, fits=None):
-    arm, seed, sample_seed = run
+    arm, seed, _ = run
     if fits is None:
         model, options = identity(corpus, run)
     else:
         model, options = fits / f"{arm}-{seed}.nt", ("--archived-readout",)
+    return sample_archive(binary, model, options, prompts, lexicon, run)
+
+
+def sample_archive(binary, model, options, prompts, lexicon, run):
+    _, _, sample_seed = run
     raw = subprocess.check_output(
         [binary, "generate-stream", model, "96", *options,
          f"--sample-seed={sample_seed}", "--temperature=0.8"],
