@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from prepare_gutenberg import BOOKS, SCALE_BOOKS, normalized_body
+from prepare_gutenberg import add_corpus_options, normalized_body
 
 
 def phrases(text, width):
@@ -14,13 +14,13 @@ def phrases(text, width):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--scale", action="store_true")
+    add_corpus_options(parser)
     parser.add_argument("--words", type=int, default=16)
     args = parser.parse_args()
     if args.words < 1:
         parser.error("--words must be positive")
 
-    entries = SCALE_BOOKS if args.scale else BOOKS
+    entries = args.books
     held_out = {}
     for book, split in entries:
         if split != "train":

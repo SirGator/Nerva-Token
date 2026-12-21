@@ -502,3 +502,44 @@ python3 examples/train_text/audit_gutenberg_splits.py "$CORPUS" --scale
 ```
 
 [Prüfergebnis je Buchpaar](text-pilot-gutenberg-scale-split-overlap.tsv)
+
+## Erweiterter Trainingskorpus
+
+Die erweiterte Zusammenstellung umfasst 26
+Trainingsbücher mit 22.417.414 normalisierten
+Zeichen. Das sind rund 4,63-mal so viele Zeichen
+wie im Korpus mit neun Trainingsbüchern. Hinzu
+kommen unter anderem Philosophie, Lyrik,
+Autobiografie, Schauerliteratur und frühe
+Science-Fiction. Die vorhandenen Validierungs-
+und Testdokumente behalten ihre Prüfsummen.
+Die 80 Buchpaare über Split-Grenzen hinweg
+enthalten keine identische normalisierte
+16-Wort-Folge.
+
+Die 17 zusätzlichen Rohdateien stammen aus dem
+[UK Mirror Service](https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/).
+Die Rohtexte verbleiben in der lokalen Messumgebung.
+Die Quellenliste von Project Gutenberg führt diesen
+[Spiegelserver](https://www.gutenberg.org/MIRRORS.ALL)
+und die [Nutzungsbedingungen](https://www.gutenberg.org/policy/license.html).
+
+Aus dem Token-Repository werden die vorhandenen
+zwölf Rohdateien in das erweiterte Korpusverzeichnis
+kopiert. Für die neuen Bücher lässt sich dieselbe
+Spiegelstruktur wie bei der Messung verwenden.
+
+```sh
+mirror=https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg
+mkdir -p "$EXPANDED"
+cp "$CORPUS"/*.raw "$EXPANDED/"
+for id in 2600 174 1400 1184 74 45 345 36 98 135 205 2376 2680 1497 3207 1232 5827; do
+  prefix=$(printf %s "${id%?}" | sed 's/./&\//g')
+  curl --fail --location "$mirror/$prefix$id/$id-0.txt" -o "$EXPANDED/pg$id.raw"
+done
+python3 examples/train_text/prepare_gutenberg.py "$EXPANDED" "$EXPANDED" --expanded
+python3 examples/train_text/audit_gutenberg_splits.py "$EXPANDED" --expanded
+```
+
+[Quellen-IDs und Prüfsummen](text-pilot-gutenberg-expanded-corpus.tsv) ·
+[Split-Prüfung](text-pilot-gutenberg-expanded-split-overlap.tsv)
