@@ -1456,3 +1456,29 @@ Update 1.024 überein. Das Modellarchiv umfasst
 Das Trainingsarchiv umfasst 295.057.580 Bytes und
 hat SHA-256
 `3d68c461da56915c08710c81620929d02e77284c444598a4dce6f29baa6de7f5`.
+
+## Gepaarte Medium-Fortsetzungen auf dem erweiterten Korpus
+
+Der abgeschlossene Vergleich verwendet Seed 17, die
+kalibrierte Transformer-Lernrate von 0,0003 und
+262.144 Trainingsübergänge pro Modell. Die
+Testverluste der wiederholten Transformer-Referenz
+stimmen mit dem ursprünglichen Lauf überein.
+
+| Modell | Testbuch 55 | Testbuch 16 | Exakte Erstwörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Medium | 6,551871 | 6,524676 | 1 / 24 | 39 / 1.464 |
+| Transformer | 6,680785 | 6,645605 | 0 / 24 | 979 / 1.464 |
+| Bigramm | 6,021248 | 6,101106 | – | – |
+
+Beide generativen Modelle lieferten 64 Greedy-Tokens
+pro Prompt. Die Wiederholungszahlen verwenden dieselben
+ersten 64 Zeichen. In diesem Lauf wiederholte der
+Transformer häufig sehr kurze Muster. NERVA wiederholte
+weniger, enthielt jedoch Wortentstellungen und
+Satzbrüche. Die Zahlen betreffen diesen Seed und diese
+Decoding-Einstellung. Die Referenz ist als
+Trainingsarchiv mit SHA-256
+`95bacb662cb6bad8b4541df0e6081484125733651390031399c2241a0bae4165`
+gespeichert.
+[Alle 48 Medium-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-512-paired-greedy.tsv)
