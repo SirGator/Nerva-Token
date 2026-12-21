@@ -9,7 +9,7 @@ use super::{SequenceModel, TokenModel};
 use crate::{
     AssociativeKeyProjection, AssociativeReadout, AttentionReadout, MultiScaleReadout,
     SequenceReport, TokenResult,
-    generation::greedy_from_logits,
+    generation::{extend_greedy, greedy_from_logits},
     memory::{
         ProjectedAssociation, associative_input, mix_associative_features, mix_features,
         score_prediction_suffix,
@@ -147,6 +147,57 @@ impl TokenModel {
             with_logits(model, plan, None, |forward| {
                 greedy_from_logits(prompt, count, forward)
             })
+        })
+    }
+
+    /// Generate one continuation per supplied suffix, in input order.
+    /// The common nonempty prefix runs once. Each branch inherits its memory
+    /// and noise position, then advances independently. An empty suffix starts
+    /// generation immediately after the prefix.
+    pub fn greedy_declarative_branches(
+        &mut self,
+        prefix: &[usize],
+        suffixes: &[Vec<usize>],
+        count: usize,
+        readout: impl Into<DeclarativeReadout>,
+    ) -> TokenResult<Vec<Vec<usize>>> {
+        if prefix.is_empty()
+            || prefix
+                .iter()
+                .chain(suffixes.iter().flatten())
+                .any(|&token| token >= self.vocab_size())
+        {
+            return Err("generation requires a nonempty prefix and vocabulary tokens".into());
+        }
+
+        self.with_declarative_plan(readout.into(), |model, plan| {
+            let mut shared = plan.session().map_err(|error| error.to_string())?;
+            let mut features = None;
+            for &token in prefix {
+                features = Some(
+                    shared.run(model.token_input(token)?).map_err(|error| error.to_string())?,
+                );
+            }
+            let prefix_logits = model.readout_logits(&features.ok_or("empty prefix")?)?;
+            let mut results = Vec::with_capacity(suffixes.len());
+            for suffix in suffixes {
+                let mut branch = shared.fork();
+                let mut forward = |token| {
+                    let features = branch
+                        .run(model.token_input(token)?)
+                        .map_err(|error| error.to_string())?;
+                    model.readout_logits(&features)
+                };
+                let mut logits = prefix_logits.clone();
+                for &token in suffix {
+                    logits = forward(token)?;
+                }
+                let mut tokens = prefix.to_vec();
+                tokens.extend_from_slice(suffix);
+                extend_greedy(&mut tokens, logits, count, forward)?;
+                results.push(tokens);
+            }
+            Ok(results)
         })
     }
 

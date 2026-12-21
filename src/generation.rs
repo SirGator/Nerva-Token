@@ -119,13 +119,23 @@ pub(crate) fn greedy_from_logits(
         forward(token)?;
     }
     let mut tokens = prompt.to_vec();
-    let mut logits = forward(last)?;
+    let logits = forward(last)?;
+    extend_greedy(&mut tokens, logits, count, forward)?;
+    Ok(tokens)
+}
+
+pub(crate) fn extend_greedy(
+    tokens: &mut Vec<usize>,
+    mut logits: Vec<f32>,
+    count: usize,
+    mut forward: impl FnMut(usize) -> TokenResult<Vec<f32>>,
+) -> TokenResult<()> {
     for _ in 0..count {
         let next = argmax(&logits);
         tokens.push(next);
         logits = forward(next)?;
     }
-    Ok(tokens)
+    Ok(())
 }
 
 /// Continues `prompt` with tokens drawn from the scaled distribution.

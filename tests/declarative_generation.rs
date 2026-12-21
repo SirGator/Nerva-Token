@@ -524,3 +524,39 @@ fn packed_declarative_contexts_match_serial_with_noisy_ragged_sequences() -> Tok
     assert_eq!(model.execution().noise_stream_state(), rng);
     Ok(())
 }
+
+#[test]
+fn branched_generation_matches_replayed_prompts_with_noise_and_memory() -> TokenResult<()> {
+    use nerva::core::stochastic::{AdditiveNoise, NoiseDistribution};
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams {
+        noise: Some(AdditiveNoise {
+            distribution: NoiseDistribution::Uniform,
+            deviation: 0.02,
+        }),
+        ..ContinuousParams::default()
+    })?;
+    model.forward(2)?;
+    let time = model.execution().state().time();
+    let noise = model.execution().noise_stream_state();
+    let prefix = [0, 3, 5];
+    let suffixes = vec![vec![2, 1], vec![], vec![4], vec![2, 1]];
+    let memory = MultiScaleReadout {
+        retentions: vec![0.2, 0.8],
+        mix: 0.6,
+    };
+    for count in [0, 8] {
+        let generated =
+            model.greedy_declarative_branches(&prefix, &suffixes, count, Some(memory.clone()))?;
+        for (suffix, output) in suffixes.iter().zip(generated) {
+            let prompt = [prefix.as_slice(), suffix.as_slice()].concat();
+            assert_eq!(output, model.greedy_declarative(&prompt, count, Some(memory.clone()))?);
+        }
+    }
+    assert!(model.greedy_declarative_branches(&prefix, &[vec![6]], 1, None).is_err());
+    assert!(model.greedy_declarative_branches(&[], &suffixes, 1, None).is_err());
+    assert_eq!(model.execution().state().time(), time);
+    assert_eq!(model.execution().noise_stream_state(), noise);
+    Ok(())
+}
