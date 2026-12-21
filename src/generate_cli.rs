@@ -3,11 +3,15 @@ use nerva_token::{
     load_exported_model, sample_space_boundary,
 };
 
-pub(super) fn run(mut args: impl Iterator<Item = String>) -> TokenResult<()> {
+pub(super) fn run(mut args: impl Iterator<Item = String>, stream: bool) -> TokenResult<()> {
     let path = args
         .next()
         .ok_or("generate requires an inference export path")?;
-    let prompt = args.next().ok_or("generate requires a prompt")?;
+    let prompt = if stream {
+        None
+    } else {
+        Some(args.next().ok_or("generate requires a prompt")?)
+    };
     let count = args
         .next()
         .ok_or("generate requires a token count")?
@@ -40,25 +44,37 @@ pub(super) fn run(mut args: impl Iterator<Item = String>) -> TokenResult<()> {
         (model, tokenizer, DeclarativeReadout::Backbone)
     };
 
-    if let Some(seed) = seed {
-        let continuation = sample_space_boundary(
-            &mut model,
-            &tokenizer,
-            &prompt,
-            count,
-            readout,
-            options,
-            &mut SplitMix64::new(seed),
-        )?;
-        println!("{prompt}{continuation}");
-    } else {
-        let tokens = tokenizer.encode(&prompt)?;
-        let generated = if archived {
-            model.greedy_declarative(&tokens, count, readout)?
+    let mut generate = |prompt: &str| -> TokenResult<String> {
+        if let Some(seed) = seed {
+            let continuation = sample_space_boundary(
+                &mut model,
+                &tokenizer,
+                prompt,
+                count,
+                readout.clone(),
+                options,
+                &mut SplitMix64::new(seed),
+            )?;
+            Ok(format!("{prompt}{continuation}"))
         } else {
-            greedy(&mut model, &tokens, count)?
-        };
-        println!("{}", tokenizer.decode(&generated)?);
+            let tokens = tokenizer.encode(prompt)?;
+            let generated = if archived {
+                model.greedy_declarative(&tokens, count, readout.clone())?
+            } else {
+                greedy(&mut model, &tokens, count)?
+            };
+            tokenizer.decode(&generated)
+        }
+    };
+    if let Some(prompt) = prompt {
+        println!("{}", generate(&prompt)?);
+    } else {
+        for (index, line) in std::io::stdin().lines().enumerate() {
+            let line = line?;
+            let result =
+                generate(&line).map_err(|error| format!("prompt line {}: {error}", index + 1))?;
+            println!("{result:?}");
+        }
     }
     Ok(())
 }

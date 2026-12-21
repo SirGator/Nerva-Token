@@ -4,7 +4,8 @@ use nerva_token::{
     DeclarativeReadout, ModelSize, MultiScaleReadout, SamplingOptions, SplitMix64, TokenModel,
     Tokenizer, export_declarative_model, export_model, greedy, sample_space_boundary,
 };
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
 #[test]
 fn generates_from_plain_and_declarative_exports() -> Result<(), Box<dyn std::error::Error>> {
@@ -72,6 +73,37 @@ fn generates_from_plain_and_declarative_exports() -> Result<(), Box<dyn std::err
         String::from_utf8(sampled.stdout)?,
         format!("the {continuation}\n")
     );
+    for (archive, options) in [(&plain, &[][..]), (&stored, &flags[..])] {
+        let mut stream = Command::new(env!("CARGO_BIN_EXE_nerva-token"))
+            .arg("generate-stream")
+            .arg(archive)
+            .arg("8")
+            .args(options)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let prompts = ["the ", "test", "the "];
+        let mut expected = String::new();
+        for prompt in prompts {
+            let single = Command::new(env!("CARGO_BIN_EXE_nerva-token"))
+                .arg("generate")
+                .arg(archive)
+                .args([prompt, "8"])
+                .args(options)
+                .output()?;
+            assert!(single.status.success(), "{:?}", single.stderr);
+            let text = String::from_utf8(single.stdout)?;
+            expected.push_str(&format!("{:?}\n", text.strip_suffix('\n').unwrap()));
+        }
+        stream
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(format!("{}\n", prompts.join("\n")).as_bytes())?;
+        let output = stream.wait_with_output()?;
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stdout)?, expected);
+    }
     assert!(
         !invoke(&stored, &["--archived-readout", "--temperature=0.8"])?
             .status

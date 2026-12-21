@@ -89,6 +89,34 @@ cargo run --release --features checkpoint -- generate model-with-context.nt \
   --temperature=0.8 --repetition-penalty=1.4
 ~~~
 
+`generate-stream` lädt ein Archiv einmal und liest je Zeile
+einen Prompt von stdin. Jede Ausgabe ist eine einzelne
+Rust-escaped Zeichenkette mit Prompt und Fortsetzung.
+Jede Anfrage startet mit frischem Zustand und demselben
+gegebenen Sampling-Seed. Leerzeichen am Promptende bleiben erhalten.
+
+~~~bash
+printf '%s\n' 'the door ' 'the river ' | \
+  cargo run --release --features checkpoint -- generate-stream model-with-context.nt \
+    64 --archived-readout --sample-seed=73 --temperature=0.8
+~~~
+
+Im Release-Build auf der CPU wurden je 20 Prosaprompts
+mit 32 neuen Tokens verarbeitet. Ausgewiesen ist der
+Median von drei Wiederholungen einschließlich Laden
+und Prozessstart. Der Einzelmodus startete je Prompt
+einen Prozess. Beide Modi lieferten dieselben Texte.
+
+| Archiv, Seed 17 | 20 Einzelaufrufe | Ein Stream |
+| --- | ---: | ---: |
+| Attention | 1.075,6 ms | 421,1 ms |
+| Delta-Gedächtnis | 1.092,4 ms | 429,0 ms |
+| Mehrskalen-Gedächtnis | 1.073,3 ms | 404,2 ms |
+
+Die Messung verwendet Sampling-Seed 73, Temperatur
+0,8 und Wiederholungsstrafe 1,4. Der Stream verarbeitet
+die Anfragen nacheinander.
+
 Die CLI trainiert auf dem eingebauten Demo-Korpus. Für eigene Daten stehen
 `save_training_file`, `load_training_file`, `export_model` und
 `load_exported_model` als Bibliotheks-API bereit.

@@ -69,7 +69,8 @@ fn main() -> TokenResult<()> {
             let (model, tokenizer) = nerva_token::load_exported_model(source)?;
             return nerva_token::export_model_with_quantized_synapses(&model, &tokenizer, target);
         }
-        Some("generate") => return generate_cli::run(args),
+        Some("generate") => return generate_cli::run(args, false),
+        Some("generate-stream") => return generate_cli::run(args, true),
         _ => {}
     }
 
