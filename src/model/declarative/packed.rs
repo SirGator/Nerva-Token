@@ -188,7 +188,11 @@ impl TokenModel {
         let prefix_readout = prefix_session
             .run(features)
             .map_err(|error| error.to_string())?;
-        let prefix_logits = model.readout_logits(&prefix_readout)?;
+        let prefix_logits = if count > 0 && suffixes.iter().any(Vec::is_empty) {
+            model.readout_logits(&prefix_readout)?
+        } else {
+            Vec::new()
+        };
         let replay = prefix_lane[0].continuous_replay_point()?;
 
         let mut results: Vec<_> = suffixes
@@ -222,14 +226,16 @@ impl TokenModel {
                 model.packed_wave(&mut lanes, tokens, backend.as_mut(), profile.as_deref_mut())?;
             position += 1;
             for (lane, row) in features.chunks_exact(model.width).enumerate().rev() {
-                let (_, steps, session, logits) = &mut active[lane];
+                let (index, steps, session, logits) = &mut active[lane];
                 let mixed = session
                     .run(row.to_vec())
                     .map_err(|error| error.to_string())?;
-                *logits = model.readout_logits(&mixed)?;
                 if *steps == position {
                     active.swap_remove(lane);
                     lanes.swap_remove(lane);
+                } else if position >= suffixes[*index].len() {
+                    // The next token is generated. Forced prompt tokens need only recurrent state.
+                    *logits = model.readout_logits(&mixed)?;
                 }
             }
         }
