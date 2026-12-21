@@ -380,3 +380,27 @@ parametergleichen Large-Transformer.
 [Vergleich pro Testbuch](text-pilot-gutenberg-scale-initialization-test.tsv) ·
 [Freie Small-Fortsetzungen](text-pilot-gutenberg-scale-initialization-generation.tsv) ·
 [Modell- und Checkpointprüfsummen](text-pilot-gutenberg-scale-initialization-artifacts.tsv)
+
+## Large bei längerer Fortsetzung
+
+Der CUDA-Lauf mit Seed 17 setzt den skaliert
+initialisierten Large-Checkpoint nach Update 4 fort.
+Er verwendet 20.002.992 trainierbare Koeffizienten,
+256 Kontexttokens und 256 Zielübergänge pro Update.
+Der Vergleichstransformer hat 20.002.816 Parameter
+und erhält dieselben Batch-Fenster ab Update 1.
+Die Lernraten des NERVA-Checkpoints betragen
+0,0001 für das Backbone und 0,002 für den Kopf.
+
+| Large-Checkpoint | Vollständiger Validierungsverlust in Nats pro Token |
+| --- | ---: |
+| 4 | 8,658158868 |
+| 32 | 9,881253120 |
+
+Der Verlust wächst auf demselben Validierungssplit
+um 1,223094252 Nats pro Token. Die ersten vier
+Updates hatten die Stabilität dieses Trainingslaufs
+also noch nicht gezeigt. Der Zwischenstand liefert
+einen Anlass für einen kontrollierten Vergleich mit
+niedrigeren Lernraten. Die Ursache des Anstiegs und
+der abschließende Transformer-Vergleich bleiben offen.
