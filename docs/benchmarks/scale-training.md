@@ -1148,3 +1148,45 @@ Testverlust belegt damit noch keine Verbesserung
 der freien Generierung.
 
 [Generierte Fortsetzungen von Medium auf dem erweiterten Korpus](text-pilot-gutenberg-expanded-medium-update-512-generation.tsv)
+
+## Kalibrierte Medium-Referenz auf dem erweiterten Korpus
+
+Der Transformer mit Lernrate 0,0003 wurde
+über dieselben 262.144 Trainingsübergänge
+trainiert wie NERVA Medium. Der gespeicherte
+NERVA-Export wurde als Referenz für die
+Testauswertung geladen.
+
+| Modell | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 6,551871 | 6,524676 |
+| Transformer, Lernrate 0,0003 | 6,680785 | 6,645605 |
+| Bigramm | 6,021248 | 6,101106 |
+
+Die kalibrierte Referenz schließt einen
+großen Teil des Abstands zur Referenz mit
+0,003. NERVA bleibt in Seed 17 auf beiden
+Testbüchern knapp vorn. Die Bigramm-
+Referenz erreicht weiterhin den niedrigsten
+Verlust.
+
+## Direkter Vergleich der Textausgabe
+
+`--compare-prompts=PFAD` liest eine Promptzeile
+pro Anfrage. Nach dem Transformer-Training
+erzeugt der Trainer für jeden Prompt genau 64
+Greedy-Tokens mit beiden Modellen. Er prüft
+vor dem Training, dass Prompt und Fortsetzung
+in das gemeinsame Auswertungsfenster passen.
+Ein Start mit `--reference-from` verwendet
+das gespeicherte NERVA-Modell und trainiert
+ausschließlich die Transformer-Referenz.
+
+Der erste Vergleich verwendet den finalen
+Small-Export bei Update 4.096, Seed 17,
+den erweiterten Korpus und dieselben 24
+zurückgehaltenen Prompts wie die
+Stichprobenauswertung. Beide Modelle
+erhalten dieselben Tokenfolgen. Der
+Lauf erzeugt eine Ausgabezeile pro
+Prompt mit beiden Fortsetzungen.

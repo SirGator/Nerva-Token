@@ -21,6 +21,7 @@ use transformer::Transformer;
 const CONTEXT: usize = 24;
 const BATCH: usize = 4;
 const COPY_WIDTH: usize = 4;
+const COMPARISON_CONTINUATION: usize = 64;
 const ALPHABET: &str = "abcdefghijklmnopqrstuvwxyz0123456789 .,;:!?'-()";
 
 fn normalize(text: &str) -> String {
@@ -502,12 +503,13 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--compare-prompts=PATH] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
     let mut compare = false;
     let mut transformer_rate = None;
+    let mut compare_prompts = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
     let mut tokenizer_from = None;
@@ -533,6 +535,8 @@ fn main() -> TokenResult<()> {
             seed = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--transformer-lr=") {
             transformer_rate = Some(value.parse::<f32>()?);
+        } else if let Some(path) = option.strip_prefix("--compare-prompts=") {
+            compare_prompts = Some(fs::read_to_string(path)?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
         } else if let Some(value) = option.strip_prefix("--bpe-merges=") {
@@ -579,6 +583,9 @@ fn main() -> TokenResult<()> {
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
+    }
+    if compare_prompts.is_some() && !compare {
+        return Err("--compare-prompts requires a Transformer run".into());
     }
     if let Some(rate) = transformer_rate
         && (!compare || !rate.is_finite() || rate <= 0.0)
@@ -660,9 +667,22 @@ fn main() -> TokenResult<()> {
     } else {
         Tokenizer::train_bpe(ALPHABET, training_documents, bpe_merges)?
     };
+    let eval_context = evaluation_context.unwrap_or(NonZeroUsize::new(CONTEXT).unwrap());
+    let generation_prompts = compare_prompts.as_deref().map(|source| -> TokenResult<_> {
+        let prompts = source.lines().map(|prompt| {
+            let tokens = tokenizer.encode(prompt)?;
+            if tokens.is_empty() || tokens.len().saturating_add(COMPARISON_CONTINUATION) > eval_context.get() {
+                return Err("comparison prompt and continuation must fit in the evaluation context".into());
+            }
+            Ok((prompt, tokens))
+        }).collect::<TokenResult<Vec<_>>>()?;
+        if prompts.is_empty() {
+            return Err("comparison needs at least one prompt".into());
+        }
+        Ok(prompts)
+    }).transpose()?;
     let validation_tokens = tokenizer.encode(&documents[0])?;
     let test_tokens = tokenizer.encode(&documents[1])?;
-    let eval_context = evaluation_context.unwrap_or(NonZeroUsize::new(CONTEXT).unwrap());
     if validation_tokens.len() <= eval_context.get() || test_tokens.len() <= eval_context.get() {
         return Err("validation and primary test documents need more tokens than the evaluation context".into());
     }
@@ -961,6 +981,19 @@ fn main() -> TokenResult<()> {
             } else {
                 println!("{result} bigram={bigram:.9}");
             }
+        }
+    }
+    if let Some((prompts, transformer)) = generation_prompts.zip(reference.as_ref()) {
+        for (index, (prompt, tokens)) in prompts.iter().enumerate() {
+            let nerva = model.greedy_declarative(tokens, COMPARISON_CONTINUATION, None)?;
+            let baseline = transformer.greedy(tokens, COMPARISON_CONTINUATION, eval_context.get())?;
+            println!(
+                "comparison_prompt={} prompt={:?} nerva={:?} transformer={:?}",
+                index + 1,
+                prompt,
+                tokenizer.decode(&nerva[tokens.len()..])?,
+                tokenizer.decode(&baseline[tokens.len()..])?,
+            );
         }
     }
     if reference_from.is_some() {
