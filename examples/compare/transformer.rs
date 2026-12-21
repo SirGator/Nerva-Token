@@ -102,6 +102,67 @@ impl Transformer {
         })
     }
 
+    #[cfg(feature = "checkpoint")]
+    #[allow(
+        dead_code,
+        reason = "checkpoint serialization is used by the text trainer"
+    )]
+    pub(super) fn checkpoint_parts(&self) -> (&[f32], &AdamW) {
+        (self.weights.values(), &self.optimizer)
+    }
+
+    #[cfg(feature = "checkpoint")]
+    #[allow(dead_code, reason = "checkpoint loading is used by the text trainer")]
+    pub(super) fn from_checkpoint(
+        width: usize,
+        feed_forward: usize,
+        vocabulary: usize,
+        values: Vec<f32>,
+        optimizer: AdamW,
+    ) -> TokenResult<Self> {
+        let layout = Layout::new(width, feed_forward, vocabulary);
+        let shape = layout.bias.end + 3;
+        let steps = optimizer.steps();
+        let moments = if steps == 0 { 0 } else { shape };
+        AdamW::new(
+            optimizer.learning_rate,
+            optimizer.beta1,
+            optimizer.beta2,
+            optimizer.epsilon,
+            optimizer.weight_decay,
+        )?;
+        if values.len() != shape
+            || values.iter().any(|value| !value.is_finite())
+            || optimizer.first_moments().len() != moments
+            || optimizer.second_moments().len() != moments
+            || optimizer.parameter_updates().len() != moments
+            || !optimizer.moment_synapse_ids().is_empty()
+            || optimizer
+                .first_moments()
+                .iter()
+                .any(|value| !value.is_finite())
+            || optimizer
+                .second_moments()
+                .iter()
+                .any(|value| !value.is_finite() || *value < 0.0)
+            || optimizer
+                .parameter_updates()
+                .iter()
+                .any(|&count| count != steps)
+        {
+            return Err("invalid Transformer checkpoint parameter or optimizer state".into());
+        }
+        Ok(Self {
+            width,
+            feed_forward,
+            vocabulary,
+            weights: ParameterBuffers::from_values(values, layout.bias.end),
+            layout,
+            optimizer,
+            unit_scale: vec![1.0; width],
+        })
+    }
+
     pub fn train(&mut self, data: &[Vec<usize>]) -> TokenResult<f64> {
         self.train_suffix(data, 0)
     }

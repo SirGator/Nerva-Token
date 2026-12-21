@@ -16,6 +16,9 @@ mod context_swap;
 #[path = "train_text/profile_cuda.rs"]
 mod profile_cuda;
 
+#[path = "train_text/transformer_checkpoint.rs"]
+mod transformer_checkpoint;
+
 use transformer::Transformer;
 
 const CONTEXT: usize = 24;
@@ -503,12 +506,14 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--compare-prompts=PATH] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
     let mut compare = false;
     let mut transformer_rate = None;
+    let mut transformer_resume = None;
+    let mut transformer_checkpoint = None;
     let mut compare_prompts = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
@@ -535,6 +540,11 @@ fn main() -> TokenResult<()> {
             seed = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--transformer-lr=") {
             transformer_rate = Some(value.parse::<f32>()?);
+        } else if let Some(path) = option.strip_prefix("--transformer-checkpoint=") {
+            transformer_checkpoint = Some(PathBuf::from(path));
+        } else if let Some(path) = option.strip_prefix("--transformer-resume-from=") {
+            transformer_resume = Some(PathBuf::from(path));
+            compare = true;
         } else if let Some(path) = option.strip_prefix("--compare-prompts=") {
             compare_prompts = Some(fs::read_to_string(path)?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
@@ -583,6 +593,9 @@ fn main() -> TokenResult<()> {
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
+    }
+    if transformer_checkpoint.is_some() && !compare {
+        return Err("--transformer-checkpoint requires a Transformer run".into());
     }
     if compare_prompts.is_some() && !compare {
         return Err("--compare-prompts requires a Transformer run".into());
@@ -849,12 +862,45 @@ fn main() -> TokenResult<()> {
     };
     let fixed = Transformer::parameters(width, 0, vocabulary);
     let hidden = ((coefficients.saturating_sub(fixed) + width) / (2 * width)).max(1);
-    let mut reference = compare
-        .then(|| match transformer_rate {
-            Some(rate) => Transformer::with_learning_rate(width, hidden, vocabulary, seed, rate),
-            None => Transformer::new(width, hidden, vocabulary, seed),
+    let reference_identity = (transformer_resume.is_some() || transformer_checkpoint.is_some())
+        .then(|| {
+            transformer_checkpoint::Identity::new(
+                seed,
+                [width, hidden, vocabulary],
+                sampled_context,
+                batch_size,
+                &tokenizer,
+                &train_tokens,
+            )
         })
         .transpose()?;
+    let mut reference = compare
+        .then(|| {
+            if let Some(path) = &transformer_resume {
+                let identity = reference_identity
+                    .as_ref()
+                    .ok_or("missing Transformer training identity")?;
+                identity.load(path, transformer_rate.unwrap_or(0.003))
+            } else if let Some(rate) = transformer_rate {
+                Transformer::with_learning_rate(width, hidden, vocabulary, seed, rate)
+            } else {
+                Transformer::new(width, hidden, vocabulary, seed)
+            }
+        })
+        .transpose()?;
+    let reference_updates = reference
+        .as_ref()
+        .map(|model| usize::try_from(model.checkpoint_parts().1.steps()))
+        .transpose()?
+        .unwrap_or(0);
+    if transformer_resume.is_some() {
+        if reference_updates >= updates.get() {
+            return Err(
+                "target updates must exceed the Transformer checkpoint's completed updates".into(),
+            );
+        }
+        println!("transformer_resumed_after_update={reference_updates}");
+    }
     if let Some(transformer) = &reference {
         println!("transformer_lr={}", transformer_rate.unwrap_or(0.003));
         println!(
@@ -870,16 +916,17 @@ fn main() -> TokenResult<()> {
     let mut rng = SplitMix64::new(29);
     let mut nerva_time = std::time::Duration::ZERO;
     let mut transformer_time = std::time::Duration::ZERO;
-    let first_update = if reference.is_some() {
-        1
-    } else {
-        for _ in 0..completed_updates {
-            for _ in 0..batch_size {
-                rng.next_u64();
-            }
-        }
-        completed_updates + 1
+    let previous_updates = match (reference_from.is_some(), reference.is_some()) {
+        (true, _) => reference_updates,
+        (false, true) => completed_updates.min(reference_updates),
+        (false, false) => completed_updates,
     };
+    for _ in 0..previous_updates {
+        for _ in 0..batch_size {
+            rng.next_u64();
+        }
+    }
+    let first_update = previous_updates + 1;
     for update in first_update..=updates.get() {
         let batch: Vec<_> = (0..batch_size)
             .map(|_| {
@@ -909,7 +956,9 @@ fn main() -> TokenResult<()> {
                 selection.observe(&mut model, &tokenizer, &output, update)?;
             }
         }
-        if let Some(transformer) = &mut reference {
+        if update > reference_updates
+            && let Some(transformer) = &mut reference
+        {
             let start = Instant::now();
             transformer.train(&batch)?;
             transformer_time += start.elapsed();
@@ -925,6 +974,13 @@ fn main() -> TokenResult<()> {
                 transformer.evaluate(&validation_windows)?.0
             );
         }
+    }
+    if let Some(path) = &transformer_checkpoint {
+        let identity = reference_identity
+            .as_ref()
+            .ok_or("missing Transformer training identity")?;
+        identity.save(reference.as_ref().ok_or("missing Transformer model")?, path)?;
+        println!("transformer_checkpoint={path:?}");
     }
     if let Some((update, loss)) = best_validation.and_then(|selection| selection.best) {
         println!("best_validation_update={update} loss={loss:.9}");

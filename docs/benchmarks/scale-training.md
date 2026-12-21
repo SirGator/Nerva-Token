@@ -579,6 +579,22 @@ for context in 256 8192; do
 done
 ```
 
+## Transformer-Vergleich fortsetzen
+
+Bei einem Vergleich speichert `--transformer-checkpoint=PATH` nach dem
+letzten Update Gewichte, AdamW-Zustand und Trainingskonfiguration der
+Referenz. `--transformer-resume-from=PATH` aktiviert den Vergleich und
+setzt die Referenz aus dem Archiv fort. Gib dabei das neue Gesamtziel für
+die Update-Anzahl sowie dieselbe Lernrate, dieselben Trainingsdokumente
+und dasselbe Vokabular an. Verwende für den fortgesetzten Lauf denselben
+Trainer-Build und für das nächste Archiv einen freien Pfad.
+
+Mit `--resume-from` können beide Modelle gemeinsam fortgesetzt werden.
+Jedes Modell verarbeitet nur die noch fehlenden Updates. Die Fensterfolge
+bleibt pro Update für beide Modelle gleich. Mit `--reference-from` kann
+auch allein die Transformer-Referenz weitertrainiert werden. Die
+ausgegebenen Trainingszeiten beziehen sich auf den jeweiligen Aufruf.
+
 ## Generierung und Testverlust neuerer Checkpoints
 
 Die exportierten Checkpoints von Medium nach 128
