@@ -1206,3 +1206,19 @@ Stichprobenauswertung. Beide Modelle
 erhalten dieselben Tokenfolgen. Der
 Lauf erzeugt eine Ausgabezeile pro
 Prompt mit beiden Fortsetzungen.
+
+Der Bericht prüft die vollständige Ausgabe gegen die
+24 festgelegten Prompts aus den beiden Testbüchern
+und speichert beide Texte je Prompt.
+
+```sh
+python3 -B docs/benchmarks/tools/prose_paired_greedy.py \
+  "$CORPUS" docs/benchmarks "$RUN/run.log" "$RUN/paired-greedy.tsv"
+```
+
+Die Kennzahlen zur Wiederholung und zum Wortschatz
+verwenden je 64 Zeichen, da 64 BPE-Tokens je nach
+Modell unterschiedlich lange Texte ergeben.
+Erstworttreffer und Wiederholungsraten beschreiben
+Teilmerkmale der Ausgabe. Verständlichkeit und
+Zusammenhang erfordern eine Bewertung der Texte.

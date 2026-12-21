@@ -17,9 +17,9 @@ from prose_update_budget import SAMPLE_SEEDS, SEEDS, check, write_table
 HORIZONS = (64, 256)
 
 
-def corpus_for(corpus, reports):
+def corpus_for(corpus, reports, manifest="text-pilot-gutenberg-corpus.tsv"):
     books = {}
-    with (reports / "text-pilot-gutenberg-corpus.tsv").open() as stream:
+    with (reports / manifest).open() as stream:
         for record in csv.DictReader(stream, delimiter="\t"):
             book = record["ebook"]
             raw = (corpus / f"pg{book}.txt").read_bytes()
