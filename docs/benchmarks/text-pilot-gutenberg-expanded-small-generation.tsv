@@ -1,0 +1,73 @@
+arm	seed	sample_seed	ebook	target_offset	prompt_characters	target_word	first_word	exact_match	repeated_4grams	total_4grams	max_4gram_count	complete_words	known_words	unique_known_words	continuation_prefix
+small-expanded-update-512	17	73	55	1234	48	forget	and	0	2	61	2	11	8	8	'and the disfori solusing and eyes! she was ance, said he went ba'
+small-expanded-update-512	17	73	55	2464	48	crying	thought	0	0	61	1	9	5	4	"thought. is's overs attracttlabor sprettyes. what's the cary for"
+small-expanded-update-512	17	73	55	3696	48	i	among	0	4	61	3	11	10	8	'among the misfortunes of the cen took, that by the place where c'
+small-expanded-update-512	17	73	55	4925	48	before	what	0	2	61	2	12	12	11	'what love in the officers who felt the wall with a long species '
+small-expanded-update-512	17	73	55	6156	48	hurt	a	0	1	61	2	11	10	9	'a little silently are still to be large excellency to have me re'
+small-expanded-update-512	17	73	55	7387	48	dark	and	0	0	61	1	10	6	6	"and all dised tyer, dining his bewilwhale? oh, don't gottouth in"
+small-expanded-update-512	17	73	55	8617	48	suspect	tomor	0	0	61	1	11	10	10	'tomor who exist, be laus gazing in our little nor look that sigh'
+small-expanded-update-512	17	73	55	9849	48	what	another	0	0	61	1	12	12	12	'another to look with city. . at men. n those who are you not onl'
+small-expanded-update-512	17	73	55	11078	48	trees	this	0	0	61	1	12	11	11	'this poor fellow; a conth, that me long as well make them, an im'
+small-expanded-update-512	17	73	55	12312	48	viii	are	0	2	61	2	11	9	8	'are at nothing clear, a sridens. at the other sidome does not to'
+small-expanded-update-512	17	73	55	13539	48	tin	thousand	0	1	61	2	10	8	8	'thousand franzean in y those from him. one petean, moss, and the'
+small-expanded-update-512	17	73	55	14770	48	any	turning	0	0	61	1	10	8	8	'turning a wusen. poor next cases behind him.oldiers on the costh'
+small-expanded-update-512	17	73	16	1232	48	and	after	0	0	61	1	10	7	7	'after stretched your suffill is naro, diary, an elean old him; n'
+small-expanded-update-512	17	73	16	2467	48	ay	away	0	2	61	2	10	9	9	'away way most manner, death, and he then wanti ways of stirritat'
+small-expanded-update-512	17	73	16	3693	48	about	another	0	0	61	1	10	9	9	"another as soon a fruleis'pets. the older  away from soldiers. a"
+small-expanded-update-512	17	73	16	4926	48	their	also	0	2	61	2	12	10	9	"also an endant the car. and twit ain't on the everybody, my dear"
+small-expanded-update-512	17	73	16	6159	48	tink	among	0	0	61	1	9	6	6	"among the mustian? said oh, ..! monte criyourself, did you don't"
+small-expanded-update-512	17	73	16	7388	48	days	all	0	5	61	2	13	12	11	"all even to your time to thing think say? don't godo you a poleo"
+small-expanded-update-512	17	73	16	8618	48	in	they	0	3	61	2	11	9	8	'they tell the pain, and sther, but as according to hims the prin'
+small-expanded-update-512	17	73	16	9851	48	to	this	0	4	61	2	12	10	9	'this as an ubject of the month! he point things. it wass of thei'
+small-expanded-update-512	17	73	16	11077	48	the	tolerule	0	0	61	1	9	7	7	"tolerule of it ain't mrs. domealtythey is itutional difference. "
+small-expanded-update-512	17	73	16	12310	48	chariot	soruen	0	0	61	1	11	10	10	'soruen had no gratush me it was an important my dear fellow, but'
+small-expanded-update-512	17	73	16	13540	48	somewhat	moon	0	2	61	2	11	11	11	'moon a sounding over the nature done look those who was ing them'
+small-expanded-update-512	17	73	16	14770	48	so	terrors	0	0	61	1	11	10	10	'terrors. yet well as know mr. miss down in orderified anne at ex'
+small-expanded-update-512	17	149	55	1234	48	forget	as	0	0	61	1	14	11	11	'as tell a dorge is when i know any paris thus ss of the solemne '
+small-expanded-update-512	17	149	55	2464	48	crying	there	0	1	61	2	10	9	9	'there i thought, if have foreither it not never be student appro'
+small-expanded-update-512	17	149	55	3696	48	i	at	0	1	61	2	11	9	9	"at the land her husband's louisence conquiss of a sorter them. r"
+small-expanded-update-512	17	149	55	4925	48	before	the	0	0	61	1	11	9	9	'the regiments. iged priets and views stood to were, we give en t'
+small-expanded-update-512	17	149	55	6156	48	hurt	to	0	3	61	2	11	11	10	'to be strength, from idea, immediately-one to be now in wore sai'
+small-expanded-update-512	17	149	55	7387	48	dark	an	0	1	61	2	11	11	11	'an warp. our subject. once that will doing along, give me those '
+small-expanded-update-512	17	149	55	8617	48	suspect	an	0	0	61	1	7	3	3	'an people! bour chyuceasmodidone in the blesses, soked inhabitan'
+small-expanded-update-512	17	149	55	9849	48	what	that	0	1	61	2	10	8	7	'that to their proprice of mysteries of sth, publications for me.'
+small-expanded-update-512	17	149	55	11078	48	trees	to	0	2	61	2	12	9	8	'to the lin-tyment, and or the ways. forgo again he kisions. not '
+small-expanded-update-512	17	149	55	12312	48	viii	and	0	3	61	2	10	9	9	'and great d it the followinging up a collection, no, not knowing'
+small-expanded-update-512	17	149	55	13539	48	tin	and	0	3	61	2	10	9	9	'and den, goveris to their mad and leaving anything of the earnes'
+small-expanded-update-512	17	149	55	14770	48	any	ffeseekly	0	2	61	2	10	8	7	'ffeseekly off, to the heet-sudderen, and me the left having been'
+small-expanded-update-512	17	149	16	1232	48	and	to	0	3	61	3	11	11	10	'to the crowd, never time where if the persons are saying then, e'
+small-expanded-update-512	17	149	16	2467	48	ay	an	0	0	61	1	11	9	9	'an choended off the ceas amount of honors, indeed! when i give t'
+small-expanded-update-512	17	149	16	3693	48	about	a	0	0	61	1	9	6	6	'a sle, stood opening beneath the opporter on. dukepar come bellj'
+small-expanded-update-512	17	149	16	4926	48	their	tit	0	2	61	2	11	9	8	'tit of face. in the princesster reve, the law again. he was neve'
+small-expanded-update-512	17	149	16	6159	48	tink	at	0	1	61	2	11	10	10	"at the paper? said prince andion; and yet i couldn't selection w"
+small-expanded-update-512	17	149	16	7388	48	days	mink	0	1	61	2	12	11	11	'mink from one left on grating. there is it up and down lever. th'
+small-expanded-update-512	17	149	16	8618	48	in	an	0	0	61	1	12	12	12	'an lips. and so again! continued to do what he please down at th'
+small-expanded-update-512	17	149	16	9851	48	to	a	0	1	61	2	12	11	11	'a doubt to brand arms by a dilate. since the hadow them for retu'
+small-expanded-update-512	17	149	16	11077	48	the	take	0	0	61	1	12	9	9	"take the sea ov. prince and my rein wantix, may be unle's mightt"
+small-expanded-update-512	17	149	16	12310	48	chariot	fire	0	0	61	1	10	9	9	'fire, and when there it down tell my journal sweepine who desire'
+small-expanded-update-512	17	149	16	13540	48	somewhat		0	0	61	1	11	7	7	" ahole fordifferent. to a mans with me'll get herself, putlyn'tm"
+small-expanded-update-512	17	149	16	14770	48	so	true	0	0	61	1	14	13	13	'true, would you only kind in serve as i did a very forme de out,'
+small-expanded-update-512	17	223	55	1234	48	forget	almost	0	0	61	1	10	8	8	'almost go away froms; and issed its necessary for me, when twend'
+small-expanded-update-512	17	223	55	2464	48	crying	agame	0	0	61	1	9	9	9	'agame de , are not known what could. well, then, glanced straigh'
+small-expanded-update-512	17	223	55	3696	48	i	appoldiershim	0	6	61	2	12	11	8	'appoldiershim as he had offer and he took the ko. and then had f'
+small-expanded-update-512	17	223	55	4925	48	before	anne	0	5	61	2	12	9	7	'anne! thouise by her, tien horse it at the balls, iting at the h'
+small-expanded-update-512	17	223	55	6156	48	hurt	why	0	0	61	1	10	8	8	'why waited wards her mination for, who at dexechanble in the cas'
+small-expanded-update-512	17	223	55	7387	48	dark	some	0	1	61	2	11	8	8	'some on the floor imaging inplently slippes there, who get to p '
+small-expanded-update-512	17	223	55	8617	48	suspect	their	0	0	61	1	11	7	7	'their ment one who hair sov that desigched her lips aelm, cloth.'
+small-expanded-update-512	17	223	55	9849	48	what	apped	0	0	61	1	12	10	10	'apped madared to us, somit that as kindly. no one out with his e'
+small-expanded-update-512	17	223	55	11078	48	trees	agatay	0	0	61	1	12	10	10	'agatay comporture, but no more i am never pai, who us. sit was t'
+small-expanded-update-512	17	223	55	12312	48	viii	as	0	0	61	1	13	11	10	'as a rive bone in the satisfact, and only not a minute that es, '
+small-expanded-update-512	17	223	55	13539	48	tin	the	0	1	61	2	10	9	9	'the same way where we of his excellent cemodit the bunch between'
+small-expanded-update-512	17	223	55	14770	48	any	there	0	0	61	1	10	9	9	'there, proaching  time of our only life, you let its many flower'
+small-expanded-update-512	17	223	16	1232	48	and	a	0	0	61	1	12	9	8	'a clikis marsackleation. but if i have i steing the name is of a'
+small-expanded-update-512	17	223	16	2467	48	ay	about	0	0	61	1	13	12	12	"about it. and she deposit ain't into the bed, that his dece's st"
+small-expanded-update-512	17	223	16	3693	48	about	what	0	0	61	1	11	10	10	'what kind from one s, and shin ad you sid great morteduceted sic'
+small-expanded-update-512	17	223	16	4926	48	their	my	0	1	61	2	11	10	10	'my heart never be parents, bked, my life was the in heavens were'
+small-expanded-update-512	17	223	16	6159	48	tink	trimmirritsolution	0	0	61	1	9	8	8	'trimmirritsolution of the most frigue we know my matter and smar'
+small-expanded-update-512	17	223	16	7388	48	days	she	0	0	61	1	10	9	9	'she had m. yes, matter, go the sidozitness as away from cunderst'
+small-expanded-update-512	17	223	16	8618	48	in	this	0	0	61	1	9	7	7	'this tremble , i have relost, but do the authoralmorning. her si'
+small-expanded-update-512	17	223	16	9851	48	to	will	0	2	61	2	10	8	8	"will be th. und, pkes ashamase that because her husband's hersel"
+small-expanded-update-512	17	223	16	11077	48	the	this	0	1	61	2	11	7	7	'this putes in the ation of fourteenmen was writting st them out,'
+small-expanded-update-512	17	223	16	12310	48	chariot	cament	0	1	61	2	12	9	8	'cament of the holyns of so, as i have by demandate vlas he would'
+small-expanded-update-512	17	223	16	13540	48	somewhat	came	0	0	61	1	10	7	7	'came again.e of youth nevertheless lanc? was freousor-ied by tha'
+small-expanded-update-512	17	223	16	14770	48	so	as	0	2	61	2	10	8	7	"as the enemy. whatreally didn't twiceased against the rest as pi"

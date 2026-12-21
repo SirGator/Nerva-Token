@@ -600,3 +600,34 @@ Checkpoints liegen auf beiden Testbüchern über
 der Bigramm-Referenz.
 
 [Generierte Fortsetzungen und Einzelmessungen](text-pilot-gutenberg-medium-large-checkpoints-generation.tsv)
+
+## Small auf dem erweiterten Korpus
+
+Der Lauf mit Seed 17 und 994.464 Koeffizienten
+verarbeitete 262.144 Trainingsübergänge in 512 Updates.
+Er behielt den zuvor trainierten BPE-Tokenizer bei.
+Er kodiert 5.710.856 Trainingstokens im erweiterten
+Korpus. Der Transformer mit 994.384 Parametern
+erhielt dieselben Fenster. Der frühere Small-Lauf
+begann auf CUDA und setzte ab Update 128 auf CPU
+fort. Der erweiterte Lauf lief vollständig auf CPU.
+
+| Korpus und Modell | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: |
+| Bisherig, NERVA | 6,282474 | 6,339173 |
+| Erweitert, NERVA | 6,184741 | 6,238157 |
+| Erweitert, Transformer | 6,337574 | 6,340547 |
+| Erweitert, Bigramm | 6,021248 | 6,101106 |
+
+NERVA erzielte auf beiden Büchern geringere Verluste
+als der parametergleiche Transformer. Die
+Bigramm-Referenz profitierte ebenfalls vom
+erweiterten Korpus und erzielte die niedrigsten
+Verluste. Die Generierung traf auf derselben
+Promptstichprobe wie zuvor 0 von 72 erwarteten
+Erstwörtern. Die Zahl wiederholter Zeichen-
+Vierergruppen sank von 81 auf 75 je 4.392.
+Das bessere Testergebnis liefert damit bislang
+keinen Beleg für verständlichere Fortsetzungen.
+
+[Generierte Fortsetzungen auf dem erweiterten Korpus](text-pilot-gutenberg-expanded-small-generation.tsv)
