@@ -1776,3 +1776,40 @@ und dem projizierten assoziativen Speicher.
 Damit lässt sich prüfen, ob sich die Verluste
 durch Nachtraining des Readouts verbessern,
 wenn der trainierte Backbone erhalten bleibt.
+
+## Ergebnis mit eingefrorenem Small-Backbone
+
+Alle drei Readout-Arme schlossen 128 Updates mit
+demselben Vorhersagebudget ab. Die Prüfung nach
+erneutem Laden der Exporte bestätigte die
+Auswertung jedes Arms.
+
+| Readout-Nachtraining | Validierung | Buch 55 | Buch 16 |
+| --- | ---: | ---: | ---: |
+| Ausgangscheckpoint bei Update 8.320 | 5,556467 | 5,434315 | 5,506953 |
+| Fester Backbone, Mischanteil null | 5,581489 | 5,454235 | 5,529481 |
+| Fester Backbone, Mehrskalen-Gedächtnis | 5,562018 | 5,442559 | 5,508611 |
+| Fester Backbone, projizierter assoziativer Speicher | 5,565320 | 5,442582 | 5,512686 |
+
+Beide Speicherarme verbesserten den Testverlust
+gegenüber der Nullmix-Kontrolle. Mehrskalen-
+Gedächtnis blieb auf Buch 16 rund 0,00166 Nats
+pro Token hinter dem Ausgangscheckpoint. Der
+Ausgangscheckpoint erzielte wieder auf allen drei
+Dokumenten den niedrigsten Verlust. Die
+Verluste der zwei nachtrainierten Speicherarme
+lagen mit festem Backbone näher am
+Ausgangscheckpoint als die jeweiligen
+Nachtrainingsergebnisse mit gemeinsam
+trainiertem Backbone, soweit dieselbe Speicherart
+in beiden Proben enthalten war.
+
+Die Grenzprobe ergab bei beiden Speicherarmen
+einen kleinen Verlustvorteil bei 256 gegenüber
+16 Historientokens. Bei 2.048 Tokens änderten
+sich die Werte der beiden Speicherarme
+gegenüber 256 um höchstens 0,000000059 Nats
+pro Token. Die Auswertung mit abgeschaltetem
+Readout ergab ab 16 Tokens dieselben Verluste
+bis 2.048.
+[Verluste, Grenzwerte und Modellprüfsummen](text-pilot-gutenberg-expanded-small-frozen-readouts-8320.tsv)
