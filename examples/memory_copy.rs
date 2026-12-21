@@ -7,7 +7,10 @@ use nerva::{
     framework::mechanism::PlanSpec,
     training::Sgd,
 };
-use nerva_token::{ModelSize, MultiScaleReadout, TokenModel, TokenResult};
+use nerva_token::{
+    AssociativeReadout, AssociativeWriteRule, ModelSize, MultiScaleReadout, SequenceReport,
+    TokenModel, TokenResult,
+};
 use std::{collections::BTreeMap, hint::black_box, num::NonZeroUsize, time::Instant};
 
 const SEEDS: [u64; 5] = [7, 29, 71, 113, 227];
@@ -27,6 +30,7 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 fn main() -> TokenResult<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--search") => return search(None),
+        Some("--associative") => return compare_associative(),
         Some("--profile") => return search(Some(Profile::Cpu)),
         Some("--profile-cuda") => {
             #[cfg(feature = "cuda")]
@@ -101,11 +105,20 @@ fn score(
     options: &MultiScaleReadout,
     first: usize,
 ) -> TokenResult<(f64, f64, usize)> {
+    score_with(sequences, |sequence| {
+        model.evaluate_memory_suffix(sequence, options.clone(), first)
+    })
+}
+
+fn score_with(
+    sequences: &[Vec<usize>],
+    mut evaluate: impl FnMut(&[usize]) -> TokenResult<(SequenceReport, usize)>,
+) -> TokenResult<(f64, f64, usize)> {
     let mut loss = 0.0;
     let mut correct = 0;
     let mut targets = 0;
     for sequence in sequences {
-        let (report, hits) = model.evaluate_memory_suffix(sequence, options.clone(), first)?;
+        let (report, hits) = evaluate(sequence)?;
         loss += f64::from(report.loss) * report.tokens as f64;
         targets += report.tokens;
         correct += hits;
@@ -115,6 +128,159 @@ fn score(
         correct as f64 / targets as f64,
         targets,
     ))
+}
+
+#[derive(Clone)]
+enum CopyReadout {
+    Diagonal(MultiScaleReadout),
+    Associative(AssociativeReadout),
+}
+
+impl CopyReadout {
+    fn train(
+        &mut self,
+        model: &mut TokenModel,
+        sequences: &[Vec<usize>],
+        budget: NonZeroUsize,
+        first: usize,
+    ) -> TokenResult<()> {
+        let optimizer = Sgd::new(0.1)?;
+        match self {
+            Self::Diagonal(options) => {
+                model.train_batch_with_memory_on_suffix(
+                    sequences, options, optimizer, budget, first,
+                )?;
+            }
+            Self::Associative(options) => {
+                model.train_batch_with_associative_memory_on_suffix(
+                    sequences, options, optimizer, budget, first,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn evaluate(
+        &self,
+        model: &mut TokenModel,
+        sequence: &[usize],
+        first: usize,
+    ) -> TokenResult<(SequenceReport, usize)> {
+        match self {
+            Self::Diagonal(options) => {
+                model.evaluate_memory_suffix(sequence, options.clone(), first)
+            }
+            Self::Associative(options) => {
+                model.evaluate_associative_memory_suffix(sequence, *options, first)
+            }
+        }
+    }
+
+    fn resources(&self, width: usize) -> (usize, usize, Option<f32>) {
+        match self {
+            Self::Diagonal(options) if options.mix == 0.0 => (0, 0, None),
+            Self::Diagonal(options) => (1, width, Some(options.retentions[0])),
+            Self::Associative(options) => (1, width * width, Some(options.retention)),
+        }
+    }
+}
+
+fn compare_associative() -> TokenResult<()> {
+    let diagonal = |mix| {
+        CopyReadout::Diagonal(MultiScaleReadout {
+            mix,
+            retentions: vec![0.9],
+        })
+    };
+    let associative = |write_rule| {
+        CopyReadout::Associative(AssociativeReadout {
+            mix: 0.35,
+            retention: 0.9,
+            write_rule,
+        })
+    };
+    let configs = [
+        ("baseline", diagonal(0.0)),
+        ("diagonal", diagonal(0.35)),
+        ("additive", associative(AssociativeWriteRule::Additive)),
+        ("delta", associative(AssociativeWriteRule::Delta)),
+    ];
+    println!(
+        "delay,seed,variant,updates,parameters,context_state_floats,pareto,split,targets,loss,accuracy,retention"
+    );
+    for delay in [16, 64] {
+        let data = shuffled_copy_sequences(delay);
+        let (train, heldout) = data.split_at(TRAIN_ROWS);
+        let (validation, test) = heldout.split_at(VALIDATION_ROWS);
+        let first = COPY_WIDTH + delay;
+        let budget = NonZeroUsize::new(train[0].len() - 1).unwrap();
+        let size = ModelSize {
+            neurons: 32,
+            layers: 4,
+            degree: 4,
+            steps: 4,
+            context_length: train[0].len() as u64,
+            vocabulary_size: VOCABULARY as u64,
+        };
+        let checkpoints = SEEDS
+            .into_iter()
+            .map(|seed| {
+                TokenModel::from_size_with_seed(size, seed)?
+                    .into_model()
+                    .training_checkpoint()
+            })
+            .collect::<TokenResult<Vec<_>>>()?;
+        let mut results = Vec::new();
+        let mut objectives = Vec::new();
+        for (variant, config) in &configs {
+            let mut replicas = Vec::new();
+            for checkpoint in &checkpoints {
+                let mut model = TokenModel::from_checkpoint(checkpoint)?;
+                let mut readout = config.clone();
+                for _ in 0..EPOCHS {
+                    readout.train(&mut model, train, budget, first)?;
+                }
+                let scored = score_with(validation, |sequence| {
+                    readout.evaluate(&mut model, sequence, first)
+                })?;
+                replicas.push((model, readout, scored));
+            }
+            let model = &replicas[0].0;
+            let (retentions, state, _) = config.resources(model.config().readout_width);
+            let parameters = parameter_count(model, retentions);
+            objectives.push(Objectives {
+                validation_loss: replicas
+                    .iter()
+                    .map(|(_, _, (loss, _, _))| loss)
+                    .sum::<f64>()
+                    / SEEDS.len() as f64,
+                resources: [parameters as u128, state as u128],
+            });
+            results.push((variant, replicas));
+        }
+        let frontier = pareto_frontier(&objectives)?;
+        for (index, ((variant, replicas), objective)) in
+            results.into_iter().zip(objectives).enumerate()
+        {
+            let [parameters, state] = objective.resources;
+            let pareto = frontier.contains(&index);
+            for (seed, (mut model, readout, validated)) in SEEDS.into_iter().zip(replicas) {
+                let tested = score_with(test, |sequence| {
+                    readout.evaluate(&mut model, sequence, first)
+                })?;
+                let (_, _, retention) = readout.resources(model.config().readout_width);
+                let retention = retention.map_or_else(String::new, |value| format!("{value:.6}"));
+                for (split, (loss, accuracy, targets)) in
+                    [("validation", validated), ("test", tested)]
+                {
+                    println!(
+                        "{delay},{seed},{variant},{EPOCHS},{parameters},{state},{pareto},{split},{targets},{loss:.6},{accuracy:.6},{retention}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 struct TrainedCandidate {
@@ -394,6 +560,28 @@ fn percentile_index(count: usize, percentile: usize) -> usize {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn compared_memory_families_count_retention_and_state_separately() {
+        let baseline = CopyReadout::Diagonal(MultiScaleReadout {
+            retentions: vec![0.9],
+            mix: 0.0,
+        });
+        let diagonal = CopyReadout::Diagonal(MultiScaleReadout {
+            retentions: vec![0.9],
+            mix: 0.35,
+        });
+        assert_eq!(baseline.resources(8), (0, 0, None));
+        assert_eq!(diagonal.resources(8), (1, 8, Some(0.9)));
+        for rule in [AssociativeWriteRule::Additive, AssociativeWriteRule::Delta] {
+            let readout = CopyReadout::Associative(AssociativeReadout {
+                retention: 0.9,
+                mix: 0.35,
+                write_rule: rule,
+            });
+            assert_eq!(readout.resources(8), (1, 64, Some(0.9)));
+        }
+    }
 
     #[test]
     fn percentile_uses_nearest_rank() {
