@@ -147,3 +147,43 @@ prüft Modellgröße, Checkpoint-Grenzen, Testziele
 und protokollierte Verluste und schreibt die drei
 verlinkten Tabellen. Aufruf aus dem Repo mit
 `python3 docs/benchmarks/tools/prose_scale_report.py "$CORPUS" docs/benchmarks`.
+
+## Engpass im Ausgabekopf
+
+Der Small-Checkpoint aus Update 8 wurde auf derselben RTX 3060
+in abwechselnden Läufen bis Update 16 fortgesetzt. Jeder Lauf
+bewertet dieselben 4.096 Vorhersageziele. Drei GPU-Wiederholungen
+pro Variante und ein CPU-Lauf pro Variante messen nur die Zeit
+in den Trainingsupdates. Das Trainings- und das Inferenzarchiv
+sind innerhalb jedes Backends über alle Varianten bytegleich.
+
+| Backend und Änderung | Trainingszeit | Vorhersagen/s |
+| --- | ---: | ---: |
+| CUDA, Ausgangsstand | 7,165 s | 571,67 |
+| CUDA, gemeinsamer Upload für Zellparameter und Eingabe | 7,173 s | 571,03 |
+| CUDA, gemeinsamer Upload und zusammenhängende Readout-Zugriffe | 2,947 s | 1.389,89 |
+| CPU, Ausgangsstand | 3,647 s | 1.123,11 |
+| CPU, zusammenhängende Readout-Zugriffe | 1,508 s | 2.716,18 |
+
+Die neue Schleifenreihenfolge liest den Ausgabekopf beim
+Rücktransport der Gradienten zeilenweise. Für jedes Merkmal
+bleibt die Summationsreihenfolge über das Vokabular erhalten.
+Die Beschleunigung beträgt auf CUDA rund das 2,4-Fache. Die
+CPU profitiert ebenfalls. Der CUDA-Pfad verwendet weiterhin
+die neuronalen Zellübergänge auf der GPU und berechnet die
+Readout-Gradienten auf dem Host. Im gemessenen Aufbau bleibt
+die CPU schneller.
+
+Zur Wiederholung den Befehl für Small bis Update 128 mit
+dem Zielupdate 16, dem Resume-Archiv aus Update 8, ohne
+Transformer und ohne Validierungsexporte ausführen. Für CPU
+`--cuda-device=0` weglassen. Die Messung verwendet die
+Quellstände aus der folgenden Tabelle.
+
+| Variante | NERVA | NERVA Token |
+| --- | --- | --- |
+| Ausgangsstand | `e051b8f` | `1930cad` |
+| Gemeinsamer CUDA-Upload | `c759708` | `1930cad` |
+| Zusätzlich zusammenhängende Readout-Zugriffe | `c759708` | `a32976a` |
+
+[Einzelmessungen und Archivprüfsummen](text-pilot-gutenberg-scale-small-dispatch.tsv)
