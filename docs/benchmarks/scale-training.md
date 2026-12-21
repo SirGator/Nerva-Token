@@ -1902,3 +1902,31 @@ wurden fünf Durchläufe unter paralleler
 Trainingslast gemessen. Mit
 `--component-times --lanes=16` lässt sich diese
 Konfiguration gezielt wiederholen.
+
+## Medium-Replikation mit Seed 37
+
+Der zweite Medium-Lauf erreichte nach 512 Updates
+den vorab festgelegten Endpunkt von 262.144
+Trainingsübergängen pro Modell. Der finale
+NERVA-Export und sein Trainingsarchiv stimmten
+bytegenau mit dem Validierungscheckpoint aus
+Update 512 überein. Das Transformer-Archiv wurde
+ebenfalls gespeichert. Seed 91 trainiert als
+dritter Lauf derselben Reihe.
+
+| Modell, Seed 37 | Buch 55 | Buch 16 | Exakte Erstwörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Medium | 6,528071 | 6,497230 | 1 / 24 | 198 / 1.464 |
+| Transformer | 6,658424 | 6,657466 | 0 / 24 | 861 / 1.464 |
+| Bigramm | 6,021248 | 6,101106 | – | – |
+
+Der Verlustvorteil gegenüber der kalibrierten
+Transformer-Referenz trat damit bei Seed 17
+und 37 auf beiden Testbüchern auf. Die
+Bigramm-Referenz blieb bei beiden Seeds vorn.
+Im Greedy-Vergleich wiederholte NERVA bei Seed
+37 mehr Zeichen-Vierergruppen als bei Seed 17
+(198 statt 39). Die Transformer-Referenz
+wiederholte weniger (861 statt 979). Diese
+Replikation betrifft die Greedy-Einstellung.
+[Fortsetzungen für Medium mit Seed 37](text-pilot-gutenberg-expanded-medium-update-512-seed37-paired-greedy.tsv)
