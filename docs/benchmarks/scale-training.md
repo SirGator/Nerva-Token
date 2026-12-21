@@ -1020,3 +1020,38 @@ target/release/examples/train_text --profile-cuda-generate "$MODEL" "$PG55_FULL"
 ```
 
 [Messwerte für eine, vier und 16 Spuren](text-pilot-gutenberg-scale-greedy-throughput.tsv)
+
+## Weniger Vokabularprojektionen bei der Generierung
+
+Die gepackte Generierung berechnet Scores erst,
+wenn tatsächlich ein neuer Token gewählt wird.
+Alle Prompt-Tokens durchlaufen weiterhin den
+neuronalen Zustandsübergang. Die formale Zählung
+ergibt für 16 Prompts mit je zwölf Tokens und
+32 neuen Tokens je Prompt einen Rückgang von
+689 bis 704 auf 512 Vokabularprojektionen.
+[Lean-Beweis für reine Projektion und Greedy-Auswahl](https://github.com/SirGator/NERVA_Math/blob/38d76be/Token/Complexity/GenerationProjection.lean)
+
+| Spuren | CPU vorher | CPU mit Änderung | CUDA vorher | CUDA mit Änderung |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 84,84 | 102,38 | 83,19 | 100,37 |
+| 4 | 86,70 | 106,25 | 86,36 | 104,23 |
+| 16 | 87,14 | 104,70 | 86,96 | 105,32 |
+
+Die Werte sind erzeugte Tokens pro Sekunde für
+denselben Large-Export und dieselben Prompts aus
+Buch 55. Die Mediane stammen aus je fünf
+Durchläufen unter paralleler Trainingslast.
+In jedem Durchlauf stimmte die Ausgabe mit der
+jeweiligen CPU-Referenz überein. Damit ergibt
+sich unter der beobachteten Last für alle sechs
+Konfigurationen ein Durchsatzgewinn von rund
+20 bis 23 Prozent.
+
+Auch die deklarative Stichprobengenerierung
+berechnet keine Vokabular-Scores während der
+vorgegebenen Prompt-Tokens und nach dem letzten
+gezogenen Token. Beim Small-Export bei Update
+4.096 stimmten die vollständigen Auswertungstabellen
+vor und nach dieser separaten Änderung für alle
+72 Fortsetzungen bytegenau überein.
