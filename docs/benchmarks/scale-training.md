@@ -698,3 +698,27 @@ Der Lauf übernimmt Lernraten und Zustand des
 Optimierers aus dem Trainingsarchiv. Der
 Transformer-Vergleich bei Update 128 bleibt
 ein eigener Lauf mit übereinstimmenden Fenstern.
+
+## Small nach 1.536 Updates auf dem erweiterten Korpus
+
+Der fortgesetzte Small-Lauf verarbeitet bis zu diesem
+Checkpoint 786.432 Zielübergänge. Auf den beiden
+Testbüchern erreicht der geprüfte Export 5,872622
+und 5,841682 Nats pro Token. Damit liegt er erstmals
+in diesem Lauf unter der Bigramm-Referenz des
+erweiterten Korpus mit 6,021248 und 6,101106.
+Auf der Validierungsvorschau liegt NERVA bei
+5,965177 und der gleichzeitig trainierte Transformer
+bei 6,035497. Der vollständige Testvergleich mit
+dem Transformer folgt am Ende des Laufs.
+
+Auf der festen Promptstichprobe trifft der
+Checkpoint ein erwartetes Erstwort in 72 Versuchen.
+Bei Update 512 waren es null. Die Wiederholungen
+bleiben mit 76 gegenüber 75 von 4.392
+Zeichen-Vierergruppen nahezu gleich. Der
+Verlustvorteil zeigt auf diesem Messpunkt
+erst einen kleinen Unterschied bei den
+beobachteten Generierungswerten.
+
+[Generierte Fortsetzungen bei Update 1.536](text-pilot-gutenberg-expanded-small-update-1536-generation.tsv)
