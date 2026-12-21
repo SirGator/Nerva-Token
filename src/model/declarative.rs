@@ -1,4 +1,6 @@
 mod attention;
+mod gate_training;
+pub use gate_training::RmsGateTraining;
 
 pub use nerva::framework::mechanism::WindowAttentionSelection;
 
