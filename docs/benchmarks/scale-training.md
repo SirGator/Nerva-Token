@@ -1349,3 +1349,29 @@ Wortentstellungen und Brüche zu niedrigen Bewertungen.
 Einige Fortsetzungen knüpften kurz an den Prompt an,
 bevor sie in wiederholte Fragmente übergingen.
 [Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-small-update-4096-review.tsv)
+
+## Textvergleich aus vorhandenen Checkpoints
+
+Mit `--reference-from=MODEL` und
+`--transformer-resume-from=CHECKPOINT` lassen sich beide
+Modelle direkt auswerten. Gib dazu als Updateziel genau
+den gespeicherten Transformer-Schritt an. Beide Modelle
+bleiben auf ihrem gespeicherten Gewichtestand. Dokumente,
+Tokenizer, Fenstergröße, Batch und Lernrate müssen dem
+Referenzlauf entsprechen. Eine kleinere Updatezahl als
+im Checkpoint wird abgelehnt.
+
+Ein CLI-Test lud die beiden Modelle nach zwei Updates
+und wiederholte die Auswertung bei demselben Ziel.
+Verluste, Greedy-Fortsetzungen und das erneut ausgegebene
+Transformer-Archiv stimmten exakt überein. Das Log wies
+null Zeit für Referenzupdates aus. Beim separaten
+Referenztraining zeigt das Log nun das erste Update,
+danach jeden 128. Schritt und das letzte Update an.
+
+Für den Medium-Textvergleich wird das exportierte
+NERVA-Modell bei Update 512 verwendet. Die kalibrierte
+Transformer-Referenz wird für denselben Seed und
+dieselben 24 Prompts erneut trainiert, da der
+ursprüngliche Lauf nur das Vergleichslog gespeichert hat.
+Der neue Lauf speichert auch das Transformer-Archiv.

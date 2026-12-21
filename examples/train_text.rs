@@ -894,9 +894,10 @@ fn main() -> TokenResult<()> {
         .transpose()?
         .unwrap_or(0);
     if transformer_resume.is_some() {
-        if reference_updates >= updates.get() {
+        if reference_updates > updates.get() {
             return Err(
-                "target updates must exceed the Transformer checkpoint's completed updates".into(),
+                "target updates cannot be lower than the Transformer checkpoint's completed updates"
+                    .into(),
             );
         }
         println!("transformer_resumed_after_update={reference_updates}");
@@ -960,8 +961,13 @@ fn main() -> TokenResult<()> {
             && let Some(transformer) = &mut reference
         {
             let start = Instant::now();
-            transformer.train(&batch)?;
+            let loss = transformer.train(&batch)?;
             transformer_time += start.elapsed();
+            if reference_from.is_some()
+                && (update == reference_updates + 1 || update % 128 == 0 || update == updates.get())
+            {
+                println!("transformer_update={update} train_loss={loss:.6}");
+            }
         }
         if reference_from.is_none()
             && update > completed_updates
