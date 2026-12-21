@@ -2,6 +2,9 @@
 
 use nerva_token::{TokenConfig, TokenModel, TokenResult, Tokenizer, greedy, sample};
 
+#[cfg(feature = "checkpoint")]
+mod generate_cli;
+
 /// Small enough to overfit on a CPU within seconds.
 const CORPUS: &[&str] = &[
     "nerva denkt in zyklen. ",
@@ -66,23 +69,7 @@ fn main() -> TokenResult<()> {
             let (model, tokenizer) = nerva_token::load_exported_model(source)?;
             return nerva_token::export_model_with_quantized_synapses(&model, &tokenizer, target);
         }
-        Some("generate") => {
-            let path = args
-                .next()
-                .ok_or("generate requires an inference export path")?;
-            let prompt = args.next().ok_or("generate requires a prompt")?;
-            let count = args
-                .next()
-                .ok_or("generate requires a token count")?
-                .parse()?;
-            let (mut model, tokenizer) = nerva_token::load_exported_model(path)?;
-            let prompt = tokenizer.encode(&prompt)?;
-            println!(
-                "{}",
-                tokenizer.decode(&greedy(&mut model, &prompt, count)?)?
-            );
-            return Ok(());
-        }
+        Some("generate") => return generate_cli::run(args),
         _ => {}
     }
 

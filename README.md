@@ -75,6 +75,20 @@ cargo run --features checkpoint -- resume training.nt 5 continued.nt
 cargo run --features checkpoint -- generate model.nt 'nerva ' 40
 ~~~
 
+Für kontinuierliche Inferenzmodelle ermöglicht
+`--sample-seed` reproduzierbares Sampling. Ein deklaratives
+Archiv lädt mit `--archived-readout` sein gespeichertes Readout,
+auch bei Greedy-Ausgabe. Temperatur und Wiederholungsstrafe
+sind beim Sampling optional. Die Strafe berücksichtigt
+die letzten 24 Tokens. Ein abschließendes ASCII-Leerzeichen
+kann beim ersten Subword-Token als Präfix dienen.
+
+~~~bash
+cargo run --release --features checkpoint -- generate model-with-context.nt \
+  'the door opened slowly ' 64 --archived-readout --sample-seed=73 \
+  --temperature=0.8 --repetition-penalty=1.4
+~~~
+
 Die CLI trainiert auf dem eingebauten Demo-Korpus. Für eigene Daten stehen
 `save_training_file`, `load_training_file`, `export_model` und
 `load_exported_model` als Bibliotheks-API bereit.

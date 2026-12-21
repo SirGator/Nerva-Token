@@ -1,0 +1,64 @@
+use nerva_token::{
+    DeclarativeReadout, SamplingOptions, SplitMix64, TokenResult, greedy, load_declarative_model,
+    load_exported_model, sample_space_boundary,
+};
+
+pub(super) fn run(mut args: impl Iterator<Item = String>) -> TokenResult<()> {
+    let path = args
+        .next()
+        .ok_or("generate requires an inference export path")?;
+    let prompt = args.next().ok_or("generate requires a prompt")?;
+    let count = args
+        .next()
+        .ok_or("generate requires a token count")?
+        .parse()?;
+    let mut archived = false;
+    let mut seed = None;
+    let mut options = SamplingOptions::default();
+    for arg in args {
+        if arg == "--archived-readout" {
+            archived = true;
+        } else if let Some(value) = arg.strip_prefix("--sample-seed=") {
+            seed = Some(value.parse()?);
+        } else if let Some(value) = arg.strip_prefix("--temperature=") {
+            options.temperature = value.parse()?;
+        } else if let Some(value) = arg.strip_prefix("--repetition-penalty=") {
+            options.repetition_penalty = value.parse()?;
+            options.repetition_window = 24;
+        } else {
+            return Err(format!("unknown generate option {arg}").into());
+        }
+    }
+
+    if seed.is_none() && options != SamplingOptions::default() {
+        return Err("sampling options require --sample-seed".into());
+    }
+    let (mut model, tokenizer, readout) = if archived {
+        load_declarative_model(path)?
+    } else {
+        let (model, tokenizer) = load_exported_model(path)?;
+        (model, tokenizer, DeclarativeReadout::Backbone)
+    };
+
+    if let Some(seed) = seed {
+        let continuation = sample_space_boundary(
+            &mut model,
+            &tokenizer,
+            &prompt,
+            count,
+            readout,
+            options,
+            &mut SplitMix64::new(seed),
+        )?;
+        println!("{prompt}{continuation}");
+    } else {
+        let tokens = tokenizer.encode(&prompt)?;
+        let generated = if archived {
+            model.greedy_declarative(&tokens, count, readout)?
+        } else {
+            greedy(&mut model, &tokens, count)?
+        };
+        println!("{}", tokenizer.decode(&generated)?);
+    }
+    Ok(())
+}
