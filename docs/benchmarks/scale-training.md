@@ -268,3 +268,115 @@ Sprachqualität des Modells zu belegen.
 [Medium-Vergleich](text-pilot-gutenberg-scale-larger-test.tsv) ·
 [Validierung der Head-Lernraten](text-pilot-gutenberg-scale-larger-medium-head-rates.tsv) ·
 [Archivprüfsummen](text-pilot-gutenberg-scale-larger-artifacts.tsv)
+
+## Breitenabhängige Initialisierung des Ausgabekopfs
+
+Die frühere Initialisierung verwendete für jede
+Readout-Breite dieselbe Ziehung aus dem Intervall
+zwischen −0,1 und +0,1. Die Option
+`--head-init-reference-width=119` multipliziert dieselben
+gezogenen Gewichte mit `sqrt(119 / readout_width)`.
+Damit bleibt die Initialisierung bei der
+Small-Readout-Breite von 119 gleich. Bei unabhängigen
+zentrierten Gewichten ist die anfängliche
+Logitvarianz proportional zur Gewichtsvarianz
+mal der quadrierten Norm der Readout-Merkmale.
+Der Faktor gleicht die Breite aus, wenn die
+mittlere quadratische Merkmalsamplitude konstant
+bleibt. Topologie, Tokenizer und Kalibrierung der
+neuronalen Merkmale werden dadurch nicht geändert.
+
+Für den Medium-Vergleich wird der bisherige
+16-Update-Lauf mit Head-Lernrate 0,002, Seed 17
+und 2.410 Neuronen wiederholt. Hinzu kommen
+`--head-init-reference-width=119` und `--no-preview`.
+Das Zielverzeichnis lautet `medium-scaled-head-17`.
+Die CPU-Transformer-Referenz und Fenster bleiben
+gleich. Der Large-Lauf verwendet denselben
+Initialisierungsfaktor bei 9.650 Neuronen,
+vier Updates und 256 Zielübergängen pro Update.
+Der Large-Lauf ist ein CUDA-Funktionstest mit
+Verlustmessung auf dem Haupttestbuch. Das
+Zielverzeichnis ist `large-scaled-head-17`.
+
+Small verwendet das bisherige Archiv
+`small-gpu-128-17/training.nt` zum Wiedereinstieg.
+Bis Update 512 werden mit denselben Daten,
+256 Kontexttokens und 512 Zielübergängen pro
+Update CPU-Training und eine neue parametergleiche
+Transformer-Referenz ausgeführt. Die bisherigen
+Lernraten werden aus dem NERVA-Archiv übernommen.
+Die neuen Optionen für diesen Lauf sind
+`--resume-from="$CORPUS/small-gpu-128-17/training.nt"`,
+`--best-validation-every=128` und `--no-preview`.
+Der Zielpfad ist `small-cpu-512-17`. Die
+Initialisierungsoption gilt nur für neue Modelle.
+
+```sh
+python3 docs/benchmarks/tools/prose_scale_initialization_report.py \
+  "$CORPUS" docs/benchmarks --nerva-token target/release/nerva-token
+```
+
+| Medium, 16 Updates | Validierung vor Training | Validierung danach | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Konstantes Initialisierungsintervall | 10,01053 | 9,04670 | 9,05205 | 9,09839 |
+| Breitenabhängige Initialisierung | 8,64681 | 8,30485 | 8,29309 | 8,32837 |
+| Transformer-Referenz | 8,36124 | 7,90118 | 7,92976 | 7,94852 |
+
+Die Verluste sind Nats pro Token. Die
+breitenabhängige Initialisierung verbessert beide
+Medium-Testbücher in diesem Seed bei identischer
+Head-Lernrate von 0,002. Die Ergebnisse des
+Transformers bleiben im wiederholten Vergleich
+exakt gleich. Er erreicht weiterhin auf beiden
+Testbüchern den niedrigeren Verlust.
+
+## Small nach 512 Updates
+
+| Updates | Testbuch 55, NERVA | Testbuch 16, NERVA | Testbuch 55, Transformer | Testbuch 16, Transformer |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 7,34663 | 7,34218 | 7,38534 | 7,35466 |
+| 512 | 6,28247 | 6,33917 | 6,34548 | 6,38276 |
+
+Die Verluste sind Nats pro Token. Im Ein-Seed-Lauf
+liegen NERVA und der Transformer nach 512 Updates
+unter der Bigramm-Referenz von 6,79766 bzw.
+6,84041. Der vollständige NERVA-Validierungsverlust
+sinkt von 7,34953 bei Update 128 auf 6,36104 bei
+Update 512. Dieses Update wird auf dem
+Validierungsbuch ausgewählt. Die 384 weiteren
+CPU-Updates benötigen 72,075 Sekunden reine
+Trainingszeit. Die freie Generierung kann das
+exportierte Modell regulär laden. Beispielausgaben
+enthalten verständliche Teilphrasen, aber auch
+unverbundene Satzteile und fehlerhafte Wortformen.
+
+
+Bei 24 zurückgehaltenen Wortanfängen mit je drei
+Sampling-Seeds erzielt Small bei beiden Budgets
+0/72 exakte Erstworttreffer. Die Zahl wiederholter
+Zeichen-Vierergruppen unter den ersten 64
+generierten Zeichen steigt von 62 auf 81 je 4.392.
+Die Stichprobe zeigt keinen Vorteil der längeren
+Trainingsdauer bei diesen beiden Messwerten.
+
+## Large mit skalierter Initialisierung
+
+Bei Large sinkt der Startverlust mit derselben
+Breitenskalierung von 14,57448 auf 8,63121 Nats
+pro Token. Der erste Trainingsschritt verwendet
+dieselben 256 Zielübergänge wie der vorherige
+Large-Funktionstest und erreicht 8,64085 statt
+14,53358 Nats Trainingsverlust pro Token.
+Nach vier Updates beträgt der Validierungsverlust
+8,66287 Nats pro Token. Dieser kurze Lauf belegt
+einen vergleichbareren Start und liefert einen
+neuen Trainingscheckpoint. Er liefert noch
+keine Aussage über die Sprachqualität von
+Large oder einen Vergleich mit einem
+parametergleichen Large-Transformer.
+
+[Trainingsverlauf](text-pilot-gutenberg-scale-initialization-training.tsv) ·
+[Vergleich pro Testbuch](text-pilot-gutenberg-scale-initialization-test.tsv) ·
+[Freie Small-Fortsetzungen](text-pilot-gutenberg-scale-initialization-generation.tsv) ·
+[Modell- und Checkpointprüfsummen](text-pilot-gutenberg-scale-initialization-artifacts.tsv)

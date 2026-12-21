@@ -1,0 +1,7 @@
+run	size	parameters	updates	width_scaled	validation_before	validation_after	segment_train_seconds
+small-gpu-128-17	Small	994464	128	0	8.678604	7.357294	108.686
+small-cpu-512-17	Small	994464	512	0	7.357294	6.356821	72.075
+medium-gpu-head002-17	Medium	5001712	16	0	10.010525	9.046695	33.238
+medium-scaled-head-17	Medium	5001712	16	1	8.646810	8.304848	32.720
+large-gpu-head002-17	Large	20002992	1	0	14.574481	14.254466	4.530
+large-scaled-head-17	Large	20002992	4	1	8.631206	8.662865	18.319
