@@ -404,3 +404,14 @@ also noch nicht gezeigt. Der Zwischenstand liefert
 einen Anlass für einen kontrollierten Vergleich mit
 niedrigeren Lernraten. Die Ursache des Anstiegs und
 der abschließende Transformer-Vergleich bleiben offen.
+
+Der Lernratenvergleich beginnt bei Update 0. Er
+verwendet Seed 17, denselben 4.096-Token-BPE-Tokenizer
+aus dem Large-Export, dieselben Trainingsfenster,
+dieselbe Breitenkalibrierung und 32 Updates zu je
+256 Zielübergängen. Die Backbone-Lernrate bleibt
+0,0001. Die Head-Lernrate ist 0,0002. Bewertet wird
+der vollständige Validierungssplit bei Update 32.
+Der gemessene Startverlust von 8,631206 Nats pro
+Token stimmt auf sechs Nachkommastellen mit dem
+ursprünglichen Large-Start überein.
