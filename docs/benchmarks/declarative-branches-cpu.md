@@ -87,3 +87,36 @@ In diesen vier Konfigurationen blieb die gepackte CPU-Ausführung
 schneller als die gepackte CUDA-Ausführung. Bei 256 Neuronen, vier
 Präfix-Tokens und 16 Fortsetzungen betrugen die Medianzeiten
 5,89 ms auf der CPU und 6,88 ms auf der GPU.
+
+## Größere Graphen
+
+```sh
+cargo build --release --locked --features cuda --example declarative_branches
+target/release/examples/declarative_branches --scaling > declarative-branches-scaling-cpu.csv
+target/release/examples/declarative_branches --scaling --cuda > declarative-branches-scaling-cuda.csv
+```
+
+Der Skalierungsmodus verwendet 1.024 und 4.096 Neuronen sowie 4, 16
+und 32 Fortsetzungen für einen Präfix mit 64 Tokens. Die Fortsetzungen
+sind innerhalb einer Gruppe verschieden. Modellkonfiguration,
+Seeds, Ausführungsreihenfolge und Messumfang pro Konfiguration
+entsprechen dem Vergleich mit kleineren Graphen. Beide Läufe
+verwenden dasselbe Release-Binary und die oben genannte Hardware.
+[CPU-Rohdaten](declarative-branches-scaling-cpu.csv)
+[CUDA-Rohdaten](declarative-branches-scaling-cuda.csv)
+
+| Neuronen | Fortsetzungen | Gepackte CPU (ms) | Gepacktes CUDA (ms) | CPU-Zeit ÷ CUDA-Zeit |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.024 | 4 | 13,26 | 17,65 | 0,75× |
+| 1.024 | 16 | 30,75 | 33,38 | 0,92× |
+| 1.024 | 32 | 54,30 | 56,89 | 0,95× |
+| 4.096 | 4 | 54,20 | 58,20 | 0,93× |
+| 4.096 | 16 | 126,10 | 123,13 | 1,02× |
+| 4.096 | 32 | 220,19 | 206,65 | 1,07× |
+
+Die Zeiten sind Mediane aus zwölf Wiederholungen pro Backend und
+Konfiguration. Bei 4.096 Neuronen und 32 Fortsetzungen war der
+CUDA-Median bei allen drei Seeds niedriger. Bei 16 Fortsetzungen
+wechselte das schnellere Backend mit dem Seed. Pro Backend lieferten
+alle drei Ausführungspfade in sämtlichen 72 Messwiederholungen dieselben
+Tokens. Die beiden Backend-Läufe wurden nacheinander ausgeführt.

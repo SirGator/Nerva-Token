@@ -8,11 +8,18 @@ fn measure<T>(run: impl FnOnce() -> TokenResult<T>) -> TokenResult<(T, Duration)
 }
 
 fn main() -> TokenResult<()> {
-    let cuda = match std::env::args().nth(1).as_deref() {
-        None => false,
-        Some("--cuda") => true,
-        Some(_) => return Err("expected --cuda or no argument".into()),
-    };
+    let mut cuda = false;
+    let mut scaling = false;
+    for argument in std::env::args().skip(1) {
+        match argument.as_str() {
+            "--cuda" => cuda = true,
+            "--scaling" => scaling = true,
+            _ => return Err(format!("unknown benchmark option {argument}").into()),
+        }
+    }
+    let sizes: &[u64] = if scaling { &[1024, 4096] } else { &[32, 256] };
+    let prefixes: &[usize] = if scaling { &[64] } else { &[4, 64] };
+    let widths: &[usize] = if scaling { &[4, 16, 32] } else { &[1, 4, 16] };
     #[cfg(not(feature = "cuda"))]
     if cuda {
         return Err("--cuda requires the cuda feature".into());
@@ -28,7 +35,7 @@ fn main() -> TokenResult<()> {
         "seed,neurons,edges,prefix,branches,repetition,replay_steps,shared_steps,replay_us,shared_us,packed_us"
     );
     for seed in [11, 37, 91] {
-        for neurons in [32, 256] {
+        for &neurons in sizes {
             let mut model = TokenModel::from_size_with_seed(
                 ModelSize {
                     neurons,
@@ -46,11 +53,15 @@ fn main() -> TokenResult<()> {
                 model.use_cuda(0)?;
             }
             let edges = model.execution().edges().len();
-            for prefix_len in [4, 64] {
+            for &prefix_len in prefixes {
                 let prefix: Vec<_> = (0..prefix_len).map(|i| (i * 3 + 1) % VOCAB).collect();
-                for branches in [1, 4, 16] {
+                for &branches in widths {
                     let suffixes: Vec<Vec<_>> = (0..branches)
-                        .map(|branch| (0..SUFFIX).map(|i| (branch + i * 5) % VOCAB).collect())
+                        .map(|branch| {
+                            (0..SUFFIX)
+                                .map(|i| (branch + i * (5 + branch / VOCAB)) % VOCAB)
+                                .collect()
+                        })
                         .collect();
                     let prompts: Vec<_> = suffixes
                         .iter()
