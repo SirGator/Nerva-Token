@@ -749,3 +749,27 @@ dieselbe Lernrate und dieselben Fenster wie
 der bisherige Transformer-Lauf. Sie trainiert
 bis Update 1.024 und ermöglicht den Vergleich
 mit NERVA bei 262.144 Trainingsübergängen.
+
+## Small mit trainierter Zustandsübernahme
+
+Zwei Läufe setzen denselben Small-Checkpoint
+auf dem erweiterten Korpus von Update 1.536
+bis Update 2.048 fort. Beide ziehen dieselben
+512-Token-Fenster innerhalb einzelner Dokumente
+und bewerten jeweils nur die letzten 256
+Zielübergänge. Bei `--prefix-ablation=warm`
+verarbeitet NERVA auch die ersten 256 Tokens des
+Fensters. Der Zustand fließt in die Vorhersage
+des bewerteten Abschnitts ein. Bei
+`--prefix-ablation=cold` beginnt der bewertete
+Abschnitt mit frisch initialisiertem Zustand.
+
+Seed, Tokenizer, Lernraten und Bewertungsfenster
+stimmen überein. Das Budget umfasst 262.144
+zusätzliche bewertete Zielübergänge je Arm.
+Der warme Arm verarbeitet zusätzliche
+Präfix-Tokens. Sein Rechenaufwand ist deshalb
+separat auszuweisen. Beide Exporte können
+anschließend mit und ohne Zustandsreset je
+256 Zielübergänge auf denselben Testdokumenten
+ausgewertet werden.
