@@ -150,6 +150,30 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
+fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> {
+    if documents.is_empty() {
+        return Err("character evaluation needs at least one test document".into());
+    }
+    let (mut model, tokenizer) = load_exported_model(path)?;
+    println!("document\tpredicted_tokens\tpredicted_characters\tnats_per_token\tnats_per_character");
+    for document in documents {
+        let text = normalize(&fs::read_to_string(document)?);
+        let tokens = tokenizer.encode(&text)?;
+        if tokens.len() < 2 {
+            return Err("each document requires at least one token transition".into());
+        }
+        let windows = full_evaluation_windows(&tokens).map(<[_]>::to_vec).collect::<Vec<_>>();
+        let (predictions, _, loss) =
+            score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
+        // Full evaluation scores every token except the first, even across window boundaries.
+        let first = tokenizer.decode(&tokens[..1])?.chars().count();
+        let characters = text.chars().count() - first;
+        let per_character = loss * predictions as f64 / characters as f64;
+        println!("{document:?}\t{predictions}\t{characters}\t{loss:.9}\t{per_character:.9}");
+    }
+    Ok(())
+}
+
 fn probe_memory(args: &[String]) -> TokenResult<()> {
     let [path, validation, tests @ ..] = args else {
         return Err("usage: train_text --probe-memory MODEL VALIDATION TEST [TEST ...]".into());
@@ -209,6 +233,11 @@ fn probe_memory(args: &[String]) -> TokenResult<()> {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [command, path, documents @ ..] = args.as_slice()
+        && command == "--evaluate-characters"
+    {
+        return evaluate_character_loss(path, documents);
+    }
     if let Some((command, parameters)) = args.split_first()
         && command == "--fit-memory"
     {
