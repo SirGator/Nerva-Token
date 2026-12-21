@@ -1222,3 +1222,36 @@ Modell unterschiedlich lange Texte ergeben.
 Erstworttreffer und Wiederholungsraten beschreiben
 Teilmerkmale der Ausgabe. Verständlichkeit und
 Zusammenhang erfordern eine Bewertung der Texte.
+
+## Verblindete Bewertung von Verständlichkeit und Zusammenhang
+
+Der Bewertungsbogen mischt die Reihenfolge der Fälle und
+verteilt beide Modelle gleichmäßig auf die Seiten A und B
+(bei einer ungeraden Fallzahl mit höchstens einem Fall
+Unterschied). Er enthält den Prompt und beide vollständigen
+Fortsetzungen. Bewerte jede Seite separat mit 0, 1 oder 2
+Punkten je Merkmal.
+
+| Punkte | Verständlichkeit | Zusammenhang |
+| --- | --- | --- |
+| 0 | Kein überwiegend verständlicher Textabschnitt | Kein erkennbarer Anschluss an den Prompt oder Zerfall in unverbundene Fragmente |
+| 1 | Einzelne verständliche Sätze oder Teilsätze mit erheblichen Störungen | Erkennbarer Anschluss, gefolgt von deutlichen Brüchen, Schleifen oder Themenwechseln |
+| 2 | Der größte Teil ist ohne Rekonstruktion verständlich | Die Fortsetzung knüpft an den Prompt an und hält einen nachvollziehbaren Zusammenhang aufrecht |
+
+Ein durch das feste Generierungslimit abgeschnittenes letztes
+Wort zählt für sich allein bei keinem Merkmal als Fehler.
+Bewertende erhalten den Bogen ohne die Quelldatei mit den
+Modellnamen. Bei mehreren Bewertenden wird je Person eine
+Kopie desselben Bogens ausgewertet.
+
+```sh
+python3 -B docs/benchmarks/tools/prose_blind_review.py \
+  "$RUN/paired-greedy.tsv" "$RUN/blind-review.tsv" --seed 17
+# Bewerteten Bogen mit unverändertem Seed auflösen.
+python3 -B docs/benchmarks/tools/prose_blind_review.py \
+  "$RUN/paired-greedy.tsv" "$RUN/blind-review.tsv" --seed 17 --score
+```
+
+Der Bericht gibt Mittelwerte und die Zahl der fallweisen
+Vorteile und Gleichstände je Merkmal aus. Er prüft sämtliche
+Fälle und Texte gegen die ursprüngliche Zuordnung.
