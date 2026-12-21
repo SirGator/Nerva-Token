@@ -94,3 +94,31 @@ Der Versuchsaufbau trainiert die Projektionen ohne neuronalen
 Backbone. Seine MSE-Werte sind mit der Kreuzentropie der
 Backbone-Modelle nicht direkt vergleichbar.
 [Rohdaten](key-value-recall-projected.csv)
+
+## Abruf nach Überschreiben
+
+```sh
+cargo run --offline --locked --release --example key_value_recall -- --projected-overwrite
+```
+
+Der Zusatzlauf schreibt nach den vier ursprünglichen Zuordnungen
+einen neuen Wert für den zuerst gespeicherten Schlüssel. Für jeden
+Kontext werden beide vom alten Wert verschiedenen Ersatzwerte und
+alle vier Abfragen geprüft. Der Zielwert des überschriebenen
+Schlüssels hängt dadurch vom letzten Schreibereignis ab. Die
+anderen drei Ziele bleiben gleich. Additive und Delta-Regel
+nutzen je 26 Parameter, zwölf Matrixskalare und 864 SGD-Updates
+mit identischen Splits und Initialisierungen je Seed.
+
+| Regel | Validierungs-MSE | Test-MSE | Überschrieben | Unverändert | Beide Abfragen korrekt |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Additiv | 0,03203 | 0,03211 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+| Delta | 0,00390 | 0,00389 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+
+Auch bei umgekehrter Paarreihenfolge sind alle Abrufe korrekt.
+Delta erreicht mit dreidimensionalen One-Hot-Zielen einen
+niedrigeren quadratischen Fehler bei gleicher Trefferquote.
+Der Versuch umfasst genau ein Überschreibereignis pro Kontext
+und verwendet vorgegebene Ereignisrollen. Die Rohdaten wurden
+in einem zweiten Lauf exakt reproduziert.
+[Rohdaten](key-value-recall-overwrite.csv)

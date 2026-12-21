@@ -154,8 +154,11 @@ fn main() -> TokenResult<()> {
     let test = queries(&payloads[VALIDATION_END..], false);
     let reverse = queries(&payloads[VALIDATION_END..], true);
     match std::env::args().nth(1).as_deref() {
-        Some("--projected") => return projected::run(&train, &validation, &test, &reverse),
-        Some(_) => return Err("expected --projected or no argument".into()),
+        Some("--projected") => return projected::run(&train, &validation, &test, &reverse, false),
+        Some("--projected-overwrite") => {
+            return projected::run(&train, &validation, &test, &reverse, true);
+        }
+        Some(_) => return Err("expected --projected, --projected-overwrite or no argument".into()),
         None => {}
     }
     let size = ModelSize {
