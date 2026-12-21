@@ -1085,3 +1085,58 @@ weiterhin Wortfragmente. Die Wortschatzmessung allein
 belegt keine zusammenhängenden Absätze.
 [Verluste je Buch](text-pilot-gutenberg-loss.tsv) ·
 [Prompts und Fortsetzungen](text-pilot-gutenberg-generation.tsv)
+
+### Prosatraining aus dem Checkpoint fortsetzen
+
+Mit `--resume-from=CHECKPOINT` übernimmt `train_text`
+den NERVA-Modell- und Optimizer-Zustand. `UPDATES` ist
+die absolute Zielzahl. Der Optimizer-Zähler im Archiv
+bestimmt, wie viele Fensterziehungen übersprungen werden.
+Seed und Backbone-Lernrate stammen aus dem Archiv.
+Angegebene Werte müssen mit dem Archiv übereinstimmen.
+Für eine exakte Fortsetzung müssen Trainingsdokumente,
+Reihenfolge, Kontextlänge und Tokenisierung gegenüber
+dem Ausgangslauf gleich bleiben. Der Pilot vergleicht die
+Tokenisierung beim Laden. Der Transformer wird bei
+`--transformer` vom ursprünglichen Seed bis zur
+Zielzahl neu trainiert und bekommt auch die Fenster
+vor dem NERVA-Wiederanlauf.
+
+Im Integrationstest auf dem Prosakorpus erzeugten ein
+durchgehender Lauf mit 32 Updates und ein nach 16 Updates
+fortgesetzter Lauf bytegleiche Trainings- und
+Inferenzarchive. Das galt mit und ohne Transformer.
+Mit Transformer waren auch Verluste und ausgegebene
+Fortsetzungen identisch.
+
+Für die langen Läufe wird die Zielzahl im bisherigen
+Prosabefehl von 2.048 auf 4.096 erhöht, ein neues
+Ausgabeverzeichnis verwendet und
+`--resume-from=corpus/char-SEED/training.nt` ergänzt.
+So erhält NERVA je Seed 2.048 weitere Updates.
+Der Vergleich verwendet erneut dieselben Testausschnitte,
+zehn Prompts und drei Sampling-Seeds.
+
+| Updates | NERVA-Test | Transformer-Test | Bigramm-Test |
+| ---: | ---: | ---: | ---: |
+| 2.048 | 2,2451 | 2,3955 | 2,3283 |
+| 4.096 | 2,1988 | 2,3661 | 2,3283 |
+
+Mittelwerte in Nats pro Zeichen über drei Modellseeds. Der
+NERVA-Verlust sinkt bei jedem Seed auf beiden Testausschnitten.
+Zu Beginn der Fortsetzung stimmt der Validierungsverlust
+bei allen Seeds auf sechs Nachkommastellen mit dem vorherigen
+Endstand überein.
+
+| Updates | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen |
+| ---: | ---: | ---: |
+| 2.048 | 361/1.123 | 313/5.490 |
+| 4.096 | 427/1.119 | 187/5.490 |
+
+Beide Generierungskennzahlen verbessern sich in diesem
+Versuch bei allen drei Modellseeds. Die Stichprobe enthält
+weiterhin Wortfragmente. Die Ergebnisse beziehen sich auf die
+ausgewählten Prosatexte, die verwendete Zeichenarchitektur
+und die festen Sampling-Einstellungen.
+[Verluste je Buch](text-pilot-gutenberg-resume-loss.tsv) ·
+[Prompts und Fortsetzungen](text-pilot-gutenberg-resume-generation.tsv)
