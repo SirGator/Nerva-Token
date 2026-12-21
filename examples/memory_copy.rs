@@ -28,7 +28,8 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 }
 
 fn main() -> TokenResult<()> {
-    match std::env::args().nth(1).as_deref() {
+    let mode = std::env::args().nth(1);
+    match mode.as_deref() {
         Some("--search") => return search(None),
         Some("--associative") => return compare_associative(false, ProjectionStudy::Full),
         Some("--projected-associative") => {
@@ -64,12 +65,15 @@ fn main() -> TokenResult<()> {
         }
         _ => {}
     }
-    let epochs = std::env::args()
-        .nth(1)
+    let profile_declarative = mode.as_deref() == Some("--declarative-profile");
+    let epochs = if profile_declarative { std::env::args().nth(2) } else { mode }
         .map_or(Ok(EPOCHS), |value| value.parse::<usize>())?;
-    println!(
-        "delay,seed,variant,updates,parameters,context_state_floats,split,targets,loss,accuracy,fast_retention,slow_retention"
-    );
+    let header = "delay,seed,variant,updates,parameters,context_state_floats,split,targets,loss,accuracy,fast_retention,slow_retention";
+    if profile_declarative {
+        println!("{header},native_median_ms,declarative_median_ms");
+    } else {
+        println!("{header}");
+    }
     for delay in DELAYS {
         let data = shuffled_copy_sequences(delay);
         let (train, heldout) = data.split_at(TRAIN_ROWS);
@@ -111,10 +115,16 @@ fn main() -> TokenResult<()> {
                 let count = parameter_count(&model, scales);
                 let state = scales * model.config().readout_width;
                 for (split, sequences) in [("validation", validation), ("test", test)] {
-                    let (loss, accuracy, targets) = score(&mut model, sequences, &options, first)?;
+                    let ((loss, accuracy, targets), timing) = if profile_declarative {
+                        let (metrics, native, declarative) =
+                            profile_declarative_pair(&mut model, sequences, &options, first)?;
+                        (metrics, format!(",{native:.3},{declarative:.3}"))
+                    } else {
+                        (score(&mut model, sequences, &options, first)?, String::new())
+                    };
                     println!(
-                        "{delay},{seed},{variant},{epochs},{count},{state},{split},{targets},{:.6},{:.6},{:.6},{:.6}",
-                        loss, accuracy, options.retentions[0], options.retentions[1],
+                        "{delay},{seed},{variant},{epochs},{count},{state},{split},{targets},{loss:.6},{accuracy:.6},{:.6},{:.6}{timing}",
+                        options.retentions[0], options.retentions[1],
                     );
                 }
             }
@@ -132,6 +142,52 @@ fn score(
     score_with(sequences, |sequence| {
         model.evaluate_memory_suffix(sequence, options.clone(), first)
     })
+}
+
+type Score = (f64, f64, usize);
+
+fn profile_declarative_pair(
+    model: &mut TokenModel,
+    sequences: &[Vec<usize>],
+    options: &MultiScaleReadout,
+    first: usize,
+) -> TokenResult<(Score, f64, f64)> {
+    let candidate = (options.mix != 0.0).then_some(options);
+    let native = |model: &mut TokenModel| score(model, sequences, options, first);
+    let declarative = |model: &mut TokenModel| {
+        score_with(sequences, |sequence| {
+            model.evaluate_declarative_suffix(sequence, first, candidate.cloned())
+        })
+    };
+    let expected = native(model)?;
+    if declarative(model)? != expected {
+        return Err("native and declarative evaluation disagree".into());
+    }
+    let mut native_ms = [0.0; 5];
+    let mut declarative_ms = [0.0; 5];
+    for trial in 0..native_ms.len() {
+        let order = if trial % 2 == 0 { [false, true] } else { [true, false] };
+        for is_declarative in order {
+            let start = Instant::now();
+            let metrics = if is_declarative {
+                declarative(model)?
+            } else {
+                native(model)?
+            };
+            let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
+            if is_declarative {
+                declarative_ms[trial] = elapsed;
+            } else {
+                native_ms[trial] = elapsed;
+            }
+            if metrics != expected {
+                return Err("paired evaluation drifted from its reference scores".into());
+            }
+        }
+    }
+    native_ms.sort_by(f64::total_cmp);
+    declarative_ms.sort_by(f64::total_cmp);
+    Ok((expected, native_ms[2], declarative_ms[2]))
 }
 
 fn score_with(
