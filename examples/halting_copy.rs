@@ -121,11 +121,10 @@ fn main() -> TokenResult<()> {
             })
             .expect("fixed is always eligible");
         for (seed, mut model, memory) in models {
-            for index in 0..=selected {
-                if index != 0 && index != selected {
-                    continue;
-                }
-                let (name, policy) = &policies[index];
+            for (name, policy) in [&policies[0]]
+                .into_iter()
+                .chain((selected != 0).then_some(&policies[selected]))
+            {
                 let report = score(&mut model, &data[VALIDATION_END..], start, &memory, *policy)?;
                 print_score(delay, seed, "test", name, report);
             }
