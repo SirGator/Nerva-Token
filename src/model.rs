@@ -4,6 +4,7 @@
 //! framework deliberately does not know: tokens, an embedding table, a linear
 //! head and the next-token objective.
 
+mod declarative;
 mod memory_training;
 
 use std::{collections::{BTreeMap, BTreeSet}, num::NonZeroUsize};

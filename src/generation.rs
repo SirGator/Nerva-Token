@@ -106,16 +106,24 @@ fn greedy_from_prompt(
     count: usize,
     mut forward: impl FnMut(usize) -> TokenResult<crate::TokenStep>,
 ) -> TokenResult<Vec<usize>> {
+    greedy_from_logits(prompt, count, |token| Ok(forward(token)?.logits))
+}
+
+pub(crate) fn greedy_from_logits(
+    prompt: &[usize],
+    count: usize,
+    mut forward: impl FnMut(usize) -> TokenResult<Vec<f32>>,
+) -> TokenResult<Vec<usize>> {
     let (&last, prefix) = prompt.split_last().ok_or("generation needs at least one prompt token")?;
     for &token in prefix {
         forward(token)?;
     }
     let mut tokens = prompt.to_vec();
-    let mut logits = forward(last)?.logits;
+    let mut logits = forward(last)?;
     for _ in 0..count {
         let next = argmax(&logits);
         tokens.push(next);
-        logits = forward(next)?.logits;
+        logits = forward(next)?;
     }
     Ok(tokens)
 }
