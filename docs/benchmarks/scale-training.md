@@ -1502,8 +1502,8 @@ pro Token auf der CPU und 6,750265657 mit CUDA.
 ## Large-Textstichprobe bei Update 1.024
 
 Die 24 Testprompts wurden wie in der früheren
-Large-Probe mit den drei Sampling-Seeds 73, 151
-und 233 ausgewertet. Für jeden Prompt, Seed und
+Large-Probe mit den drei Sampling-Seeds 73, 149
+und 223 ausgewertet. Für jeden Prompt, Seed und
 Zieloffset stimmt die Zuordnung mit der früheren
 Messung überein. Verglichen werden die ersten
 64 Zeichen von 72 Fortsetzungen je Checkpoint.
