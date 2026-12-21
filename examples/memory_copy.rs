@@ -2,9 +2,13 @@
 mod copy_data;
 
 use copy_data::{COPY_WIDTH, VOCABULARY, shuffled_copy_sequences};
-use nerva::training::Sgd;
+use nerva::{
+    experiment::architecture_search::{ArchitectureSpace, Objectives, pareto_frontier},
+    framework::mechanism::PlanSpec,
+    training::Sgd,
+};
 use nerva_token::{ModelSize, MultiScaleReadout, TokenModel, TokenResult};
-use std::num::NonZeroUsize;
+use std::{collections::BTreeMap, num::NonZeroUsize};
 
 const SEEDS: [u64; 5] = [7, 29, 71, 113, 227];
 const DELAYS: [usize; 3] = [0, 16, 64];
@@ -12,7 +16,18 @@ const TRAIN_ROWS: usize = 54;
 const VALIDATION_ROWS: usize = 12;
 const EPOCHS: usize = 20;
 
+fn parameter_count(model: &TokenModel, scales: usize) -> usize {
+    let config = model.config();
+    model.execution().edges().len()
+        + VOCABULARY * (config.embedding_dim + config.readout_width + 1)
+        + 2 // The continuous cell's shared memory and bias.
+        + scales
+}
+
 fn main() -> TokenResult<()> {
+    if std::env::args().nth(1).as_deref() == Some("--search") {
+        return search();
+    }
     let epochs = std::env::args()
         .nth(1)
         .map_or(Ok(EPOCHS), |value| value.parse::<usize>())?;
@@ -35,10 +50,6 @@ fn main() -> TokenResult<()> {
         };
         for seed in SEEDS {
             let backbone = TokenModel::from_size_with_seed(size, seed)?.into_model();
-            let config = backbone.config();
-            let parameters = backbone.execution().edges().len()
-                + VOCABULARY * (config.embedding_dim + config.readout_width + 1)
-                + 2; // The continuous cell's shared memory and bias.
             let checkpoint = backbone.training_checkpoint()?;
             for (variant, mix) in [("baseline", 0.0), ("multiscale", 0.35)] {
                 let mut model = TokenModel::from_checkpoint(&checkpoint)?;
@@ -61,28 +72,170 @@ fn main() -> TokenResult<()> {
                 } else {
                     options.retentions.len()
                 };
-                let count = parameters + scales;
+                let count = parameter_count(&model, scales);
                 let state = scales * model.config().readout_width;
                 for (split, sequences) in [("validation", validation), ("test", test)] {
-                    let mut loss = 0.0;
-                    let mut correct = 0;
-                    let mut targets = 0;
-                    for sequence in sequences {
-                        let (report, hits) =
-                            model.evaluate_memory_suffix(sequence, options.clone(), first)?;
-                        loss += f64::from(report.loss) * report.tokens as f64;
-                        targets += report.tokens;
-                        correct += hits;
-                    }
+                    let (loss, accuracy, targets) = score(&mut model, sequences, &options, first)?;
                     println!(
                         "{delay},{seed},{variant},{epochs},{count},{state},{split},{targets},{:.6},{:.6},{:.6},{:.6}",
-                        loss / targets as f64,
-                        correct as f64 / targets as f64,
-                        options.retentions[0],
-                        options.retentions[1],
+                        loss, accuracy, options.retentions[0], options.retentions[1],
                     );
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+fn score(
+    model: &mut TokenModel,
+    sequences: &[Vec<usize>],
+    options: &MultiScaleReadout,
+    first: usize,
+) -> TokenResult<(f64, f64, usize)> {
+    let mut loss = 0.0;
+    let mut correct = 0;
+    let mut targets = 0;
+    for sequence in sequences {
+        let (report, hits) = model.evaluate_memory_suffix(sequence, options.clone(), first)?;
+        loss += f64::from(report.loss) * report.tokens as f64;
+        targets += report.tokens;
+        correct += hits;
+    }
+    Ok((
+        loss / targets as f64,
+        correct as f64 / targets as f64,
+        targets,
+    ))
+}
+
+struct TrainedCandidate {
+    name: &'static str,
+    replicas: Vec<(TokenModel, MultiScaleReadout)>,
+    objectives: Objectives<2>,
+    validation_accuracy: f64,
+}
+
+fn search() -> TokenResult<()> {
+    const DELAY: usize = 64;
+    let configs: [(&str, f32, &[f32]); 6] = [
+        ("baseline", 0.0, &[0.9]),
+        ("short", 0.35, &[0.5]),
+        ("long", 0.35, &[0.99]),
+        ("dual", 0.35, &[0.9, 0.99]),
+        ("dual-low-mix", 0.15, &[0.9, 0.99]),
+        ("dual-high-mix", 0.65, &[0.9, 0.99]),
+    ];
+    let space = ArchitectureSpace {
+        template: PlanSpec::Call("readout".into()),
+        choices: BTreeMap::from([(
+            "readout".into(),
+            configs
+                .iter()
+                .map(|(name, _, _)| PlanSpec::Call((*name).into()))
+                .collect(),
+        )]),
+    };
+    let data = shuffled_copy_sequences(DELAY);
+    let (train, heldout) = data.split_at(TRAIN_ROWS);
+    let (validation, test) = heldout.split_at(VALIDATION_ROWS);
+    let first = COPY_WIDTH + DELAY;
+    let tape_budget = NonZeroUsize::new(train[0].len() - 1).unwrap();
+    let size = ModelSize {
+        neurons: 32,
+        layers: 4,
+        degree: 4,
+        steps: 4,
+        context_length: train[0].len() as u64,
+        vocabulary_size: VOCABULARY as u64,
+    };
+    let mut initial = Vec::new();
+    for seed in SEEDS {
+        let model = TokenModel::from_size_with_seed(size, seed)?.into_model();
+        initial.push(model.training_checkpoint()?);
+    }
+
+    let mut trained = Vec::new();
+    for candidate in space.candidates(configs.len())? {
+        let PlanSpec::Call(readout) = candidate.plan.specification() else {
+            return Err("readout search requires one readout choice".into());
+        };
+        let &(name, mix, retentions) = configs
+            .iter()
+            .find(|(name, _, _)| *name == readout)
+            .ok_or("unknown generated readout")?;
+        let scales = if mix == 0.0 { 0 } else { retentions.len() };
+        let mut replicas = Vec::new();
+        let mut loss = 0.0;
+        let mut accuracy = 0.0;
+        let mut resources = [0; 2];
+        for checkpoint in &initial {
+            let mut model = TokenModel::from_checkpoint(checkpoint)?;
+            resources = [
+                parameter_count(&model, scales) as u128,
+                (scales * model.config().readout_width * size_of::<f32>()) as u128,
+            ];
+            let mut options = MultiScaleReadout {
+                mix,
+                retentions: retentions.to_vec(),
+            };
+            for _ in 0..EPOCHS {
+                model.train_batch_with_memory_on_suffix(
+                    train,
+                    &mut options,
+                    Sgd::new(0.1)?,
+                    tape_budget,
+                    first,
+                )?;
+            }
+            let (seed_loss, seed_accuracy, _) = score(&mut model, validation, &options, first)?;
+            loss += seed_loss;
+            accuracy += seed_accuracy;
+            replicas.push((model, options));
+        }
+        let count = replicas.len() as f64;
+        trained.push(TrainedCandidate {
+            name,
+            replicas,
+            objectives: Objectives {
+                validation_loss: loss / count,
+                resources,
+            },
+            validation_accuracy: accuracy / count,
+        });
+    }
+
+    let points: Vec<_> = trained
+        .iter()
+        .map(|candidate| candidate.objectives)
+        .collect();
+    let frontier = pareto_frontier(&points)?;
+    println!(
+        "variant,parameters,context_bytes,validation_loss,validation_accuracy,pareto,test_loss,test_accuracy"
+    );
+    for (index, candidate) in trained.iter_mut().enumerate() {
+        let point = candidate.objectives;
+        print!(
+            "{},{},{},{:.6},{:.6},{}",
+            candidate.name,
+            point.resources[0],
+            point.resources[1],
+            point.validation_loss,
+            candidate.validation_accuracy,
+            frontier.contains(&index)
+        );
+        if frontier.contains(&index) {
+            let mut loss = 0.0;
+            let mut accuracy = 0.0;
+            for (model, options) in &mut candidate.replicas {
+                let (seed_loss, seed_accuracy, _) = score(model, test, options, first)?;
+                loss += seed_loss;
+                accuracy += seed_accuracy;
+            }
+            let count = candidate.replicas.len() as f64;
+            println!(",{:.6},{:.6}", loss / count, accuracy / count);
+        } else {
+            println!(",,");
         }
     }
     Ok(())
