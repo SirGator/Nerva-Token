@@ -4,7 +4,8 @@ use std::num::NonZeroUsize;
 
 use nerva::compute::tensor::{
     attention::{
-        Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow, TopKAttention,
+        Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow, MassAttention,
+        TopKAttention,
     },
     positions::Rotary,
 };
@@ -14,10 +15,20 @@ use crate::{TokenModel, TokenResult, TokenStep};
 pub use nerva::compute::tensor::attention::DiscardedMassBudget;
 
 #[derive(Clone, Copy)]
-enum AttentionSelection {
+pub(crate) enum AttentionSelection {
     Dense,
     Count(NonZeroUsize),
     Mass(DiscardedMassBudget),
+}
+
+impl AttentionSelection {
+    pub(crate) fn count(keys: NonZeroUsize, window: NonZeroUsize) -> Self {
+        if keys < window {
+            Self::Count(keys)
+        } else {
+            Self::Dense
+        }
+    }
 }
 
 /// Settings for a causal attention residual on the readout.
@@ -113,12 +124,7 @@ impl TokenModel {
         options: AttentionReadout,
         keys: NonZeroUsize,
     ) -> TokenResult<TokenAttentionSession<'_>> {
-        let selection = if keys < options.window {
-            AttentionSelection::Count(keys)
-        } else {
-            AttentionSelection::Dense
-        };
-        self.attention_session_selected(options, selection)
+        self.attention_session_selected(options, AttentionSelection::count(keys, options.window))
     }
 
     /// Starts a fresh causal session with a discarded softmax mass budget.
@@ -294,14 +300,23 @@ impl<'a> ReadoutAttention<'a> {
         values: &'a [f32],
         width: usize,
         (mask, relative_bias): (AttentionMask, &[f32]),
-        top_k: Option<NonZeroUsize>,
+        selection: AttentionSelection,
         #[cfg(feature = "cuda")] cuda: Option<&nerva::compute::CudaCompute>,
     ) -> TokenResult<Self> {
-        if let Some(keys_limit) = top_k {
-            return Ok(Self::Cpu(Attention::forward_top_k(
-                query, keys, values, width, width,
-                TopKAttention { mask, relative_bias, keys: keys_limit },
-            )?));
+        match selection {
+            AttentionSelection::Count(keys_limit) => {
+                return Ok(Self::Cpu(Attention::forward_top_k(
+                    query, keys, values, width, width,
+                    TopKAttention { mask, relative_bias, keys: keys_limit },
+                )?));
+            }
+            AttentionSelection::Mass(budget) => {
+                return Ok(Self::Cpu(Attention::forward_with_mass_budget(
+                    query, keys, values, width, width,
+                    MassAttention { mask, relative_bias, budget },
+                )?));
+            }
+            AttentionSelection::Dense => {}
         }
         #[cfg(feature = "cuda")]
         if let Some(cuda) = cuda {

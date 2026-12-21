@@ -35,6 +35,7 @@ use nerva::{
 };
 
 use crate::{
+    attention::AttentionSelection,
     rng::SplitMix64,
     scaling::{self, Measurement},
     TokenResult,
@@ -485,7 +486,7 @@ impl Backpropagation {
 struct AttentionTraining {
     readout: crate::AttentionReadout,
     bias_learning_rate: Option<f32>,
-    top_k: Option<NonZeroUsize>,
+    selection: AttentionSelection,
 }
 
 enum ContinuousStart {
@@ -1991,7 +1992,7 @@ impl TokenModel {
         workers: Option<NonZeroUsize>,
     ) -> TokenResult<SequenceReport> {
         self.train_attention_selected(
-            sequences, AttentionTraining { readout: attention, bias_learning_rate, top_k: None },
+            sequences, AttentionTraining { readout: attention, bias_learning_rate, selection: AttentionSelection::Dense },
             backpropagation, workers,
         )
     }
@@ -2010,9 +2011,30 @@ impl TokenModel {
             AttentionTraining {
                 readout: attention,
                 bias_learning_rate: None,
-                top_k: (keys < attention.window).then_some(keys),
+                selection: AttentionSelection::count(keys, attention.window),
             },
             Backpropagation::SupervisedSuffix(first_supervised_prediction), None,
+        )
+    }
+
+    /// Trains the mass-budget attention readout on a target suffix.
+    /// Each query's selected keys are held fixed in backpropagation.
+    pub fn train_batch_with_mass_attention_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        attention: crate::AttentionReadout,
+        budget: crate::DiscardedMassBudget,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
+        self.train_attention_selected(
+            sequences,
+            AttentionTraining {
+                readout: attention,
+                bias_learning_rate: None,
+                selection: AttentionSelection::Mass(budget),
+            },
+            Backpropagation::SupervisedSuffix(first_supervised_prediction),
+            None,
         )
     }
 
@@ -2748,7 +2770,7 @@ impl SequenceModel<'_> {
         supervision_start: usize,
         block: Option<NonZeroUsize>,
     ) -> TokenResult<Vec<f32>> {
-        let AttentionTraining { readout: options, top_k, .. } = options;
+        let AttentionTraining { readout: options, selection, .. } = options;
         let width = self.width;
         let features = self.normalize_readout_rows(raw)?;
         let [mut queries, mut keys, values] = std::array::from_fn(|channel| {
@@ -2805,7 +2827,7 @@ impl SequenceModel<'_> {
                     },
                     self.attention_relative_bias,
                 ),
-                top_k,
+                selection,
                 #[cfg(feature = "cuda")]
                 self.cuda,
             )?;
@@ -3917,7 +3939,7 @@ mod attention_training_tests {
         let (model, execution) = token_model.sequence_parts();
         model.accumulate_attention(
             execution, &tokens, &mut batch, &mut report,
-            AttentionTraining { readout: options, bias_learning_rate: None, top_k: None }, 1,
+            AttentionTraining { readout: options, bias_learning_rate: None, selection: AttentionSelection::Dense }, 1,
         )?;
 
         let loss = |snapshot: &TokenTrainingCheckpoint| -> TokenResult<f32> {
