@@ -61,7 +61,20 @@ fn score(
     Ok(result)
 }
 
+fn initial_bias(window: usize, distance: usize, prior: bool) -> Vec<f32> {
+    let mut bias = vec![0.0; window];
+    if prior {
+        bias[distance] = 2.0;
+    }
+    bias
+}
+
 fn main() -> TokenResult<()> {
+    let prior = match std::env::args().nth(1).as_deref() {
+        None => true,
+        Some("--no-prior") => false,
+        Some(_) => return Err("select --no-prior or omit the option".into()),
+    };
     println!("delay,seed,keys,parameters,pareto,split,targets,loss,accuracy");
     for delay in [16, 64] {
         let data = shuffled_copy_sequences(delay);
@@ -92,10 +105,7 @@ fn main() -> TokenResult<()> {
                 + 2
                 + 3 * config.readout_width
                 + window.get();
-            let mut bias = vec![0.0; window.get()];
-            // The benchmark deliberately supplies the known copy offset to every variant.
-            bias[first] = 2.0;
-            model.initialize_attention_relative_bias(bias)?;
+            model.initialize_attention_relative_bias(initial_bias(window.get(), first, prior))?;
             model.enable_trainable_attention_scales()?;
             initial.push(model.training_checkpoint()?);
         }
@@ -142,6 +152,12 @@ fn main() -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ablation_preserves_bias_shape_and_removes_only_the_hint() {
+        assert_eq!(initial_bias(4, 2, true), [0.0, 0.0, 2.0, 0.0]);
+        assert_eq!(initial_bias(4, 2, false), [0.0; 4]);
+    }
 
     #[test]
     fn copy_prior_distance_points_to_payload_on_each_scored_step() {
