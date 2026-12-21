@@ -2533,3 +2533,48 @@ Einfluss einzelner weiter zurückliegender Tokens noch die Qualität
 freier Fortsetzungen bei längeren Prompts.
 
 [Einzelmessungen](text-pilot-gutenberg-context-length.tsv)
+
+### Freie Fortsetzungen mit längerem Buchprompt
+
+Die 24 vorhandenen Erstwortpositionen aus zwei Testbüchern
+werden jeweils mit den unmittelbar vorangehenden 48 und 192
+Zeichen abgefragt. Beide Prompt-Varianten haben dasselbe
+48-Zeichen-Ende einschließlich des Leerzeichens an der
+Wortgrenze. Das Skript überprüft die Korpus-Prüfsummen und
+prüft, ob die Prompts in den Entwicklungsbüchern vorkommen.
+
+Die reguläre CPU-CLI `generate-stream` zieht je Prompt 96
+Tokens bei Temperatur 0,8 und ohne Wiederholungsstrafe.
+Jedes kurze und lange Promptpaar erhält dieselbe Kombination
+aus Modellseed (17, 37, 91) und Sampling-Seed (73, 149, 223).
+Die Auswertung vergleicht das erste generierte Wort mit dem
+Buchwort und zählt wiederholte Vierergruppen in den ersten
+64 generierten Zeichen. Ein exakter Erstworttreffer misst
+die Übereinstimmung mit der Buchfortsetzung. Der Messwert
+erfasst keine anderen plausiblen Fortsetzungen.
+
+```sh
+cargo build --release --locked --features checkpoint --bin nerva-token
+python3 docs/benchmarks/tools/prose_prompt_length.py \
+  "$CORPUS" target/release/nerva-token docs/benchmarks
+```
+
+| Readout | Erstwort 48 | Erstwort 192 | Wiederholte Vierergruppen 48 | Wiederholte Vierergruppen 192 | Identische Fortsetzungspräfixe |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mischanteil null | 3/216 | 3/216 | 444/13.176 | 444/13.176 | 216/216 |
+| Kausale Attention | 4/216 | 4/216 | 358/13.176 | 356/13.176 | 194/216 |
+| Projiziertes Delta-Gedächtnis | 3/216 | 3/216 | 359/13.176 | 363/13.176 | 191/216 |
+| Mehrskalen-Gedächtnis | 3/216 | 3/216 | 418/13.176 | 418/13.176 | 216/216 |
+
+Kein Promptpaar gewinnt oder verliert einen Erstworttreffer
+durch die zusätzlichen 144 Zeichen. Die kausale Attention
+ändert bei 22 Paaren das Fortsetzungspräfix und bei acht
+Paaren das erste Wort. Das Delta-Gedächtnis ändert bei 25
+Paaren das Präfix und bei fünf Paaren das erste Wort.
+Bei der Nullmix-Kontrolle und dem Mehrskalen-Gedächtnis
+bleiben die ersten 64 generierten Zeichen in allen Paaren
+gleich. Der Gewinn im Vorhersageverlust bei selteneren
+Resets belegt unter diesen Versuchsbedingungen keinen
+Gewinn bei den gemessenen Eigenschaften freier Texte.
+
+[Einzelmessungen und Fortsetzungspräfixe](text-pilot-gutenberg-prompt-length.tsv)
