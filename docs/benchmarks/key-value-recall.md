@@ -59,3 +59,38 @@ Speicher. Additive und Delta-Schreibregel erreichen jeweils
 beiden Testsplits. Die Kontrolle verwendet die Rollen aus der
 synthetischen Eingabegrammatik und setzt kein Modelltraining voraus.
 Die trainierten Vergleichswerte wurden exakt reproduziert.
+
+## Gelernte Projektionen bei vorgegebenen Ereignisrollen
+
+```sh
+cargo run --offline --locked --release --example key_value_recall -- --projected
+```
+
+Der Zusatzversuch ersetzt die festen One-Hot-Schreibvektoren der
+deterministischen Kontrolle durch gemeinsam trainierte Schlüssel-
+und Abfrageprojektionen. Die Wertprojektion bleibt in allen
+Varianten dreidimensional und ist ebenfalls trainierbar. Der
+Delta-Speicher lernt seine Retention mit. Der Plan erhält die
+Ereignisrollen aus der Eingabegrammatik und liest weiterhin genau
+einmal pro Sequenz. Die drei Seeds verwenden dieselben Datensplits,
+432 SGD-Updates mit Batchgröße 24 und denselben quadratischen
+Fehler gegen den One-Hot-Zielwert. Die trainierbaren Parameter
+und die Matrixgröße variieren mit der Schlüsselbreite. Während
+eines ausstehenden Schreibzugriffs kommt ein Schlüssel der
+jeweiligen Breite zum Matrixzustand hinzu.
+
+| Schlüsselbreite | Parameter | Matrixskalare | Validierungs-MSE | Test-MSE | Testtreffer | Beide Abfragen korrekt | Beide korrekt bei umgekehrter Reihenfolge |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 14 | 3 | 0,2337 | 0,2296 | 296/720 | 2/744 | 1/744 |
+| 2 | 18 | 6 | 0,1318 | 0,1226 | 499/720 | 274/744 | 256/744 |
+| 4 | 26 | 12 | < 0,0001 | < 0,0001 | 720/720 | 744/744 | 744/744 |
+
+Die Resultate zeigen den Unterschied zwischen der lernbaren
+Projektion und der vorgegebenen Bestimmung der Ereignisrolle.
+Mit vier Dimensionen lernt der Plan einen vollständigen Abruf
+für die vier bekannten Schlüssel bei neuen Wertzuordnungen.
+Mit schmaleren Schlüsseln bleibt ein Teil der Abfragen ungelöst.
+Der Versuchsaufbau trainiert die Projektionen ohne neuronalen
+Backbone. Seine MSE-Werte sind mit der Kreuzentropie der
+Backbone-Modelle nicht direkt vergleichbar.
+[Rohdaten](key-value-recall-projected.csv)

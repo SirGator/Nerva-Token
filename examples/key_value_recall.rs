@@ -76,6 +76,22 @@ fn one_hot(width: usize, index: usize) -> Vec<f32> {
     row
 }
 
+fn association_events(sequence: &[usize]) -> Vec<AssociationEvent> {
+    let mut events = Vec::new();
+    for &[key, value] in sequence[..2 * COPY_WIDTH].as_chunks::<2>().0 {
+        events.push(AssociationEvent::Key(one_hot(COPY_WIDTH, key - VALUES)));
+        events.push(AssociationEvent::Value(one_hot(VALUES, value)));
+    }
+    events.push(AssociationEvent::Query(one_hot(
+        COPY_WIDTH,
+        sequence[FIRST_TARGET] - VALUES,
+    )));
+    events
+}
+
+#[path = "key_value_recall/projected.rs"]
+mod projected;
+
 fn explicit_reference(
     splits: [(&str, &[Vec<usize>]); 3],
     rule: AssociativeWriteRule,
@@ -111,14 +127,11 @@ fn explicit_reference(
         let mut session = plan.session()?;
         for sequence in sequences {
             session.reset()?;
-            for pair in sequence[..2 * COPY_WIDTH].as_chunks::<2>().0 {
-                session.run(AssociationEvent::Key(one_hot(COPY_WIDTH, pair[0] - VALUES)))?;
-                session.run(AssociationEvent::Value(one_hot(VALUES, pair[1])))?;
+            let mut value = None;
+            for event in association_events(sequence) {
+                value = Some(session.run(event)?);
             }
-            let value = session.run(AssociationEvent::Query(one_hot(
-                COPY_WIDTH,
-                sequence[FIRST_TARGET] - VALUES,
-            )))?;
+            let value = value.expect("query is always present");
             let prediction = (0..VALUES)
                 .max_by(|&a, &b| value[a].total_cmp(&value[b]))
                 .expect("nonempty value vocabulary");
@@ -140,6 +153,11 @@ fn main() -> TokenResult<()> {
     let validation = queries(&payloads[TRAIN_END..VALIDATION_END], false);
     let test = queries(&payloads[VALIDATION_END..], false);
     let reverse = queries(&payloads[VALIDATION_END..], true);
+    match std::env::args().nth(1).as_deref() {
+        Some("--projected") => return projected::run(&train, &validation, &test, &reverse),
+        Some(_) => return Err("expected --projected or no argument".into()),
+        None => {}
+    }
     let size = ModelSize {
         neurons: 32,
         layers: 4,
