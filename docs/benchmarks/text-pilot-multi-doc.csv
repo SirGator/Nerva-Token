@@ -1,0 +1,6 @@
+seed,updates,split,nerva_loss,transformer_loss,bigram_loss,nerva_train_s,transformer_train_s
+17,256,validation,2.812297,2.627264,,,
+17,512,validation,2.683418,2.617560,,,
+17,768,validation,2.540120,2.615831,,,
+17,1024,validation,2.489462,2.583064,,,
+17,1024,test,2.548657,2.620500,2.496366,92.559,10.437

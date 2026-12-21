@@ -149,3 +149,39 @@ Wiederholungszahl ging weiterhin mit kaum lesbaren Ausgaben einher.
 Die Messung betrifft ausschließlich die Decodierung desselben
 Modells und umfasst vier Prompts.
 [Ausgaben und Zählwerte](text-pilot-decoding.tsv)
+
+## Mehr Trainingsdokumente bei festem Budget
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  ../NERVA/docs/spatial-tissue.md ../NERVA/docs/tissue-stability.md \
+  ../NERVA/docs/development-field.md ./text-multi-doc-17 1024 \
+  --transformer --seed=17 \
+  --train-extra=../NERVA/docs/aesm.md \
+  --train-extra=../NERVA/docs/neuromodulation.md \
+  --train-extra=../NERVA/docs/adaptive-sensory-tissue.md \
+  --train-extra=../NERVA/docs/retinal-field.md
+```
+
+Der Zusatzlauf verteilt die 1.024 Updates über fünf englische
+Fachdokumente. Die Stichproben sind gleichverteilt über alle
+zulässigen Startpositionen. Kein Trainingsfenster und kein
+Bigramm-Übergang überschreitet eine Dokumentgrenze. Innerhalb
+dieses Laufs erhalten beide Modelle identische Batches.
+Validierung, Test, Initialisierungsseed und Modellgrößen
+entsprechen dem Lauf mit einem Trainingsdokument.
+Die Stichproben unterscheiden sich zwischen den beiden Korpora.
+
+| Trainingskorpus | NERVA-Test | Transformer-Test | Bigramm-Test |
+| --- | ---: | ---: | ---: |
+| 82.301 Zeichen, ein Dokument | 2,7480 | 2,6506 | 2,5552 |
+| 115.454 Zeichen, fünf Dokumente | 2,5487 | 2,6205 | 2,4964 |
+
+Mit fünf Dokumenten liegt NERVA bei festem Updatebudget auf dem
+Test vor dem Transformer, während das Bigramm den niedrigsten
+Verlust behält. Auf der Validierung liegt der letzte NERVA-Wert
+bei 2,4895 gegenüber 2,4759 im Ein-Dokument-Lauf. Die freien
+Greedy-Ausgaben wiederholen bei beiden Modellen weiterhin kurze
+Folgen. Das Ergebnis gilt für einen Seed, ein Fachgebiet und
+die festgelegten Auswertungsfenster.
+[Messwerte](text-pilot-multi-doc.csv)

@@ -5,7 +5,7 @@ use nerva_token::{
     ModelSize, SplitMix64, TokenModel, TokenResult, Tokenizer, export_model, load_exported_model,
     sample, save_training_file,
 };
-use std::{fs, num::NonZeroUsize, path::PathBuf, time::Instant};
+use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
 use transformer::Transformer;
 
 const CONTEXT: usize = 24;
@@ -45,10 +45,10 @@ fn evaluation(model: &mut TokenModel, tokens: &[usize]) -> TokenResult<f64> {
         / reports.len() as f64)
 }
 
-fn bigram_loss(training: &[usize], evaluation: &[usize], vocabulary: usize) -> f64 {
+fn bigram_loss(training: &[Vec<usize>], evaluation: &[usize], vocabulary: usize) -> f64 {
     let mut counts = vec![vec![1_usize; vocabulary]; vocabulary];
     let mut totals = vec![vocabulary; vocabulary];
-    for pair in training.windows(2) {
+    for pair in training.iter().flat_map(|document| document.windows(2)) {
         counts[pair[0]][pair[1]] += 1;
         totals[pair[0]] += 1;
     }
@@ -61,51 +61,64 @@ fn bigram_loss(training: &[usize], evaluation: &[usize], vocabulary: usize) -> f
         / transitions as f64
 }
 
+fn training_window(documents: &[Vec<usize>], mut index: usize) -> Option<&[usize]> {
+    for document in documents {
+        let windows = document.len().saturating_sub(CONTEXT);
+        if index < windows {
+            return Some(&document[index..=index + CONTEXT]);
+        }
+        index -= windows;
+    }
+    None
+}
+
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = 17;
     let mut compare = false;
+    let mut training_paths = vec![train.as_str()];
     for option in options {
         if let Some(value) = option.strip_prefix("--seed=") {
             seed = value.parse()?;
+        } else if let Some(path) = option.strip_prefix("--train-extra=") {
+            training_paths.push(path);
         } else if option == "--transformer" {
             compare = true;
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
     }
-    let paths = [train, validation, test].map(fs::canonicalize);
-    let [train, validation, test] = paths;
-    let (train, validation, test) = (train?, validation?, test?);
-    if train == validation || train == test || validation == test {
-        return Err("provide three distinct corpus files".into());
-    }
-    let raw = [train, validation, test].map(fs::read_to_string);
-    let [train, validation, test] = raw;
-    let (train, validation, test) = (
-        normalize(&train?),
-        normalize(&validation?),
-        normalize(&test?),
-    );
-    if [&train, &validation, &test]
-        .iter()
-        .any(|text| text.len() < CONTEXT + 1)
-        || train == validation
-        || train == test
-        || validation == test
+    let mut paths_seen = BTreeSet::new();
+    let mut documents = Vec::new();
+    for path in [validation.as_str(), test.as_str()]
+        .into_iter()
+        .chain(training_paths)
     {
-        return Err(
-            "corpus splits must contain distinct text and at least one full context".into(),
-        );
+        let path = fs::canonicalize(path)?;
+        if !paths_seen.insert(path.clone()) {
+            return Err("provide distinct corpus files".into());
+        }
+        let text = normalize(&fs::read_to_string(path)?);
+        if text.len() <= CONTEXT || documents.contains(&text) {
+            return Err(
+                "corpus splits must contain distinct text and at least one full context".into(),
+            );
+        }
+        documents.push(text);
     }
     let tokenizer = Tokenizer::from_text(ALPHABET);
-    let train_tokens = tokenizer.encode(&train)?;
-    let validation_tokens = tokenizer.encode(&validation)?;
-    let test_tokens = tokenizer.encode(&test)?;
+    let validation_tokens = tokenizer.encode(&documents[0])?;
+    let test_tokens = tokenizer.encode(&documents[1])?;
+    let train_tokens = documents[2..]
+        .iter()
+        .map(|text| tokenizer.encode(text))
+        .collect::<TokenResult<Vec<_>>>()?;
+    let training_chars: usize = train_tokens.iter().map(Vec::len).sum();
+    let training_windows = training_chars - CONTEXT * train_tokens.len();
     let output = PathBuf::from(output);
     fs::create_dir(&output)?;
 
@@ -123,7 +136,7 @@ fn main() -> TokenResult<()> {
         + tokenizer.vocab_size() * (config.embedding_dim + config.readout_width + 1);
     println!(
         "synapses_embedding_head={coefficients} train_chars={} validation_chars={} test_chars={}",
-        train_tokens.len(),
+        training_chars,
         validation_tokens.len(),
         test_tokens.len()
     );
@@ -161,8 +174,10 @@ fn main() -> TokenResult<()> {
     for update in 1..=updates.get() {
         let batch: Vec<_> = (0..BATCH)
             .map(|_| {
-                let position = (rng.next_u64() % (train_tokens.len() - CONTEXT) as u64) as usize;
-                train_tokens[position..=position + CONTEXT].to_vec()
+                let position = (rng.next_u64() % training_windows as u64) as usize;
+                training_window(&train_tokens, position)
+                    .expect("sampled training index in range")
+                    .to_vec()
             })
             .collect();
         let start = Instant::now();
@@ -257,5 +272,13 @@ mod tests {
         let text = normalize("NERVA\nCells — state 2! ä");
         assert_eq!(text, "nerva cells state 2!");
         assert!(Tokenizer::from_text(ALPHABET).encode(&text).is_ok());
+    }
+
+    #[test]
+    fn training_windows_never_cross_documents() {
+        let documents = vec![vec![0; CONTEXT + 2], vec![1; CONTEXT + 1]];
+        assert_eq!(training_window(&documents, 1), Some(&[0; CONTEXT + 1][..]));
+        assert_eq!(training_window(&documents, 2), Some(&[1; CONTEXT + 1][..]));
+        assert!(training_window(&documents, 3).is_none());
     }
 }
