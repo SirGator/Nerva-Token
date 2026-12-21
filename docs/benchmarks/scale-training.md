@@ -925,3 +925,38 @@ Die Wiederholungen mit Seed 37 und 91
 verwenden dieselben Daten und Budgets.
 
 [Generierte Fortsetzungen bei Update 4.096](text-pilot-gutenberg-expanded-small-update-4096-generation.tsv)
+
+## Prompt-Nutzung bei gleichem Promptende
+
+Für Small auf dem erweiterten Korpus wurden
+identische Fortsetzungen sowohl nach dem eigenen
+Präfix als auch nach einem fremden Präfix aus
+demselben Testbuch bewertet. Die letzten zwei
+Tokens der Präfixe stimmen jeweils überein.
+Die Fenster sind innerhalb eines Falls disjunkt.
+Die Prüfung verwendet dieselben 34 gerichteten
+Vergleiche aus Buch 55 und 24 aus Buch 16 an
+beiden Checkpoints.
+
+| Update | Buch 55, 4 Ziele | Buch 55, 16 Ziele | Buch 16, 4 Ziele | Buch 16, 16 Ziele |
+| --- | ---: | ---: | ---: | ---: |
+| 512 | 0,002082 | 0,000520 | 0,005369 | 0,001342 |
+| 4.096 | 0,008178 | 0,002045 | 0,011989 | 0,002997 |
+
+Die Tabelle zeigt den mittleren Verlust mit
+fremdem Präfix abzüglich des Verlusts mit
+eigenem Präfix in Nats pro Token. Positive Werte
+begünstigen das eigene Präfix. Bei 24 und 48
+Präfixtokens ergeben sich dieselben Werte
+auf sechs Nachkommastellen. Die kleinen
+Unterschiede konzentrieren sich auf den
+Beginn der Ziele und belegen keine Nutzung
+des zusätzlichen Kontexts zwischen Token
+24 und 48.
+
+```sh
+target/release/examples/train_text --score-context-swaps "$MODEL" \
+  "$EXPANDED/pg55.txt" "$EXPANDED/pg16.txt"
+```
+
+[Einzelmessungen zum Kontexttausch](text-pilot-gutenberg-expanded-small-context-swaps.tsv)
