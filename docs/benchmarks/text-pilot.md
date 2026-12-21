@@ -43,3 +43,41 @@ Trainingslauf. Die Ausgabe ist noch kaum lesbar, und der
 Testverlust liegt über der einfachen Bigramm-Referenz. Ein
 Transformer-Vergleich, weitere Seeds und breitere Korpora
 stehen aus.
+
+## Gepaarter Vergleich mit einem kleinen Transformer
+
+```sh
+for seed in 17 37 91; do
+  cargo run --release --locked --features checkpoint --example train_text -- \
+    ../NERVA/docs/spatial-tissue.md ../NERVA/docs/tissue-stability.md \
+    ../NERVA/docs/development-field.md "./text-paired-$seed" 256 \
+    --transformer "--seed=$seed"
+done
+```
+
+Der Vergleich verwendet den vorhandenen kausalen Pre-Norm-Transformer
+mit einem Block, Breite 128 und Feedforward-Breite 267. Er besitzt
+145.967 Parameter gegenüber 146.014 gezählten Koeffizienten bei NERVA.
+Je Seed sehen beide Modelle dieselben vier Sequenzen pro Update,
+insgesamt 24.576 Zeichenvorhersagen. Die Stichprobenfolge ist für
+alle Seeds identisch. Die Seeds variieren die Initialisierung.
+Die Auswertung verwendet dieselben Validierungs- und Testfenster
+wie der Pilot. Beide Modelle nutzen ihre bestehenden
+AdamW-Einstellungen. Die Trainingszeiten messen die jeweiligen
+Update-Aufrufe auf derselben CPU. NERVA nutzt vier Worker, der
+Referenzcode einen. Gleiche Update- und Datenbudgets entsprechen
+hier keinem gleichen Rechenbudget.
+
+| Modell | Validierungsverlust | Testverlust | Mittlere Updatezeit gesamt |
+| --- | ---: | ---: | ---: |
+| NERVA | 2,8855 | 2,8595 | 22,725 s |
+| Kleiner Transformer | 2,6688 | 2,6929 | 2,435 s |
+| Bigramm | — | 2,5552 | — |
+
+Der Transformer erreicht in allen drei Seeds einen niedrigeren
+Validierungs- und Testverlust. Beide trainierten Modelle liegen
+bei diesem kurzen Trainingsbudget über der Bigramm-Referenz.
+Die Zahlen gelten für diese Implementierungen, das gewählte
+Trainingsbudget und die drei fachlich verwandten Dokumente.
+Freie Textqualität wurde zwischen den Modellen nicht bewertet.
+[Einzelmessungen](text-pilot-paired.csv)

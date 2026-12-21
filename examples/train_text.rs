@@ -1,11 +1,16 @@
+#[path = "compare/transformer.rs"]
+mod transformer;
+
 use nerva_token::{
     ModelSize, SplitMix64, TokenModel, TokenResult, Tokenizer, export_model, load_exported_model,
     sample, save_training_file,
 };
 use std::{fs, num::NonZeroUsize, path::PathBuf, time::Instant};
+use transformer::Transformer;
 
 const CONTEXT: usize = 24;
 const BATCH: usize = 4;
+const COPY_WIDTH: usize = 4;
 const ALPHABET: &str = "abcdefghijklmnopqrstuvwxyz0123456789 .,;:!?'-()";
 
 fn normalize(text: &str) -> String {
@@ -58,10 +63,21 @@ fn bigram_loss(training: &[usize], evaluation: &[usize], vocabulary: usize) -> f
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [train, validation, test, output, updates] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES".into());
+    let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
+    let mut seed = 17;
+    let mut compare = false;
+    for option in options {
+        if let Some(value) = option.strip_prefix("--seed=") {
+            seed = value.parse()?;
+        } else if option == "--transformer" {
+            compare = true;
+        } else {
+            return Err(format!("unknown benchmark option {option}").into());
+        }
+    }
     let paths = [train, validation, test].map(fs::canonicalize);
     let [train, validation, test] = paths;
     let (train, validation, test) = (train?, validation?, test?);
@@ -101,7 +117,7 @@ fn main() -> TokenResult<()> {
         context_length: CONTEXT as u64,
         vocabulary_size: tokenizer.vocab_size() as u64,
     };
-    let mut model = TokenModel::from_size_with_seed(size, 17)?.into_model();
+    let mut model = TokenModel::from_size_with_seed(size, seed)?.into_model();
     let config = model.config();
     let coefficients = model.execution().edges().len()
         + tokenizer.vocab_size() * (config.embedding_dim + config.readout_width + 1);
@@ -115,9 +131,33 @@ fn main() -> TokenResult<()> {
         "validation_before={:.6}",
         evaluation(&mut model, &validation_tokens)?
     );
+    let vocabulary = tokenizer.vocab_size();
+    let width = 128;
+    let fixed = Transformer::parameters(width, 0, vocabulary);
+    let hidden = ((coefficients.saturating_sub(fixed) + width) / (2 * width)).max(1);
+    let mut reference = compare
+        .then(|| Transformer::new(width, hidden, vocabulary, seed))
+        .transpose()?;
+    let validation_windows: Vec<_> = evaluation_windows(&validation_tokens)
+        .map(|w| w.to_vec())
+        .collect();
+    let test_windows: Vec<_> = evaluation_windows(&test_tokens)
+        .map(|w| w.to_vec())
+        .collect();
+    if let Some(transformer) = &reference {
+        println!(
+            "seed={seed} transformer_parameters={} transformer_width={width} transformer_ff={hidden}",
+            Transformer::parameters(width, hidden, vocabulary)
+        );
+        println!(
+            "transformer_validation_before={:.6}",
+            transformer.evaluate(&validation_windows)?.0
+        );
+    }
     let workers = NonZeroUsize::new(BATCH).unwrap();
     let mut rng = SplitMix64::new(29);
-    let start = Instant::now();
+    let mut nerva_time = std::time::Duration::ZERO;
+    let mut transformer_time = std::time::Duration::ZERO;
     for update in 1..=updates.get() {
         let batch: Vec<_> = (0..BATCH)
             .map(|_| {
@@ -125,12 +165,19 @@ fn main() -> TokenResult<()> {
                 train_tokens[position..=position + CONTEXT].to_vec()
             })
             .collect();
+        let start = Instant::now();
         let report = model.train_batch_through_sequence_parallel(&batch, workers, None, None)?;
+        nerva_time += start.elapsed();
+        if let Some(transformer) = &mut reference {
+            let start = Instant::now();
+            transformer.train(&batch)?;
+            transformer_time += start.elapsed();
+        }
         if update == 1 || update % 8 == 0 || update == updates.get() {
             println!("update={update} train_loss={:.6}", report.loss);
         }
     }
-    println!("train_seconds={:.3}", start.elapsed().as_secs_f64());
+    println!("train_seconds={:.3}", nerva_time.as_secs_f64());
     println!(
         "validation_after={:.6}",
         evaluation(&mut model, &validation_tokens)?
@@ -141,6 +188,21 @@ fn main() -> TokenResult<()> {
         "test_bigram={:.6}",
         bigram_loss(&train_tokens, &test_tokens, tokenizer.vocab_size())
     );
+
+    if let Some(transformer) = &reference {
+        println!(
+            "transformer_train_seconds={:.3}",
+            transformer_time.as_secs_f64()
+        );
+        println!(
+            "transformer_validation_after={:.6}",
+            transformer.evaluate(&validation_windows)?.0
+        );
+        println!(
+            "transformer_test_after={:.6}",
+            transformer.evaluate(&test_windows)?.0
+        );
+    }
 
     save_training_file(&model, &tokenizer, output.join("training.nt"))?;
     let archive = output.join("model.nt");
