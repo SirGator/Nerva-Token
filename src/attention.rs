@@ -3,7 +3,7 @@
 use std::num::NonZeroUsize;
 
 use nerva::compute::tensor::{
-    attention::{Attention, AttentionGradients, AttentionMask, AttentionRow},
+    attention::{Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow},
     positions::Rotary,
 };
 
@@ -78,8 +78,7 @@ pub(crate) fn project(
 pub struct TokenAttentionSession<'a> {
     model: &'a mut TokenModel,
     options: AttentionReadout,
-    keys: Vec<f32>,
-    values: Vec<f32>,
+    window: KeyValueWindow,
     row: AttentionRow,
     #[cfg(feature = "cuda")]
     device_window: Option<nerva::compute::cuda::CudaAttentionWindow>,
@@ -108,12 +107,12 @@ impl TokenModel {
         } else {
             None
         };
+        let window = KeyValueWindow::new(options.window, width, width)?;
         self.reset_state()?;
         Ok(TokenAttentionSession {
             model: self,
             options,
-            keys: Vec::new(),
-            values: Vec::new(),
+            window,
             row: AttentionRow::default(),
             #[cfg(feature = "cuda")]
             device_window,
@@ -144,8 +143,6 @@ impl TokenAttentionSession<'_> {
             key = rotary.forward(&key, self.position)?;
         }
 
-        let window = self.options.window.get();
-        let slot = (self.position % window) * width;
         let mix = self.options.mix;
         let query = if self.position != 0 && scales.is_some() {
             let query = project(&step.features, scales, 0);
@@ -167,13 +164,7 @@ impl TokenAttentionSession<'_> {
         #[cfg(not(feature = "cuda"))]
         let on_device = false;
         if !on_device {
-            if self.position < window {
-                self.keys.extend_from_slice(&key);
-                self.values.extend_from_slice(&value);
-            } else {
-                self.keys[slot..slot + width].copy_from_slice(&key);
-                self.values[slot..slot + width].copy_from_slice(&value);
-            }
+            self.window.push(&key, &value)?;
         }
         let first = self.position == 0;
         self.position = next;
@@ -195,12 +186,11 @@ impl TokenAttentionSession<'_> {
             let context = if let Some(output) = &device_output {
                 output
             } else {
-                let split = if next >= window { (next % window) * width } else { 0 };
-                let (newest, oldest) = self.keys.split_at(split);
-                let keys = [oldest, newest];
-                let (newest, oldest) = self.values.split_at(split);
-                let values = [oldest, newest];
-                self.row.forward(query, keys, values, width, &self.model.attention_relative_bias)?
+                let segments = self.window.segments();
+                self.row.forward(
+                    query, segments.keys, segments.values, width,
+                    &self.model.attention_relative_bias,
+                )?
             };
             for (feature, &context) in step.features.iter_mut().zip(context) {
                 *feature = (1.0 - mix) * *feature + mix * context;
