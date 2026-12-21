@@ -45,6 +45,12 @@ fn has_relative_bias(version: u16) -> bool {
     version == DISTANCE_BIAS_VERSION || has_compressed_synapses(version) || has_declarative_readout(version)
 }
 
+#[derive(Clone, Copy)]
+enum SynapseStorage {
+    Compact,
+    Expanded,
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Archive {
     symbols: Vec<char>,
@@ -95,12 +101,12 @@ pub fn export_model_with_quantized_synapses(
 
 /// Loads a training archive and its vocabulary, with fresh sequence activity.
 pub fn load_training_file(path: impl AsRef<Path>) -> TokenResult<(TokenModel, Tokenizer)> {
-    load(path.as_ref(), TRAINING, false).map(|(model, tokenizer, _)| (model, tokenizer))
+    load(path.as_ref(), TRAINING, false, SynapseStorage::Compact).map(|(model, tokenizer, _)| (model, tokenizer))
 }
 
 /// Loads an inference export on the reference CPU backend.
 pub fn load_exported_model(path: impl AsRef<Path>) -> TokenResult<(TokenModel, Tokenizer)> {
-    load(path.as_ref(), INFERENCE, false).map(|(model, tokenizer, _)| (model, tokenizer))
+    load(path.as_ref(), INFERENCE, false, SynapseStorage::Compact).map(|(model, tokenizer, _)| (model, tokenizer))
 }
 
 /// Export an inference model together with its validated declarative readout.
@@ -113,6 +119,15 @@ pub fn export_declarative_model(
     let operations = context::encode(readout)?;
     model.validate_declarative_readout(readout.clone())?;
     save(model, tokenizer, path.as_ref(), INFERENCE, None, Some(operations))
+}
+
+/// Loads an inference export with FP32 runtime storage for rounded synapses.
+/// The archive's quantized values still determine the restored weights.
+pub fn load_exported_model_with_expanded_synapses(
+    path: impl AsRef<Path>,
+) -> TokenResult<(TokenModel, Tokenizer)> {
+    load(path.as_ref(), INFERENCE, false, SynapseStorage::Expanded)
+        .map(|(model, tokenizer, _)| (model, tokenizer))
 }
 
 /// Export a declarative inference model with INT8 synapse magnitudes.
@@ -132,7 +147,7 @@ pub fn export_declarative_model_with_quantized_synapses(
 pub fn load_declarative_model(
     path: impl AsRef<Path>,
 ) -> TokenResult<(TokenModel, Tokenizer, DeclarativeReadout)> {
-    let (model, tokenizer, readout) = load(path.as_ref(), INFERENCE, true)?;
+    let (model, tokenizer, readout) = load(path.as_ref(), INFERENCE, true, SynapseStorage::Compact)?;
     Ok((model, tokenizer, readout.ok_or("missing declarative readout")?))
 }
 
@@ -250,6 +265,7 @@ fn load(
     path: &Path,
     expected_kind: u8,
     declarative: bool,
+    storage: SynapseStorage,
 ) -> TokenResult<(TokenModel, Tokenizer, Option<DeclarativeReadout>)> {
     let mut reader = BufReader::new(File::open(path)?);
     let mut header = [0; 11];
@@ -372,7 +388,9 @@ fn load(
     }
     let tokenizer = Tokenizer::from_symbols(archive.symbols, merges)?;
     let mut model = TokenModel::from_snapshot(&archive.model, weights)?;
-    if let Some(synapses) = &compressed_synapses {
+    if matches!(storage, SynapseStorage::Compact)
+        && let Some(synapses) = &compressed_synapses
+    {
         model.use_quantized_synaptic_magnitudes(synapses)?;
     }
     if tokenizer.vocab_size() != model.vocab_size() {

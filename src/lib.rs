@@ -28,7 +28,7 @@ mod scaling;
 mod tokenizer;
 
 #[cfg(feature = "checkpoint")]
-pub use archive::{export_declarative_model, export_declarative_model_with_quantized_synapses, load_declarative_model, export_model, export_model_with_quantized_synapses, load_exported_model, load_training_file, save_training_file};
+pub use archive::{export_declarative_model, export_declarative_model_with_quantized_synapses, load_declarative_model, export_model, export_model_with_quantized_synapses, load_exported_model, load_exported_model_with_expanded_synapses, load_training_file, save_training_file};
 pub use attention::{AttentionReadout, DiscardedMassBudget, TokenAttentionSession};
 pub use generation::{
     SamplingOptions, sample_space_boundary, sample_with_options,

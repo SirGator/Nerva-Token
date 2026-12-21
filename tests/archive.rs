@@ -392,7 +392,9 @@ fn rounded_synapse_inference_preserves_ids_and_round_trips() -> TokenResult<()> 
 
 #[test]
 fn compressed_synapse_archive_shrinks_and_preserves_rounded_predictions() -> TokenResult<()> {
-    use nerva_token::{AttentionReadout, export_model_with_quantized_synapses};
+    use nerva_token::{
+        AttentionReadout, export_model_with_quantized_synapses, load_exported_model_with_expanded_synapses,
+    };
     use std::num::NonZeroUsize;
 
     let files = TestFiles::new()?;
@@ -425,11 +427,24 @@ fn compressed_synapse_archive_shrinks_and_preserves_rounded_predictions() -> Tok
             + reference.execution().edges().rows() * size_of::<f32>());
         assert!(storage < reference.execution().edges().amplitude_storage_bytes());
         assert_eq!(loaded.attention_relative_bias(), reference.attention_relative_bias());
+        let (mut expanded, vocabulary) = load_exported_model_with_expanded_synapses(&compressed)?;
+        assert_eq!(vocabulary, tokenizer);
+        assert_eq!(expanded.execution().edges().amplitude_storage_bytes(),
+                   reference.execution().edges().amplitude_storage_bytes());
+        assert_eq!(expanded.quantization_report(), loaded.quantization_report());
+        let prompt = [1, 3];
+        assert_eq!(
+            expanded.greedy_declarative(&prompt, 8, None)?,
+            loaded.greedy_declarative(&prompt, 8, None)?
+        );
         {
             let mut reference = reference.attention_session(options)?;
             let mut loaded = loaded.attention_session(options)?;
+            let mut expanded = expanded.attention_session(options)?;
             for token in [1, 3, 2, 1] {
-                assert_eq!(reference.forward(token)?, loaded.forward(token)?);
+                let expected = reference.forward(token)?;
+                assert_eq!(expected, loaded.forward(token)?);
+                assert_eq!(expected, expanded.forward(token)?);
             }
         }
         assert_eq!(storage, loaded.execution().edges().amplitude_storage_bytes());

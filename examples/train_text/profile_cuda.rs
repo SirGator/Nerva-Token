@@ -1,5 +1,7 @@
 use super::{full_evaluation_windows, normalize};
-use nerva_token::{TokenModel, TokenResult, load_exported_model};
+use nerva_token::{
+    TokenModel, TokenResult, load_exported_model, load_exported_model_with_expanded_synapses,
+};
 use std::{collections::BTreeMap, fs, time::Instant};
 
 const WINDOW_COUNT: usize = 64;
@@ -85,11 +87,25 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     const PROMPT_TOKENS: usize = 12;
     const NEW_TOKENS: usize = 32;
 
-    let [path, document] = args else {
-        return Err("usage: train_text --profile-cuda-generate MODEL TEST".into());
+    let (path, document, expanded) = match args {
+        [path, document] => (path, document, false),
+        [path, document, flag] if flag == "--expanded-synapses" => (path, document, true),
+        _ => {
+            return Err(
+                "usage: train_text --profile-cuda-generate MODEL TEST [--expanded-synapses]".into(),
+            );
+        }
     };
-    let (mut cpu, tokenizer) = load_exported_model(path)?;
-    let (mut gpu, _) = load_exported_model(path)?;
+    let load = |path: &str| {
+        if expanded {
+            load_exported_model_with_expanded_synapses(path)
+        } else {
+            load_exported_model(path)
+        }
+    };
+    let (mut cpu, tokenizer) = load(path)?;
+    let (mut gpu, _) = load(path)?;
+    let amplitude_bytes = cpu.execution().edges().amplitude_storage_bytes();
     gpu.use_cuda(0)?;
     let text = normalize(&fs::read_to_string(document)?);
     let tokens = tokenizer.encode(&text)?;
@@ -125,10 +141,15 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
         Ok(results)
     };
     let mut backends = [("cpu", &mut cpu), ("cuda", &mut gpu)];
-    let reference = run(backends[0].1, 1)?;
+    let reference = if expanded {
+        let (mut compact, _) = load_exported_model(path)?;
+        run(&mut compact, 1)?
+    } else {
+        run(backends[0].1, 1)?
+    };
     let generated = REQUESTS * NEW_TOKENS;
     println!(
-        "lanes\tbackend\trequests\tprompt_tokens\tgenerated_tokens\tmedian_ms\ttokens_per_second\tmin_ms\tmax_ms\tmax_different_tokens\tmax_different_requests"
+        "lanes\tbackend\trequests\tprompt_tokens\tgenerated_tokens\tmedian_ms\ttokens_per_second\tmin_ms\tmax_ms\tmax_different_tokens\tmax_different_requests\tamplitude_bytes"
     );
     for lanes in [1, 4, REQUESTS] {
         let mut times = [[0.0; 2]; TRIALS];
@@ -165,7 +186,7 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
             timings.sort_by(f64::total_cmp);
             let elapsed = timings[TRIALS / 2];
             println!(
-                "{lanes}\t{backend}\t{REQUESTS}\t{PROMPT_TOKENS}\t{generated}\t{:.3}\t{:.2}\t{:.3}\t{:.3}\t{}\t{}",
+                "{lanes}\t{backend}\t{REQUESTS}\t{PROMPT_TOKENS}\t{generated}\t{:.3}\t{:.2}\t{:.3}\t{:.3}\t{}\t{}\t{amplitude_bytes}",
                 elapsed * 1_000.0,
                 generated as f64 / elapsed,
                 timings[0] * 1_000.0,

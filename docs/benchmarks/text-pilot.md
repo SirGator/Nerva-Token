@@ -1610,3 +1610,44 @@ Implementierung auf diesem Host.
 [Archivgrößen und Verluste](text-pilot-gutenberg-quant-loss.tsv) ·
 [Greedy-Reproduktion](text-pilot-gutenberg-quant-greedy.tsv) ·
 [CPU- und CUDA-Zeiten](text-pilot-gutenberg-quant-speed.tsv)
+
+### INT8-Archiv mit expandierten Arbeitsgewichten
+
+`load_exported_model_with_expanded_synapses` verwendet beim
+Laden die gerundeten Synapsenwerte des INT8-Archivs in einer
+FP32-Arbeitstabelle. Dadurch entfällt die Dekodierung der
+Magnituden bei jeder Aggregation. Die kompakte
+Standardvariante bleibt über `load_exported_model` verfügbar.
+Embedding und Readout werden weiterhin entsprechend ihrer
+gespeicherten Kodierung geladen.
+
+```sh
+cargo run --release --locked --features checkpoint,cuda --example train_text -- \
+  --profile-cuda-generate JOINT_EXPORT TEST --expanded-synapses
+```
+
+Der gepackte Greedy-Vergleich umfasst alle drei kombinierten
+INT8-Archive. Je Archiv verwendet er dieselben 16 Prompts,
+32 neuen Tokens je Prompt und Packbreiten 1, 4 und 16 wie
+zuvor. Die Modi laufen seriell. Bei Seed 37 wird zuerst die
+expandierte Variante ausgeführt, bei den anderen beiden
+Seeds zuerst die kompakte. Beide Varianten verwenden die
+kompakte CPU-Ausführung mit Packbreite eins als Referenz.
+Die Zeitmessung schließt das Laden aus. Die gemeldeten
+Speicherwerte betreffen ausschließlich die Amplitudentabelle.
+
+| Packbreite | CPU kompakt | CPU expandiert | CUDA kompakt | CUDA expandiert |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.848 | 2.298 | 1.735 | 2.137 |
+| 4 | 1.899 | 2.354 | 1.884 | 2.336 |
+| 16 | 1.908 | 2.350 | 1.935 | 2.400 |
+
+Die Werte sind Mittelwerte der Durchsatzmediane über die
+drei Modellseeds in Tokens pro Sekunde. Alle
+Fortsetzungen stimmen an allen Packbreiten exakt mit
+der kompakten Referenz überein. Bei Packbreite 16
+steigt der Durchsatz auf der CPU um 23,2 % und
+auf CUDA um 24,0 %. Die Amplitudentabelle wächst von
+36.568 auf 125.376 Bytes. Das INT8-Archiv auf der
+Festplatte bleibt bei 2.107.079 Bytes.
+[Durchsatz, Speicher und Tokenabgleich](text-pilot-gutenberg-quant-runtime.tsv)
