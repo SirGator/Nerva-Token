@@ -133,3 +133,32 @@ fn full_top_k_training_replays_dense_attention() -> TokenResult<()> {
     assert_eq!(dense.forward(2)?, sparse.forward(2)?);
     Ok(())
 }
+
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC"]
+fn cuda_top_one_matches_cpu_streaming_after_wrap() -> TokenResult<()> {
+    use nerva::core::continuous::ContinuousParams;
+
+    let mut cpu = TokenModel::new(8, TokenConfig::default())?;
+    cpu.use_continuous_backbone(ContinuousParams::default())?;
+    cpu.initialize_attention_relative_bias(vec![-32.0, 32.0, -32.0])?;
+    let mut cuda = TokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+    cuda.use_cuda(0)?;
+    let options = AttentionReadout {
+        window: NonZeroUsize::new(3).unwrap(),
+        mix: 0.55,
+        rotary_base: Some(100.0),
+    };
+    let mut host = cpu.top_k_attention_session(options, NonZeroUsize::MIN)?;
+    let mut device = cuda.top_k_attention_session(options, NonZeroUsize::MIN)?;
+    for token in [1, 2, 3, 5, 6, 0, 1, 7] {
+        let expected = host.forward(token)?;
+        let observed = device.forward(token)?;
+        for (lhs, rhs) in expected.logits.iter().zip(&observed.logits) {
+            assert!((lhs - rhs).abs() < 1e-5, "CPU {lhs}, CUDA {rhs}");
+        }
+        assert_eq!(host.cached_tokens(), device.cached_tokens());
+    }
+    Ok(())
+}

@@ -96,8 +96,8 @@ impl TokenModel {
         self.attention_session_selected(options, None)
     }
 
-    /// Starts a causal Top-k session. Active selection uses the host KV window,
-    /// including when the neural backbone runs on CUDA.
+    /// Starts a causal Top-k session. Top-1 can use a CUDA KV window.
+    /// Larger active selections currently use the host KV window.
     pub fn top_k_attention_session(
         &mut self,
         options: AttentionReadout,
@@ -120,7 +120,7 @@ impl TokenModel {
             None
         };
         #[cfg(feature = "cuda")]
-        let device_window = if top_k.is_none() && options.mix != 0.0 && options.window.get() > 1 {
+        let device_window = if top_k.is_none_or(|keys| keys == NonZeroUsize::MIN) && options.mix != 0.0 && options.window.get() > 1 {
             self.cuda_backend().map(|cuda| cuda.attention_window(
                 options.window.get(), width, width, &self.attention_relative_bias,
             )).transpose()?
@@ -201,7 +201,13 @@ impl TokenAttentionSession<'_> {
             let query = query.as_deref().unwrap_or(&key);
             #[cfg(feature = "cuda")]
             let device_output = self.device_window.as_mut()
-                .map(|device| device.attend(query)).transpose()?;
+                .map(|device| {
+                    if self.top_k == Some(NonZeroUsize::MIN) {
+                        device.attend_top_one(query)
+                    } else {
+                        device.attend(query)
+                    }
+                }).transpose()?;
             #[cfg(not(feature = "cuda"))]
             let device_output: Option<Vec<f32>> = None;
             let context = if let Some(output) = &device_output {
