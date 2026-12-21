@@ -3,6 +3,7 @@ use super::{
     TokenResult, VALIDATION_ROWS, VOCABULARY, parameter_count, score_reports,
     shuffled_copy_sequences,
 };
+use nerva::training::Sgd;
 use nerva_token::{
     AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
     DeclarativeReadout, MultiScaleReadout, WindowAttentionSelection,
@@ -50,40 +51,115 @@ fn readouts(width: usize) -> [(&'static str, DeclarativeReadout, usize); 4] {
     ]
 }
 
-pub(super) fn run() -> TokenResult<()> {
+fn train(
+    model: &mut TokenModel,
+    readout: &mut DeclarativeReadout,
+    sequences: &[Vec<usize>],
+    first: usize,
+) -> TokenResult<f64> {
+    let tape_budget =
+        NonZeroUsize::new(sequences[0].len() - 1).expect("nonempty prediction sequence");
+    let retention = Sgd::new(0.1)?;
+    let start = Instant::now();
+    for _ in 0..EPOCHS {
+        match readout {
+            DeclarativeReadout::Backbone => {
+                model.train_batch_supervised_suffix(sequences, first)?;
+            }
+            DeclarativeReadout::MultiScale(options) => {
+                model.train_batch_with_memory_on_suffix(
+                    sequences,
+                    options,
+                    retention,
+                    tape_budget,
+                    first,
+                )?;
+            }
+            DeclarativeReadout::Associative {
+                options,
+                key_projection,
+            } => {
+                model.train_batch_with_projected_associative_memory_on_suffix(
+                    sequences,
+                    options,
+                    *key_projection,
+                    retention,
+                    tape_budget,
+                    first,
+                )?;
+            }
+            DeclarativeReadout::Attention {
+                options,
+                selection: WindowAttentionSelection::Dense,
+            } => {
+                model.train_batch_with_attention_on_suffix(sequences, *options, first)?;
+            }
+            DeclarativeReadout::Attention { .. } => {
+                return Err("joint comparison uses dense window attention".into());
+            }
+        }
+    }
+    Ok(start.elapsed().as_secs_f64() * 1_000.0)
+}
+
+pub(super) fn run(joint: bool) -> TokenResult<()> {
     println!(
         "delay,seed,variant,updates,model_parameters,context_state_floats,split,targets,loss,accuracy,training_ms,inference_median_ms"
     );
     for delay in DELAYS {
         let data = shuffled_copy_sequences(delay);
-        let (train, heldout) = data.split_at(TRAIN_ROWS);
+        let (training, heldout) = data.split_at(TRAIN_ROWS);
         let (validation, test) = heldout.split_at(VALIDATION_ROWS);
         let size = ModelSize {
             neurons: 32,
             layers: 4,
             degree: 4,
             steps: 4,
-            context_length: train[0].len() as u64,
+            context_length: training[0].len() as u64,
             vocabulary_size: VOCABULARY as u64,
         };
         let first = COPY_WIDTH + delay;
         for (index, seed) in SEEDS.into_iter().enumerate() {
             let mut model = TokenModel::from_size_with_seed(size, seed)?.into_model();
-            let start = Instant::now();
-            for _ in 0..EPOCHS {
-                model.train_batch_supervised_suffix(train, first)?;
-            }
-            let training_ms = start.elapsed().as_secs_f64() * 1_000.0;
-            model.enter_inference();
+            let initial = joint.then(|| model.training_checkpoint()).transpose()?;
+            let shared_training_ms = if joint {
+                0.0
+            } else {
+                let elapsed = train(
+                    &mut model,
+                    &mut DeclarativeReadout::Backbone,
+                    training,
+                    first,
+                )?;
+                model.enter_inference();
+                elapsed
+            };
             let width = model.config().readout_width;
             if width != 8 {
                 return Err("matched context sizes require eight readout features".into());
             }
-            let parameters = parameter_count(&model, 0);
             let mut candidates = readouts(width);
             let order = index % candidates.len();
             candidates.rotate_left(order);
-            for (variant, readout, state_floats) in candidates {
+            for (variant, mut readout, state_floats) in candidates {
+                let training_ms = if let Some(checkpoint) = &initial {
+                    model = TokenModel::from_checkpoint(checkpoint)?;
+                    let elapsed = train(&mut model, &mut readout, training, first)?;
+                    model.enter_inference();
+                    elapsed
+                } else {
+                    shared_training_ms
+                };
+                let extra_parameters = if joint {
+                    match &readout {
+                        DeclarativeReadout::MultiScale(options) => options.retentions.len(),
+                        DeclarativeReadout::Associative { .. } => 1,
+                        _ => 0,
+                    }
+                } else {
+                    0
+                };
+                let parameters = parameter_count(&model, extra_parameters);
                 for (split, sequences) in [("validation", validation), ("test", test)] {
                     let evaluate = |model: &mut TokenModel| {
                         score_reports(
