@@ -1,10 +1,33 @@
-use nerva_token::{SamplingOptions, TokenResult, greedy, load_exported_model, sample_with_options};
+use nerva_token::{
+    DeclarativeReadout, MultiScaleReadout, SamplingOptions, SplitMix64, TokenResult, greedy,
+    load_exported_model, sample_with_options,
+};
 use std::collections::BTreeSet;
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [path, prompts @ ..] = args.as_slice() else {
-        return Err("usage: compare_decoding MODEL PROMPT [PROMPT ...]".into());
+        return Err(
+            "usage: compare_decoding MODEL [--memory-mix=WEIGHT [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
+        );
+    };
+    let (memory, prompts) = if let Some((option, remaining)) = prompts.split_first()
+        && let Some(value) = option.strip_prefix("--memory-mix=")
+    {
+        let mix: f32 = value.parse()?;
+        if !(0.0..=1.0).contains(&mix) {
+            return Err("memory mix must be in [0, 1]".into());
+        }
+        let (seed, remaining) = if let Some((option, rest)) = remaining.split_first()
+            && let Some(value) = option.strip_prefix("--sample-seed=")
+        {
+            (value.parse()?, rest)
+        } else {
+            (73, remaining)
+        };
+        (Some((mix, seed)), remaining)
+    } else {
+        (None, prompts)
     };
     if prompts.is_empty()
         || prompts
@@ -24,6 +47,34 @@ fn main() -> TokenResult<()> {
         ..nucleus
     };
     println!("prompt\tpolicy\trepeated_4grams\ttotal_4grams\tcontinuation");
+    if let Some((mix, seed)) = memory {
+        let (mut model, tokenizer) = load_exported_model(path)?;
+        for prompt in prompts {
+            let encoded = tokenizer.encode(prompt)?;
+            for (policy, readout) in [
+                ("backbone", DeclarativeReadout::Backbone),
+                (
+                    "multiscale",
+                    DeclarativeReadout::MultiScale(MultiScaleReadout {
+                        mix,
+                        retentions: vec![0.25, 0.75],
+                    }),
+                ),
+            ] {
+                let mut rng = SplitMix64::new(seed);
+                let generated = model.sample_declarative(&encoded, 64, readout, base, &mut rng)?;
+                let text = tokenizer.decode(&generated[encoded.len()..])?;
+                let characters: Vec<_> = text.chars().take(64).collect();
+                report(
+                    prompt,
+                    policy,
+                    &characters,
+                    &characters.iter().collect::<String>(),
+                );
+            }
+        }
+        return Ok(());
+    }
     for prompt in prompts {
         for (policy, options) in [
             ("greedy", None),
@@ -39,15 +90,23 @@ fn main() -> TokenResult<()> {
                 greedy(&mut model, &encoded, 64)?
             };
             let continuation = &generated[encoded.len()..];
-            let windows = continuation.windows(4);
-            let total = windows.len();
-            let unique = windows.collect::<BTreeSet<_>>().len();
-            println!(
-                "{prompt:?}\t{policy}\t{}\t{total}\t{:?}",
-                total - unique,
-                tokenizer.decode(continuation)?
+            report(
+                prompt,
+                policy,
+                continuation,
+                &tokenizer.decode(continuation)?,
             );
         }
     }
     Ok(())
+}
+
+fn report<T: Ord>(prompt: &str, policy: &str, sequence: &[T], text: &str) {
+    let windows = sequence.windows(4);
+    let total = windows.len();
+    let unique = windows.collect::<BTreeSet<_>>().len();
+    println!(
+        "{prompt:?}\t{policy}\t{}\t{total}\t{text:?}",
+        total - unique
+    );
 }

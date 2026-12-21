@@ -9,8 +9,8 @@ pub use nerva::framework::mechanism::WindowAttentionSelection;
 use super::{SequenceModel, TokenModel};
 use crate::{
     AssociativeKeyProjection, AssociativeReadout, AttentionReadout, MultiScaleReadout,
-    SequenceReport, TokenResult,
-    generation::{extend_greedy, greedy_from_logits},
+    SamplingOptions, SequenceReport, SplitMix64, TokenResult,
+    generation::{extend_greedy, greedy_from_logits, nucleus_draw},
     memory::{
         ProjectedAssociation, associative_input, mix_associative_features, mix_features,
         score_prediction_suffix,
@@ -147,6 +147,39 @@ impl TokenModel {
         self.with_declarative_plan(readout.into(), |model, plan| {
             with_logits(model, plan, None, |forward| {
                 greedy_from_logits(prompt, count, forward)
+            })
+        })
+    }
+
+    /// Sample through a bounded declarative plan with a caller-owned random stream.
+    /// Each request starts with fresh context and leaves model activity and its
+    /// sampling stream untouched.
+    pub fn sample_declarative(
+        &mut self,
+        prompt: &[usize],
+        count: usize,
+        readout: impl Into<DeclarativeReadout>,
+        options: SamplingOptions,
+        rng: &mut SplitMix64,
+    ) -> TokenResult<Vec<usize>> {
+        options.validate()?;
+        if prompt.is_empty() || prompt.iter().any(|&token| token >= self.vocab_size()) {
+            return Err("generation requires a nonempty prompt of vocabulary tokens".into());
+        }
+        self.with_declarative_plan(readout.into(), |model, plan| {
+            with_logits(model, plan, None, |forward| {
+                let mut tokens = prompt.to_vec();
+                let mut logits = Vec::new();
+                for &token in prompt {
+                    logits = forward(token)?;
+                }
+                for _ in 0..count {
+                    let recent = &tokens[tokens.len().saturating_sub(options.repetition_window)..];
+                    let next = nucleus_draw(&logits, recent, options, rng.next_f32());
+                    tokens.push(next);
+                    logits = forward(next)?;
+                }
+                Ok(tokens)
             })
         })
     }

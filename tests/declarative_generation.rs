@@ -1,7 +1,42 @@
 use nerva::core::continuous::ContinuousParams;
 use nerva_token::{
-    MultiScaleReadout, TokenConfig, TokenModel, TokenResult, greedy, greedy_with_memory,
+    MultiScaleReadout, SamplingOptions, SplitMix64, TokenConfig, TokenModel, TokenResult, greedy,
+    greedy_with_memory,
 };
+
+#[test]
+fn declarative_sampling_replays_without_advancing_model_state() -> TokenResult<()> {
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    model.forward(3)?;
+    let activity = model.execution().outputs().to_vec();
+    let time = model.execution().state().time();
+    let noise = model.execution().noise_stream_state();
+    let mut reference = TokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+    let prompt = [0, 3, 5, 2];
+    let options = SamplingOptions {
+        temperature: 0.8,
+        top_p: 0.9,
+        ..SamplingOptions::default()
+    };
+    let mut rng = SplitMix64::new(73);
+    let backbone = model.sample_declarative(&prompt, 8, None, options, &mut rng)?;
+    let memory = MultiScaleReadout { mix: 0.0, retentions: vec![0.25, 0.75] };
+    let mut replay = SplitMix64::new(73);
+    assert_eq!(
+        model.sample_declarative(&prompt, 8, Some(memory), options, &mut replay)?,
+        backbone
+    );
+    assert_eq!(rng, replay);
+    assert_eq!(&backbone[..prompt.len()], &prompt);
+    assert_eq!(backbone.len(), prompt.len() + 8);
+    assert_eq!(model.execution().outputs(), activity);
+    assert_eq!(model.execution().state().time(), time);
+    assert_eq!(model.execution().noise_stream_state(), noise);
+    assert_eq!(model.next_random(), reference.next_random());
+    assert!(model.sample_declarative(&[6], 1, None, options, &mut replay).is_err());
+    Ok(())
+}
 
 #[test]
 fn declarative_generation_matches_native_continuous_generation() -> TokenResult<()> {

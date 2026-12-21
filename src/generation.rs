@@ -194,6 +194,22 @@ impl Default for SamplingOptions {
     }
 }
 
+impl SamplingOptions {
+    pub(crate) fn validate(self) -> TokenResult<()> {
+        if !self.temperature.is_finite()
+            || self.temperature <= 0.0
+            || !self.top_p.is_finite()
+            || self.top_p <= 0.0
+            || self.top_p > 1.0
+            || !self.repetition_penalty.is_finite()
+            || self.repetition_penalty < 1.0
+        {
+            return Err("sampling requires positive temperature, top-p in (0, 1], and repetition penalty at least one".into());
+        }
+        Ok(())
+    }
+}
+
 /// Sample using nucleus filtering and an optional recent-token penalty.
 pub fn sample_with_options(
     model: &mut TokenModel,
@@ -201,16 +217,7 @@ pub fn sample_with_options(
     count: usize,
     options: SamplingOptions,
 ) -> TokenResult<Vec<usize>> {
-    if !options.temperature.is_finite()
-        || options.temperature <= 0.0
-        || !options.top_p.is_finite()
-        || options.top_p <= 0.0
-        || options.top_p > 1.0
-        || !options.repetition_penalty.is_finite()
-        || options.repetition_penalty < 1.0
-    {
-        return Err("sampling requires positive temperature, top-p in (0, 1], and repetition penalty at least one".into());
-    }
+    options.validate()?;
     if prompt.iter().any(|&token| token >= model.vocab_size()) {
         return Err("sampling prompt contains a token outside the vocabulary".into());
     }
@@ -225,7 +232,7 @@ pub fn sample_with_options(
     Ok(tokens)
 }
 
-fn nucleus_draw(logits: &[f32], recent: &[usize], options: SamplingOptions, draw: f32) -> usize {
+pub(crate) fn nucleus_draw(logits: &[f32], recent: &[usize], options: SamplingOptions, draw: f32) -> usize {
     let factor = f64::from(options.repetition_penalty);
     let mut ranked: Vec<_> = logits
         .iter()

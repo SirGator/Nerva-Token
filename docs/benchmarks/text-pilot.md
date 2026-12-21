@@ -845,3 +845,45 @@ vorgegebenem Kontext. Freie Fortsetzungen mit diesem
 Readout und gemeinsam trainierte Retentionswerte bleiben
 separate Versuche.
 [Validierungsgitter und Testdaten](text-pilot-probe-memory.tsv)
+
+### Freies Sampling mit Mehrskalen-Gedächtnis
+
+`compare_decoding` akzeptiert `--memory-mix=WEIGHT` nach dem
+Modellpfad und optional `--sample-seed=N`. Der Modus erzeugt
+je Prompt zwei Fortsetzungen mit dem deklarativen Ausführungsplan,
+einmal nur mit dem Backbone und einmal mit Mehrskalen-Readout.
+Jede Fortsetzung startet mit demselben Zufallsseed und
+frischem Zustand. Das Sampling verwendet Temperatur 0,8
+und die unveränderte gesamte Tokenverteilung bei dieser Temperatur.
+
+Für den Vergleich verwenden wir die neun bisherigen Testprompts,
+die drei Zeichenarchive des 2.048-Update-Laufs und je drei
+Sampling-Seeds (73, 149 und 223). Die im Validierungsversuch
+festgelegten Mischungen betragen 0,05 für Modellseed 17
+und 0,15 für 37 und 91. Pro Variante werden 81 Fortsetzungen
+mit je 64 Zeichen ausgewertet. Für bekannte Wörter gilt
+derselbe Korpuswortschatz wie in den vorigen Pilotversuchen.
+
+```sh
+cargo run --release --locked --features checkpoint --example compare_decoding -- \
+  MODEL --memory-mix=0.05 --sample-seed=73 PROMPT...
+```
+
+Der frühere Testverlust verwendet frischen Zustand nach
+höchstens 24 Vorhersagen. Bei freier Generierung läuft
+der Zustand durch den Prompt und die gesamte Fortsetzung.
+
+| Readout | Wiederholte Zeichen-Vierergruppen | Verschiedene bekannte Wörter |
+| --- | ---: | ---: |
+| Backbone | 134/4.941 | 133/807 |
+| Mehrskalen | 88/4.941 | 111/783 |
+
+Über die drei Sampling-Seeds sinkt die Zahl wiederholter
+Vierergruppen bei jedem Modellseed. Ebenso fällt bei jedem
+Modellseed der Anteil verschiedener bekannter Wörter.
+Die hier gemessenen Fortsetzungen zeigen weiterhin
+Wortfragmente. Der kleine Verlustgewinn bei vorgegebenem
+Kontext fällt damit mit einem gemischten Ergebnis bei
+freier Generierung zusammen.
+Ein vollständiger Wiederholungslauf reproduzierte die Rohdaten bytegenau.
+[Prompts, Fortsetzungen und Einzelmessungen](text-pilot-memory-free-sampling.tsv)
