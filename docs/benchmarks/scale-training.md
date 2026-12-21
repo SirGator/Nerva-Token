@@ -631,3 +631,20 @@ Das bessere Testergebnis liefert damit bislang
 keinen Beleg für verständlichere Fortsetzungen.
 
 [Generierte Fortsetzungen auf dem erweiterten Korpus](text-pilot-gutenberg-expanded-small-generation.tsv)
+
+## Lernrate der Large-Transformer-Referenz
+
+Der parametergleiche Transformer mit der bisherigen
+Lernrate 0,003 erreichte nach 128 Updates einen
+Validierungsverlust von 43,551386 und auf der
+Testvorschau 46,694046 Nats pro Token. Die
+Validierung lag vor dem Training bei 8,350032.
+Der Anstieg zeigt, dass dieser Start mit der
+bisherigen Lernrate keine belastbare Referenz
+für die Sprachqualität von Large liefert.
+
+Ein Referenzlauf mit `--reference-from=MODEL`
+und `--transformer-lr=0.0003` verwendet dieselben
+Trainingsfenster, denselben Seed und dasselbe Budget.
+Die Option betrifft den Transformer-Optimierer.
+Ohne Angabe gilt weiterhin die bisherige Rate 0,003.

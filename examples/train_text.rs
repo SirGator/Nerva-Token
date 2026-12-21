@@ -440,11 +440,12 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
     let mut compare = false;
+    let mut transformer_rate = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
     let mut tokenizer_from = None;
@@ -468,6 +469,8 @@ fn main() -> TokenResult<()> {
     for option in options {
         if let Some(value) = option.strip_prefix("--seed=") {
             seed = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--transformer-lr=") {
+            transformer_rate = Some(value.parse::<f32>()?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
         } else if let Some(value) = option.strip_prefix("--bpe-merges=") {
@@ -514,6 +517,11 @@ fn main() -> TokenResult<()> {
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
+    }
+    if let Some(rate) = transformer_rate
+        && (!compare || !rate.is_finite() || rate <= 0.0)
+    {
+        return Err("--transformer-lr requires a Transformer run and a finite positive rate".into());
     }
     if resume_from.is_some() && (reference_from.is_some() || train_memory) {
         return Err("--resume-from uses the archive's model configuration and trains NERVA".into());
@@ -760,9 +768,13 @@ fn main() -> TokenResult<()> {
     let fixed = Transformer::parameters(width, 0, vocabulary);
     let hidden = ((coefficients.saturating_sub(fixed) + width) / (2 * width)).max(1);
     let mut reference = compare
-        .then(|| Transformer::new(width, hidden, vocabulary, seed))
+        .then(|| match transformer_rate {
+            Some(rate) => Transformer::with_learning_rate(width, hidden, vocabulary, seed, rate),
+            None => Transformer::new(width, hidden, vocabulary, seed),
+        })
         .transpose()?;
     if let Some(transformer) = &reference {
+        println!("transformer_lr={}", transformer_rate.unwrap_or(0.003));
         println!(
             "seed={seed} transformer_parameters={} transformer_width={width} transformer_ff={hidden}",
             Transformer::parameters(width, hidden, vocabulary)

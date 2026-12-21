@@ -72,6 +72,17 @@ impl Transformer {
         vocabulary: usize,
         seed: u64,
     ) -> TokenResult<Self> {
+        Self::with_learning_rate(width, feed_forward, vocabulary, seed, 0.003)
+    }
+
+    pub fn with_learning_rate(
+        width: usize,
+        feed_forward: usize,
+        vocabulary: usize,
+        seed: u64,
+        learning_rate: f32,
+    ) -> TokenResult<Self> {
+        let optimizer = AdamW::new(learning_rate, 0.9, 0.999, 1e-8, 0.0)?;
         let layout = Layout::new(width, feed_forward, vocabulary);
         let mut rng = SplitMix64::new(seed);
         let scale = (width as f32).sqrt().recip();
@@ -86,7 +97,7 @@ impl Transformer {
             vocabulary,
             weights: ParameterBuffers::from_values(weights, layout.bias.end),
             layout,
-            optimizer: AdamW::new(0.003, 0.9, 0.999, 1e-8, 0.0)?,
+            optimizer,
             unit_scale: vec![1.0; width],
         })
     }
