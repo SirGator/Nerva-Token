@@ -3,7 +3,10 @@ mod copy_data;
 
 use copy_data::{COPY_WIDTH, VOCABULARY, shuffled_copy_sequences};
 use nerva::{runtime::iterative::HaltingConfig, training::Sgd};
-use nerva_token::{ModelSize, MultiScaleReadout, TokenModel, TokenResult};
+use nerva_token::{
+    AttentionReadout, DeclarativeReadout, ModelSize, MultiScaleReadout, TokenModel, TokenResult,
+    WindowAttentionSelection,
+};
 use std::{num::NonZeroUsize, time::Instant};
 
 const MAX_STEPS: u32 = 4;
@@ -25,13 +28,12 @@ fn score(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
     start: usize,
-    memory: &MultiScaleReadout,
+    readout: &DeclarativeReadout,
     policy: HaltingConfig,
 ) -> TokenResult<Score> {
     model.use_halting(policy)?;
     let now = Instant::now();
-    let reports =
-        model.evaluate_declarative_batch_packed(sequences, start, Some(memory.clone()))?;
+    let reports = model.evaluate_declarative_batch_packed(sequences, start, readout.clone())?;
     let micros = now.elapsed().as_micros();
     let tokens = reports.iter().map(|(report, _)| report.tokens).sum();
     Ok(Score {
@@ -54,6 +56,12 @@ fn print_score(delay: usize, seed: u64, split: &str, policy: &str, result: Score
 }
 
 fn main() -> TokenResult<()> {
+    let attention_prior = match std::env::args().nth(1).as_deref() {
+        None => None,
+        Some("--attention") => Some(0.0),
+        Some("--attention-prior") => Some(8.0),
+        Some(_) => return Err("expected --attention, --attention-prior or no argument".into()),
+    };
     let memory = MultiScaleReadout {
         retentions: vec![0.75, 0.99],
         mix: 0.35,
@@ -84,34 +92,62 @@ fn main() -> TokenResult<()> {
                 seed,
             )?
             .into_model();
-            let mut memory = memory.clone();
-            let rate = Sgd::new(0.1)?;
-            let tape_budget = NonZeroUsize::new(9 * (data[0].len() - 1) * MAX_STEPS as usize)
-                .expect("positive tape budget");
-            for _ in 0..EPOCHS {
-                for batch in data[..TRAIN_END].chunks(9) {
-                    model.train_batch_with_memory_on_suffix(
-                        batch,
-                        &mut memory,
-                        rate,
-                        tape_budget,
-                        start,
-                    )?;
+            let readout = if let Some(prior) = attention_prior {
+                let window = NonZeroUsize::new(data[0].len() - 1).expect("positive context");
+                let options = AttentionReadout {
+                    window,
+                    mix: 1.0,
+                    rotary_base: None,
+                };
+                let mut bias = vec![0.0; window.get()];
+                bias[start] = prior;
+                model.initialize_attention_relative_bias(bias)?;
+                model.enable_trainable_attention_scales()?;
+                for _ in 0..EPOCHS {
+                    for batch in data[..TRAIN_END].chunks(9) {
+                        model.train_batch_with_top_k_attention_on_suffix(
+                            batch,
+                            options,
+                            NonZeroUsize::MIN,
+                            start,
+                        )?;
+                    }
                 }
-            }
+                DeclarativeReadout::Attention {
+                    options,
+                    selection: WindowAttentionSelection::TopK(NonZeroUsize::MIN),
+                }
+            } else {
+                let mut memory = memory.clone();
+                let rate = Sgd::new(0.1)?;
+                let tape_budget = NonZeroUsize::new(9 * (data[0].len() - 1) * MAX_STEPS as usize)
+                    .expect("positive tape budget");
+                for _ in 0..EPOCHS {
+                    for batch in data[..TRAIN_END].chunks(9) {
+                        model.train_batch_with_memory_on_suffix(
+                            batch,
+                            &mut memory,
+                            rate,
+                            tape_budget,
+                            start,
+                        )?;
+                    }
+                }
+                DeclarativeReadout::MultiScale(memory)
+            };
             for ((name, policy), totals) in policies.iter().zip(&mut validation) {
                 let report = score(
                     &mut model,
                     &data[TRAIN_END..VALIDATION_END],
                     start,
-                    &memory,
+                    &readout,
                     *policy,
                 )?;
                 totals.0 += report.loss;
                 totals.1 += report.correct;
                 print_score(delay, seed, "validation", name, report);
             }
-            models.push((seed, model, memory));
+            models.push((seed, model, readout));
         }
         let fixed = validation[0];
         let selected = validation
@@ -120,12 +156,18 @@ fn main() -> TokenResult<()> {
                 loss <= fixed.0 + 0.02 * SEEDS.len() as f64 && correct >= fixed.1
             })
             .expect("fixed is always eligible");
-        for (seed, mut model, memory) in models {
+        for (seed, mut model, readout) in models {
             for (name, policy) in [&policies[0]]
                 .into_iter()
                 .chain((selected != 0).then_some(&policies[selected]))
             {
-                let report = score(&mut model, &data[VALIDATION_END..], start, &memory, *policy)?;
+                let report = score(
+                    &mut model,
+                    &data[VALIDATION_END..],
+                    start,
+                    &readout,
+                    *policy,
+                )?;
                 print_score(delay, seed, "test", name, report);
             }
         }

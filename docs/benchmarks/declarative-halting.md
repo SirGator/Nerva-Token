@@ -67,3 +67,39 @@ der Erwartung von rund 33 % beim gleichverteilten Raten unter den
 drei Nutzsymbolen. Die schnelleren Auswertungen zeigen für diese
 Modelle keinen beobachteten Verlust an Treffern. Ob der Befund für
 Modelle gilt, die tatsächlich kopieren gelernt haben, bleibt offen.
+
+## Top-1-Attention mit und ohne Positionshinweis
+
+```sh
+cargo run --release --locked --example halting_copy -- --attention > halting-copy-attention.csv
+cargo run --release --locked --example halting_copy -- --attention-prior > halting-copy-attention-prior.csv
+```
+
+Beide Modi ersetzen den diagonalen Speicher durch kausale Top-1-Attention
+mit Mischgewicht 1. Sie verwenden dieselben drei Seeds, Datensplits,
+120 Trainingsupdates und den gleichen Auswahltest für die Halteregel.
+Die Bias-Tabelle startet entweder bei null oder erhält am bekannten
+Kopierabstand einen Logit-Bias von 8. Der Hinweis ergibt sich aus der
+Position des Trenners und der Aufgabenstruktur. Er enthält keine
+Nutzsymbole. Die Bias-Tabelle und die diagonalen Projektionen sind in
+beiden Varianten trainierbar. In allen vier Vergleichen wählt die
+Validierung die Toleranz 0,1.
+[Rohdaten ohne Positionshinweis](halting-copy-attention.csv)
+[Rohdaten mit Positionshinweis](halting-copy-attention-prior.csv)
+
+| Verzögerung | Positionshinweis | Regel | Mittlerer Testverlust | Testtreffer | Mediane Laufzeit |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 4 | Aus | Fest | 1,1115 | 51/180 | 791 µs |
+| 4 | Aus | Adaptiv | 1,1073 | 53/180 | 483 µs |
+| 16 | Aus | Fest | 1,1115 | 51/180 | 1.608 µs |
+| 16 | Aus | Adaptiv | 1,1069 | 53/180 | 795 µs |
+| 4 | An | Fest | 0,0855 | 176/180 | 780 µs |
+| 4 | An | Adaptiv | 0,0373 | 180/180 | 496 µs |
+| 16 | An | Fest | 0,0855 | 176/180 | 1.574 µs |
+| 16 | An | Adaptiv | 0,0373 | 180/180 | 805 µs |
+
+Mit dem Positionshinweis lernt das Modell die vorgegebene Auswahl
+in Zieltoken umzusetzen. Die Ablation bleibt unter der Zufallsreferenz.
+Der Befund zur Halteregel gilt für diesen positionsgestützten
+Abruf bei den getesteten Längen. Eine Generalisierung auf unbekannte
+Abrufabstände wurde nicht geprüft.
