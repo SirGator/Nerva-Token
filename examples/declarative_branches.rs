@@ -1,0 +1,91 @@
+use nerva_token::{ModelSize, MultiScaleReadout, TokenModel, TokenResult};
+use std::time::{Duration, Instant};
+
+fn measure<T>(run: impl FnOnce() -> TokenResult<T>) -> TokenResult<(T, Duration)> {
+    let start = Instant::now();
+    let result = run()?;
+    Ok((result, start.elapsed()))
+}
+
+fn main() -> TokenResult<()> {
+    const VOCAB: usize = 16;
+    const SUFFIX: usize = 4;
+    const GENERATED: usize = 8;
+    let memory = MultiScaleReadout {
+        retentions: vec![0.75, 0.99],
+        mix: 0.35,
+    };
+    println!(
+        "seed,neurons,edges,prefix,branches,repetition,replay_steps,shared_steps,replay_us,shared_us"
+    );
+    for seed in [11, 37, 91] {
+        for neurons in [32, 256] {
+            let mut model = TokenModel::from_size_with_seed(
+                ModelSize {
+                    neurons,
+                    layers: 4,
+                    degree: 4,
+                    steps: 4,
+                    context_length: 64 + (SUFFIX + GENERATED) as u64,
+                    vocabulary_size: VOCAB as u64,
+                },
+                seed,
+            )?
+            .into_model();
+            let edges = model.execution().edges().len();
+            for prefix_len in [4, 64] {
+                let prefix: Vec<_> = (0..prefix_len).map(|i| (i * 3 + 1) % VOCAB).collect();
+                for branches in [1, 4, 16] {
+                    let suffixes: Vec<Vec<_>> = (0..branches)
+                        .map(|branch| (0..SUFFIX).map(|i| (branch + i * 5) % VOCAB).collect())
+                        .collect();
+                    let prompts: Vec<_> = suffixes
+                        .iter()
+                        .map(|suffix| [prefix.as_slice(), suffix.as_slice()].concat())
+                        .collect();
+                    let replay_steps = branches * (prefix_len + SUFFIX + GENERATED);
+                    let shared_steps = prefix_len + branches * (SUFFIX + GENERATED);
+                    let replay = |model: &mut TokenModel| {
+                        prompts
+                            .iter()
+                            .map(|prompt| {
+                                model.greedy_declarative(prompt, GENERATED, Some(memory.clone()))
+                            })
+                            .collect::<TokenResult<Vec<_>>>()
+                    };
+                    let shared = |model: &mut TokenModel| {
+                        model.greedy_declarative_branches(
+                            &prefix,
+                            &suffixes,
+                            GENERATED,
+                            Some(memory.clone()),
+                        )
+                    };
+                    for repetition in 0..=4 {
+                        let ((replayed, replay_time), (forked, shared_time)) =
+                            if repetition % 2 == 0 {
+                                (
+                                    measure(|| replay(&mut model))?,
+                                    measure(|| shared(&mut model))?,
+                                )
+                            } else {
+                                let shared_result = measure(|| shared(&mut model))?;
+                                (measure(|| replay(&mut model))?, shared_result)
+                            };
+                        if replayed != forked {
+                            return Err(format!("generation differs for seed {seed}, {neurons} neurons, prefix {prefix_len}, {branches} branches").into());
+                        }
+                        if repetition > 0 {
+                            println!(
+                                "{seed},{neurons},{edges},{prefix_len},{branches},{repetition},{replay_steps},{shared_steps},{},{}",
+                                replay_time.as_micros(),
+                                shared_time.as_micros()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
