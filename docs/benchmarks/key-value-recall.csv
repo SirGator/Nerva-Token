@@ -2,6 +2,12 @@ seed,mechanism,split,loss,correct,tokens,paired_correct,paired_total
 none,query-blind-majority,validation,,108,192,0,204
 none,query-blind-majority,test,,132,240,0,248
 none,query-blind-majority,test-reversed,,132,240,0,248
+none,explicit-additive,validation,,192,192,204,204
+none,explicit-additive,test,,240,240,248,248
+none,explicit-additive,test-reversed,,240,240,248,248
+none,explicit-delta,validation,,192,192,204,204
+none,explicit-delta,test,,240,240,248,248
+none,explicit-delta,test-reversed,,240,240,248,248
 11,backbone,validation,1.135666439930598,40,192,8,204
 11,backbone,test,1.1157049601276716,68,240,20,248
 11,backbone,test-reversed,1.1157049655914306,68,240,20,248

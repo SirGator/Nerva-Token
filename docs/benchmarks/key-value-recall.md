@@ -45,3 +45,17 @@ eine begrenzte Nutzung der Abfrageschlüssel. Die Mehrheit der Paare
 bleibt ungelöst. Die Ergebnisse beziehen sich auf die synthetische
 Aufgabe und das verwendete Trainingsbudget.
 [Rohdaten](key-value-recall.csv)
+
+## Kontrolle mit expliziten Schreib- und Leseereignissen
+
+Der Benchmark führt zusätzlich eine deterministische Kontrolle für
+beide Schreibregeln aus. Der Versuchsaufbau liest aus der Eingabe
+ab, welche Tokens Schlüssel, Werte oder Abfragen sind, und versieht
+sie mit One-Hot-Vektoren. Ein typisierter Framework-Plan wandelt
+aufeinanderfolgende Schlüssel- und Wertereignisse in Writes um und
+liest beim Abfrageereignis ausschließlich aus dem vorhandenen
+Speicher. Additive und Delta-Schreibregel erreichen jeweils
+240 von 240 Einzelabfragen und 248 von 248 Abfragepaaren auf
+beiden Testsplits. Die Kontrolle verwendet die Rollen aus der
+synthetischen Eingabegrammatik und setzt kein Modelltraining voraus.
+Die trainierten Vergleichswerte wurden exakt reproduziert.

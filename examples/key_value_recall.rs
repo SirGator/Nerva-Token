@@ -2,7 +2,13 @@
 mod copy_data;
 
 use copy_data::{COPY_WIDTH, shuffled_copy_sequences};
-use nerva::training::Sgd;
+use nerva::{
+    framework::mechanism::{
+        AssociationEvent, AssociationEventError, AssociationEvents, ExecutionMode,
+        LinearAssociativeMemory, MapMechanismError, PlanSpec, PortRegistry,
+    },
+    training::Sgd,
+};
 use nerva_token::{
     AssociativeReadout, AssociativeWriteRule, AttentionReadout, DeclarativeReadout, ModelSize,
     TokenModel, TokenResult, WindowAttentionSelection,
@@ -64,6 +70,70 @@ fn contrastive_pairs(sequences: &[Vec<usize>], hits: &[bool]) -> (usize, usize) 
     (correct, total)
 }
 
+fn one_hot(width: usize, index: usize) -> Vec<f32> {
+    let mut row = vec![0.0; width];
+    row[index] = 1.0;
+    row
+}
+
+fn explicit_reference(
+    splits: [(&str, &[Vec<usize>]); 3],
+    rule: AssociativeWriteRule,
+) -> TokenResult<()> {
+    let key_width = NonZeroUsize::new(COPY_WIDTH).expect("positive key vocabulary");
+    let value_width = NonZeroUsize::new(VALUES).expect("positive value vocabulary");
+    let mut registry = PortRegistry::<AssociationEventError>::default();
+    registry.register(
+        "events".into(),
+        AssociationEvents::new(key_width, value_width),
+    )?;
+    registry.register(
+        "memory".into(),
+        MapMechanismError::new(
+            LinearAssociativeMemory::new(key_width, value_width, 1.0)?.with_write_rule(rule),
+            AssociationEventError::from,
+        ),
+    )?;
+    let plan = registry.compile::<AssociationEvent, Vec<f32>>(
+        &PlanSpec::Sequence(vec![
+            PlanSpec::Call("events".into()),
+            PlanSpec::Call("memory".into()),
+        ]),
+        ExecutionMode::TokenInference,
+        2,
+    )?;
+    let name = match rule {
+        AssociativeWriteRule::Additive => "explicit-additive",
+        AssociativeWriteRule::Delta => "explicit-delta",
+    };
+    for (split, sequences) in splits {
+        let mut hits = Vec::with_capacity(sequences.len());
+        let mut session = plan.session()?;
+        for sequence in sequences {
+            session.reset()?;
+            for pair in sequence[..2 * COPY_WIDTH].chunks_exact(2) {
+                session.run(AssociationEvent::Key(one_hot(COPY_WIDTH, pair[0] - VALUES)))?;
+                session.run(AssociationEvent::Value(one_hot(VALUES, pair[1])))?;
+            }
+            let value = session.run(AssociationEvent::Query(one_hot(
+                COPY_WIDTH,
+                sequence[FIRST_TARGET] - VALUES,
+            )))?;
+            let prediction = (0..VALUES)
+                .max_by(|&a, &b| value[a].total_cmp(&value[b]))
+                .expect("nonempty value vocabulary");
+            hits.push(prediction == sequence[FIRST_TARGET + 1]);
+        }
+        let (paired, total) = contrastive_pairs(sequences, &hits);
+        let correct = hits.iter().filter(|&&hit| hit).count();
+        println!(
+            "none,{name},{split},,{correct},{},{paired},{total}",
+            sequences.len()
+        );
+    }
+    Ok(())
+}
+
 fn main() -> TokenResult<()> {
     let payloads = shuffled_copy_sequences(0);
     let train = queries(&payloads[..TRAIN_END], false);
@@ -110,6 +180,16 @@ fn main() -> TokenResult<()> {
             "none,query-blind-majority,{split},,{correct},{},0,{pairs}",
             sequences.len()
         );
+    }
+    for rule in [AssociativeWriteRule::Additive, AssociativeWriteRule::Delta] {
+        explicit_reference(
+            [
+                ("validation", &validation),
+                ("test", &test),
+                ("test-reversed", &reverse),
+            ],
+            rule,
+        )?;
     }
     for seed in [11, 37, 91] {
         for mechanism in ["backbone", "attention", "delta"] {
