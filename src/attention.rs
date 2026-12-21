@@ -80,6 +80,7 @@ pub struct TokenAttentionSession<'a> {
     options: AttentionReadout,
     window: KeyValueWindow,
     row: AttentionRow,
+    top_k: Option<NonZeroUsize>,
     #[cfg(feature = "cuda")]
     device_window: Option<nerva::compute::cuda::CudaAttentionWindow>,
     position: usize,
@@ -92,6 +93,25 @@ impl TokenModel {
         &mut self,
         options: AttentionReadout,
     ) -> TokenResult<TokenAttentionSession<'_>> {
+        self.attention_session_selected(options, None)
+    }
+
+    /// Starts a causal Top-k session. Active selection uses the host KV window,
+    /// including when the neural backbone runs on CUDA.
+    pub fn top_k_attention_session(
+        &mut self,
+        options: AttentionReadout,
+        keys: NonZeroUsize,
+    ) -> TokenResult<TokenAttentionSession<'_>> {
+        self.attention_session_selected(options, Some(keys))
+    }
+
+    fn attention_session_selected(
+        &mut self,
+        options: AttentionReadout,
+        top_k: Option<NonZeroUsize>,
+    ) -> TokenResult<TokenAttentionSession<'_>> {
+        let top_k = top_k.filter(|keys| *keys < options.window);
         let width = self.config().readout_width;
         options.validate(width)?;
         let rotary = if options.mix != 0.0 && options.window.get() > 1 {
@@ -100,7 +120,7 @@ impl TokenModel {
             None
         };
         #[cfg(feature = "cuda")]
-        let device_window = if options.mix != 0.0 && options.window.get() > 1 {
+        let device_window = if top_k.is_none() && options.mix != 0.0 && options.window.get() > 1 {
             self.cuda_backend().map(|cuda| cuda.attention_window(
                 options.window.get(), width, width, &self.attention_relative_bias,
             )).transpose()?
@@ -114,6 +134,7 @@ impl TokenModel {
             options,
             window,
             row: AttentionRow::default(),
+            top_k,
             #[cfg(feature = "cuda")]
             device_window,
             position: 0,
@@ -187,10 +208,17 @@ impl TokenAttentionSession<'_> {
                 output
             } else {
                 let segments = self.window.segments();
-                self.row.forward(
-                    query, segments.keys, segments.values, width,
-                    &self.model.attention_relative_bias,
-                )?
+                if let Some(keys) = self.top_k {
+                    self.row.forward_top_k(
+                        query, segments.keys, segments.values, width,
+                        &self.model.attention_relative_bias, keys,
+                    )?
+                } else {
+                    self.row.forward(
+                        query, segments.keys, segments.values, width,
+                        &self.model.attention_relative_bias,
+                    )?
+                }
             };
             for (feature, &context) in step.features.iter_mut().zip(context) {
                 *feature = (1.0 - mix) * *feature + mix * context;

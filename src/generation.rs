@@ -28,6 +28,21 @@ pub fn greedy_with_attention(
     greedy_from_prompt(prompt, count, |token| session.forward(token))
 }
 
+/// Greedy generation with Top-k selection in the causal attention window.
+pub fn greedy_with_top_k_attention(
+    model: &mut TokenModel,
+    prompt: &[usize],
+    count: usize,
+    options: crate::AttentionReadout,
+    keys: std::num::NonZeroUsize,
+) -> TokenResult<Vec<usize>> {
+    if prompt.is_empty() {
+        return Err("generation needs at least one prompt token".into());
+    }
+    let mut session = model.top_k_attention_session(options, keys)?;
+    greedy_from_prompt(prompt, count, |token| session.forward(token))
+}
+
 /// Greedy generation with a session-local multiscale readout.
 pub fn greedy_with_memory(
     model: &mut TokenModel,
