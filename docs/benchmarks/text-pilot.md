@@ -287,3 +287,33 @@ bei jedem Seed um. Auch über die drei Dokumente zusammen liegt
 der Transformer bei allen Seeds vorn. Die Bigramm-Referenz
 erreicht auf jedem vollständigen Dokument den niedrigsten Verlust.
 [Rohdaten](text-pilot-full-reference.tsv)
+
+## Längere Trainingsfenster bei gleicher Vorhersagezahl
+
+Der Zusatzlauf verwendet dieselben fünf Dokumente, Seed 17 und
+1.024 Updates. Er ändert die Trainingsfenster von 24 auf 48
+Vorhersagen und die Batchgröße von vier auf zwei Sequenzen.
+Damit bleiben 96 Vorhersagen pro Update und 98.304 insgesamt
+erhalten. Die Auswertung nutzt weiter höchstens 24 Vorhersagen
+pro Fenster auf denselben vollständigen Testdokumenten.
+Geändert werden gemeinsam die ununterbrochene Trainingslänge,
+die Verteilung der gezogenen Fenster und die parallele Batchbreite.
+
+Zur Reproduktion den Befehl für den Fünf-Dokumente-Lauf mit
+Seed 17 und neuem Ausgabepfad verwenden. Ergänzt werden
+`--train-context=48`, `--test-extra=../NERVA/docs/competitive-recovery.md`
+und `--test-extra=../NERVA/docs/contact-budget.md`. Beide
+Modelle werden in diesem Lauf neu trainiert.
+
+| Training | NERVA vollständig | Transformer vollständig | Bigramm vollständig |
+| --- | ---: | ---: | ---: |
+| 24 Vorhersagen je Fenster | 2,7001 | 2,6607 | 2,5561 |
+| 48 Vorhersagen je Fenster | 2,8453 | 2,6739 | 2,5561 |
+
+Die Verluste sind Nats pro Zeichen über 15.015 identische
+Testübergänge. NERVA verschlechtert sich auf jedem der drei
+Dokumente. Die CPU-Updatezeit für NERVA steigt von 92,6 auf
+155,3 Sekunden. Greedy-Fortsetzungen wiederholen weiterhin
+kurze Folgen. Der Versuch umfasst einen Seed und prüft
+längere Trainingsfenster bei gleicher kurzer Auswertung.
+[Rohdaten](text-pilot-training-context.tsv)

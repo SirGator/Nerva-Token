@@ -1,0 +1,7 @@
+training_context	document	predictions	nerva_loss	transformer_loss	bigram_loss
+24	NERVA/docs/development-field.md	4711	2.782755001	2.727269505	2.601747395
+24	NERVA/docs/competitive-recovery.md	7353	2.657356284	2.615024817	2.522226086
+24	NERVA/docs/contact-budget.md	2951	2.674489509	2.668207123	2.567417804
+48	NERVA/docs/development-field.md	4711	3.012262712	2.737790653	2.601747395
+48	NERVA/docs/competitive-recovery.md	7353	2.726720539	2.628263135	2.522226086
+48	NERVA/docs/contact-budget.md	2951	2.874252116	2.685752477	2.567417804

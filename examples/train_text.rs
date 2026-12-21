@@ -71,11 +71,11 @@ fn bigram_loss_for_pairs<'a>(
     loss / transitions as f64
 }
 
-fn training_window(documents: &[Vec<usize>], mut index: usize) -> Option<&[usize]> {
+fn training_window(documents: &[Vec<usize>], context: usize, mut index: usize) -> Option<&[usize]> {
     for document in documents {
-        let windows = document.len().saturating_sub(CONTEXT);
+        let windows = document.len().saturating_sub(context);
         if index < windows {
-            return Some(&document[index..=index + CONTEXT]);
+            return Some(&document[index..=index + context]);
         }
         index -= windows;
     }
@@ -147,11 +147,12 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = 17;
     let mut compare = false;
+    let mut training_context = CONTEXT;
     let mut reference_from = None;
     let mut extra_tests = Vec::new();
     let mut training_paths = vec![train.as_str()];
@@ -160,6 +161,8 @@ fn main() -> TokenResult<()> {
             seed = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
+        } else if let Some(value) = option.strip_prefix("--train-context=") {
+            training_context = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
             reference_from = Some(path);
             compare = true;
@@ -171,9 +174,14 @@ fn main() -> TokenResult<()> {
             return Err(format!("unknown benchmark option {option}").into());
         }
     }
-    if !extra_tests.is_empty() && reference_from.is_none() {
-        return Err("--test-extra requires --reference-from".into());
+    if !extra_tests.is_empty() && !compare {
+        return Err("--test-extra requires a Transformer comparison".into());
     }
+    let prediction_budget = CONTEXT * BATCH;
+    if training_context == 0 || !prediction_budget.is_multiple_of(training_context) {
+        return Err("training context must be a positive divisor of 96".into());
+    }
+    let batch_size = prediction_budget / training_context;
     let test_offset = 2 + training_paths.len();
     let mut paths_seen = BTreeSet::new();
     let mut documents = Vec::new();
@@ -202,7 +210,16 @@ fn main() -> TokenResult<()> {
         .map(|text| tokenizer.encode(text))
         .collect::<TokenResult<Vec<_>>>()?;
     let training_chars: usize = train_tokens.iter().map(Vec::len).sum();
-    let training_windows = training_chars - CONTEXT * train_tokens.len();
+    if train_tokens
+        .iter()
+        .any(|tokens| tokens.len() <= training_context)
+    {
+        return Err("each training document needs more tokens than the training context".into());
+    }
+    let training_windows = training_chars - training_context * train_tokens.len();
+    println!(
+        "training_context={training_context} batch_size={batch_size} predictions_per_update={prediction_budget}"
+    );
     let output = PathBuf::from(output);
     if reference_from.is_none() {
         fs::create_dir(&output)?;
@@ -213,7 +230,7 @@ fn main() -> TokenResult<()> {
         layers: 4,
         degree: 24,
         steps: 2,
-        context_length: CONTEXT as u64,
+        context_length: training_context as u64,
         vocabulary_size: tokenizer.vocab_size() as u64,
     };
     let mut model = if let Some(path) = reference_from {
@@ -263,15 +280,15 @@ fn main() -> TokenResult<()> {
             transformer.evaluate(&validation_windows)?.0
         );
     }
-    let workers = NonZeroUsize::new(BATCH).unwrap();
+    let workers = NonZeroUsize::new(batch_size).unwrap();
     let mut rng = SplitMix64::new(29);
     let mut nerva_time = std::time::Duration::ZERO;
     let mut transformer_time = std::time::Duration::ZERO;
     for update in 1..=updates.get() {
-        let batch: Vec<_> = (0..BATCH)
+        let batch: Vec<_> = (0..batch_size)
             .map(|_| {
                 let position = (rng.next_u64() % training_windows as u64) as usize;
-                training_window(&train_tokens, position)
+                training_window(&train_tokens, training_context, position)
                     .expect("sampled training index in range")
                     .to_vec()
             })
@@ -328,10 +345,10 @@ fn main() -> TokenResult<()> {
         );
     }
 
-    if reference_from.is_some() {
+    if reference_from.is_some() || !extra_tests.is_empty() {
         let transformer = reference
             .as_ref()
-            .expect("reference mode trains a Transformer");
+            .expect("full comparison trains a Transformer");
         for (path, text) in [test.as_str()]
             .into_iter()
             .chain(extra_tests)
@@ -348,6 +365,8 @@ fn main() -> TokenResult<()> {
                 "full_document={path:?} predictions={count} nerva={nerva_loss:.9} transformer={transformer_loss:.9} bigram={bigram:.9}"
             );
         }
+    }
+    if reference_from.is_some() {
         return Ok(());
     }
 
@@ -400,9 +419,15 @@ mod tests {
     #[test]
     fn training_windows_never_cross_documents() {
         let documents = vec![vec![0; CONTEXT + 2], vec![1; CONTEXT + 1]];
-        assert_eq!(training_window(&documents, 1), Some(&[0; CONTEXT + 1][..]));
-        assert_eq!(training_window(&documents, 2), Some(&[1; CONTEXT + 1][..]));
-        assert!(training_window(&documents, 3).is_none());
+        assert_eq!(
+            training_window(&documents, CONTEXT, 1),
+            Some(&[0; CONTEXT + 1][..])
+        );
+        assert_eq!(
+            training_window(&documents, CONTEXT, 2),
+            Some(&[1; CONTEXT + 1][..])
+        );
+        assert!(training_window(&documents, CONTEXT, 3).is_none());
     }
 
     #[test]
