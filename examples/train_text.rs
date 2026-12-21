@@ -104,6 +104,14 @@ enum PrefixAblation {
 }
 
 impl PrefixAblation {
+    fn parse(arm: &str) -> TokenResult<Self> {
+        match arm {
+            "warm" => Ok(Self::Warm),
+            "cold" => Ok(Self::Cold),
+            _ => Err("--prefix-ablation expects warm or cold".into()),
+        }
+    }
+
     fn retained_prefix(self, prefix: usize) -> usize {
         match self {
             Self::Warm => prefix,
@@ -426,11 +434,7 @@ fn main() -> TokenResult<()> {
         } else if let Some(value) = option.strip_prefix("--train-context=") {
             training_context = value.parse()?;
         } else if let Some(arm) = option.strip_prefix("--prefix-ablation=") {
-            prefix_ablation = Some(match arm {
-                "warm" => PrefixAblation::Warm,
-                "cold" => PrefixAblation::Cold,
-                _ => return Err("--prefix-ablation expects warm or cold".into()),
-            });
+            prefix_ablation = Some(PrefixAblation::parse(arm)?);
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
             reference_from = Some(path);
             compare = true;
