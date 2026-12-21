@@ -507,3 +507,50 @@ und Korpuswortschatz. Die Stichprobe mit einem Sampling-Seed
 pro Prompt liefert keinen Nachweis für zusammenhängenden Text.
 [Fortsetzungen](text-pilot-rate-generation.tsv) ·
 [Verluste je Dokument](text-pilot-rate-mix-loss.tsv)
+
+## Decoderwahl auf getrennten Dokumenten
+
+`compare_decoding` erzeugt 64 Zeichen aus jedem der drei Archive
+mit Backbone-Lernrate 0,001. Jeder Prompt und Decoder beginnt
+mit einem frisch geladenen Modell und dessen Zufallszustand.
+Verglichen werden Greedy und drei Sampling-Varianten. Alle
+Sampling-Varianten verwenden Temperatur 0,8. Nucleus begrenzt
+die Masse auf 0,9. Die Variante mit Wiederholungsabschlag
+verwendet zusätzlich den Faktor 1,4 über die letzten 24 Zeichen.
+
+Die Prompts bestehen aus jeweils 24 normalisierten Zeichen.
+Für ein Dokument der Länge `n` und `k` Prompts beginnen sie
+bei den nullbasierten Offsets `floor(n * i / (k + 1))` für
+`i = 1..k`. Das Validierungsdokument liefert acht Prompts und
+jedes der drei Testdokumente drei. Alle Validierungsprompts
+wurden auf exakte Vorkommen im Trainingskorpus geprüft.
+Für Testprompts wurde zusätzlich das Validierungsdokument
+geprüft. Die Prompt-Spalte der Rohdaten kann direkt für
+`cargo run --release --locked --features checkpoint --example compare_decoding -- MODEL PROMPT...`
+verwendet werden.
+
+Gewählt wird unter den Sampling-Varianten der höchste
+Validierungsanteil verschiedener bekannter Wörter, bei
+Gleichstand die niedrigere Wiederholungsrate. Der Zähler
+summiert pro Fortsetzung die Zahl verschiedener vollständiger
+Wörter aus dem Trainingswortschatz. Der Nenner zählt alle
+vollständigen Wörter. Grenzfragmente bleiben wie zuvor
+unberücksichtigt. Die Kennzahl belohnt Wortschatztreffer
+und zählt eine wiederholte Wortform pro Fortsetzung nur einmal.
+
+| Decoder | Verschiedene bekannte Wörter, Validierung | Verschiedene bekannte Wörter, Test | Wiederholte Vierergruppen, Test |
+| --- | ---: | ---: | ---: |
+| Greedy | 19/353 | 18/403 | 1.501/1.647 |
+| Temperatur | 47/220 | 37/244 | 39/1.647 |
+| Nucleus | 39/233 | 37/258 | 40/1.647 |
+| Nucleus mit Wiederholungsabschlag | 17/169 | 26/209 | 6/1.647 |
+
+Die Validierung wählt Temperatur-Sampling. Der
+Wiederholungsabschlag vermindert wiederholte Vierergruppen
+auf dem Test deutlich und reduziert zugleich den Anteil
+verschiedener bekannter Wörter. Die Testfortsetzungen
+enthalten weiterhin viele Wortfragmente. Die Ergebnisse
+gelten für dieses Modellbudget und diese Decoder-Einstellungen.
+Die Testtabelle enthält alle Varianten zum Vergleich.
+Ein vollständiger Wiederholungslauf reproduzierte die Rohdaten bytegenau.
+[Prompts, Fortsetzungen und Einzelmessungen](text-pilot-decoder-validation.tsv)
