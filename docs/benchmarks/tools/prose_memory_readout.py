@@ -57,7 +57,7 @@ def evaluate(binary, corpus, run):
                       row["predicted_tokens"] == stored["predictions"], f"{model}: fit/export loss differs")
             rows.append((arm, seed, context, book, row["predicted_tokens"], row["predicted_characters"],
                          row["nats_per_token"], row["nats_per_character"],
-                         stored["fast"] if stored else "", stored["slow"] if stored else ""))
+                         stored["fast"] if stored else "-", stored["slow"] if stored else "-"))
     return rows
 
 
