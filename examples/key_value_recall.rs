@@ -111,7 +111,7 @@ fn explicit_reference(
         let mut session = plan.session()?;
         for sequence in sequences {
             session.reset()?;
-            for pair in sequence[..2 * COPY_WIDTH].chunks_exact(2) {
+            for pair in sequence[..2 * COPY_WIDTH].as_chunks::<2>().0 {
                 session.run(AssociationEvent::Key(one_hot(COPY_WIDTH, pair[0] - VALUES)))?;
                 session.run(AssociationEvent::Value(one_hot(VALUES, pair[1])))?;
             }
