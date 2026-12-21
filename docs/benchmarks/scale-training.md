@@ -543,3 +543,38 @@ python3 examples/train_text/audit_gutenberg_splits.py "$EXPANDED" --expanded
 
 [Quellen-IDs und Prüfsummen](text-pilot-gutenberg-expanded-corpus.tsv) ·
 [Split-Prüfung](text-pilot-gutenberg-expanded-split-overlap.tsv)
+
+## Zustandsübernahme über Kontextfenster hinweg
+
+Zwei exportierte Backbones bewerten dieselben
+Testübergänge einmal mit einer getrennten Sitzung
+je 256 Zielübergänge und einmal mit einer einzigen
+Sitzung pro Dokument. Der zweite Durchlauf führt den
+neuronalen Zustand über die 256er-Grenzen fort.
+Beide Durchläufe starten jedes Testbuch frisch und
+bewerten dieselben 3.961 beziehungsweise 4.096
+Zielübergänge. Die Modelle wurden mit 256er-Fenstern
+trainiert.
+
+| Modell und Testbuch | Reset je 256 | Zustand je Dokument |
+| --- | ---: | ---: |
+| Small, Update 512, Buch 55 | 6,282474 | 6,282678 |
+| Small, Update 512, Buch 16 | 6,339173 | 6,339379 |
+| Medium, Update 64, Buch 55 | 7,923273 | 7,923743 |
+| Medium, Update 64, Buch 16 | 7,847498 | 7,847723 |
+
+Der dokumentweit fortgeführte Zustand senkte den
+Verlust in diesen vier Vergleichen nicht. Die
+Unterschiede liegen unter 0,0005 Nats pro Token.
+Die Rechnung bündelt Verluste je Fenster in FP32.
+Der Vergleich misst den Gesamteffekt auf diesen
+Dokumenten. Er beantwortet noch nicht, ob der
+Zustand einzelne Übergänge direkt nach der
+Fenstergrenze verbessert.
+
+```sh
+for context in 256 8192; do
+  target/release/examples/train_text --evaluate-characters "$MODEL" \
+    "--context=$context" "$CORPUS/pg55.txt" "$CORPUS/pg16.txt"
+done
+```
