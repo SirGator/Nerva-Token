@@ -2485,3 +2485,51 @@ bei der freien Generierung.
 [Abschaltung des Speichers](text-pilot-gutenberg-associative-ablated-context.tsv) ·
 [Freie Fortsetzungen](text-pilot-gutenberg-fitted-associative-generation.tsv) ·
 [Erstwortprobe](text-pilot-gutenberg-fitted-associative-first-word.tsv)
+
+### Seltenerer Zustandsreset bei der Prosa-Auswertung
+
+Die bereits trainierten Archive der drei Seeds 17, 37 und 91
+werden mit 24, 48, 96 und 192 Vorhersagen je Fenster ausgewertet.
+Jedes Fenster startet mit zurückgesetztem Modellzustand und einem
+Eingabetoken. Alle Vorhersageziele der Validierungs- und Testbücher
+nach dem jeweils ersten Token werden bei jeder Einstellung genau
+einmal bewertet. Das Attention-Fenster des Archivs bleibt auf 24
+Readout-Zustände begrenzt. Ein größerer Reset-Abstand gibt auch
+dem rekurrenten Backbone längere zusammenhängende Eingaben.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text
+python3 docs/benchmarks/tools/prose_context_length.py \
+  "$CORPUS" target/release/examples/train_text docs/benchmarks
+```
+
+Das Skript prüft die Prüfsummen des Prosakorpus, die Zielzahlen
+aller Einstellungen und die publizierten Verluste für 24 und 48
+Vorhersagen. Die Werte werden pro Buch und Seed ausgewiesen.
+
+| Readout | Test 24 | Test 48 | Test 96 | Test 192 | Validierung 24 | Validierung 192 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mischanteil null | 1,967752 | 1,965789 | 1,964792 | 1,964531 | 2,074836 | 2,071186 |
+| Kausale Attention | 1,963694 | 1,957518 | 1,954415 | 1,953190 | 2,068598 | 2,056426 |
+| Projiziertes Delta-Gedächtnis | 1,961238 | 1,959639 | 1,958920 | 1,958788 | 2,066182 | 2,063548 |
+| Mehrskalen-Gedächtnis | 1,961838 | 1,959927 | 1,959029 | 1,958816 | 2,067833 | 2,064383 |
+
+Die Verluste sind Nats pro Zeichen, gemittelt über Seeds und
+innerhalb jeder Aufteilung über die Bücher. Kausale Attention
+gewinnt auf den Testbüchern von 24 auf 192 Vorhersagen 0,01050
+Nats pro Zeichen. Bei der Nullmix-Kontrolle sind es 0,00322,
+beim Delta-Gedächtnis 0,00245. Attention gewinnt durch den
+größeren Reset-Abstand in allen drei Seeds auf beiden Testbüchern
+mehr als das Delta-Gedächtnis. Das Ranking der Archive hängt
+trotzdem vom Seed ab. Bei 192 Vorhersagen hat das Delta-Gedächtnis
+für Seed 17 auf beiden Testbüchern den niedrigeren Verlust.
+Attention liegt bei den Seeds 37 und 91 auf beiden Büchern vorn.
+
+Der Versuch misst die Empfindlichkeit gegenüber dem Reset-Abstand
+im gesamten Modell. Der Zugewinn bei Attention kann auch aus
+länger kontextualisierten Backbone-Zuständen innerhalb ihres
+24er-Fensters stammen. Die Daten messen weder den kausalen
+Einfluss einzelner weiter zurückliegender Tokens noch die Qualität
+freier Fortsetzungen bei längeren Prompts.
+
+[Einzelmessungen](text-pilot-gutenberg-context-length.tsv)
