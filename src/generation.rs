@@ -72,6 +72,20 @@ pub fn greedy_with_memory(
     greedy_from_prompt(prompt, count, |token| session.forward(token))
 }
 
+/// Greedy generation with a session-local associative readout.
+pub fn greedy_with_associative_memory(
+    model: &mut TokenModel,
+    prompt: &[usize],
+    count: usize,
+    options: crate::AssociativeReadout,
+) -> TokenResult<Vec<usize>> {
+    if prompt.is_empty() {
+        return Err("generation needs at least one prompt token".into());
+    }
+    let mut session = model.associative_memory_session(options)?;
+    greedy_from_prompt(prompt, count, |token| session.forward(token))
+}
+
 fn greedy_from_prompt(
     prompt: &[usize],
     count: usize,
