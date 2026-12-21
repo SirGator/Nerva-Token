@@ -291,3 +291,95 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
     }
     Ok(())
 }
+
+#[test]
+fn projected_association_keeps_full_values_and_handles_short_final_blocks() -> TokenResult<()> {
+    use nerva::framework::mechanism::{
+        AssociativeInput, BlockMean, KeyValueRow, LinearAssociativeMemory,
+    };
+    use nerva_token::{
+        AssociativeReadout, AssociativeWriteRule, greedy_with_associative_memory,
+        greedy_with_projected_associative_memory,
+    };
+
+    let config = TokenConfig {
+        readout_width: 7,
+        ..TokenConfig::default()
+    };
+    let mut baseline = TokenModel::new(8, config.clone())?;
+    let mut model = TokenModel::new(8, config)?;
+    let tokens = [1, 3, 5, 6, 2];
+    let key_block = NonZeroUsize::new(3).unwrap();
+    let options = AssociativeReadout {
+        mix: 1.0,
+        retention: 0.8,
+        write_rule: AssociativeWriteRule::Delta,
+    };
+    let memory = LinearAssociativeMemory::new(
+        NonZeroUsize::new(3).unwrap(),
+        NonZeroUsize::new(7).unwrap(),
+        options.retention,
+    )?
+    .with_write_rule(options.write_rule);
+    let mut state = memory.initial_state()?;
+    let mut session = model.projected_associative_memory_session(options, key_block)?;
+    let mut observed = Vec::new();
+    for token in tokens {
+        let value = baseline.forward(token)?.features;
+        let (encoded, ()) = BlockMean(key_block).transition(&value, &())?;
+        let norm = encoded
+            .means()
+            .iter()
+            .map(|&x| f64::from(x).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        let key = encoded
+            .means()
+            .iter()
+            .map(|&x| {
+                if norm == 0.0 {
+                    x
+                } else {
+                    (f64::from(x) / norm) as f32
+                }
+            })
+            .collect::<Vec<_>>();
+        let (expected, next) = memory.transition(
+            &AssociativeInput {
+                query: key.clone(),
+                write: Some(KeyValueRow { key, value }),
+            },
+            &state,
+        )?;
+        state = next;
+        let step = session.forward(token)?;
+        assert_eq!(step.features, expected);
+        assert_eq!(step.features.len(), 7);
+        assert_eq!(session.stored_values(), 21);
+        observed.push(step);
+    }
+    session.reset()?;
+    for (token, prior) in tokens.into_iter().zip(observed) {
+        assert_eq!(session.forward(token)?, prior);
+    }
+    drop(session);
+    let generated =
+        greedy_with_projected_associative_memory(&mut model, &tokens[..2], 3, options, key_block)?;
+    assert_eq!(generated.len(), 5);
+    assert_eq!(&generated[..2], &tokens[..2]);
+    assert_eq!(
+        greedy_with_projected_associative_memory(
+            &mut model,
+            &tokens[..2],
+            3,
+            options,
+            NonZeroUsize::MIN
+        )?,
+        greedy_with_associative_memory(&mut model, &tokens[..2], 3, options)?
+    );
+    let (observed, _) =
+        model.evaluate_projected_associative_memory_suffix(&tokens, options, key_block, 2)?;
+    assert_eq!(observed.tokens, 2);
+    assert!(observed.loss.is_finite());
+    Ok(())
+}

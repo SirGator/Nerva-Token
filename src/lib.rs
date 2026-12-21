@@ -32,7 +32,7 @@ pub use archive::{export_model, export_model_with_quantized_synapses, load_expor
 pub use attention::{AttentionReadout, DiscardedMassBudget, TokenAttentionSession};
 pub use generation::{
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,
-    greedy_with_memory, greedy_with_top_k_attention, sample,
+    greedy_with_memory, greedy_with_projected_associative_memory, greedy_with_top_k_attention, sample,
 };
 pub use memory::{AssociativeReadout, AssociativeWriteRule, MultiScaleReadout, TokenMemorySession};
 pub use model::{QuantizationReport, ReadoutNormalization, SequenceReport, SizedTokenModel, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint};

@@ -43,6 +43,12 @@ fn main() -> TokenResult<()> {
             #[cfg(not(feature = "cuda"))]
             return Err("--associative-scaling-cuda requires the cuda feature".into());
         }
+        Some("--projected-associative-cuda") => {
+            #[cfg(feature = "cuda")]
+            return profile_projected_associative();
+            #[cfg(not(feature = "cuda"))]
+            return Err("--projected-associative-cuda requires the cuda feature".into());
+        }
         Some("--profile") => return search(Some(Profile::Cpu)),
         Some("--profile-cuda") => {
             #[cfg(feature = "cuda")]
@@ -277,7 +283,7 @@ fn compare_associative(profile: bool) -> TokenResult<()> {
                         let (cpu, cuda, delta) = profile_cuda_pair(
                             &mut model,
                             validation,
-                            &readout,
+                            &|model| readout.session(model),
                             seed,
                             validation.len(),
                         )?;
@@ -367,11 +373,66 @@ fn profile_associative_scaling() -> TokenResult<()> {
             for (variant, readout) in &configs {
                 let mut model = TokenModel::from_checkpoint(&checkpoint)?;
                 let (_, context, _) = readout.resources(width);
-                let (cpu, cuda, delta) =
-                    profile_cuda_pair(&mut model, validation, readout, seed, validation.len())?;
+                let (cpu, cuda, delta) = profile_cuda_pair(
+                    &mut model,
+                    validation,
+                    &|model| readout.session(model),
+                    seed,
+                    validation.len(),
+                )?;
                 for (backend, summary) in [("cpu", cpu), ("cuda", cuda)] {
                     println!(
                         "{neurons},{edges},{width},{context},{seed},{variant},{backend},{},{delta:.9}",
+                        summary.csv()
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "cuda")]
+fn profile_projected_associative() -> TokenResult<()> {
+    let data = shuffled_copy_sequences(64);
+    let validation = &data[TRAIN_ROWS..TRAIN_ROWS + VALIDATION_ROWS];
+    let options = AssociativeReadout {
+        mix: 0.35,
+        retention: 0.9,
+        write_rule: AssociativeWriteRule::Delta,
+    };
+    println!(
+        "neurons,edges,value_width,key_width,key_block,context_state_floats,seed,backend,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns,max_logit_delta"
+    );
+    for neurons in [512, 1024] {
+        let size = ModelSize {
+            neurons,
+            layers: 4,
+            degree: 4,
+            steps: 4,
+            context_length: validation[0].len() as u64,
+            vocabulary_size: VOCABULARY as u64,
+        };
+        for seed in SEEDS {
+            let backbone = TokenModel::from_size_with_seed(size, seed)?.into_model();
+            let checkpoint = backbone.training_checkpoint()?;
+            let edges = backbone.execution().edges().len();
+            let width = backbone.config().readout_width;
+            for block in [1, 4, 16] {
+                let key_block = NonZeroUsize::new(block).unwrap();
+                let key_width = width.div_ceil(block);
+                let mut model = TokenModel::from_checkpoint(&checkpoint)?;
+                let (cpu, cuda, delta) = profile_cuda_pair(
+                    &mut model,
+                    validation,
+                    &|model| model.projected_associative_memory_session(options, key_block),
+                    seed,
+                    validation.len(),
+                )?;
+                for (backend, summary) in [("cpu", cpu), ("cuda", cuda)] {
+                    println!(
+                        "{neurons},{edges},{width},{key_width},{block},{},{seed},{backend},{},{delta:.9}",
+                        width * key_width,
                         summary.csv()
                     );
                 }
@@ -485,7 +546,7 @@ fn search(profile: Option<Profile>) -> TokenResult<()> {
                         let summary = profile_inference(
                             &mut model,
                             validation,
-                            &CopyReadout::Diagonal(options.clone()),
+                            &|model: &mut TokenModel| model.memory_session(options.clone()),
                         )?;
                         print!("{name},{seed},{train_ms:.3},");
                         println!("{}", summary.csv());
@@ -495,7 +556,7 @@ fn search(profile: Option<Profile>) -> TokenResult<()> {
                         let (cpu, cuda, delta) = profile_cuda_pair(
                             &mut model,
                             validation,
-                            &CopyReadout::Diagonal(options.clone()),
+                            &|model: &mut TokenModel| model.memory_session(options.clone()),
                             seed,
                             1,
                         )?;
@@ -568,12 +629,12 @@ fn search(profile: Option<Profile>) -> TokenResult<()> {
 fn profile_inference(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
-    readout: &CopyReadout,
+    start_session: &impl for<'a> Fn(&'a mut TokenModel) -> TokenResult<TokenMemorySession<'a>>,
 ) -> TokenResult<ProfileSummary> {
     let mut times = Vec::new();
     for repetition in 0..4 {
         for sequence in sequences {
-            let mut session = readout.session(model)?;
+            let mut session = start_session(model)?;
             for &token in &sequence[..sequence.len() - 1] {
                 if repetition == 0 {
                     black_box(session.forward(token)?);
@@ -616,7 +677,7 @@ impl ProfileSummary {
 fn profile_cuda_pair(
     model: &mut TokenModel,
     sequences: &[Vec<usize>],
-    readout: &CopyReadout,
+    start_session: &impl for<'a> Fn(&'a mut TokenModel) -> TokenResult<TokenMemorySession<'a>>,
     seed: u64,
     parity_sequences: usize,
 ) -> TokenResult<(ProfileSummary, ProfileSummary, f32)> {
@@ -626,10 +687,10 @@ fn profile_cuda_pair(
         } else {
             model.use_cpu();
         }
-        let summary = profile_inference(model, sequences, readout)?;
+        let summary = profile_inference(model, sequences, start_session)?;
         let mut logits = Vec::new();
         for sequence in sequences.iter().take(parity_sequences) {
-            let mut session = readout.session(model)?;
+            let mut session = start_session(model)?;
             for &token in &sequence[..sequence.len() - 1] {
                 logits.extend(session.forward(token)?.logits);
             }

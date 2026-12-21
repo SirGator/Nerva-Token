@@ -4,7 +4,7 @@ use crate::{
     SequenceReport, TokenModel, TokenResult, TokenStep, generation::argmax, model::cross_entropy,
 };
 use nerva::framework::mechanism::{
-    AssociativeInput, AssociativeState, KeyValueRow, LinearAssociativeMemory, Mechanism,
+    AssociativeInput, AssociativeState, BlockMean, KeyValueRow, LinearAssociativeMemory, Mechanism,
     MemoryState, MultiScaleMemory,
 };
 
@@ -44,13 +44,25 @@ pub struct AssociativeReadout {
 
 impl AssociativeReadout {
     pub(crate) fn build(self, width: usize) -> TokenResult<LinearAssociativeMemory> {
+        self.build_with_key_block(width, NonZeroUsize::MIN)
+    }
+
+    fn build_with_key_block(
+        self,
+        width: usize,
+        key_block: NonZeroUsize,
+    ) -> TokenResult<LinearAssociativeMemory> {
         if !(0.0..=1.0).contains(&self.mix) {
             return Err("memory readout mix must be finite and in [0, 1]".into());
         }
         let width =
             NonZeroUsize::new(width).ok_or("memory readout requires a nonzero feature width")?;
-        Ok(LinearAssociativeMemory::new(width, width, self.retention)?
-            .with_write_rule(self.write_rule))
+        let key_width = NonZeroUsize::new(width.get().div_ceil(key_block.get()))
+            .expect("nonzero input width gives at least one key block");
+        Ok(
+            LinearAssociativeMemory::new(key_width, width, self.retention)?
+                .with_write_rule(self.write_rule),
+        )
     }
 }
 
@@ -77,12 +89,16 @@ pub(crate) fn associative_norm(features: &[f32]) -> f64 {
 }
 
 pub(crate) fn associative_input(features: &[f32]) -> AssociativeInput {
-    let norm = associative_norm(features);
+    associative_input_with_key(features, features)
+}
+
+fn associative_input_with_key(features: &[f32], key_features: &[f32]) -> AssociativeInput {
+    let norm = associative_norm(key_features);
     // Unit keys bound the overlap. A zero key applies only retention.
     let key = if norm == 0.0 {
-        features.to_vec()
+        key_features.to_vec()
     } else {
-        features
+        key_features
             .iter()
             .map(|&x| (f64::from(x) / norm) as f32)
             .collect()
@@ -105,7 +121,11 @@ pub(crate) fn mix_associative_features(features: &mut [f32], context: &[f32], mi
 
 enum MemoryContext {
     MultiScale(MultiScaleMemory, MemoryState),
-    Associative(LinearAssociativeMemory, AssociativeState),
+    Associative {
+        memory: LinearAssociativeMemory,
+        state: AssociativeState,
+        key_block: NonZeroUsize,
+    },
 }
 
 /// A causal Token session with a fixed-size context state. It borrows the
@@ -143,12 +163,26 @@ impl TokenModel {
         &mut self,
         options: AssociativeReadout,
     ) -> TokenResult<TokenMemorySession<'_>> {
-        let memory = options.build(self.config().readout_width)?;
+        self.projected_associative_memory_session(options, NonZeroUsize::MIN)
+    }
+
+    /// Starts an associative session using block means before key and
+    /// query normalization. Value vectors keep their original width.
+    pub fn projected_associative_memory_session(
+        &mut self,
+        options: AssociativeReadout,
+        key_block: NonZeroUsize,
+    ) -> TokenResult<TokenMemorySession<'_>> {
+        let memory = options.build_with_key_block(self.config().readout_width, key_block)?;
         let context = if options.mix == 0.0 {
             None
         } else {
             let state = memory.initial_state()?;
-            Some(MemoryContext::Associative(memory, state))
+            Some(MemoryContext::Associative {
+                memory,
+                state,
+                key_block,
+            })
         };
         self.reset_state()?;
         Ok(TokenMemorySession {
@@ -189,6 +223,19 @@ impl TokenModel {
     ) -> TokenResult<(SequenceReport, usize)> {
         self.validate_memory_suffix(tokens, first_supervised_prediction)?;
         self.associative_memory_session(options)?
+            .score_suffix(tokens, first_supervised_prediction)
+    }
+
+    /// Score a target suffix using block-mean keys and a fresh session.
+    pub fn evaluate_projected_associative_memory_suffix(
+        &mut self,
+        tokens: &[usize],
+        options: AssociativeReadout,
+        key_block: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<(SequenceReport, usize)> {
+        self.validate_memory_suffix(tokens, first_supervised_prediction)?;
+        self.projected_associative_memory_session(options, key_block)?
             .score_suffix(tokens, first_supervised_prediction)
     }
 
@@ -255,8 +302,17 @@ impl TokenMemorySession<'_> {
                 step.logits = self.model.project_readout_features(&step.features)?;
                 *state = next;
             }
-            Some(MemoryContext::Associative(memory, state)) => {
-                let input = associative_input(&step.features);
+            Some(MemoryContext::Associative {
+                memory,
+                state,
+                key_block,
+            }) => {
+                let input = if *key_block == NonZeroUsize::MIN {
+                    associative_input(&step.features)
+                } else {
+                    let (compressed, ()) = BlockMean(*key_block).transition(&step.features, &())?;
+                    associative_input_with_key(&step.features, compressed.means())
+                };
                 let (context, next) = memory.transition(&input, state)?;
                 mix_associative_features(&mut step.features, &context, self.mix);
                 step.logits = self.model.project_readout_features(&step.features)?;
@@ -271,7 +327,9 @@ impl TokenMemorySession<'_> {
         self.model.reset_state()?;
         match &mut self.context {
             Some(MemoryContext::MultiScale(memory, state)) => *state = memory.initial_state()?,
-            Some(MemoryContext::Associative(memory, state)) => *state = memory.initial_state()?,
+            Some(MemoryContext::Associative { memory, state, .. }) => {
+                *state = memory.initial_state()?
+            }
             None => {}
         }
         Ok(())
@@ -281,7 +339,7 @@ impl TokenMemorySession<'_> {
     pub fn stored_values(&self) -> usize {
         match &self.context {
             Some(MemoryContext::MultiScale(_, state)) => state.as_ref().len(),
-            Some(MemoryContext::Associative(_, state)) => state.as_ref().len(),
+            Some(MemoryContext::Associative { state, .. }) => state.as_ref().len(),
             None => 0,
         }
     }
