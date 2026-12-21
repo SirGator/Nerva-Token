@@ -34,3 +34,42 @@ fn declarative_generation_matches_native_continuous_generation() -> TokenResult<
     assert!(model.greedy_declarative(&[6], 1, None).is_err());
     Ok(())
 }
+
+#[test]
+fn declarative_evaluation_matches_native_full_and_suffix_reports() -> TokenResult<()> {
+    for seed in [11, 37, 91] {
+        let mut model = TokenModel::new(
+            6,
+            TokenConfig {
+                seed,
+                ..TokenConfig::default()
+            },
+        )?;
+        model.use_continuous_backbone(ContinuousParams::default())?;
+        let tokens = [0, 3, 5, 2, 0, 1, 4];
+        let memory = MultiScaleReadout {
+            retentions: vec![0.2, 0.8],
+            mix: 0.6,
+        };
+        assert_eq!(
+            model.evaluate_declarative_suffix(&tokens, 0, None)?.0,
+            model.evaluate(&tokens)?
+        );
+        let before = model.execution().state().time();
+        let activity = model.execution().outputs().to_vec();
+        let declarative = model.evaluate_declarative_suffix(&tokens, 3, Some(memory.clone()))?;
+        assert_eq!(declarative.0.tokens, 3);
+        assert_eq!(model.execution().state().time(), before);
+        assert_eq!(model.execution().outputs(), activity);
+        assert_eq!(
+            declarative,
+            model.evaluate_memory_suffix(&tokens, memory, 3)?
+        );
+        assert!(
+            model
+                .evaluate_declarative_suffix(&tokens, tokens.len() - 1, None)
+                .is_err()
+        );
+    }
+    Ok(())
+}

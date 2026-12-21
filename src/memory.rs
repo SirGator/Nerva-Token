@@ -264,7 +264,7 @@ impl TokenModel {
         options: MultiScaleReadout,
         first_supervised_prediction: usize,
     ) -> TokenResult<(SequenceReport, usize)> {
-        self.validate_memory_suffix(tokens, first_supervised_prediction)?;
+        self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
         self.memory_session(options)?
             .score_suffix(tokens, first_supervised_prediction)
     }
@@ -276,7 +276,7 @@ impl TokenModel {
         options: AssociativeReadout,
         first_supervised_prediction: usize,
     ) -> TokenResult<(SequenceReport, usize)> {
-        self.validate_memory_suffix(tokens, first_supervised_prediction)?;
+        self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
         self.associative_memory_session(options)?
             .score_suffix(tokens, first_supervised_prediction)
     }
@@ -289,12 +289,12 @@ impl TokenModel {
         key_projection: impl Into<AssociativeKeyProjection>,
         first_supervised_prediction: usize,
     ) -> TokenResult<(SequenceReport, usize)> {
-        self.validate_memory_suffix(tokens, first_supervised_prediction)?;
+        self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
         self.projected_associative_memory_session(options, key_projection)?
             .score_suffix(tokens, first_supervised_prediction)
     }
 
-    fn validate_memory_suffix(
+    pub(crate) fn validate_prediction_suffix(
         &self,
         tokens: &[usize],
         first_supervised_prediction: usize,
@@ -318,26 +318,10 @@ impl TokenMemorySession<'_> {
         tokens: &[usize],
         first_supervised_prediction: usize,
     ) -> TokenResult<(SequenceReport, usize)> {
-        let mut loss = 0.0;
-        let mut spikes = 0;
-        let mut correct = 0;
-        for (index, pair) in tokens.windows(2).enumerate() {
-            let step = self.forward(pair[0])?;
-            spikes += step.spikes;
-            if index >= first_supervised_prediction {
-                loss += cross_entropy(&step.logits, pair[1]);
-                correct += usize::from(argmax(&step.logits) == pair[1]);
-            }
-        }
-        let predictions = tokens.len() - 1 - first_supervised_prediction;
-        Ok((
-            SequenceReport {
-                tokens: predictions,
-                loss: loss / predictions as f32,
-                spikes,
-            },
-            correct,
-        ))
+        score_prediction_suffix(tokens, first_supervised_prediction, |token| {
+            let step = self.forward(token)?;
+            Ok((step.logits, step.spikes))
+        })
     }
 
     /// Process one token, then interpolate its features with the updated
@@ -393,4 +377,32 @@ impl TokenMemorySession<'_> {
             None => 0,
         }
     }
+}
+
+/// Scores a validated sequence, warming up the prefix with the same forward path.
+pub(crate) fn score_prediction_suffix(
+    tokens: &[usize],
+    first_supervised_prediction: usize,
+    mut forward: impl FnMut(usize) -> TokenResult<(Vec<f32>, usize)>,
+) -> TokenResult<(SequenceReport, usize)> {
+    let mut loss = 0.0;
+    let mut spikes = 0;
+    let mut correct = 0;
+    for (index, pair) in tokens.windows(2).enumerate() {
+        let (logits, step_spikes) = forward(pair[0])?;
+        spikes += step_spikes;
+        if index >= first_supervised_prediction {
+            loss += cross_entropy(&logits, pair[1]);
+            correct += usize::from(argmax(&logits) == pair[1]);
+        }
+    }
+    let predictions = tokens.len() - 1 - first_supervised_prediction;
+    Ok((
+        SequenceReport {
+            tokens: predictions,
+            loss: loss / predictions as f32,
+            spikes,
+        },
+        correct,
+    ))
 }

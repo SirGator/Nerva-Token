@@ -1,5 +1,9 @@
 use super::{SequenceModel, TokenModel};
-use crate::{MultiScaleReadout, TokenResult, generation::greedy_from_logits, memory::mix_features};
+use crate::{
+    MultiScaleReadout, SequenceReport, TokenResult,
+    generation::greedy_from_logits,
+    memory::{mix_features, score_prediction_suffix},
+};
 use nerva::{
     core::NeuronId,
     framework::mechanism::{
@@ -45,6 +49,32 @@ impl TokenModel {
             return Err("generation requires a nonempty prompt of vocabulary tokens".into());
         }
 
+        self.with_declarative_logits(memory, |forward| greedy_from_logits(prompt, count, forward))
+    }
+
+    /// Score next-token predictions after warming up a fresh declarative session.
+    /// The suffix starts at the given prediction index, with index zero scoring
+    /// the second token in the sequence. Returns the report and correct count.
+    pub fn evaluate_declarative_suffix(
+        &mut self,
+        tokens: &[usize],
+        first_supervised_prediction: usize,
+        memory: Option<MultiScaleReadout>,
+    ) -> TokenResult<(SequenceReport, usize)> {
+        self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
+        self.with_declarative_logits(memory, |forward| {
+            score_prediction_suffix(tokens, first_supervised_prediction, |token| {
+                // Continuous graph execution emits no spikes.
+                Ok((forward(token)?, 0))
+            })
+        })
+    }
+
+    fn with_declarative_logits<T>(
+        &mut self,
+        memory: Option<MultiScaleReadout>,
+        run: impl FnOnce(&mut dyn FnMut(usize) -> TokenResult<Vec<f32>>) -> TokenResult<T>,
+    ) -> TokenResult<T> {
         type Drive = Vec<(NeuronId, f32)>;
         let graph = ContinuousGraph::new(&self.execution, self.execution.noise_stream_state())?;
         let (model, _) = self.sequence_parts();
@@ -95,7 +125,7 @@ impl TokenModel {
             budget,
         )?;
         let mut session = plan.session().map_err(|error| error.to_string())?;
-        greedy_from_logits(prompt, count, |token| {
+        run(&mut |token| {
             let features = session
                 .run(model.token_input(token)?)
                 .map_err(|error| error.to_string())?;
