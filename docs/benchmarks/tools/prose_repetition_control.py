@@ -44,7 +44,7 @@ def generate_split(args, split, prompts, lexicon, penalties, arms):
         return [row for batch in pool.map(capture, runs) for row in batch]
 
 
-def first_words(args, penalties):
+def first_words(args, penalties, arms=ARMS):
     cases = read_cases(args.corpus, args.reports)
     prompts = {prompt: (book, offset, word) for book, group in cases.items()
                for offset, (prompt, word, _) in group.items()}
@@ -58,7 +58,7 @@ def first_words(args, penalties):
         return [(penalty, *row) for row in rows]
 
     with ThreadPoolExecutor(max_workers=5) as pool:
-        batches = pool.map(capture, product(penalties, ARMS, SEEDS, SAMPLE_SEEDS))
+        batches = pool.map(capture, product(penalties, arms, SEEDS, SAMPLE_SEEDS))
         return [row for batch in batches for row in batch]
 
 

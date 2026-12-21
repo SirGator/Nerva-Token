@@ -9,17 +9,26 @@ use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::Path};
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
         return Err(
-            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION [--retention-lr=RATE] TRAIN... -- TEST..."
+            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION [--retention-lr=RATE] [--slow-retention=VALUE] TRAIN... -- TEST..."
                 .into(),
         );
     };
-    let (retention_rate, split) = if let Some((option, remaining)) = split.split_first()
-        && let Some(rate) = option.strip_prefix("--retention-lr=")
-    {
-        (rate.parse()?, remaining)
-    } else {
-        (0.1, split)
-    };
+    let mut retention_rate = 0.1;
+    let mut slow_retention = 0.75;
+    let mut split = split;
+    while let Some((option, remaining)) = split.split_first() {
+        if let Some(rate) = option.strip_prefix("--retention-lr=") {
+            retention_rate = rate.parse()?;
+        } else if let Some(retention) = option.strip_prefix("--slow-retention=") {
+            slow_retention = retention.parse()?;
+        } else {
+            break;
+        }
+        split = remaining;
+    }
+    if !(0.0..=1.0).contains(&slow_retention) {
+        return Err("slow retention must be in [0, 1]".into());
+    }
     let optimizer = Sgd::new(retention_rate)?;
     let separator = split
         .iter()
@@ -33,7 +42,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let updates: NonZeroUsize = updates.parse()?;
     let mut memory = MultiScaleReadout {
         mix: mix.parse()?,
-        retentions: vec![0.25, 0.75],
+        retentions: vec![0.25, slow_retention],
     };
     if !(0.0..=1.0).contains(&memory.mix) {
         return Err("memory mix must be in [0, 1]".into());
@@ -69,6 +78,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let mut rng = SplitMix64::new(73);
     let tape_budget = NonZeroUsize::new(CONTEXT).expect("positive context");
     eprintln!("retention_lr={retention_rate}");
+    eprintln!("initial_retentions=0.25,{slow_retention}");
     for update in 1..=updates.get() {
         let batch: Vec<_> = (0..BATCH)
             .map(|_| {

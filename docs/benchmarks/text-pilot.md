@@ -2154,3 +2154,83 @@ Die Marge bleibt nahe null. Der Versuchsaufbau
 erzwingt die tatsächliche Buchfortsetzung und
 prüft keine frei erzeugten plausiblen Alternativen.
 [Bewertete Kontextpaare und Verluste](text-pilot-gutenberg-context-swaps.tsv)
+
+### Langsamere Retention als Startwert
+
+Der Speicherversuch wird aus denselben drei
+8.192-Update-Checkpoints mit 256 Updates wiederholt.
+Die langsame Skala startet bei 0,95 statt 0,75.
+Der schnelle Startwert 0,25, der Mischanteil 0,15,
+die Retentions-Lernrate 0,01 und der Fensterstrom
+mit Seed 73 sind identisch. Der bestehende
+Standardwert des Werkzeugs bleibt 0,75.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  dest="$CORPUS/bpe128-memory-slow95-$seed"
+  target/release/examples/train_text --fit-memory \
+    "$CORPUS/bpe128-matched-8192-$seed/training.nt" "$dest.nt" 256 0.15 \
+    "$CORPUS/pg514.txt" --retention-lr=0.01 --slow-retention=0.95 \
+    "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" -- \
+    "$CORPUS/pg55.txt" "$CORPUS/pg16.txt" > "$dest.tsv" 2> "$dest.log"
+done
+python3 docs/benchmarks/tools/prose_slow_retention.py "$CORPUS" \
+  target/release/examples/train_text target/release/examples/compare_decoding docs/benchmarks
+```
+
+Der Bericht prüft dieselben Testfenster und Kontextpaare
+wie die früheren Läufe. Für die freien Fortsetzungen
+werden die bekannten 20 Testprompts und 256 Zeichen
+verwendet. Der Faktor 1,4 stammt unverändert aus
+der vorangehenden Validierung am Speicherarm mit
+langsamer Startretention 0,75. Zusätzlich wird
+die getrennte 24-Prompt-Erstwortprobe wiederholt.
+
+| Modellseed | Langsame Retention am Ende, Start 0,75 | Langsame Retention am Ende, Start 0,95 | Höchstens erreichbarer Anteil der Eingabeamplitude nach 48 Schritten, Start 0,95 |
+| ---: | ---: | ---: | ---: |
+| 17 | 0,805806 | 0,999760 | 1,14 % |
+| 37 | 0,805214 | 1,000000 | 0,00 % |
+| 91 | 0,803930 | 0,999436 | 2,67 % |
+
+Die Schranke ist `1 - r^48` für einen frischen
+Nullzustand bei begrenzter Eingabeamplitude.
+Bei exakt 1 bleibt die Skala vom Nullzustand aus
+inaktiv. Der hohe Startwert führt damit nach
+diesem Training vor allem zu einer geringeren
+Aufnahme neuer Signale in die langsame Skala.
+[Lean-Beweis der Amplitudenschranke](https://github.com/SirGator/NERVA_Math/blob/e0aa853/Token/Memory/Diagonal.lean)
+
+| Langsamer Startwert | Validierung bei 24 | Test bei 24 | Test bei 48 | Kontextmarge bei 48 Prompt- und 16 Zieltokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 0,75 | 2,0678 | 1,96184 | 1,95993 | +0,000830 |
+| 0,95 | 2,0641 | 1,95897 | 1,95695 | +0,000566 |
+
+Dokumentverluste sind Nats pro Zeichen,
+Kontextmargen Nats pro Zieltoken. Der mittlere Testverlust sinkt bei beiden Fensterlängen leicht.
+Am kürzeren Testfenster verbessert sich der
+Verlust in zwei Seeds und steigt in Seed 37
+geringfügig. Die Kontextmarge fällt hingegen
+bei allen drei Seeds. Für die Zieltokens 5 bis
+16 sinkt sie aus den kumulierten Verlusten von
+0,000386 auf rund 0,000003. Der langsame
+Startwert führt damit in diesem Versuch
+nicht zu einem stärker nutzbaren Kontext.
+
+| Langsamer Startwert | Faktor | Wiederholte Vierergruppen | Starke Wiederholungen | Exakte erste Buchwörter |
+| ---: | ---: | ---: | ---: | ---: |
+| 0,75 | 1,0 | 4.925/45.540 | 15/180 | 3/216 |
+| 0,95 | 1,0 | 4.963/45.540 | 13/180 | 3/216 |
+| 0,75 | 1,4 | 4.171/45.540 | 2/180 | 4/216 |
+| 0,95 | 1,4 | 4.362/45.540 | 2/180 | 6/216 |
+
+Die Unterschiede der wenigen Erstworttreffer
+belegen keine verlässliche Verbesserung der
+freien Generierung. Bei derselben
+Wiederholungsstrafe treten in beiden Varianten
+gleich viele starke Wiederholungen auf.
+
+[Verluste und Retentionen](text-pilot-gutenberg-slow-retention-loss.tsv) ·
+[Kontexttausch](text-pilot-gutenberg-slow-retention-context.tsv) ·
+[Freie Fortsetzungen](text-pilot-gutenberg-slow-retention-generation.tsv) ·
+[Erstwortprobe](text-pilot-gutenberg-slow-retention-first-word.tsv)
