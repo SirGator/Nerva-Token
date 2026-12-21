@@ -409,3 +409,40 @@ fn conditional_readout_can_select_context_or_backbone() -> TokenResult<()> {
     );
     Ok(())
 }
+
+#[test]
+fn profiled_declarative_batch_counts_prefix_and_unused_branch_budget() -> TokenResult<()> {
+    use nerva_token::DeclarativeReadout;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let sequences = vec![vec![0, 3, 5, 2, 1], vec![2, 1, 0, 4, 3]];
+    let route = |min_rms| DeclarativeReadout::Conditional {
+        min_rms,
+        when_high: Box::new(DeclarativeReadout::MultiScale(MultiScaleReadout {
+            retentions: vec![0.2, 0.8],
+            mix: 0.6,
+        })),
+        when_low: Box::new(DeclarativeReadout::Backbone),
+    };
+    for (threshold, high, calls, visits) in [(0.0, true, 5, 7), (f32::MAX, false, 3, 5)] {
+        let config = route(threshold);
+        let reference = model.evaluate_declarative_batch(&sequences, 2, config.clone())?;
+        let profiles = model.evaluate_declarative_batch_profiled(&sequences, 2, config)?;
+        assert_eq!(profiles.len(), sequences.len());
+        for (profile, expected) in profiles.iter().zip(reference) {
+            assert_eq!((profile.report, profile.correct), expected);
+            assert_eq!(profile.report.tokens, 2);
+            assert_eq!(profile.executed_tokens, 4);
+            assert_eq!(profile.budget_per_token.calls, 5);
+            assert_eq!(profile.budget_per_token.node_visits, 7);
+            assert_eq!(profile.executed.calls, calls * 4);
+            assert_eq!(profile.executed.node_visits, visits * 4);
+            assert_eq!(profile.executed.decisions.len(), 1);
+            let decisions = profile.executed.decisions.values().next().unwrap();
+            assert_eq!(decisions.when_true, usize::from(high) * 4);
+            assert_eq!(decisions.when_false, usize::from(!high) * 4);
+        }
+    }
+    Ok(())
+}

@@ -16,7 +16,7 @@ use nerva::{
     core::NeuronId,
     framework::mechanism::{
         ContinuousGraph, Effects, ExecutionMode, MapMechanismError, Mechanism, MemoryState,
-        PlanBudget, PlanSpec, PortRegistry, TypedPlan,
+        PlanBudget, PlanRunStats, PlanSpec, PortRegistry, TypedPlan,
     },
 };
 use std::error::Error;
@@ -24,6 +24,19 @@ use std::error::Error;
 type Drive = Vec<(NeuronId, f32)>;
 type TokenPlan<'r, 'a> = TypedPlan<'r, 'a, Drive, Vec<f32>, Box<dyn Error>>;
 type Scores = (SequenceReport, usize);
+
+/// Result and interpreter diagnostics for one independent evaluation sequence.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeclarativeSequenceProfile {
+    pub report: SequenceReport,
+    pub correct: usize,
+    /// Number of executed token transitions, including the unscored prefix.
+    pub executed_tokens: usize,
+    /// Static limits of the plan for one token. Internal graph steps are excluded.
+    pub budget_per_token: PlanBudget,
+    /// Totals across the executed tokens, including decisions by predicate name.
+    pub executed: PlanRunStats,
+}
 
 /// Context variant used by a declarative Token inference plan.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -120,7 +133,7 @@ impl TokenModel {
         }
 
         self.with_declarative_plan(readout.into(), |model, plan| {
-            with_logits(model, plan, |forward| {
+            with_logits(model, plan, None, |forward| {
                 greedy_from_logits(prompt, count, forward)
             })
         })
@@ -137,7 +150,7 @@ impl TokenModel {
     ) -> TokenResult<(SequenceReport, usize)> {
         self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
         self.with_declarative_plan(readout.into(), |model, plan| {
-            score_sequence(model, plan, tokens, first_supervised_prediction)
+            score_sequence(model, plan, tokens, first_supervised_prediction, None)
         })
     }
 
@@ -150,16 +163,71 @@ impl TokenModel {
         first_supervised_prediction: usize,
         readout: impl Into<DeclarativeReadout>,
     ) -> TokenResult<Vec<Scores>> {
+        self.score_declarative_batch(
+            sequences,
+            first_supervised_prediction,
+            readout.into(),
+            |model, plan, tokens| {
+                score_sequence(model, plan, tokens, first_supervised_prediction, None)
+            },
+        )
+    }
+
+    /// Score a batch and aggregate interpreter counters per sequence.
+    /// Profiling counts only plan execution, excluding work inside callbacks,
+    /// embedding and logit projection.
+    pub fn evaluate_declarative_batch_profiled(
+        &mut self,
+        sequences: &[Vec<usize>],
+        first_supervised_prediction: usize,
+        readout: impl Into<DeclarativeReadout>,
+    ) -> TokenResult<Vec<DeclarativeSequenceProfile>> {
+        self.score_declarative_batch(
+            sequences,
+            first_supervised_prediction,
+            readout.into(),
+            |model, plan, tokens| {
+                let mut executed = PlanRunStats::default();
+                let (report, correct) = score_sequence(
+                    model,
+                    plan,
+                    tokens,
+                    first_supervised_prediction,
+                    Some(&mut executed),
+                )?;
+                Ok(DeclarativeSequenceProfile {
+                    report,
+                    correct,
+                    executed_tokens: tokens.len() - 1,
+                    budget_per_token: PlanBudget {
+                        calls: plan.calls_per_run(),
+                        node_visits: plan
+                            .node_visits_per_run()
+                            .ok_or("plan node budget overflows")?,
+                    },
+                    executed,
+                })
+            },
+        )
+    }
+
+    fn score_declarative_batch<T>(
+        &mut self,
+        sequences: &[Vec<usize>],
+        first_supervised_prediction: usize,
+        readout: DeclarativeReadout,
+        mut score: impl FnMut(&SequenceModel<'_>, &TokenPlan<'_, '_>, &[usize]) -> TokenResult<T>,
+    ) -> TokenResult<Vec<T>> {
         for sequence in sequences {
             self.validate_prediction_suffix(sequence, first_supervised_prediction)?;
         }
         if sequences.is_empty() {
             return Ok(Vec::new());
         }
-        self.with_declarative_plan(readout.into(), |model, plan| {
+        self.with_declarative_plan(readout, |model, plan| {
             sequences
                 .iter()
-                .map(|tokens| score_sequence(model, plan, tokens, first_supervised_prediction))
+                .map(|tokens| score(model, plan, tokens))
                 .collect()
         })
     }
@@ -421,13 +489,27 @@ fn append_context<'a>(
 fn with_logits<T>(
     model: &SequenceModel<'_>,
     plan: &TokenPlan<'_, '_>,
+    mut profile: Option<&mut PlanRunStats>,
     run: impl FnOnce(&mut dyn FnMut(usize) -> TokenResult<Vec<f32>>) -> TokenResult<T>,
 ) -> TokenResult<T> {
     let mut session = plan.session().map_err(|error| error.to_string())?;
     run(&mut |token| {
-        let features = session
-            .run(model.token_input(token)?)
-            .map_err(|error| error.to_string())?;
+        let input = model.token_input(token)?;
+        let features = if let Some(totals) = profile.as_deref_mut() {
+            let (output, sampled) = session
+                .run_profiled(input)
+                .map_err(|error| error.to_string())?;
+            totals.calls = totals.calls.saturating_add(sampled.calls);
+            totals.node_visits = totals.node_visits.saturating_add(sampled.node_visits);
+            for (predicate, counts) in sampled.decisions {
+                let total = totals.decisions.entry(predicate).or_default();
+                total.when_true = total.when_true.saturating_add(counts.when_true);
+                total.when_false = total.when_false.saturating_add(counts.when_false);
+            }
+            output
+        } else {
+            session.run(input).map_err(|error| error.to_string())?
+        };
         model.readout_logits(&features)
     })
 }
@@ -437,8 +519,9 @@ fn score_sequence(
     plan: &TokenPlan<'_, '_>,
     tokens: &[usize],
     first_supervised_prediction: usize,
+    profile: Option<&mut PlanRunStats>,
 ) -> TokenResult<Scores> {
-    with_logits(model, plan, |forward| {
+    with_logits(model, plan, profile, |forward| {
         score_prediction_suffix(tokens, first_supervised_prediction, |token| {
             // Continuous graph execution emits no spikes.
             Ok((forward(token)?, 0))
