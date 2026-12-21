@@ -951,3 +951,51 @@ Zahl von Skalen von der Zahl tatsächlich genutzter Skalen
 abweicht.
 [Verluste und gelernte Retentionen](text-pilot-fit-memory-loss.tsv) ·
 [Fortsetzungen](text-pilot-fit-memory-generation.tsv)
+
+### Kleinere Lernrate für die Retentionsparameter
+
+Die drei Mehrskalen-Arme werden aus denselben ursprünglichen
+Checkpoints mit `--retention-lr=0.01` wiederholt. Die
+Option steht direkt hinter dem Validierungsdokument.
+Die bisherige Rate 0,1 bleibt der Standard. Die
+Mischanteile, 256 Updates, Trainingsfenster sowie die
+Lernraten von Backbone und Readout bleiben unverändert.
+Die freien Fortsetzungen werden mit denselben neun Prompts
+und Sampling-Seeds verglichen.
+
+Für eine bei null gestartete Skala der Retention `r`
+mit Eingabeamplitude höchstens `B` ist die Zustandsamplitude
+nach `n` Schritten höchstens `(1 - r^n) B`. Bei konstantem
+Eingang am Amplitudenlimit wird diese Schranke erreicht.
+Damit lässt sich die maximale Antwort einer Skala innerhalb
+des 24-Token-Fensters aus ihrer Retention ableiten. Die
+Schranke betrifft die Größe des Zustands. Die Leistung der
+Vorhersage wird getrennt gemessen.
+[Lean-Beweise](https://github.com/SirGator/NERVA_Math/blob/e0aa853/Token/Memory/Diagonal.lean)
+
+| Seed | Langsame Retention bei Rate 0,1 | Langsame Retention bei Rate 0,01 | Test bei Rate 0,1 | Test bei Rate 0,01 |
+| ---: | ---: | ---: | ---: | ---: |
+| 17 | 0,803562 | 0,755672 | 2,498923 | 2,499127 |
+| 37 | 1 | 0,775939 | 2,505913 | 2,512755 |
+| 91 | 1 | 0,882132 | 2,497126 | 2,573442 |
+| Mittel | — | — | 2,500654 | 2,528441 |
+
+Mit Rate 0,01 bleiben alle langsamen Retentionen unter eins.
+Für den höchsten beobachteten Wert 0,882132 beträgt der
+Antwortfaktor bei konstantem Eingang nach 24 Schritten
+rund 0,951. Der Testverlust steigt bei allen drei Seeds.
+Auf der Validierung steigt der Mittelwert ebenfalls von
+2,390867 auf 2,418691 Nats pro Zeichen.
+
+| Retentionslernrate | Wiederholte Zeichen-Vierergruppen | Verschiedene bekannte Wörter |
+| ---: | ---: | ---: |
+| 0,1 | 347/4.941 | 136/793 |
+| 0,01 | 308/4.941 | 117/754 |
+
+Die niedrigere Rate verringert Wiederholungen im Mittel,
+vor allem bei Modellseed 91. Bei Seed 37 nehmen sie zu.
+Der Anteil verschiedener bekannter Wörter fällt im Mittel
+von 17,2 % auf 15,5 %. Aktive langsame Skalen gehen in
+diesem Versuch nicht mit einem niedrigeren Testverlust einher.
+[Verluste und gelernte Retentionen](text-pilot-retention-rate-loss.tsv) ·
+[Fortsetzungen](text-pilot-retention-rate-generation.tsv)

@@ -9,10 +9,18 @@ use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::Path};
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
         return Err(
-            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION TRAIN... -- TEST..."
+            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION [--retention-lr=RATE] TRAIN... -- TEST..."
                 .into(),
         );
     };
+    let (retention_rate, split) = if let Some((option, remaining)) = split.split_first()
+        && let Some(rate) = option.strip_prefix("--retention-lr=")
+    {
+        (rate.parse()?, remaining)
+    } else {
+        (0.1, split)
+    };
+    let optimizer = Sgd::new(retention_rate)?;
     let separator = split
         .iter()
         .position(|arg| arg == "--")
@@ -60,7 +68,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let training_windows: usize = training.iter().map(|tokens| tokens.len() - CONTEXT).sum();
     let mut rng = SplitMix64::new(73);
     let tape_budget = NonZeroUsize::new(CONTEXT).expect("positive context");
-    let optimizer = Sgd::new(0.1)?;
+    eprintln!("retention_lr={retention_rate}");
     for update in 1..=updates.get() {
         let batch: Vec<_> = (0..BATCH)
             .map(|_| {
