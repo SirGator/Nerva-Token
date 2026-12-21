@@ -985,3 +985,38 @@ trainierten Transformer-Referenz. Die
 Testverluste der Transformer werden bei
 Update 4.096 verglichen. Dieser Zwischenstand
 misst keine Qualität freier Fortsetzungen.
+
+## Generierungsdurchsatz für drei Modellgrößen
+
+Der Greedy-Benchmark erzeugt für 16 Prompts
+mit je zwölf Eingangstokens je 32 neue Tokens.
+Die Prompts stammen aus dem vollständigen
+normalisierten Testbuch 55. Alle drei Modelle
+verwenden denselben Tokenizer. Gemessen wurden
+Small bei Update 4.096, Medium bei Update 512
+und Large mit kleinerer Head-Lernrate bei
+Update 128.
+
+| Größe | CPU, eine Spur | CUDA, eine Spur | CPU, 16 Spuren | CUDA, 16 Spuren |
+| --- | ---: | ---: | ---: | ---: |
+| Small | 2.380,79 | 2.100,22 | 2.317,71 | 2.203,01 |
+| Medium | 358,21 | 348,02 | 365,77 | 365,59 |
+| Large | 84,84 | 83,19 | 87,14 | 86,96 |
+
+Die Werte sind erzeugte Tokens pro Sekunde,
+berechnet aus dem Median von fünf Durchläufen
+je Backend und Spurzahl. Alle CPU- und
+CUDA-Ausgaben waren tokenidentisch mit der
+jeweiligen CPU-Referenz. Gemessen wurde auf
+einem Ryzen 9 7900X und einer GeForce RTX 3060
+unter gleichzeitiger Trainingslast. CUDA
+brachte in dieser Messung keinen Durchsatzvorteil.
+Die Zahlen umfassen die gesamte Generierung.
+Sie messen weder GPU-Leerlaufbedingungen noch
+den gesamten GPU-Speicherbedarf.
+
+```sh
+target/release/examples/train_text --profile-cuda-generate "$MODEL" "$PG55_FULL"
+```
+
+[Messwerte für eine, vier und 16 Spuren](text-pilot-gutenberg-scale-greedy-throughput.tsv)
