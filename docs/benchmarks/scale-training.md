@@ -1420,3 +1420,39 @@ Lernrate beträgt 0,002, die Transformer-Lernrate 0,0003.
 NERVA trainiert per CUDA, der Transformer per CPU.
 Beide Checkpoints werden für spätere Auswertungen
 gespeichert. Die zwei Wiederholungen laufen nacheinander.
+
+## Abgeschlossener Large-Vergleich bei Update 1.024
+
+NERVA Large mit 20.002.992 trainierbaren Koeffizienten
+und die Transformer-Referenz mit 20.002.816
+Parametern erreichten je 262.144 Trainingsübergänge
+auf dem Neun-Bücher-Korpus. Beide nutzten Seed 17,
+den 4.096-Token-Tokenizer, eine Sequenz pro Update
+und 256 Kontexttokens. Der NERVA-Lauf setzte den
+Checkpoint aus Update 128 fort. Die Referenz
+verwendete eine Lernrate von 0,0003.
+
+| Modell | Buch 55, 3.961 Ziele | Buch 16, 4.096 Ziele |
+| --- | ---: | ---: |
+| NERVA Large | 6,878736 | 6,856978 |
+| Transformer | 6,479358 | 6,491449 |
+| Bigramm | 6,797657 | 6,840410 |
+
+Die Verluste sind Nats pro Token. Der Transformer
+liegt auf beiden Büchern vorn. NERVA verbessert sich
+gegenüber seinem Checkpoint bei Update 128 von
+7,789307 und 7,701613, bleibt aber auf beiden Büchern
+über der Bigramm-Referenz. Der vollständige
+Validierungsverlust von NERVA sinkt von 7,687939
+auf 6,911139. Dieser Vergleich betrifft einen Seed
+auf dem Neun-Bücher-Korpus. Der Large-Durchlauf auf
+dem erweiterten Korpus läuft getrennt.
+
+Der Endexport und das Trainingsarchiv stimmen
+bytegenau mit dem Validierungscheckpoint aus
+Update 1.024 überein. Das Modellarchiv umfasst
+95.027.558 Bytes und hat SHA-256
+`cef4fbb0cfc41473d2cfb107d796c26c012203099821287de60034d7292d07a2`.
+Das Trainingsarchiv umfasst 295.057.580 Bytes und
+hat SHA-256
+`3d68c461da56915c08710c81620929d02e77284c444598a4dce6f29baa6de7f5`.
