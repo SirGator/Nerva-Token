@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from prose_paired_greedy import paired_rows
+from prose_paired_greedy import paired_rows, sampled_rows
 
 
 class PairedGreedyReport(unittest.TestCase):
@@ -27,3 +27,16 @@ class PairedGreedyReport(unittest.TestCase):
                     self.record.replace("comparison_prompt=1", "comparison_prompt=2")):
             with self.subTest(log=log), self.assertRaises(ValueError):
                 paired_rows(log, self.prompts, set())
+
+    def test_multiple_sample_logs_require_distinct_seeds_and_matched_settings(self):
+        def log(seed, temperature="0.8"):
+            return f"comparison_sample_seed={seed} temperature={temperature} top_p=1\n{self.record}"
+
+        rows = sampled_rows([log(73), log(149)], self.prompts, set())
+        self.assertEqual([(row[0], row[3]) for row in rows],
+                         [(73, "nerva"), (73, "transformer"),
+                          (149, "nerva"), (149, "transformer")])
+        with self.assertRaisesRegex(ValueError, "duplicate comparison sample seed"):
+            sampled_rows([log(73), log(73)], self.prompts, set())
+        with self.assertRaisesRegex(ValueError, "settings differ"):
+            sampled_rows([log(73), log(149, "0.9")], self.prompts, set())

@@ -19,6 +19,12 @@ FIELDS = (
     "total_4grams max_4gram_count complete_words known_words unique_known_words continuation"
 ).split()
 
+SAMPLING = re.compile(
+    r"^comparison_sample_seed=(\d+) temperature=([0-9.]+) top_p=([0-9.]+)$",
+    re.MULTILINE,
+)
+SAMPLED_FIELDS = ("sample_seed", "temperature", "top_p", *FIELDS)
+
 
 def paired_rows(log, prompts, lexicon):
     records = (line for line in log.splitlines() if line.startswith("comparison_prompt="))
@@ -41,24 +47,56 @@ def paired_rows(log, prompts, lexicon):
     return rows
 
 
+def sampled_rows(logs, prompts, lexicon):
+    combined = []
+    seeds = set()
+    settings = None
+    for log in logs:
+        metadata = SAMPLING.findall(log)
+        check(len(metadata) == 1, "sample log needs exactly one seed and settings line")
+        raw_seed, temperature, top_p = metadata[0]
+        seed = int(raw_seed)
+        check(seed not in seeds, f"duplicate comparison sample seed {seed}")
+        seeds.add(seed)
+        current = float(temperature), float(top_p)
+        check(current[0] > 0 and 0 < current[1] <= 1, "invalid comparison sampling settings")
+        if settings is None:
+            settings = current
+        check(current == settings, "comparison sample settings differ across seeds")
+        combined.extend((seed, temperature, top_p, *row) for row in paired_rows(log, prompts, lexicon))
+    return combined
+
+
+def print_totals(rows):
+    for model in ("nerva", "transformer"):
+        group = [row for row in rows if row[0] == model]
+        print(model, "first words", sum(row[6] for row in group), len(group),
+              "repeated 4-grams", sum(row[7] for row in group), sum(row[8] for row in group))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", type=Path)
     parser.add_argument("reports", type=Path)
     parser.add_argument("log", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--sample-log", type=Path, action="append", default=[],
+                        help="include another sampling log with the same settings")
     args = parser.parse_args()
     books = corpus_for(args.corpus, args.reports, "text-pilot-gutenberg-expanded-corpus.tsv")
     cases = read_cases(args.corpus, args.reports)
     prompts = {key: pair for key, pair in prompts_for(books, cases).items() if key[2] == 48}
     lexicon = {word for split, text in books.values() if split == "train"
                for word in re.findall("[a-z]+", text)}
-    rows = paired_rows(args.log.read_text(), prompts, lexicon)
-    write_table(args.output, FIELDS, rows)
-    for model in ("nerva", "transformer"):
-        group = [row for row in rows if row[0] == model]
-        print(model, "first words", sum(row[6] for row in group), len(group),
-              "repeated 4-grams", sum(row[7] for row in group), sum(row[8] for row in group))
+    primary = args.log.read_text()
+    if args.sample_log or SAMPLING.search(primary):
+        rows = sampled_rows([primary, *(path.read_text() for path in args.sample_log)], prompts, lexicon)
+        write_table(args.output, SAMPLED_FIELDS, rows)
+        print_totals([row[3:] for row in rows])
+    else:
+        rows = paired_rows(primary, prompts, lexicon)
+        write_table(args.output, FIELDS, rows)
+        print_totals(rows)
 
 
 if __name__ == "__main__":

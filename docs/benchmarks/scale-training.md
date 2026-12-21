@@ -1592,3 +1592,15 @@ Prompts je 64 Tokens pro Modell und Seed. Die
 Messung prüft, wie sich die im Greedy-Vergleich
 beobachteten Wiederholungen bei anderem Decoding
 verändern.
+
+Der Bericht verarbeitet mehrere Sampling-Logs zusammen.
+Er verlangt eine vollständige Ausgabe für alle 24
+Prompts je Seed und einheitliche Temperatur- und
+Top-p-Werte. Jeder exportierte Datensatz enthält
+Seed, Modell und Prompt.
+
+```sh
+python3 -B docs/benchmarks/tools/prose_paired_greedy.py \
+  "$CORPUS" docs/benchmarks "$RUN/sampling-73.log" "$RUN/paired-sampling.tsv" \
+  --sample-log "$RUN/sampling-149.log" --sample-log "$RUN/sampling-223.log"
+```
