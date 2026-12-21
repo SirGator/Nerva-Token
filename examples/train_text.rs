@@ -141,6 +141,8 @@ fn score_windows(
 }
 
 struct BestValidation {
+    #[cfg(feature = "cuda")]
+    cuda_device: Option<usize>,
     every: NonZeroUsize,
     windows: Vec<Vec<usize>>,
     best: Option<(usize, f64)>,
@@ -169,6 +171,10 @@ impl BestValidation {
         save_training_file(model, tokenizer, pending.join("training.nt"))?;
         export_model(model, tokenizer, pending.join("model.nt"))?;
         let (mut inference, vocabulary) = load_exported_model(pending.join("model.nt"))?;
+        #[cfg(feature = "cuda")]
+        if let Some(device) = self.cuda_device {
+            inference.use_cuda(device)?;
+        }
         let (_, _, restored_loss) =
             score_windows(&mut inference, &self.windows, &DeclarativeReadout::Backbone)?;
         if vocabulary != *tokenizer || restored_loss != loss {
@@ -434,7 +440,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -448,6 +454,7 @@ fn main() -> TokenResult<()> {
     let mut train_memory = false;
     let mut backbone_rate = None;
     let mut training_context = CONTEXT;
+    let mut bptt_window: Option<NonZeroUsize> = None;
     let mut neurons = None;
     let mut prefix_ablation = None;
     let mut reference_from = None;
@@ -478,6 +485,8 @@ fn main() -> TokenResult<()> {
             neurons = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--train-context=") {
             training_context = value.parse()?;
+        } else if let Some(value) = option.strip_prefix("--bptt-window=") {
+            bptt_window = Some(value.parse()?);
         } else if let Some(arm) = option.strip_prefix("--prefix-ablation=") {
             prefix_ablation = Some(PrefixAblation::parse(arm)?);
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
@@ -505,6 +514,9 @@ fn main() -> TokenResult<()> {
     }
     if prefix_ablation.is_some() && (resume_from.is_none() || compare) {
         return Err("--prefix-ablation requires --resume-from and runs without a Transformer".into());
+    }
+    if bptt_window.is_some() && (prefix_ablation.is_some() || compare) {
+        return Err("--bptt-window requires standalone NERVA training without prefix ablation".into());
     }
     if best_validation_every.is_some() && reference_from.is_some() {
         return Err("--best-validation-every requires NERVA training".into());
@@ -602,6 +614,9 @@ fn main() -> TokenResult<()> {
     );
     if evaluation_context.is_some() {
         println!("evaluation_context={eval_context}");
+    }
+    if let Some(window) = bptt_window {
+        println!("bptt_window={window}");
     }
     if let Some(arm) = prefix_ablation {
         println!("prefix_ablation={arm:?} sampled_context={sampled_context} prefix_tokens={prefix}");
@@ -703,6 +718,8 @@ fn main() -> TokenResult<()> {
         );
     }
     let mut best_validation = best_validation_every.map(|every| BestValidation {
+        #[cfg(feature = "cuda")]
+        cuda_device,
         every,
         windows: windows_with_context(&validation_tokens, eval_context)
             .map(<[_]>::to_vec)
@@ -762,9 +779,10 @@ fn main() -> TokenResult<()> {
             .collect();
         if reference_from.is_none() && update > completed_updates {
             let start = Instant::now();
-            let report = match prefix_ablation {
-                Some(_) => model.train_batch_supervised_suffix(&batch, supervision_start)?,
-                None => model.train_batch_through_sequence_parallel(&batch, workers, None, None)?,
+            let report = match (prefix_ablation, bptt_window) {
+                (Some(_), _) => model.train_batch_supervised_suffix(&batch, supervision_start)?,
+                (None, Some(window)) => model.train_batch_truncated(&batch, window, Some(workers), None, None)?,
+                (None, None) => model.train_batch_through_sequence_parallel(&batch, workers, None, None)?,
             };
             nerva_time += start.elapsed();
             if report.tokens != prediction_budget {
@@ -948,6 +966,8 @@ mod tests {
             model.use_continuous_backbone(nerva::core::continuous::ContinuousParams::default())?;
             let tokens = tokenizer.encode(&"abc ".repeat(8))?;
             let mut selected = BestValidation {
+                #[cfg(feature = "cuda")]
+                cuda_device: None,
                 every: NonZeroUsize::MIN,
                 windows: full_evaluation_windows(&tokens).map(<[_]>::to_vec).collect(),
                 best: None,
