@@ -434,13 +434,14 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N | --vocab-size=N] [--train-memory]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
     let mut compare = false;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
+    let mut tokenizer_from = None;
     let mut prediction_budget = CONTEXT * BATCH;
     let mut evaluation_context: Option<NonZeroUsize> = None;
     let mut cuda_device: Option<usize> = None;
@@ -463,6 +464,8 @@ fn main() -> TokenResult<()> {
             bpe_merges = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--vocab-size=") {
             vocabulary_target = Some(value.parse()?);
+        } else if let Some(path) = option.strip_prefix("--tokenizer-from=") {
+            tokenizer_from = Some(path);
         } else if let Some(value) = option.strip_prefix("--predictions-per-update=") {
             prediction_budget = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--eval-context=") {
@@ -540,11 +543,17 @@ fn main() -> TokenResult<()> {
     if bpe_merges > 0 && vocabulary_target.is_some() {
         return Err("select either --bpe-merges or --vocab-size".into());
     }
+    if tokenizer_from.is_some() && (vocabulary_target.is_none() || resume.is_some()) {
+        return Err("--tokenizer-from requires --vocab-size and a new training run".into());
+    }
     let tokenizer = if let Some(target) = vocabulary_target {
         let merges = target.checked_sub(base.vocab_size())
             .ok_or("vocabulary target is smaller than the base alphabet")?;
         let tokenizer = if let Some((_, vocabulary)) = &resume {
             vocabulary.clone()
+        } else if let Some(path) = tokenizer_from {
+            let (_, vocabulary) = load_exported_model(path)?;
+            vocabulary
         } else {
             Tokenizer::train_bpe(ALPHABET, training_documents, merges)?
         };
