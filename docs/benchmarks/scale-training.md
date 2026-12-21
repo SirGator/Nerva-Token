@@ -1756,3 +1756,23 @@ Speicherarmen messbar. Das gemeinsame Nachtraining
 lieferte keinen besseren Endcheckpoint als den
 vorhandenen Small-Export.
 [Verluste, Grenzwerte und Modellprüfsummen](text-pilot-gutenberg-expanded-small-readouts-8320.tsv)
+
+## Nachtraining mit eingefrorenem Backbone
+
+Für das Mehrskalen-Gedächtnis und den assoziativen
+Speicher aktiviert `--freeze-backbone` das
+Nachtraining der Vokabularprojektion und der
+Retentionen. Ein Warm-Präfix speist dabei weiterhin
+den Speicherzustand. Seine Zielübergänge gehen
+nicht in den Verlust ein. Embeddings,
+Backbone-Gewichte und Topologie bleiben fest.
+
+Die Folgeprobe reproduziert Startcheckpoint,
+Trainingskorpus, Fensterlänge, Warm-Präfix,
+Trainingsbudget und Testauswertung der
+vorherigen Readout-Probe. Sie vergleicht eine
+Nullmix-Kontrolle mit dem Mehrskalen-Gedächtnis
+und dem projizierten assoziativen Speicher.
+Damit lässt sich prüfen, ob sich die Verluste
+durch Nachtraining des Readouts verbessern,
+wenn der trainierte Backbone erhalten bleibt.

@@ -22,7 +22,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         } else {
             ""
         };
-        return Err(format!("usage: train_text {command} CHECKPOINT EXPORT UPDATES MIX VALIDATION [--prefix-ablation=warm|cold] [--train-context=N] [--predictions-per-update=N] [--eval-context=N]{options} TRAIN... -- TEST...").into());
+        return Err(format!("usage: train_text {command} CHECKPOINT EXPORT UPDATES MIX VALIDATION [--prefix-ablation=warm|cold] [--train-context=N] [--predictions-per-update=N] [--eval-context=N] [--freeze-backbone]{options} TRAIN... -- TEST...").into());
     };
     let mut retention_rate = if command == "--fit-associative" {
         0.01
@@ -32,6 +32,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let mut slow_retention = 0.75;
     let mut max_slow_retention: f32 = 1.0;
     let mut prefix_ablation = None;
+    let mut freeze_backbone = false;
     let default_context = NonZeroUsize::new(CONTEXT).expect("positive context");
     let mut train_context = default_context;
     let mut eval_context = default_context;
@@ -46,6 +47,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             eval_context = value.parse::<NonZeroUsize>()?;
         } else if let Some(value) = option.strip_prefix("--predictions-per-update=") {
             predictions_per_update = value.parse::<NonZeroUsize>()?.get();
+        } else if option == "--freeze-backbone" {
+            freeze_backbone = true;
         } else if command != "--fit-memory" {
             break;
         } else if let Some(rate) = option.strip_prefix("--retention-lr=") {
@@ -58,6 +61,9 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             break;
         }
         split = remaining;
+    }
+    if freeze_backbone && command == "--fit-attention" {
+        return Err("--freeze-backbone is supported by multiscale and associative readout fitting".into());
     }
     if !(0.0..=1.0).contains(&slow_retention) {
         return Err("slow retention must be in [0, 1]".into());
@@ -95,6 +101,9 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     eprintln!(
         "training_context={train_context} evaluation_context={eval_context} batch_size={batch_size} predictions_per_update={predictions_per_update}"
     );
+    if freeze_backbone {
+        eprintln!("frozen_backbone=true");
+    }
     if let Some(arm) = prefix_ablation {
         eprintln!("prefix_ablation={arm:?} sampled_context={sampled_context} prefix_tokens={prefix}");
     }
@@ -178,13 +187,15 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             .collect();
         let report = match &mut fit {
             FitReadout::Memory(memory) => {
-                let report = model.train_batch_with_memory_on_suffix(
-                    &batch,
-                    memory,
-                    optimizer,
-                    tape_budget,
-                    supervision_start,
-                )?;
+                let report = if freeze_backbone {
+                    model.train_readout_with_memory_on_suffix(
+                        &batch, memory, optimizer, tape_budget, supervision_start,
+                    )?
+                } else {
+                    model.train_batch_with_memory_on_suffix(
+                        &batch, memory, optimizer, tape_budget, supervision_start,
+                    )?
+                };
                 memory.retentions[1] = memory.retentions[1].min(max_slow_retention);
                 report
             }
@@ -194,6 +205,10 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             FitReadout::Attention(attention) => {
                 model.train_batch_with_attention(&batch, *attention)?
             }
+            FitReadout::Associative(memory, projection) if freeze_backbone => model
+                .train_readout_with_projected_associative_memory_on_suffix(
+                    &batch, memory, *projection, optimizer, tape_budget, supervision_start,
+                )?,
             FitReadout::Associative(memory, projection) => model
                 .train_batch_with_projected_associative_memory_on_suffix(
                     &batch,
@@ -301,6 +316,9 @@ mod tests {
                             "--predictions-per-update=24".into(),
                             "--eval-context=8".into(),
                         ]);
+                    }
+                    if context != CONTEXT && command != "--fit-attention" {
+                        args.push("--freeze-backbone".into());
                     }
                     args.extend([training.display().to_string(), "--".into(), test.display().to_string()]);
                     run(&args, command)?;

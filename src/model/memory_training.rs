@@ -86,13 +86,28 @@ impl TokenModel {
         retention_optimizer: Sgd,
         step_limit: NonZeroUsize,
     ) -> TokenResult<SequenceReport> {
+        self.train_readout_with_memory_on_suffix(
+            sequences, options, retention_optimizer, step_limit, 0,
+        )
+    }
+
+    /// Train the vocabulary projection and retentions on a prediction suffix
+    /// while leaving the embedding, backbone and topology frozen.
+    pub fn train_readout_with_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut MultiScaleReadout,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
         self.train_memory_batch(
             sequences,
             MemoryReadout::MultiScale(options),
             retention_optimizer,
             MemoryTraining {
                 step_limit,
-                supervision_start: 0,
+                supervision_start: first_supervised_prediction,
                 joint: false,
             },
         )
