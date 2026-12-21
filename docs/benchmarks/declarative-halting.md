@@ -192,3 +192,32 @@ drei Schritten pro Token rund 26 % beziehungsweise 47 % weniger
 interne Schritte. Der Vergleich gilt für positionsgestützten
 Abruf und diese beiden Testverzögerungen.
 [Rohdaten](halting-copy-constant-depth.csv)
+
+## Transfer auf ungesehene Verzögerungen
+
+```sh
+cargo run --release --locked --example halting_copy -- --attention-prior --delay-transfer > halting-copy-delay-transfer.csv
+```
+
+Die drei Modelle für Verzögerung 16 werden nach Training und
+Regelauswahl unverändert auf Verzögerungen 0, 8, 12 und 18 geprüft.
+Alle Testfolgen stammen aus den 15 vom Training getrennten Payloads.
+Für jede neue Verzögerung folgt eine gezielte Intervention: Der
+gelernte Biaswert an der ursprünglichen Position wird mit dem Wert
+an der neuen Zielposition vertauscht. Das Experiment gibt dem Modell
+somit den neuen Abrufabstand explizit vor. Alle übrigen Parameter und
+die Fensterbreite bleiben für beide Varianten gleich.
+
+| Verzögerung | Eingefroren fest | Eingefroren adaptiv | Bias verschoben fest | Bias verschoben adaptiv |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0/45 | 0/45 | 41/45 | 45/45 |
+| 8 | 0/45 | 0/45 | 41/45 | 45/45 |
+| 12 | 0/45 | 0/45 | 41/45 | 45/45 |
+| 18 | 0/45 | 0/45 | 41/45 | 45/45 |
+
+Die Tabelle zählt vollständig korrekte frei generierte Kopien über
+drei Seeds. Eingefrorene Parameter zeigen bei keinem neuen Abstand
+eine vollständige Kopie. Nach Verschieben des Bias generalisiert der
+Abruf auf die geprüften Abstände, sofern der Abstand vorgegeben wird.
+Ein Wiederholungslauf reproduzierte alle Werte außer der Laufzeit.
+[Rohdaten](halting-copy-delay-transfer.csv)

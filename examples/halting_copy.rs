@@ -148,16 +148,60 @@ fn print_score(
     );
 }
 
+fn transfer(
+    model: &mut TokenModel,
+    seed: u64,
+    training_delay: usize,
+    name: &str,
+    policy: HaltingConfig,
+    options: AttentionReadout,
+    readout: &DeclarativeReadout,
+) -> TokenResult<()> {
+    let learned_bias = model.attention_relative_bias().to_vec();
+    for delay in [0, 8, 12, 18] {
+        let start = COPY_WIDTH + delay;
+        let data = shuffled_copy_sequences(delay);
+        let test = &data[VALIDATION_END..];
+        let mut shifted_bias = learned_bias.clone();
+        shifted_bias.swap(COPY_WIDTH + training_delay, start);
+        for (split, bias) in [
+            ("transfer-frozen", &learned_bias),
+            ("transfer-shifted", &shifted_bias),
+        ] {
+            model.initialize_attention_relative_bias(bias.clone())?;
+            let report = score(model, test, start, readout, policy)?;
+            let generated = generate(model, test, start, readout)?;
+            let margins = diagnose_attention(model, test, start, options)?;
+            print_score(
+                delay,
+                seed,
+                split,
+                name,
+                report,
+                Some(generated),
+                Some(margins),
+            );
+        }
+    }
+    model.initialize_attention_relative_bias(learned_bias)?;
+    Ok(())
+}
+
 fn main() -> TokenResult<()> {
     let mut attention_prior = None;
     let mut depth_ablation = false;
+    let mut delay_transfer = false;
     for argument in std::env::args().skip(1) {
         match argument.as_str() {
             "--attention" => attention_prior = Some(0.0),
             "--attention-prior" => attention_prior = Some(8.0),
             "--depth-ablation" => depth_ablation = true,
+            "--delay-transfer" => delay_transfer = true,
             _ => return Err(format!("unknown benchmark option {argument}").into()),
         }
+    }
+    if delay_transfer && attention_prior != Some(8.0) {
+        return Err("--delay-transfer requires --attention-prior".into());
     }
     let memory = MultiScaleReadout {
         retentions: vec![0.75, 0.99],
@@ -294,6 +338,12 @@ fn main() -> TokenResult<()> {
                     None
                 };
                 print_score(delay, seed, "test", name, report, Some(generated), margins);
+                if delay_transfer
+                    && delay == 16
+                    && let DeclarativeReadout::Attention { options, .. } = readout
+                {
+                    transfer(&mut model, seed, delay, name, *policy, options, &readout)?;
+                }
             }
         }
     }
