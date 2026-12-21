@@ -248,12 +248,17 @@ fn mass_attention_session_matches_tape_and_resets_after_wrap() -> TokenResult<()
                 );
             }
         }
+        assert_eq!(
+            session.last_host_attention_keys(),
+            expected.selected_key_counts().next(),
+        );
         assert_eq!(session.cached_tokens(), visible);
         first_pass.push(observed);
     }
     drop(session);
     let mut replay = model.mass_attention_session(options, budget)?;
     assert_eq!(replay.cached_tokens(), 0);
+    assert_eq!(replay.last_host_attention_keys(), None);
     for (token, expected) in tokens.into_iter().zip(first_pass) {
         assert_eq!(replay.forward(token)?, expected);
     }

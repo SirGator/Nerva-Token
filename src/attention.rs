@@ -285,6 +285,21 @@ impl TokenAttentionSession<'_> {
         Ok(step)
     }
 
+    /// Number of keys contributing to the last host attention readout.
+    /// Returns `None` before the first active step or for a device KV window.
+    pub fn last_host_attention_keys(&self) -> Option<usize> {
+        #[cfg(feature = "cuda")]
+        if self.device_window.is_some() {
+            return None;
+        }
+        match self.position {
+            0 => None,
+            _ if self.options.mix == 0.0 || self.options.window.get() == 1 => None,
+            1 => Some(1),
+            _ => Some(self.row.selected_key_count()),
+        }
+    }
+
     /// Number of processed token positions in the configured window.
     pub fn cached_tokens(&self) -> usize {
         self.position.min(self.options.window.get())
