@@ -16,6 +16,7 @@ pub(super) enum Study {
     Joint,
     Cascade,
     Parallel,
+    Routed,
 }
 
 type Candidate = (&'static str, DeclarativeReadout, usize);
@@ -163,11 +164,34 @@ fn train(
     Ok(start.elapsed().as_secs_f64() * 1_000.0)
 }
 
+fn calibrate_rms(model: &mut TokenModel, training: &[Vec<usize>]) -> TokenResult<f32> {
+    let mut rms = Vec::new();
+    for sequence in training {
+        model.reset_state()?;
+        for pair in sequence.windows(2) {
+            let features = model.forward(pair[0])?.features;
+            let energy = features
+                .iter()
+                .map(|&value| f64::from(value).powi(2))
+                .sum::<f64>();
+            rms.push((energy / features.len() as f64).sqrt());
+        }
+    }
+    rms.sort_by(f64::total_cmp);
+    let median = (rms[rms.len() / 2] + rms[(rms.len() - 1) / 2]) * 0.5;
+    Ok(median as f32)
+}
+
 pub(super) fn run(study: Study) -> TokenResult<()> {
     let joint = study == Study::Joint;
-    println!(
-        "delay,seed,variant,updates,model_parameters,context_state_floats,split,targets,loss,accuracy,training_ms,inference_median_ms"
-    );
+    let common = "delay,seed,variant,updates,model_parameters,context_state_floats,split,targets,loss,accuracy,training_ms,inference_median_ms";
+    if study == Study::Routed {
+        println!(
+            "{common},rms_threshold,calibration_ms,executed_tokens,callbacks,node_visits,high,low"
+        );
+    } else {
+        println!("{common}");
+    }
     for delay in DELAYS {
         let data = shuffled_copy_sequences(delay);
         let (training, heldout) = data.split_at(TRAIN_ROWS);
@@ -204,6 +228,25 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
             if matches!(study, Study::Cascade | Study::Parallel) {
                 candidates.extend(composed_readouts(width, study == Study::Parallel));
             }
+            let calibration = if study == Study::Routed {
+                let start = Instant::now();
+                let threshold = calibrate_rms(&mut model, training)?;
+                let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
+                // Keep the backbone and the always-on version as controls.
+                candidates.truncate(2);
+                candidates.push((
+                    "routed-state-space",
+                    DeclarativeReadout::Conditional {
+                        min_rms: threshold,
+                        when_high: Box::new(candidates[1].1.clone()),
+                        when_low: Box::new(DeclarativeReadout::Backbone),
+                    },
+                    candidates[1].2,
+                ));
+                Some((threshold, elapsed))
+            } else {
+                None
+            };
             let order = index % candidates.len();
             candidates.rotate_left(order);
             for (variant, mut readout, state_floats) in candidates {
@@ -249,8 +292,41 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                     durations.sort_by(f64::total_cmp);
                     let (loss, accuracy, targets) = reference;
                     let inference_ms = durations[2];
+                    let extra = if let Some((threshold, calibration_ms)) = calibration {
+                        let profiles = model.evaluate_declarative_batch_profiled(
+                            sequences,
+                            first,
+                            readout.clone(),
+                        )?;
+                        let measured =
+                            score_reports(profiles.iter().map(|p| Ok((p.report, p.correct))))?;
+                        if measured != reference {
+                            return Err("profiling changed evaluation scores".into());
+                        }
+                        let executed: usize = profiles.iter().map(|p| p.executed_tokens).sum();
+                        let calls: usize = profiles.iter().map(|p| p.executed.calls).sum();
+                        let visits: usize = profiles.iter().map(|p| p.executed.node_visits).sum();
+                        let high: usize = profiles
+                            .iter()
+                            .flat_map(|p| p.executed.decisions.values())
+                            .map(|decision| decision.when_true)
+                            .sum();
+                        let low: usize = profiles
+                            .iter()
+                            .flat_map(|p| p.executed.decisions.values())
+                            .map(|decision| decision.when_false)
+                            .sum();
+                        if variant == "routed-state-space" && high + low != executed {
+                            return Err("routed variant must make one decision per token".into());
+                        }
+                        format!(
+                            ",{threshold:.9},{calibration_ms:.3},{executed},{calls},{visits},{high},{low}"
+                        )
+                    } else {
+                        String::new()
+                    };
                     println!(
-                        "{delay},{seed},{variant},{EPOCHS},{parameters},{state_floats},{split},{targets},{loss:.6},{accuracy:.6},{training_ms:.3},{inference_ms:.3}"
+                        "{delay},{seed},{variant},{EPOCHS},{parameters},{state_floats},{split},{targets},{loss:.6},{accuracy:.6},{training_ms:.3},{inference_ms:.3}{extra}"
                     );
                 }
             }
