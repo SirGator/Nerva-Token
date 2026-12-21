@@ -47,3 +47,31 @@ synthetischen Kopiertest. GPU-Laufzeiten und Sprachmodellqualität
 liegen außerhalb dieser Messung.
 
 [Rohdaten](declarative-copy-cpu.csv)
+
+## Wiederverwendung des Plans im Batch
+
+Derselbe Befehl misst jetzt zusätzlich
+`evaluate_declarative_batch`. Diese Variante baut den Plan
+einmal pro Split auf und öffnet für jede Sequenz eine frische
+Session. Die Sequenzen laufen nacheinander. Alle drei Pfade
+wurden pro Split einmal aufgewärmt und fünfmal mit rotierender
+Reihenfolge gemessen. In allen 60 Gruppen stimmten Verlust,
+Trefferquote und Zielanzahl über die drei Pfade überein.
+
+| Verzögerung | Variante | Native ms | Plan pro Sequenz ms | Plan pro Batch ms | Zeitänderung zum Einzelplan |
+| ---: | :--- | ---: | ---: | ---: | ---: |
+| 0 | Basis | 0,465 | 0,552 | 0,550 | −0,36 % |
+| 0 | Mehrskalenspeicher | 0,478 | 0,580 | 0,571 | −1,72 % |
+| 16 | Basis | 1,385 | 1,627 | 1,648 | +1,05 % |
+| 16 | Mehrskalenspeicher | 1,407 | 1,689 | 1,703 | +0,59 % |
+| 64 | Basis | 4,127 | 4,825 | 4,908 | +1,43 % |
+| 64 | Mehrskalenspeicher | 4,216 | 5,031 | 5,078 | +1,24 % |
+
+Die Testzeiten sind Mediane über die fünf Seed-Mediane.
+Für die Zeitänderung wurde das gepaarte Verhältnis pro Seed
+gebildet und anschließend der Median genommen. Die
+Wiederverwendung ergab in diesem CPU-Profil keinen
+konsistenten Laufzeitgewinn. Die gemessenen Unterschiede zur
+deklarativen Einzelverarbeitung blieben unter zwei Prozent.
+
+[Rohdaten des Batch-Vergleichs](declarative-batch-copy-cpu.csv)
