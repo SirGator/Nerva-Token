@@ -26,19 +26,31 @@ def evaluate(args, books, case):
          *(files[book] for book in TRAINING), "--", *(files[book] for book in BOOKS)],
         text=True,
     )
+    # The first excluded token can decode to multiple characters.
+    raw_counts = subprocess.check_output(
+        [args.train_text, "--evaluate-characters", archive,
+         *(files[book] for book in (VALIDATION, *BOOKS))],
+        text=True,
+    )
+    counts = {
+        Path(ast.literal_eval(row["document"])).stem:
+        (int(row["predicted_tokens"]), int(row["predicted_characters"]))
+        for row in csv.DictReader(raw_counts.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)
+    }
+    check(set(counts) == {VALIDATION, *BOOKS}, "wrong character count documents")
     by_book = {book: {} for book in (VALIDATION, *BOOKS)}
     rows = []
     for row in csv.DictReader(raw.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE):
         path = Path(ast.literal_eval(row["document"]))
         book = path.stem
-        split, text = books[book[2:]]
+        split, _ = books[book[2:]]
         weight = float(row["nerva_weight"])
         check(path == files[book] and row["split"] == split and weight not in by_book[book],
               f"{path}: wrong split or duplicate weight")
         loss = float(row["loss"])
         by_book[book][weight] = loss
-        tokens = int(row["predictions"])
-        chars = len(text.strip()) - 1
+        tokens, chars = counts[book]
+        check(tokens == int(row["predictions"]), f"{path}: character evaluation targets differ")
         rows.append((budget, seed, book, split, weight, tokens, chars, row["loss"],
                      f"{loss * tokens / chars:.9f}"))
     validation = by_book[VALIDATION]

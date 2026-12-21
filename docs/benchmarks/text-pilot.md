@@ -2749,7 +2749,10 @@ aus 0, 0,25, 0,5, 0,75 und 1. Das Bigramm zählt nur
 Übergänge aus den drei Trainingsbüchern. Auf den
 Testbüchern werden beide Einzelmodelle und die
 gewählte Mischung verglichen. Die Endpunkte werden
-mit den Verlusten der Hauptauswertung abgeglichen.
+mit den Verlusten der Hauptauswertung abgeglichen. Die Zeichenzahl
+wird anhand der tatsächlich vorhergesagten Subword-
+Tokens bestimmt. Im Validierungsbuch umfasst der
+erste ausgeschlossene Token zwei Zeichen.
 
 ```sh
 python3 docs/benchmarks/tools/prose_update_mixture.py \
@@ -2847,3 +2850,51 @@ wiederholte Vierergruppen. Die kleine Stichprobe zeigt
 keinen Vorteil des ausgewählten Zwischenstands bei
 diesen zwei Messwerten der freien Generierung.
 [Einzelmessungen und Fortsetzungen](text-pilot-gutenberg-validation-checkpoints-generation.tsv)
+
+#### Freie Generierung mit der kalibrierten Mischung
+
+Die auf dem Validierungsbuch gewählten Anteile werden
+auf den 24 vorhandenen Testprompts mit 48 Zeichen
+verwendet. Jedes Prompt endet an einer Wortgrenze.
+Die Optionen `--sample-seed` und `--space-boundary`
+verwenden für jede Variante denselben Sampling-Seed
+und beschränken den ersten Tokenzug auf Subwords,
+die das abschließende Leerzeichen des Prompts erhalten.
+Dafür wird die bereits gemischte Verteilung auf der
+zulässigen Tokenmenge neu normiert. Danach folgen
+reguläre Ziehungen aus der Mischung bei Temperatur 1.
+Die gewählten Anteile bleiben bei der Generierung fest.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text
+python3 docs/benchmarks/tools/prose_mixture_generation.py \
+  "$CORPUS" target/release/examples/train_text docs/benchmarks
+```
+
+Der Versuch erzeugt pro Prompt 128 Subword-Tokens und
+wertet die ersten 64 generierten Zeichen aus. Er verwendet
+drei Modell- und drei Sampling-Seeds. Die Wiederholungen
+zählen Zeichen-Vierergruppen. Bekannte vollständige Wörter
+stammen aus dem Trainingswortschatz. Die Bigrammausgaben
+sind zwischen allen Modellseeds und beiden Budgets
+identisch, daher wiederholen sich die 72 verschiedenen
+Prompt-Sampling-Kombinationen in den Tabellen.
+
+| Updates | Verteilung | Erstwort | Wiederholte Vierergruppen | Bekannte vollständige Wörter |
+| ---: | --- | ---: | ---: | ---: |
+| 8.192 | Bigramm | 0/216 | 198/13.176 | 1.428/2.397 |
+| 8.192 | Mischung | 0/216 | 379/13.176 | 1.570/2.567 |
+| 8.192 | NERVA | 0/216 | 260/13.176 | 1.661/2.564 |
+| 10.240 | Bigramm | 0/216 | 198/13.176 | 1.428/2.397 |
+| 10.240 | Mischung | 0/216 | 253/13.176 | 1.602/2.579 |
+| 10.240 | NERVA | 0/216 | 228/13.176 | 1.595/2.548 |
+
+Die Mischung erzielt in beiden Budgets den niedrigsten
+Verlust bei vorgegebenen Testtokens und erzeugt in
+dieser freien Stichprobe mehr wiederholte Vierergruppen
+als beide Einzelmodelle. Die Probe erfasst exakte
+Erstwortübereinstimmung, Wortformen und Wiederholungen.
+Zusammenhang und Plausibilität ganzer Fortsetzungen
+wurden hier nicht beurteilt.
+
+[Einzelmessungen und Fortsetzungen](text-pilot-gutenberg-10240-mixture-generation.tsv)

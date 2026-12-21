@@ -1,0 +1,1297 @@
+updates	seed	sample_seed	ebook	target_offset	arm	nerva_weight	target_word	first_word	exact_match	repeated_4grams	total_4grams	max_4gram_count	complete_words	known_words	unique_known_words	continuation_prefix
+8192	17	73	55	1234	bigram	0.0	forget	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	17	73	55	1234	mixed	0.5	forget	theyering	0	0	61	1	11	7	7	'theyering ween whll you. rok; the cause would to be at humend. a'
+8192	17	73	55	1234	nerva	1.0	forget	they	0	0	61	1	11	6	6	'they sone ban, and hat gcound; the cause would toen down shulll,'
+8192	17	73	55	2464	bigram	0.0	crying	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	17	73	55	2464	mixed	0.5	crying	that	0	0	61	1	12	9	9	'that s swe better said, there trygause would to be at humend. a '
+8192	17	73	55	2464	nerva	1.0	crying	that	0	0	61	1	11	8	8	"that she on'com. i would. alice ildcle. and wajest wood. wellt. "
+8192	17	73	55	3696	bigram	0.0	i	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+8192	17	73	55	3696	mixed	0.5	i	he	0	0	61	1	12	6	6	"he  'd rdidn't iss ifly ageece thine goo i would ggulli got tink"
+8192	17	73	55	3696	nerva	1.0	i	he	0	0	61	1	12	7	7	'he went ween was you jurn, secrep. bured to his cap wh, fil seps'
+8192	17	73	55	4925	bigram	0.0	before	wher	0	1	61	2	9	5	5	'wher; fordidto said: ear lodaust ined dor the sid. then makestyo'
+8192	17	73	55	4925	mixed	0.5	before	in	0	4	61	2	11	7	5	'in the kingoncar was you jurnilda a pon main the toodumend. a ni'
+8192	17	73	55	4925	nerva	1.0	before	of	0	0	61	1	10	6	6	'of me lite, and he said, there uiggair howeverything to mey asca'
+8192	17	73	55	6156	bigram	0.0	hurt	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	17	73	55	6156	mixed	0.5	hurt	theyering	0	0	61	1	11	7	7	'theyering ween whll you. rok; the cause would to be at humend. a'
+8192	17	73	55	6156	nerva	1.0	hurt	they	0	0	61	1	11	6	6	'they sone ban, and hat gcound; the cause would toen down shulll,'
+8192	17	73	55	7387	bigram	0.0	dark	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	17	73	55	7387	mixed	0.5	dark	to	0	1	61	2	13	9	9	'to slow if youch you doece plodase, bend to be at humend. a ni d'
+8192	17	73	55	7387	nerva	1.0	dark	to	0	1	61	2	11	6	6	"to show malist, haldly shifdown to seres won't ge, said like you"
+8192	17	73	55	8617	bigram	0.0	suspect	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	17	73	55	8617	mixed	0.5	suspect	to	0	0	61	1	13	8	7	'to sme ween sole of jurnilda a pon main the toodumend. a ni di n'
+8192	17	73	55	8617	nerva	1.0	suspect	to	0	1	61	2	11	6	6	"to show malist, haldly shifdown to seres won't ge, said like you"
+8192	17	73	55	9849	bigram	0.0	what	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	17	73	55	9849	mixed	0.5	what	he	0	0	61	1	12	7	7	'he ts of the bisesed likely ageece thine goo i would ggulli got '
+8192	17	73	55	9849	nerva	1.0	what	was	0	0	61	1	12	8	8	'was i could they lit ifce sigecrep. bured to his cap wh, fil sep'
+8192	17	73	55	11078	bigram	0.0	trees	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	17	73	55	11078	mixed	0.5	trees	in	0	4	61	2	11	7	5	'in the kingoncar was you jurnilda a pon main the toodumend. a ni'
+8192	17	73	55	11078	nerva	1.0	trees	char	0	0	61	1	12	6	6	"char byban could tive t'mpack what buch, and you kon if, fil sep"
+8192	17	73	55	12312	bigram	0.0	viii	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	17	73	55	12312	mixed	0.5	viii	sa	0	4	61	3	11	6	6	'sa; and watay no morpive pokebout in the whest inst. then them. '
+8192	17	73	55	12312	nerva	1.0	viii	them	0	3	61	2	13	8	7	'them a thard, and se manng of then aback what buch, and you kon '
+8192	17	73	55	13539	bigram	0.0	tin	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	17	73	55	13539	mixed	0.5	tin	in	0	4	61	2	11	7	5	'in the kingoncar was you jurnilda a pon main the toodumend. a ni'
+8192	17	73	55	13539	nerva	1.0	tin	you	0	0	61	1	9	5	5	"you' lite, and he said, there uiggair howeverything to mey ascac"
+8192	17	73	55	14770	bigram	0.0	any	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	17	73	55	14770	mixed	0.5	any	waz	0	0	61	1	12	6	6	"waz ain ididn't iss ifly ageece thine goo i would ggulli got tin"
+8192	17	73	55	14770	nerva	1.0	any	you	0	0	61	1	9	5	5	"you' lite, and he said, there uiggair howeverything to mey ascac"
+8192	17	73	16	1232	bigram	0.0	and	that	0	0	61	1	10	4	4	"that we you'blacketch-bout tigabrost chi comd goold lidust. th c"
+8192	17	73	16	1232	mixed	0.5	and	in	0	0	61	1	12	8	7	'in him, and palisave no jurnilda a pon main the toodumend. a ni '
+8192	17	73	16	1232	nerva	1.0	and	ined	0	1	61	2	12	7	7	'ined the wween was you jurn, secrep. bured to his cap wh, fil se'
+8192	17	73	16	2467	bigram	0.0	ay	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+8192	17	73	16	2467	mixed	0.5	ay	so	0	0	61	1	12	9	9	'so it ree better said, there trygause would to be at humend. a n'
+8192	17	73	16	2467	nerva	1.0	ay	when	0	3	61	2	10	5	5	'when wouldf you freck-cound; the cause would toen down shulll, b'
+8192	17	73	16	3693	bigram	0.0	about	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	17	73	16	3693	mixed	0.5	about	to	0	0	61	1	13	8	7	'to sme ween sole of jurnilda a pon main the toodumend. a ni di n'
+8192	17	73	16	3693	nerva	1.0	about	to	0	1	61	2	11	6	6	"to show malist, haldly shifdown to seres won't ge, said like you"
+8192	17	73	16	4926	bigram	0.0	their	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	17	73	16	4926	mixed	0.5	their	way	0	0	61	1	11	8	8	'way sone better said, there trygause would to be at humend. a ni'
+8192	17	73	16	4926	nerva	1.0	their	a	0	0	61	1	12	6	6	'a rea tween was you jurn, secrep. bured to his cap wh, fil sepsi'
+8192	17	73	16	6159	bigram	0.0	tink	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+8192	17	73	16	6159	mixed	0.5	tink	he	0	0	61	1	13	8	7	"he 1. you'ble it out of adown shoda a pon main the toodumend. a "
+8192	17	73	16	6159	nerva	1.0	tink	he	0	0	61	1	12	7	7	'he went ween was you jurn, secrep. bured to his cap wh, fil seps'
+8192	17	73	16	7388	bigram	0.0	days	she	0	1	61	2	10	5	5	'she  span ean, re and afoundsodaust ined dor the sid. then makes'
+8192	17	73	16	7388	mixed	0.5	days	say	0	0	61	1	11	5	5	"say? dondidn't iss ifly ageece thine goo i would ggulli got tink"
+8192	17	73	16	7388	nerva	1.0	days	fourealdy	0	0	61	1	9	4	4	'fourealdy out of bocropsmabe thes, bus and sengh) what boead, th'
+8192	17	73	16	8618	bigram	0.0	in	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+8192	17	73	16	8618	mixed	0.5	in	so	0	0	61	1	12	9	9	'so it ree better said, there trygause would to be at humend. a n'
+8192	17	73	16	8618	nerva	1.0	in	so	0	0	61	1	11	6	6	'so i twocoolisted about agaback what buch, and you kon if, fil s'
+8192	17	73	16	9851	bigram	0.0	to	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	17	73	16	9851	mixed	0.5	to	way	0	0	61	1	11	8	8	'way sone better said, there trygause would to be at humend. a ni'
+8192	17	73	16	9851	nerva	1.0	to	sayy	0	0	61	1	9	4	4	'sayy to sbing whing, qurafttibly him door hnothe heat boow along'
+8192	17	73	16	11077	bigram	0.0	the	clipan	0	1	61	2	9	5	5	'clipan ean, re and afoundsodaust ined dor the sid. then makestyo'
+8192	17	73	16	11077	mixed	0.5	the	can'd	0	0	61	1	14	10	10	"can'd sd, and said, phear lodase, bend to be at humend. a ni di "
+8192	17	73	16	11077	nerva	1.0	the	de	0	0	61	1	11	7	7	'de merincattered very down the maback what buch, and you kon if,'
+8192	17	73	16	12310	bigram	0.0	chariot	a	0	0	61	1	9	2	2	'a rthing ifrecketch-bout tigabrost chi comd goold lidust. th cls'
+8192	17	73	16	12310	mixed	0.5	chariot	putor	0	1	61	2	12	9	8	'putor about they en jurnilda a pon main the toodumend. a ni di n'
+8192	17	73	16	12310	nerva	1.0	chariot	of	0	1	61	2	12	6	6	'of to se quinto they di on wentrdowning the wald  sor seld youn,'
+8192	17	73	16	13540	bigram	0.0	somewhat	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	17	73	16	13540	mixed	0.5	somewhat	say	0	0	61	1	13	8	7	'say-souble it out of adown shoda a pon main the toodumend. a ni '
+8192	17	73	16	13540	nerva	1.0	somewhat	fin	0	0	61	1	13	9	9	'fin, butile ared to g of agehee the she could an tomp; and, is i'
+8192	17	73	16	14770	bigram	0.0	so	for	0	0	61	1	10	3	3	'for got blacketch-bout tigabrost chi comd goold lidust. th clse '
+8192	17	73	16	14770	mixed	0.5	so	fing	0	0	61	1	11	9	9	'fing sore better said, there trygause would to be at humend. a n'
+8192	17	73	16	14770	nerva	1.0	so	fourealdy	0	0	61	1	9	4	4	'fourealdy out of bocropsmabe thes, bus and sengh) what boead, th'
+8192	17	149	55	1234	bigram	0.0	forget	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	55	1234	mixed	0.5	forget	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	55	1234	nerva	1.0	forget	a	0	0	61	1	14	9	8	'a-mi noth of str lecant to le, it was alloudown his you al it. w'
+8192	17	149	55	2464	bigram	0.0	crying	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	55	2464	mixed	0.5	crying	thaters	0	1	61	2	13	10	10	'thaters. so well, dre rif and at know its wan. t! now the wool r'
+8192	17	149	55	2464	nerva	1.0	crying	that	0	0	61	1	12	8	8	"that anso don't jumplacant to le, it was alloudown his you al it"
+8192	17	149	55	3696	bigram	0.0	i	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	55	3696	mixed	0.5	i	this	0	0	61	1	11	5	5	'this al thate to tinnice coulden. but was  time. atlet; bu; and '
+8192	17	149	55	3696	nerva	1.0	i	this	0	1	61	2	10	4	4	'this shoarp in sinke it down senge thowned wamslonge asan, and m'
+8192	17	149	55	4925	bigram	0.0	before	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	17	149	55	4925	mixed	0.5	before	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	55	4925	nerva	1.0	before	at	0	0	61	1	12	8	8	'at one. he met. my. that didole glave it too jud a nead polegent'
+8192	17	149	55	6156	bigram	0.0	hurt	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	55	6156	mixed	0.5	hurt	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	55	6156	nerva	1.0	hurt	a	0	0	61	1	14	9	8	'a-mi noth of str lecant to le, it was alloudown his you al it. w'
+8192	17	149	55	7387	bigram	0.0	dark	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	55	7387	mixed	0.5	dark	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	55	7387	nerva	1.0	dark	awe	0	0	61	1	13	7	7	"awe hon des. is til, garg to, but now minjud acroping you's all "
+8192	17	149	55	8617	bigram	0.0	suspect	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	55	8617	mixed	0.5	suspect	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	55	8617	nerva	1.0	suspect	ain't	0	1	61	2	12	7	7	"ain't huck this ke poardor, saxus, it was alloudown his you al i"
+8192	17	149	55	9849	bigram	0.0	what	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	17	149	55	9849	mixed	0.5	what	time	0	0	61	1	11	9	9	'time i not use wsoishidost, but was !ess,er about as for thought'
+8192	17	149	55	9849	nerva	1.0	what	got	0	1	61	2	13	10	9	"got go, y so orveed. so like a having. the headn't looked soith "
+8192	17	149	55	11078	bigram	0.0	trees	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	17	149	55	11078	mixed	0.5	trees	an	0	2	61	2	14	10	8	"an to seped a do spocksed' tice out the wh'n'n allered up the he"
+8192	17	149	55	11078	nerva	1.0	trees	litt	0	0	61	1	13	10	9	"litt i don't jumplacant to le, it was alloudown his you al it. w"
+8192	17	149	55	12312	bigram	0.0	viii	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	17	149	55	12312	mixed	0.5	viii	ree	0	0	61	1	13	9	9	"ree grto th in sumplacest to ever hair't fry we fore go brence o"
+8192	17	149	55	12312	nerva	1.0	viii	upong	0	0	61	1	12	6	6	"upong out orried to tile carm isle's pessuge his him fors, and t"
+8192	17	149	55	13539	bigram	0.0	tin	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	17	149	55	13539	mixed	0.5	tin	sof	0	3	61	3	13	9	8	'sof the ft, into thate ile bow, them all its wan. t! now the woo'
+8192	17	149	55	13539	nerva	1.0	tin	litt	0	0	61	1	13	10	9	"litt i don't jumplacant to le, it was alloudown his you al it. w"
+8192	17	149	55	14770	bigram	0.0	any	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	17	149	55	14770	mixed	0.5	any	as	0	2	61	3	14	10	10	'as ongsed p why i there theen gote a its wan. t! now the wool ro'
+8192	17	149	55	14770	nerva	1.0	any	te	0	0	61	1	12	8	8	"te osyes. but i din' deen, saw and alice said how everyth in the"
+8192	17	149	16	1232	bigram	0.0	and	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	17	149	16	1232	mixed	0.5	and	some	0	0	61	1	14	10	10	'some ix dy was sip. if you lik, and alice up ok see the list alo'
+8192	17	149	16	1232	nerva	1.0	and	some	0	0	61	1	12	8	8	"some ixes. but i din' deen, saw and alice said how everyth in th"
+8192	17	149	16	2467	bigram	0.0	ay	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	17	149	16	2467	mixed	0.5	ay	sof	0	3	61	3	13	9	8	'sof the ft, into thate ile bow, them all its wan. t! now the woo'
+8192	17	149	16	2467	nerva	1.0	ay	the	0	0	61	1	12	8	8	"the onveyes, but i din' deen, saw and alice said how everyth in "
+8192	17	149	16	3693	bigram	0.0	about	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+8192	17	149	16	3693	mixed	0.5	about	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	16	3693	nerva	1.0	about	as	0	0	61	1	12	8	8	'as one. he met. my. that didole glave it too jud a nead polegent'
+8192	17	149	16	4926	bigram	0.0	their	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+8192	17	149	16	4926	mixed	0.5	their	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	16	4926	nerva	1.0	their	a	0	0	61	1	12	8	8	"a steyes, but i din' deen, saw and alice said how everyth in the"
+8192	17	149	16	6159	bigram	0.0	tink	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	16	6159	mixed	0.5	tink	this	0	0	61	1	11	5	5	'this al thate to tinnice coulden. but was  time. atlet; bu; and '
+8192	17	149	16	6159	nerva	1.0	tink	this	0	1	61	2	10	4	4	'this shoarp in sinke it down senge thowned wamslonge asan, and m'
+8192	17	149	16	7388	bigram	0.0	days	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	17	149	16	7388	mixed	0.5	days	that	0	0	61	1	11	7	7	'that answide raf, her waked-so where ways, steet,lace whrod to, '
+8192	17	149	16	7388	nerva	1.0	days	theak	0	0	61	1	12	8	7	'theak-gunt is jumplacant to le, it was alloudown his you al it. '
+8192	17	149	16	8618	bigram	0.0	in	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	17	149	16	8618	mixed	0.5	in	seatye	0	0	61	1	10	6	6	'seatye ate to tinnice coulden. but was  time. atlet; bu; and kno'
+8192	17	149	16	8618	nerva	1.0	in	the	0	0	61	1	12	8	8	"the onveyes, but i din' deen, saw and alice said how everyth in "
+8192	17	149	16	9851	bigram	0.0	to	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	17	149	16	9851	mixed	0.5	to	that	0	0	61	1	11	7	7	'that answide raf, her waked-so where ways, steet,lace whrod to, '
+8192	17	149	16	9851	nerva	1.0	to	as	0	0	61	1	14	9	9	'as sepeak, and then we sahow a ank in its one, ste, pim, ink of '
+8192	17	149	16	11077	bigram	0.0	the	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	17	149	16	11077	mixed	0.5	the	got	0	0	61	1	12	8	8	"got her fysawe roucho doll ever hair't fry we fore go brence ove"
+8192	17	149	16	11077	nerva	1.0	the	time	0	0	61	1	14	10	9	'time i noth of str lecant to le, it was alloudown his you al it.'
+8192	17	149	16	12310	bigram	0.0	chariot	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	16	12310	mixed	0.5	chariot	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	16	12310	nerva	1.0	chariot	ever	0	0	61	1	10	6	6	"ever tio, , she look sightn, and how' fear the whud acroping you"
+8192	17	149	16	13540	bigram	0.0	somewhat	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	17	149	16	13540	mixed	0.5	somewhat	noth	0	2	61	2	13	8	6	"noth trit? he gs pocksed' tice out the wh'n'n allered up the hea"
+8192	17	149	16	13540	nerva	1.0	somewhat	got	0	1	61	2	13	10	9	"got go, y so orveed. so like a having. the headn't looked soith "
+8192	17	149	16	14770	bigram	0.0	so	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	17	149	16	14770	mixed	0.5	so	as	0	5	61	2	14	12	10	'as ongr, and this k the mightn, and i c3out was the tizy we fore'
+8192	17	149	16	14770	nerva	1.0	so	as	0	0	61	1	12	8	8	'as one. he met. my. that didole glave it too jud a nead polegent'
+8192	17	223	55	1234	bigram	0.0	forget	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	17	223	55	1234	mixed	0.5	forget	all	0	6	61	3	13	7	5	'all the obout agun to the n, and whath: i waspl pany, and ig the'
+8192	17	223	55	1234	nerva	1.0	forget	that	0	2	61	2	14	13	12	'that she book the looked en sine go dis a don the down in to hea'
+8192	17	223	55	2464	bigram	0.0	crying	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	17	223	55	2464	mixed	0.5	crying	that	0	3	61	3	13	11	10	'that s the book shiss on; and the wood tell, see then sing ag th'
+8192	17	223	55	2464	nerva	1.0	crying	that	0	2	61	2	14	13	12	'that she book the looked en sine go dis a don the down in to hea'
+8192	17	223	55	3696	bigram	0.0	i	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	17	223	55	3696	mixed	0.5	i	but	0	2	61	2	13	8	7	"but readly after dor' the tim you o one huoot the onlo i washit "
+8192	17	223	55	3696	nerva	1.0	i	but	0	0	61	1	13	9	9	"but i de's hucked wsen men you. his folarse he lest was jalit. w"
+8192	17	223	55	4925	bigram	0.0	before	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	17	223	55	4925	mixed	0.5	before	of	0	2	61	2	13	9	8	"of hardly after dor' the tim you o one huoot the onlo i washit t"
+8192	17	223	55	4925	nerva	1.0	before	of	0	0	61	1	10	5	5	'of me bout aglace wpeningway d the rabbive no sory. mise couldon'
+8192	17	223	55	6156	bigram	0.0	hurt	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	17	223	55	6156	mixed	0.5	hurt	all	0	6	61	3	13	7	5	'all the obout agun to the n, and whath: i waspl pany, and ig the'
+8192	17	223	55	6156	nerva	1.0	hurt	that	0	2	61	2	14	13	12	'that she book the looked en sine go dis a don the down in to hea'
+8192	17	223	55	7387	bigram	0.0	dark	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+8192	17	223	55	7387	mixed	0.5	dark	they	0	5	61	3	12	8	7	'they sece pi whenthing and the wood tell, see then sing ag the r'
+8192	17	223	55	7387	nerva	1.0	dark	to	0	0	61	1	10	4	4	'to sicropsidor squi said, be the dolee rowns ger in ancreps town'
+8192	17	223	55	8617	bigram	0.0	suspect	say	0	3	61	2	14	10	8	"say throundo you min'll, and he was f', and agge all i bigon, i "
+8192	17	223	55	8617	mixed	0.5	suspect	they	0	5	61	3	12	8	7	'they sece pi whenthing and the wood tell, see then sing ag the r'
+8192	17	223	55	8617	nerva	1.0	suspect	theou	0	2	61	2	11	9	9	"theou found; he iting the thing down around, sune what'. on me, "
+8192	17	223	55	9849	bigram	0.0	what	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	55	9849	mixed	0.5	what	ofs	0	0	61	1	9	4	4	'ofs naght; wellatend hat lickwe to tiknowed she lreackond they t'
+8192	17	223	55	9849	nerva	1.0	what	of	0	3	61	2	12	9	8	'of his book shim down his over, and duck tik she litting no docl'
+8192	17	223	55	11078	bigram	0.0	trees	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	55	11078	mixed	0.5	trees	on	0	5	61	2	14	10	8	'on howeurni, i by slive that d the it ok out of the wlking of th'
+8192	17	223	55	11078	nerva	1.0	trees	way	0	1	61	2	15	11	11	"way seith i say preat to cl out whole as, and il with her can't "
+8192	17	223	55	12312	bigram	0.0	viii	in	0	0	61	1	11	7	6	'in the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	55	12312	mixed	0.5	viii	that	0	5	61	2	13	7	5	'that vobout agun to the n, and whath: i waspl pany, and ig the r'
+8192	17	223	55	12312	nerva	1.0	viii	so	0	0	61	1	13	9	9	"so i the's hucked wsen men you. his folarse he lest was jalit. w"
+8192	17	223	55	13539	bigram	0.0	tin	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	55	13539	mixed	0.5	tin	on	0	5	61	2	14	10	8	'on howeurni, i by slive that d the it ok out of the wlking of th'
+8192	17	223	55	13539	nerva	1.0	tin	preacropsidor	0	0	61	1	10	5	5	'preacropsidor squi said, be the dolee rowns ger in ancreps town '
+8192	17	223	55	14770	bigram	0.0	any	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	55	14770	mixed	0.5	any	preadly	0	2	61	2	12	8	7	"preadly after dor' the tim you o one huoot the onlo i washit tea"
+8192	17	223	55	14770	nerva	1.0	any	in	0	2	61	2	12	5	4	'in the hece piles wlow morch, be the dolee rowns ger in ancreps '
+8192	17	223	16	1232	bigram	0.0	and	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	16	1232	mixed	0.5	and	in	0	2	61	2	13	8	7	"in himely after dor' the tim you o one huoot the onlo i washit t"
+8192	17	223	16	1232	nerva	1.0	and	in	0	0	61	1	12	8	8	"in done's hucked wsen men you. his folarse he lest was jalit. we"
+8192	17	223	16	2467	bigram	0.0	ay	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	16	2467	mixed	0.5	ay	but	0	5	61	2	14	9	7	'but st bout agun to the n, and whath: i waspl pany, and ig the r'
+8192	17	223	16	2467	nerva	1.0	ay	she	0	0	61	1	9	4	4	'she soncurnre that to tone strabbout sigraving coni couldged in '
+8192	17	223	16	3693	bigram	0.0	about	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+8192	17	223	16	3693	mixed	0.5	about	a	0	2	61	2	13	8	7	"a readly after dor' the tim you o one huoot the onlo i washit te"
+8192	17	223	16	3693	nerva	1.0	about	a	0	0	61	1	10	4	4	'a reacropsidor squi said, be the dolee rowns ger in ancreps town'
+8192	17	223	16	4926	bigram	0.0	their	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	16	4926	mixed	0.5	their	of	0	1	61	2	9	4	4	'of the naght; wellatend hat lickwe to tiknowed she lreackond the'
+8192	17	223	16	4926	nerva	1.0	their	of	0	5	61	3	13	11	10	'of the pace lonth of them come to look alose-him know in the bar'
+8192	17	223	16	6159	bigram	0.0	tink	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	17	223	16	6159	mixed	0.5	tink	but	0	1	61	2	10	6	5	'but ptace night to it it recketton halfl, i speak goriedles tent'
+8192	17	223	16	6159	nerva	1.0	tink	but	0	0	61	1	13	9	9	"but i de's hucked wsen men you. his folarse he lest was jalit. w"
+8192	17	223	16	7388	bigram	0.0	days	it	0	3	61	2	14	10	8	"it thendropo you min'll, and he was f', and agge all i bigon, i "
+8192	17	223	16	7388	mixed	0.5	days	she	0	5	61	2	13	8	6	'she wercook the gun to the n, and whath: i waspl pany, and ig th'
+8192	17	223	16	7388	nerva	1.0	days	he	0	0	61	1	10	4	4	'he gucropsidor squi said, be the dolee rowns ger in ancreps town'
+8192	17	223	16	8618	bigram	0.0	in	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	16	8618	mixed	0.5	in	but	0	5	61	2	14	9	7	'but st bout agun to the n, and whath: i waspl pany, and ig the r'
+8192	17	223	16	8618	nerva	1.0	in	but	0	0	61	1	13	9	9	"but i de's hucked wsen men you. his folarse he lest was jalit. w"
+8192	17	223	16	9851	bigram	0.0	to	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	17	223	16	9851	mixed	0.5	to	he	0	2	61	2	13	8	7	"he wendly after dor' the tim you o one huoot the onlo i washit t"
+8192	17	223	16	9851	nerva	1.0	to	soone	0	0	61	1	9	4	4	'soone bout aglace wpeningway d the rabbive no sory. mise couldon'
+8192	17	223	16	11077	bigram	0.0	the	that	0	0	61	1	11	8	7	'that we bout tireideased of mome. but igge all i bigon, i taster'
+8192	17	223	16	11077	mixed	0.5	the	you	0	5	61	2	14	8	6	'you arg of agun to the n, and whath: i waspl pany, and ig the ra'
+8192	17	223	16	11077	nerva	1.0	the	save	0	0	61	1	12	8	8	"save se's hucked wsen men you. his folarse he lest was jalit. we"
+8192	17	223	16	12310	bigram	0.0	chariot	she	0	3	61	2	13	9	8	"she  whadropo you min'll, and he was f', and agge all i bigon, i"
+8192	17	223	16	12310	mixed	0.5	chariot	of	0	5	61	2	14	9	7	'of it bout agun to the n, and whath: i waspl pany, and ig the ra'
+8192	17	223	16	12310	nerva	1.0	chariot	of	0	0	61	1	11	5	5	'of to scropsidor squi said, be the dolee rowns ger in ancreps to'
+8192	17	223	16	13540	bigram	0.0	somewhat	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	17	223	16	13540	mixed	0.5	somewhat	she	0	0	61	1	12	7	7	'she tencooks his oner-ons of you qonemmus what met  but ie, and '
+8192	17	223	16	13540	nerva	1.0	somewhat	all	0	0	61	1	11	5	5	'all to scropsidor squi said, be the dolee rowns ger in ancreps t'
+8192	17	223	16	14770	bigram	0.0	so	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	17	223	16	14770	mixed	0.5	so	she	0	2	61	2	13	8	7	"she windly after dor' the tim you o one huoot the onlo i washit "
+8192	17	223	16	14770	nerva	1.0	so	that	0	2	61	2	14	13	12	'that she book the looked en sine go dis a don the down in to hea'
+8192	37	73	55	1234	bigram	0.0	forget	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	37	73	55	1234	mixed	0.25	forget	they	0	0	61	1	12	4	3	"they that thretter a likfear knece a'ted dn't ome selke hadywar "
+8192	37	73	55	1234	nerva	1.0	forget	bos	0	2	61	2	11	7	6	'bos squarter he oney one lvecise would to to be dum wizing aroun'
+8192	37	73	55	2464	bigram	0.0	crying	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	37	73	55	2464	mixed	0.25	crying	they	0	0	61	1	12	4	3	"they that thretter a likfear knece a'ted dn't ome selke hadywar "
+8192	37	73	55	2464	nerva	1.0	crying	the	0	0	61	1	14	10	10	'the reat sdy out you to tive juged all him di could a long it? i'
+8192	37	73	55	3696	bigram	0.0	i	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+8192	37	73	55	3696	mixed	0.25	i	he	0	0	61	1	12	4	4	"he  what weth ofited! ear knece a'ted dn't ome selke hadywar ton"
+8192	37	73	55	3696	nerva	1.0	i	he	0	0	61	1	13	9	9	'he wen it bow in you mel of jodcried as comin side, buces get ho'
+8192	37	73	55	4925	bigram	0.0	before	wher	0	1	61	2	9	5	5	'wher; fordidto said: ear lodaust ined dor the sid. then makestyo'
+8192	37	73	55	4925	mixed	0.25	before	he	0	1	61	2	10	5	5	'he -ming if youargoing tace olodause would to b6 whipuesix i lwa'
+8192	37	73	55	4925	nerva	1.0	before	that	0	2	61	2	12	7	6	'that she witeed, and god di havoldack and plast lit aft)ed ces g'
+8192	37	73	55	6156	bigram	0.0	hurt	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	37	73	55	6156	mixed	0.25	hurt	they	0	0	61	1	12	4	3	"they that thretter a likfear knece a'ted dn't ome selke hadywar "
+8192	37	73	55	6156	nerva	1.0	hurt	bos	0	2	61	2	11	7	6	'bos squarter he oney one lvecise would to to be dum wizing aroun'
+8192	37	73	55	7387	bigram	0.0	dark	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	37	73	55	7387	mixed	0.25	dark	to	0	0	61	1	12	4	4	"to smon tall was likfear knece a'ted dn't ome selke hadywar tong"
+8192	37	73	55	7387	nerva	1.0	dark	to	0	0	61	1	14	10	10	'to seen wet is my di havoldack and plast lit aft)ed ces get how '
+8192	37	73	55	8617	bigram	0.0	suspect	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	37	73	55	8617	mixed	0.25	suspect	to	0	0	61	1	12	4	4	"to smon tall was likfear knece a'ted dn't ome selke hadywar tong"
+8192	37	73	55	8617	nerva	1.0	suspect	bos	0	2	61	2	11	7	6	'bos squarter he oney one lvecise would to to be dum wizing aroun'
+8192	37	73	55	9849	bigram	0.0	what	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	37	73	55	9849	mixed	0.25	what	so	0	0	61	1	10	6	6	'so it st the bunitchesti havigabell whad bed to with ald younist'
+8192	37	73	55	9849	nerva	1.0	what	was	0	0	61	1	12	8	8	'was gont bow in you mel of jodcried as comin side, buces get how'
+8192	37	73	55	11078	bigram	0.0	trees	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	37	73	55	11078	mixed	0.25	trees	in	0	3	61	2	12	8	7	'in the m to scould ited: ly tlodause would to b6 whipuesix i lwa'
+8192	37	73	55	11078	nerva	1.0	trees	minsen	0	1	61	2	12	8	7	'minsen he and youes to afound tiecle se had toll to de. well loo'
+8192	37	73	55	12312	bigram	0.0	viii	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	37	73	55	12312	mixed	0.25	viii	wa'tore	0	0	61	1	11	7	7	"wa'tore ble saide the down shodause would to b6 whipuesix i lwar"
+8192	37	73	55	12312	nerva	1.0	viii	so	0	1	61	2	13	9	8	'so it was obetter. i dok one lvecise would to to be dum wizing a'
+8192	37	73	55	13539	bigram	0.0	tin	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	37	73	55	13539	mixed	0.25	tin	in	0	3	61	2	12	8	7	'in the m to scould ited: ly tlodause would to b6 whipuesix i lwa'
+8192	37	73	55	13539	nerva	1.0	tin	mint	0	8	61	2	13	11	9	'mint to see that up to se, and then thind that riding laof i con'
+8192	37	73	55	14770	bigram	0.0	any	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	37	73	55	14770	mixed	0.25	any	was	0	2	61	2	11	6	6	'was men scould ited: ly tlodause would to b6 whipuesix i lware s'
+8192	37	73	55	14770	nerva	1.0	any	fore	0	0	61	1	12	9	9	"fore and blicked wark of! agabe that the lid ain't no never dake"
+8192	37	73	16	1232	bigram	0.0	and	that	0	0	61	1	10	4	4	"that we you'blacketch-bout tigabrost chi comd goold lidust. th c"
+8192	37	73	16	1232	mixed	0.25	and	in	0	3	61	2	12	8	7	'in the m to scould ited: ly tlodause would to b6 whipuesix i lwa'
+8192	37	73	16	1232	nerva	1.0	and	in	0	1	61	2	12	8	7	'in his reachas you mok one lvecise would to to be dum wizing aro'
+8192	37	73	16	2467	bigram	0.0	ay	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+8192	37	73	16	2467	mixed	0.25	ay	so	0	0	61	1	10	6	6	'so it st the bunitchesti havigabell whad bed to with ald younist'
+8192	37	73	16	2467	nerva	1.0	ay	so	0	1	61	2	13	9	8	'so it was obetter. i dok one lvecise would to to be dum wizing a'
+8192	37	73	16	3693	bigram	0.0	about	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	37	73	16	3693	mixed	0.25	about	to	0	0	61	1	12	4	4	"to smon tall was likfear knece a'ted dn't ome selke hadywar tong"
+8192	37	73	16	3693	nerva	1.0	about	men	0	2	61	2	10	5	5	"men stuad stood lother: thinke, it was liee thing with alon,'sha"
+8192	37	73	16	4926	bigram	0.0	their	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	37	73	16	4926	mixed	0.25	their	was	0	2	61	2	11	6	6	'was men scould ited: ly tlodause would to b6 whipuesix i lware s'
+8192	37	73	16	4926	nerva	1.0	their	a	0	0	61	1	15	11	10	'a reat sdy out you to tive juged all him di could a long it? it '
+8192	37	73	16	6159	bigram	0.0	tink	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+8192	37	73	16	6159	mixed	0.25	tink	he	0	0	61	1	12	8	8	'he s rome ble saide the down shodause would to b6 whipuesix i lw'
+8192	37	73	16	6159	nerva	1.0	tink	she	0	0	61	1	13	10	10	'she pan it bow in you mel of jodcried as comin side, buces get h'
+8192	37	73	16	7388	bigram	0.0	days	she	0	1	61	2	10	5	5	'she  span ean, re and afoundsodaust ined dor the sid. then makes'
+8192	37	73	16	7388	mixed	0.25	days	wh	0	0	61	1	11	7	7	'wh rome ble saide the down shodause would to b6 whipuesix i lwar'
+8192	37	73	16	7388	nerva	1.0	days	say	0	0	61	1	13	10	10	'say the tanced using to tive juged all him di could a long it? i'
+8192	37	73	16	8618	bigram	0.0	in	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+8192	37	73	16	8618	mixed	0.25	in	so	0	0	61	1	10	6	6	'so it st the bunitchesti havigabell whad bed to with ald younist'
+8192	37	73	16	8618	nerva	1.0	in	so	0	1	61	2	13	9	8	'so it was obetter. i dok one lvecise would to to be dum wizing a'
+8192	37	73	16	9851	bigram	0.0	to	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	37	73	16	9851	mixed	0.25	to	was	0	2	61	2	11	6	6	'was men scould ited: ly tlodause would to b6 whipuesix i lware s'
+8192	37	73	16	9851	nerva	1.0	to	a	0	0	61	1	15	11	10	'a reat sdy out you to tive juged all him di could a long it? it '
+8192	37	73	16	11077	bigram	0.0	the	clipan	0	1	61	2	9	5	5	'clipan ean, re and afoundsodaust ined dor the sid. then makestyo'
+8192	37	73	16	11077	mixed	0.25	the	cow	0	0	61	1	12	7	7	'cow the utay up bu4? ly tlodause would to b6 whipuesix i lware s'
+8192	37	73	16	11077	nerva	1.0	the	dt	0	4	61	2	11	5	4	'dt that throm that stooduout moldack and plast lit aft)ed ces ge'
+8192	37	73	16	12310	bigram	0.0	chariot	a	0	0	61	1	9	2	2	'a rthing ifrecketch-bout tigabrost chi comd goold lidust. th cls'
+8192	37	73	16	12310	mixed	0.25	chariot	you	0	1	61	2	12	8	8	'you then me ble saide the down shodause would to b6 whipuesix i '
+8192	37	73	16	12310	nerva	1.0	chariot	say	0	0	61	1	13	10	10	'say the tanced using to tive juged all him di could a long it? i'
+8192	37	73	16	13540	bigram	0.0	somewhat	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	37	73	16	13540	mixed	0.25	somewhat	was	0	2	61	2	11	6	6	'was men scould ited: ly tlodause would to b6 whipuesix i lware s'
+8192	37	73	16	13540	nerva	1.0	somewhat	but	0	4	61	2	11	5	4	'but that throm that stooduout moldack and plast lit aft)ed ces g'
+8192	37	73	16	14770	bigram	0.0	so	for	0	0	61	1	10	3	3	'for got blacketch-bout tigabrost chi comd goold lidust. th clse '
+8192	37	73	16	14770	mixed	0.25	so	for	0	0	61	1	12	5	5	"for go tall was likfear knece a'ted dn't ome selke hadywar tongl"
+8192	37	73	16	14770	nerva	1.0	so	for'd	0	2	61	2	11	5	4	"for'd paorle, ver the down to treburning chow carch, the sord. y"
+8192	37	149	55	1234	bigram	0.0	forget	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	55	1234	mixed	0.25	forget	a	0	0	61	1	10	4	4	"a whare it' buting alatist. theme a its ofroupermis. whyou's she"
+8192	37	149	55	1234	nerva	1.0	forget	a	0	3	61	2	14	10	9	"a ste. all some an guni was the look it'uke e's all sllet tround"
+8192	37	149	55	2464	bigram	0.0	crying	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	55	2464	mixed	0.25	crying	thaters	0	3	61	2	9	5	5	"thaters, why so thate i wamorning; but  its ofroupermis. whyou's"
+8192	37	149	55	2464	nerva	1.0	crying	thater	0	2	61	2	13	8	6	'thater over and sald h i clow-trown onlly duke eet? i f and crop'
+8192	37	149	55	3696	bigram	0.0	i	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	55	3696	mixed	0.25	i	a	0	2	61	2	10	7	6	'a how, with the rien the mice coulding; but  its ofroupermis. wh'
+8192	37	149	55	3696	nerva	1.0	i	as	0	0	61	1	12	7	7	"as waread look at onlessen as know it'wstill right lawsn't jank "
+8192	37	149	55	4925	bigram	0.0	before	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	37	149	55	4925	mixed	0.25	before	tet	0	3	61	3	11	5	3	"tet the fuch a couer, the chist. theme a its ofroupermis. whyou'"
+8192	37	149	55	4925	nerva	1.0	before	at	0	0	61	1	11	6	6	'at like noin a low i reething befor alice said grinst thatter sh'
+8192	37	149	55	6156	bigram	0.0	hurt	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	55	6156	mixed	0.25	hurt	a	0	0	61	1	10	4	4	"a whare it' buting alatist. theme a its ofroupermis. whyou's she"
+8192	37	149	55	6156	nerva	1.0	hurt	a	0	3	61	2	14	10	9	"a ste. all some an guni was the look it'uke e's all sllet tround"
+8192	37	149	55	7387	bigram	0.0	dark	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	55	7387	mixed	0.25	dark	a	0	0	61	1	10	4	4	"a whare it' buting alatist. theme a its ofroupermis. whyou's she"
+8192	37	149	55	7387	nerva	1.0	dark	aer	0	0	61	1	13	9	9	"aer ankile. but i don't ite, and hidlet of break yight tim you a"
+8192	37	149	55	8617	bigram	0.0	suspect	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	55	8617	mixed	0.25	suspect	as	0	0	61	1	12	7	7	"as inrought fore our leeen got all had ofte headn't let a pother"
+8192	37	149	55	8617	nerva	1.0	suspect	as	0	0	61	1	12	7	7	"as waread look at onlessen as know it'wstill right lawsn't jank "
+8192	37	149	55	9849	bigram	0.0	what	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	37	149	55	9849	mixed	0.25	what	a	0	2	61	2	11	7	6	"a it i repleper, the itnow, sawithout the uewhandn't let a pothe"
+8192	37	149	55	9849	nerva	1.0	what	as	0	0	61	1	12	7	7	"as waread look at onlessen as know it'wstill right lawsn't jank "
+8192	37	149	55	11078	bigram	0.0	trees	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	37	149	55	11078	mixed	0.25	trees	anen	0	3	61	3	10	5	3	'anen the fuch a couer, the chist. theme a its ofroupermis. whyou'
+8192	37	149	55	11078	nerva	1.0	trees	tome	0	0	61	1	13	9	9	"tome kyes, but i don't ite, and hidlet of break yight tim you al"
+8192	37	149	55	12312	bigram	0.0	viii	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	37	149	55	12312	mixed	0.25	viii	no	0	1	61	2	10	6	5	"no her up slaqulole bargen ever hain't ftlentragan't wknow; they"
+8192	37	149	55	12312	nerva	1.0	viii	goy	0	0	61	1	10	6	6	'goy around a low i reething befor alice said grinst thatter shis'
+8192	37	149	55	13539	bigram	0.0	tin	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	37	149	55	13539	mixed	0.25	tin	an	0	3	61	3	11	6	4	'an to the fuch a couer, the chist. theme a its ofroupermis. whyo'
+8192	37	149	55	13539	nerva	1.0	tin	ton	0	0	61	1	13	9	9	"ton, the que. i'd linest be-grather and wh after ever. so forn's"
+8192	37	149	55	14770	bigram	0.0	any	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	37	149	55	14770	mixed	0.25	any	a	0	0	61	1	10	4	4	"a whare it' buting alatist. theme a its ofroupermis. whyou's she"
+8192	37	149	55	14770	nerva	1.0	any	as	0	0	61	1	12	7	7	"as waread look at onlessen as know it'wstill right lawsn't jank "
+8192	37	149	16	1232	bigram	0.0	and	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	37	149	16	1232	mixed	0.25	and	some	0	2	61	2	10	6	5	"some i repleper, the itnow, sawithout the uewhandn't let a pothe"
+8192	37	149	16	1232	nerva	1.0	and	i	0	1	61	2	12	6	6	'i hard! finto we osidey didnever have goting, be. ie go mink of '
+8192	37	149	16	2467	bigram	0.0	ay	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	37	149	16	2467	mixed	0.25	ay	slitt'll	0	1	61	2	11	6	5	"slitt'll a couer, the chist. theme a its ofroupermis. whyou's sh"
+8192	37	149	16	2467	nerva	1.0	ay	the	0	3	61	2	10	7	7	'the thing around a low i reething befor alice said grinst thatte'
+8192	37	149	16	3693	bigram	0.0	about	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+8192	37	149	16	3693	mixed	0.25	about	tis	0	1	61	2	11	5	4	"tis tixed a couer, the chist. theme a its ofroupermis. whyou's s"
+8192	37	149	16	3693	nerva	1.0	about	side	0	0	61	1	9	5	5	'side i noth of stosomething befor alice said grinst thatter shis'
+8192	37	149	16	4926	bigram	0.0	their	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+8192	37	149	16	4926	mixed	0.25	their	a	0	2	61	2	10	7	6	'a how, with the rien the mice coulding; but  its ofroupermis. wh'
+8192	37	149	16	4926	nerva	1.0	their	a	0	2	61	2	12	8	7	'a worke noer in sore his bood and cro, and the why. however: whe'
+8192	37	149	16	6159	bigram	0.0	tink	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	16	6159	mixed	0.25	tink	thaters	0	3	61	2	9	5	5	"thaters, why so thate i wamorning; but  its ofroupermis. whyou's"
+8192	37	149	16	6159	nerva	1.0	tink	that	0	2	61	2	13	7	5	'that ansover and sald h i clow-trown onlly duke eet? i f and cro'
+8192	37	149	16	7388	bigram	0.0	days	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	37	149	16	7388	mixed	0.25	days	thaters	0	3	61	2	9	5	5	"thaters, why so thate i wamorning; but  its ofroupermis. whyou's"
+8192	37	149	16	7388	nerva	1.0	days	that	0	2	61	2	13	7	5	'that ansover and sald h i clow-trown onlly duke eet? i f and cro'
+8192	37	149	16	8618	bigram	0.0	in	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	37	149	16	8618	mixed	0.25	in	slitt'll	0	1	61	2	11	6	5	"slitt'll a couer, the chist. theme a its ofroupermis. whyou's sh"
+8192	37	149	16	8618	nerva	1.0	in	the	0	3	61	2	10	7	7	'the thing around a low i reething befor alice said grinst thatte'
+8192	37	149	16	9851	bigram	0.0	to	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	37	149	16	9851	mixed	0.25	to	thaters	0	3	61	2	9	5	5	"thaters, why so thate i wamorning; but  its ofroupermis. whyou's"
+8192	37	149	16	9851	nerva	1.0	to	that	0	1	61	2	12	9	8	"that shan't look at onlessen as know it'wstill right lawsn't jan"
+8192	37	149	16	11077	bigram	0.0	the	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	37	149	16	11077	mixed	0.25	the	no	0	1	61	2	10	6	5	"no her up slaqulole bargen ever hain't ftlentragan't wknow; they"
+8192	37	149	16	11077	nerva	1.0	the	tree	0	0	61	1	12	9	9	"tree how a look at onlessen as know it'wstill right lawsn't jank"
+8192	37	149	16	12310	bigram	0.0	chariot	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	16	12310	mixed	0.25	chariot	a	0	0	61	1	10	4	4	"a whare it' buting alatist. theme a its ofroupermis. whyou's she"
+8192	37	149	16	12310	nerva	1.0	chariot	tory	0	5	61	4	12	7	5	'tory, his his ge whis biss, and his own into trme glace an dranc'
+8192	37	149	16	13540	bigram	0.0	somewhat	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	37	149	16	13540	mixed	0.25	somewhat	a	0	0	61	1	10	4	4	"a whare it' buting alatist. theme a its ofroupermis. whyou's she"
+8192	37	149	16	13540	nerva	1.0	somewhat	as	0	0	61	1	12	7	7	"as waread look at onlessen as know it'wstill right lawsn't jank "
+8192	37	149	16	14770	bigram	0.0	so	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	37	149	16	14770	mixed	0.25	so	aing	0	2	61	2	9	3	2	'aing wontarnever ortucksed; and astly and wherpt fir, whid the g'
+8192	37	149	16	14770	nerva	1.0	so	time	0	0	61	1	9	5	5	'time i noth of stosomething befor alice said grinst thatter shis'
+8192	37	223	55	1234	bigram	0.0	forget	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	37	223	55	1234	mixed	0.25	forget	all	0	4	61	2	12	8	7	'all the ocounds they pted on mome, but ilo on brome g well thrse'
+8192	37	223	55	1234	nerva	1.0	forget	a	0	4	61	3	13	8	6	'a read havjed to the place anvery i, khuck to se oi couldged to '
+8192	37	223	55	2464	bigram	0.0	crying	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	37	223	55	2464	mixed	0.25	crying	all	0	4	61	2	12	8	7	'all the ocounds they pted on mome, but ilo on brome g well thrse'
+8192	37	223	55	2464	nerva	1.0	crying	allens	0	1	61	2	11	7	7	"allens book around to se of bedt' them jlet pim; that offfat tha"
+8192	37	223	55	3696	bigram	0.0	i	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	37	223	55	3696	mixed	0.25	i	but	0	1	61	2	14	9	9	'but s about aget and the mor an any d turnige all huse gs out  t'
+8192	37	223	55	3696	nerva	1.0	i	but	0	0	61	1	11	5	5	'but pyely about and swort strep-rodss a xiousting of the blace i'
+8192	37	223	55	4925	bigram	0.0	before	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	37	223	55	4925	mixed	0.25	before	of	0	4	61	2	13	8	7	'of the nave me, lit. whened said it ok out of the wohow prmed wh'
+8192	37	223	55	4925	nerva	1.0	before	only	0	1	61	2	12	8	8	"only the book around to se of bedt' them jlet pim; that offfat t"
+8192	37	223	55	6156	bigram	0.0	hurt	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	37	223	55	6156	mixed	0.25	hurt	all	0	4	61	2	12	8	7	'all the ocounds they pted on mome, but ilo on brome g well thrse'
+8192	37	223	55	6156	nerva	1.0	hurt	a	0	4	61	3	13	8	6	'a read havjed to the place anvery i, khuck to se oi couldged to '
+8192	37	223	55	7387	bigram	0.0	dark	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+8192	37	223	55	7387	mixed	0.25	dark	a	0	3	61	2	13	10	10	'a readropo you done stan the sto now, sefor to sof thin an that '
+8192	37	223	55	7387	nerva	1.0	dark	theow	0	8	61	2	12	8	5	'theow wirok-say it was and sim round; thet it was adonto and cre'
+8192	37	223	55	8617	bigram	0.0	suspect	say	0	3	61	2	14	10	8	"say throundo you min'll, and he was f', and agge all i bigon, i "
+8192	37	223	55	8617	mixed	0.25	suspect	say	0	0	61	1	12	5	5	'say sely tirecking shat hastr to so aflur yes.)ver in the ble, s'
+8192	37	223	55	8617	nerva	1.0	suspect	you	0	0	61	1	11	5	5	'you shely about and swort strep-rodss a xiousting of the blace i'
+8192	37	223	55	9849	bigram	0.0	what	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	55	9849	mixed	0.25	what	of	0	4	61	2	13	8	7	'of the nave me, lit. whened said it ok out of the wohow prmed wh'
+8192	37	223	55	9849	nerva	1.0	what	she	0	0	61	1	13	8	8	"she looks paice of his weat it juck agace an'ere hus says and pe"
+8192	37	223	55	11078	bigram	0.0	trees	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	55	11078	mixed	0.25	trees	on	0	2	61	2	13	8	7	'on the ocounds they pted on mome, but ilo on brome g well thrse,'
+8192	37	223	55	11078	nerva	1.0	trees	wh	0	1	61	2	12	7	7	"wh an ether agar anying to be for' out solarse likning of the bl"
+8192	37	223	55	12312	bigram	0.0	viii	in	0	0	61	1	11	7	6	'in the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	55	12312	mixed	0.25	viii	putave	0	0	61	1	11	7	7	'putave me, lit. whened said it ok out of the wohow prmed whatter'
+8192	37	223	55	12312	nerva	1.0	viii	of	0	3	61	2	12	8	7	'of the pair shat and the place anvery i, khuck to se oi couldged'
+8192	37	223	55	13539	bigram	0.0	tin	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	55	13539	mixed	0.25	tin	on	0	2	61	2	13	8	7	'on the ocounds they pted on mome, but ilo on brome g well thrse,'
+8192	37	223	55	13539	nerva	1.0	tin	wh	0	0	61	1	12	7	7	'wh the tairs first and his quetting of juck to se oi couldged to'
+8192	37	223	55	14770	bigram	0.0	any	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	55	14770	mixed	0.25	any	but	0	1	61	2	14	9	9	'but s about aget and the mor an any d turnige all huse gs out  t'
+8192	37	223	55	14770	nerva	1.0	any	that	0	2	61	2	12	8	8	"that she book around to se of bedt' them jlet pim; that offfat t"
+8192	37	223	16	1232	bigram	0.0	and	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	16	1232	mixed	0.25	and	in	0	2	61	2	13	8	7	'in the mave me, lit. whened said it ok out of the wohow prmed wh'
+8192	37	223	16	1232	nerva	1.0	and	in	0	1	61	2	12	8	8	"in his book around to se of bedt' them jlet pim; that offfat tha"
+8192	37	223	16	2467	bigram	0.0	ay	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	16	2467	mixed	0.25	ay	but	0	1	61	2	14	9	9	'but s about aget and the mor an any d turnige all huse gs out  t'
+8192	37	223	16	2467	nerva	1.0	ay	she	0	1	61	2	10	5	4	'she sancropsidway down into clonst! alat to se oi couldged to to'
+8192	37	223	16	3693	bigram	0.0	about	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+8192	37	223	16	3693	mixed	0.25	about	a	0	3	61	2	13	10	10	'a readropo you done stan the sto now, sefor to sof thin an that '
+8192	37	223	16	3693	nerva	1.0	about	a	0	2	61	2	11	4	4	'a prother tile, and moy latter xgot afired quegt out about a the'
+8192	37	223	16	4926	bigram	0.0	their	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	16	4926	mixed	0.25	their	of	0	4	61	2	13	8	7	'of the nave me, lit. whened said it ok out of the wohow prmed wh'
+8192	37	223	16	4926	nerva	1.0	their	of	0	1	61	2	11	9	9	'of wordown to tired se live a foor, and then there , nothing. do'
+8192	37	223	16	6159	bigram	0.0	tink	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	37	223	16	6159	mixed	0.25	tink	but	0	1	61	2	14	9	9	'but s about aget and the mor an any d turnige all huse gs out  t'
+8192	37	223	16	6159	nerva	1.0	tink	but	0	0	61	1	11	5	5	'but pyely about and swort strep-rodss a xiousting of the blace i'
+8192	37	223	16	7388	bigram	0.0	days	it	0	3	61	2	14	10	8	"it thendropo you min'll, and he was f', and agge all i bigon, i "
+8192	37	223	16	7388	mixed	0.25	days	in	0	2	61	2	13	8	7	'in the mave me, lit. whened said it ok out of the wohow prmed wh'
+8192	37	223	16	7388	nerva	1.0	days	why	0	1	61	2	12	7	7	'why whear, the laying sof his chling of juck to se oi couldged t'
+8192	37	223	16	8618	bigram	0.0	in	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	16	8618	mixed	0.25	in	but	0	1	61	2	14	9	9	'but s about aget and the mor an any d turnige all huse gs out  t'
+8192	37	223	16	8618	nerva	1.0	in	but	0	2	61	2	12	8	7	'but lowily thin the worn food no quel out of with the gance whoo'
+8192	37	223	16	9851	bigram	0.0	to	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	37	223	16	9851	mixed	0.25	to	all	0	4	61	2	12	8	7	'all the ocounds they pted on mome, but ilo on brome g well thrse'
+8192	37	223	16	9851	nerva	1.0	to	he	0	0	61	1	11	5	5	'he readly about and swort strep-rodss a xiousting of the blace i'
+8192	37	223	16	11077	bigram	0.0	the	that	0	0	61	1	11	8	7	'that we bout tireideased of mome. but igge all i bigon, i taster'
+8192	37	223	16	11077	mixed	0.25	the	wher	0	1	61	2	13	8	8	'wher about aget and the mor an any d turnige all huse gs out  ta'
+8192	37	223	16	11077	nerva	1.0	the	but	0	10	61	2	12	8	5	'but thround-say it was and sim round; thet it was adonto and cre'
+8192	37	223	16	12310	bigram	0.0	chariot	she	0	3	61	2	13	9	8	"she  whadropo you min'll, and he was f', and agge all i bigon, i"
+8192	37	223	16	12310	mixed	0.25	chariot	in	0	2	61	2	13	8	7	'in the mave me, lit. whened said it ok out of the wohow prmed wh'
+8192	37	223	16	12310	nerva	1.0	chariot	of	0	1	61	2	12	8	8	"of his book around to se of bedt' them jlet pim; that offfat tha"
+8192	37	223	16	13540	bigram	0.0	somewhat	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	37	223	16	13540	mixed	0.25	somewhat	she	0	0	61	1	15	12	12	"she we bookers and to head of m't f. but ilo on brome g well thr"
+8192	37	223	16	13540	nerva	1.0	somewhat	all	0	2	61	3	11	6	4	'all bocropsidway down into clonst! alat to se oi couldged to to '
+8192	37	223	16	14770	bigram	0.0	so	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	37	223	16	14770	mixed	0.25	so	putave	0	0	61	1	11	7	7	'putave me, lit. whened said it ok out of the wohow prmed whatter'
+8192	37	223	16	14770	nerva	1.0	so	putely	0	0	61	1	10	5	5	'putely about and swort strep-rodss a xiousting of the blace invi'
+8192	91	73	55	1234	bigram	0.0	forget	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	91	73	55	1234	mixed	0.5	forget	thewe	0	0	61	1	11	7	7	'thewe he weing that noll teve melfause would to be up! the overf'
+8192	91	73	55	1234	nerva	1.0	forget	them	0	4	61	2	11	6	5	'them at onas le, and spece membause time, and penit, what bover;'
+8192	91	73	55	2464	bigram	0.0	crying	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	91	73	55	2464	mixed	0.5	crying	they	0	1	61	2	12	7	7	"they at onall he said, there whodale, b thught on't ge. whid you"
+8192	91	73	55	2464	nerva	1.0	crying	them	0	4	61	2	11	6	5	'them at onas le, and spece membause time, and penit, what bover;'
+8192	91	73	55	3696	bigram	0.0	i	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+8192	91	73	55	3696	mixed	0.5	i	he	0	2	61	2	13	7	6	"he wer to sdea med to gnow wentiburn the whim didn't h around, b"
+8192	91	73	55	3696	nerva	1.0	i	she	0	1	61	2	10	6	6	'she south off their foodswas aolebout in the whit to benggut bov'
+8192	91	73	55	4925	bigram	0.0	before	wher	0	1	61	2	9	5	5	'wher; fordidto said: ear lodaust ined dor the sid. then makestyo'
+8192	91	73	55	4925	mixed	0.5	before	of	0	2	61	2	12	9	8	"of him mindidn't noths down the kifause would to be up! the over"
+8192	91	73	55	4925	nerva	1.0	before	of	0	0	61	1	11	5	5	'of cen me ban said, pive membause time, and penit, what bover; w'
+8192	91	73	55	6156	bigram	0.0	hurt	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+8192	91	73	55	6156	mixed	0.5	hurt	thewe	0	0	61	1	11	7	7	'thewe he weing that noll teve melfause would to be up! the overf'
+8192	91	73	55	6156	nerva	1.0	hurt	them	0	4	61	2	11	6	5	'them at onas le, and spece membause time, and penit, what bover;'
+8192	91	73	55	7387	bigram	0.0	dark	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	91	73	55	7387	mixed	0.5	dark	to	0	1	61	2	10	3	3	'to the mantay no borlgout sukece thouth offare en themy thatey b'
+8192	91	73	55	7387	nerva	1.0	dark	to	0	4	61	2	11	8	6	'to the place busat and to, sell, the ifause time, and penit, wha'
+8192	91	73	55	8617	bigram	0.0	suspect	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	91	73	55	8617	mixed	0.5	suspect	to	0	3	61	3	11	7	6	'to ans the quar when themive melfause would to be up! the overfu'
+8192	91	73	55	8617	nerva	1.0	suspect	mouof	0	2	61	2	9	5	5	'mouof thembout for all. ituleher ibly howeverything bed how the '
+8192	91	73	55	9849	bigram	0.0	what	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	91	73	55	9849	mixed	0.5	what	a	0	0	61	1	12	7	7	'a pry nalle that ed ifly) alfause would to be up! the overfuome '
+8192	91	73	55	9849	nerva	1.0	what	saider	0	4	61	2	12	8	7	"saider, and ldon you couldn's geyrbout at them, and wor the ge, "
+8192	91	73	55	11078	bigram	0.0	trees	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	91	73	55	11078	mixed	0.5	trees	in	0	4	61	2	11	10	9	'in the nor. no could gave melfause would to be up! the overfuome'
+8192	91	73	55	11078	nerva	1.0	trees	you	0	0	61	1	10	4	4	"you' very coulm foodswas aolebout in the whit to benggut bover; "
+8192	91	73	55	12312	bigram	0.0	viii	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	91	73	55	12312	mixed	0.5	viii	say	0	2	61	2	15	12	10	"say low if you, rick'm's h jebght a-lid and s and lik? i hewanke"
+8192	91	73	55	12312	nerva	1.0	viii	them	0	4	61	2	11	6	5	'them at onas le, and spece membause time, and penit, what bover;'
+8192	91	73	55	13539	bigram	0.0	tin	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	91	73	55	13539	mixed	0.5	tin	in	0	4	61	2	11	10	9	'in the nor. no could gave melfause would to be up! the overfuome'
+8192	91	73	55	13539	nerva	1.0	tin	fort	0	2	61	2	10	6	5	'fort to the aarreed to tive membause time, and penit, what bover'
+8192	91	73	55	14770	bigram	0.0	any	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	91	73	55	14770	mixed	0.5	any	a	0	0	61	1	12	7	7	'a pry nalle that ed ifly) alfause would to be up! the overfuome '
+8192	91	73	55	14770	nerva	1.0	any	them	0	4	61	2	11	6	5	'them at onas le, and spece membause time, and penit, what bover;'
+8192	91	73	16	1232	bigram	0.0	and	that	0	0	61	1	10	4	4	"that we you'blacketch-bout tigabrost chi comd goold lidust. th c"
+8192	91	73	16	1232	mixed	0.5	and	in	0	0	61	1	12	6	6	"in the overingses, un i hears. thrdown to soreen min't ge. whid "
+8192	91	73	16	1232	nerva	1.0	and	in	0	4	61	2	11	8	6	'in the place busat and to, sell, the ifause time, and penit, wha'
+8192	91	73	16	2467	bigram	0.0	ay	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+8192	91	73	16	2467	mixed	0.5	ay	so	0	0	61	1	10	6	6	'so it im about forreim.. ali; the eebropered3 and on sidexpedix '
+8192	91	73	16	2467	nerva	1.0	ay	so	0	3	61	2	11	7	6	'so it ckonces, and you dok of sehicle. more, and penit, what bov'
+8192	91	73	16	3693	bigram	0.0	about	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+8192	91	73	16	3693	mixed	0.5	about	to	0	1	61	2	10	3	3	'to the mantay no borlgout sukece thouth offare en themy thatey b'
+8192	91	73	16	3693	nerva	1.0	about	tos	0	2	61	2	12	9	8	"tos m the scan't stools, it? the cause time, and penit, what bov"
+8192	91	73	16	4926	bigram	0.0	their	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	91	73	16	4926	mixed	0.5	their	was	0	0	61	1	12	7	7	"was nore better said, there whodale, b thught on't ge. whid you."
+8192	91	73	16	4926	nerva	1.0	their	was	0	0	61	1	11	5	5	'was mon abouted to dok of sehicle. more, and penit, what bover; '
+8192	91	73	16	6159	bigram	0.0	tink	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+8192	91	73	16	6159	mixed	0.5	tink	he	0	2	61	2	13	7	6	"he wer to sdea med to gnow wentiburn the whim didn't h around, b"
+8192	91	73	16	6159	nerva	1.0	tink	she	0	1	61	2	10	6	6	'she south off their foodswas aolebout in the whit to benggut bov'
+8192	91	73	16	7388	bigram	0.0	days	she	0	1	61	2	10	5	5	'she  span ean, re and afoundsodaust ined dor the sid. then makes'
+8192	91	73	16	7388	mixed	0.5	days	that	0	1	61	2	10	5	5	'that s the wancch you couldn havigece thouth offare en themy tha'
+8192	91	73	16	7388	nerva	1.0	days	he	0	0	61	1	11	6	6	'he could abouted to dok of sehicle. more, and penit, what bover;'
+8192	91	73	16	8618	bigram	0.0	in	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+8192	91	73	16	8618	mixed	0.5	in	that	0	1	61	2	10	5	5	'that s the wancch you couldn havigece thouth offare en themy tha'
+8192	91	73	16	8618	nerva	1.0	in	she	0	1	61	2	11	9	9	'she son stay very likely: the hoack and queened to them. his bov'
+8192	91	73	16	9851	bigram	0.0	to	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+8192	91	73	16	9851	mixed	0.5	to	sae	0	0	61	1	9	2	2	'sae shatay no borlgout sukece thouth offare en themy thatey bele'
+8192	91	73	16	9851	nerva	1.0	to	them	0	0	61	1	11	5	5	'them tongay ed to dok of sehicle. more, and penit, what bover; w'
+8192	91	73	16	11077	bigram	0.0	the	clipan	0	1	61	2	9	5	5	'clipan ean, re and afoundsodaust ined dor the sid. then makestyo'
+8192	91	73	16	11077	mixed	0.5	the	theme	0	0	61	1	10	4	4	"theme stencatter foodother alodale, b thught on't ge. whid you. "
+8192	91	73	16	11077	nerva	1.0	the	fin's	0	0	61	1	10	5	5	"fin's va' mard lother thourlcried she could the who lidped along"
+8192	91	73	16	12310	bigram	0.0	chariot	a	0	0	61	1	9	2	2	'a rthing ifrecketch-bout tigabrost chi comd goold lidust. th cls'
+8192	91	73	16	12310	mixed	0.5	chariot	you't	0	3	61	2	12	9	7	"you't to the ble said, pive melfause would to be up! the overfuo"
+8192	91	73	16	12310	nerva	1.0	chariot	but	0	0	61	1	10	5	5	'but the wordan said, pive membause time, and penit, what bover; '
+8192	91	73	16	13540	bigram	0.0	somewhat	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+8192	91	73	16	13540	mixed	0.5	somewhat	you't	0	3	61	2	12	9	7	"you't to the ble said, pive melfause would to be up! the overfuo"
+8192	91	73	16	13540	nerva	1.0	somewhat	saider	0	4	61	2	12	8	7	"saider, and ldon you couldn's geyrbout at them, and wor the ge, "
+8192	91	73	16	14770	bigram	0.0	so	for	0	0	61	1	10	3	3	'for got blacketch-bout tigabrost chi comd goold lidust. th clse '
+8192	91	73	16	14770	mixed	0.5	so	for	0	0	61	1	11	7	7	"for litalile, and you gnow wentiburn the whim didn't h around, b"
+8192	91	73	16	14770	nerva	1.0	so	fory	0	3	61	2	11	8	7	'fory, and lean he you dok of sehicle. more, and penit, what bove'
+8192	91	149	55	1234	bigram	0.0	forget	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	55	1234	mixed	0.5	forget	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	55	1234	nerva	1.0	forget	a	0	0	61	1	12	5	5	'a troped siss the poard to tink of havy fuge iever, so said, ali'
+8192	91	149	55	2464	bigram	0.0	crying	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	55	2464	mixed	0.5	crying	thatinumeas	0	0	61	1	14	9	8	'thatinumeas a ne tt a ged ain now it an jue; thire he says she h'
+8192	91	149	55	2464	nerva	1.0	crying	thing	0	1	61	2	11	8	8	'thing worled a mo how! you, said and cleears off agnight. so sai'
+8192	91	149	55	3696	bigram	0.0	i	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	55	3696	mixed	0.5	i	this	0	2	61	2	11	7	7	"this amp ther pee poetted twarn't was towaoplentter as up the he"
+8192	91	149	55	3696	nerva	1.0	i	that	0	1	61	2	13	11	11	"that ther, why so: fren said i can't for suke d the graight, and"
+8192	91	149	55	4925	bigram	0.0	before	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	91	149	55	4925	mixed	0.5	before	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	55	4925	nerva	1.0	before	that	0	1	61	2	13	11	11	"that ther, why so: fren said i can't for suke d the graight, and"
+8192	91	149	55	6156	bigram	0.0	hurt	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	55	6156	mixed	0.5	hurt	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	55	6156	nerva	1.0	hurt	a	0	0	61	1	12	5	5	'a troped siss the poard to tink of havy fuge iever, so said, ali'
+8192	91	149	55	7387	bigram	0.0	dark	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	55	7387	mixed	0.5	dark	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	55	7387	nerva	1.0	dark	a	0	0	61	1	11	5	5	'a asl ornever, dotle ceam ifter it ate. thow! so the tree knowed'
+8192	91	149	55	8617	bigram	0.0	suspect	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	55	8617	mixed	0.5	suspect	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	55	8617	nerva	1.0	suspect	as	0	1	61	2	15	14	14	"as one, wh. but i don side, and him out it't's'te for a bargnell"
+8192	91	149	55	9849	bigram	0.0	what	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	91	149	55	9849	mixed	0.5	what	thaters	0	0	61	1	11	6	6	'thaters. he olem thing a maink beforro8id, hut downonth of be, i'
+8192	91	149	55	9849	nerva	1.0	what	that	0	1	61	2	12	7	7	'that anotherarm was slp. if them to rele. wase him out woot so o'
+8192	91	149	55	11078	bigram	0.0	trees	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	91	149	55	11078	mixed	0.5	trees	ans	0	0	61	1	12	7	7	'ans wher finto thate i war fleaknow it an jue; thire he says she'
+8192	91	149	55	11078	nerva	1.0	trees	tim	0	1	61	2	14	10	10	'tim? it was miss slp. if them to rele. wase him out woot so of a'
+8192	91	149	55	12312	bigram	0.0	viii	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	91	149	55	12312	mixed	0.5	viii	noth	0	0	61	1	12	8	8	'noth sparm. itent his bit. you. but was ining. the e.) she med u'
+8192	91	149	55	12312	nerva	1.0	viii	noth	0	4	61	2	12	8	6	'noth and ick any leam out foods fell it; and arright out she sel'
+8192	91	149	55	13539	bigram	0.0	tin	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	91	149	55	13539	mixed	0.5	tin	sing	0	0	61	1	11	7	7	'sing her not it sons. paink beforro8id, hut downonth of be, itim'
+8192	91	149	55	13539	nerva	1.0	tin	litting	0	0	61	1	12	10	10	'litting for that pent ice could to tell it; and arright out she '
+8192	91	149	55	14770	bigram	0.0	any	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	91	149	55	14770	mixed	0.5	any	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	55	14770	nerva	1.0	any	as	0	1	61	2	15	14	14	"as one, wh. but i don side, and him out it't's'te for a bargnell"
+8192	91	149	16	1232	bigram	0.0	and	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	91	149	16	1232	mixed	0.5	and	syou're	0	0	61	1	10	5	5	"syou're it? that ps nightnornangit out the vepill leman forn, it"
+8192	91	149	16	1232	nerva	1.0	and	the	0	0	61	1	13	8	8	'the right ick set; bif. if them to rele. wase him out woot so of'
+8192	91	149	16	2467	bigram	0.0	ay	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	91	149	16	2467	mixed	0.5	ay	and	0	0	61	1	12	6	6	'and wi not it sons. paink beforro8id, hut downonth of be, itim. '
+8192	91	149	16	2467	nerva	1.0	ay	with	0	0	61	1	13	8	8	'with, and heat k so que, garging a mound to ke, some at ise ight'
+8192	91	149	16	3693	bigram	0.0	about	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+8192	91	149	16	3693	mixed	0.5	about	a	0	2	61	2	12	4	3	'a bre mortlem asplad to orl waell his boge his hitat alook as lo'
+8192	91	149	16	3693	nerva	1.0	about	awat	0	0	61	1	14	10	10	"awat, to cre age ren said i can't for suke d the graight, and ip"
+8192	91	149	16	4926	bigram	0.0	their	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+8192	91	149	16	4926	mixed	0.5	their	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	16	4926	nerva	1.0	their	as	0	1	61	2	15	14	14	"as one, wh. but i don side, and him out it't's'te for a bargnell"
+8192	91	149	16	6159	bigram	0.0	tink	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	16	6159	mixed	0.5	tink	this	0	2	61	2	11	7	7	"this amp ther pee poetted twarn't was towaoplentter as up the he"
+8192	91	149	16	6159	nerva	1.0	tink	that	0	1	61	2	13	11	11	"that ther, why so: fren said i can't for suke d the graight, and"
+8192	91	149	16	7388	bigram	0.0	days	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	91	149	16	7388	mixed	0.5	days	thaters	0	0	61	1	11	6	6	'thaters. he olem thing a maink beforro8id, hut downonth of be, i'
+8192	91	149	16	7388	nerva	1.0	days	then	0	0	61	1	14	12	12	"then me, why so: fren said i can't for suke d the graight, and i"
+8192	91	149	16	8618	bigram	0.0	in	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	91	149	16	8618	mixed	0.5	in	sid	0	0	61	1	11	8	8	'sid thoushe miss anske about panhever has one. a tie the he says'
+8192	91	149	16	8618	nerva	1.0	in	the	0	2	61	2	14	8	7	'the weaher fen in the sip a i doed a dound one, steit; and them,'
+8192	91	149	16	9851	bigram	0.0	to	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+8192	91	149	16	9851	mixed	0.5	to	sid	0	0	61	1	11	8	8	'sid thoushe miss anske about panhever has one. a tie the he says'
+8192	91	149	16	9851	nerva	1.0	to	side	0	0	61	1	11	8	8	'side ixestried to see theen as know, it was toi huck that. igeve'
+8192	91	149	16	11077	bigram	0.0	the	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+8192	91	149	16	11077	mixed	0.5	the	t	0	0	61	1	13	9	9	't and the gled a do it ice coulding-save an sexaso wased ups hea'
+8192	91	149	16	11077	nerva	1.0	the	as	0	1	61	2	15	14	14	"as one, wh. but i don side, and him out it't's'te for a bargnell"
+8192	91	149	16	12310	bigram	0.0	chariot	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	16	12310	mixed	0.5	chariot	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	16	12310	nerva	1.0	chariot	as	0	1	61	2	15	14	14	"as one, wh. but i don side, and him out it't's'te for a bargnell"
+8192	91	149	16	13540	bigram	0.0	somewhat	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+8192	91	149	16	13540	mixed	0.5	somewhat	as	0	3	61	2	12	7	7	"as inumor legin'se theen. you. but was ining. the e.) she med up"
+8192	91	149	16	13540	nerva	1.0	somewhat	as	0	1	61	2	15	14	14	"as one, wh. but i don side, and him out it't's'te for a bargnell"
+8192	91	149	16	14770	bigram	0.0	so	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+8192	91	149	16	14770	mixed	0.5	so	time	0	0	61	1	11	7	7	'time ixed a do it ice coulding-save an sexaso wased ups hearneam'
+8192	91	149	16	14770	nerva	1.0	so	noth	0	4	61	2	12	8	6	'noth and ick any leam out foods fell it; and arright out she sel'
+8192	91	223	55	1234	bigram	0.0	forget	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	91	223	55	1234	mixed	0.5	forget	all	0	2	61	2	11	5	4	'all wordromplace ing the would not a cryslet ped plea wa the bri'
+8192	91	223	55	1234	nerva	1.0	forget	all	0	1	61	2	11	8	7	'all bocroprup to my, and pitchin there whole to se pile wasmed s'
+8192	91	223	55	2464	bigram	0.0	crying	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	91	223	55	2464	mixed	0.5	crying	that	0	2	61	2	11	5	4	'that sondromplace ing the would not a cryslet ped plea wa the br'
+8192	91	223	55	2464	nerva	1.0	crying	that	0	3	61	3	11	8	7	'that she aever, the nothing with their but the ried how parted a'
+8192	91	223	55	3696	bigram	0.0	i	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	91	223	55	3696	mixed	0.5	i	but	0	2	61	2	12	6	5	'but s abook the gun and wolit ed, juck-caust she lper, and thrun'
+8192	91	223	55	3696	nerva	1.0	i	but	0	2	61	2	15	11	11	"but i he's hin did the place an me; but ixice seld mes for see t"
+8192	91	223	55	4925	bigram	0.0	before	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	91	223	55	4925	mixed	0.5	before	on	0	1	61	2	13	11	10	"on the pace oice say' i would d. but ilove got, and if i washite"
+8192	91	223	55	4925	nerva	1.0	before	on	0	5	61	2	11	8	7	'on wordown and down in min and she reptleflvun to se pile wasmed'
+8192	91	223	55	6156	bigram	0.0	hurt	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	91	223	55	6156	mixed	0.5	hurt	all	0	2	61	2	11	5	4	'all wordromplace ing the would not a cryslet ped plea wa the bri'
+8192	91	223	55	6156	nerva	1.0	hurt	all	0	1	61	2	11	8	7	'all bocroprup to my, and pitchin there whole to se pile wasmed s'
+8192	91	223	55	7387	bigram	0.0	dark	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+8192	91	223	55	7387	mixed	0.5	dark	a	0	0	61	1	14	10	10	"a vocout? this lit ped ead up; and saixo's win how or in the bri"
+8192	91	223	55	7387	nerva	1.0	dark	a	0	1	61	2	11	8	7	'a vocroprup to my, and pitchin there whole to se pile wasmed she'
+8192	91	223	55	8617	bigram	0.0	suspect	say	0	3	61	2	14	10	8	"say throundo you min'll, and he was f', and agge all i bigon, i "
+8192	91	223	55	8617	mixed	0.5	suspect	but	0	1	61	2	10	5	5	'but anfear knowed one iten darge to til panted oi cried coulding'
+8192	91	223	55	8617	nerva	1.0	suspect	a	0	0	61	1	15	12	12	'a prk of see thats would to sak the said hear st, and if i find '
+8192	91	223	55	9849	bigram	0.0	what	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	55	9849	mixed	0.5	what	all	0	2	61	2	12	7	6	'all it book the gun and wolit ed, juck-caust she lper, and thrun'
+8192	91	223	55	9849	nerva	1.0	what	so	0	0	61	1	13	9	9	'so i se, it; she got to min his brund tice at time. whitchsed sh'
+8192	91	223	55	11078	bigram	0.0	trees	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	55	11078	mixed	0.5	trees	on	0	1	61	2	13	11	10	"on the pace oice say' i would d. but ilove got, and if i washite"
+8192	91	223	55	11078	nerva	1.0	trees	in	0	3	61	2	11	7	6	'in the pbout aove nothing said to said fore epe a however, surie'
+8192	91	223	55	12312	bigram	0.0	viii	in	0	0	61	1	11	7	6	'in the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	55	12312	mixed	0.5	viii	that	0	4	61	2	12	8	7	"that s wely'rn't nothing foran you never juck, and never, that's"
+8192	91	223	55	12312	nerva	1.0	viii	wavoubout	0	0	61	1	10	7	7	'wavoubout apter many, and pitchin there whole to se pile wasmed '
+8192	91	223	55	13539	bigram	0.0	tin	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	55	13539	mixed	0.5	tin	on	0	2	61	2	11	5	4	'on wordromplace ing the would not a cryslet ped plea wa the brig'
+8192	91	223	55	13539	nerva	1.0	tin	that	0	3	61	3	11	8	7	'that she aever, the nothing with their but the ried how parted a'
+8192	91	223	55	14770	bigram	0.0	any	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	55	14770	mixed	0.5	any	she	0	3	61	2	12	6	5	'she s abook the gun and wolit ed, juck-caust she lper, and thrun'
+8192	91	223	55	14770	nerva	1.0	any	he	0	0	61	1	12	7	7	'he mudowning a his mpeat way dy. iflo, and the place could mays '
+8192	91	223	16	1232	bigram	0.0	and	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	16	1232	mixed	0.5	and	in	0	1	61	2	13	9	8	'in the obout alare en sor time the. but ilove got, and if i wash'
+8192	91	223	16	1232	nerva	1.0	and	ins	0	1	61	2	14	12	11	'ins maire i was  around to sak the said hear st, and if i find t'
+8192	91	223	16	2467	bigram	0.0	ay	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	16	2467	mixed	0.5	ay	she	0	5	61	3	13	8	6	'she t and book the gun and wolit ed, juck-caust she lper, and th'
+8192	91	223	16	2467	nerva	1.0	ay	she	0	1	61	2	11	8	7	'she soncroprup to my, and pitchin there whole to se pile wasmed '
+8192	91	223	16	3693	bigram	0.0	about	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+8192	91	223	16	3693	mixed	0.5	about	a	0	3	61	2	12	6	5	'a readly tile way thating, and lai down sho, and the ple quer, a'
+8192	91	223	16	3693	nerva	1.0	about	a	0	5	61	2	12	7	6	'a readly ti you minud shall never. thin you min his ban she kayo'
+8192	91	223	16	4926	bigram	0.0	their	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	16	4926	mixed	0.5	their	of	0	2	61	2	12	7	6	'of it book the gun and wolit ed, juck-caust she lper, and thrunl'
+8192	91	223	16	4926	nerva	1.0	their	of	0	1	61	2	11	8	7	'of bocroprup to my, and pitchin there whole to se pile wasmed sh'
+8192	91	223	16	6159	bigram	0.0	tink	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	91	223	16	6159	mixed	0.5	tink	but	0	2	61	2	12	6	5	'but s abook the gun and wolit ed, juck-caust she lper, and thrun'
+8192	91	223	16	6159	nerva	1.0	tink	but	0	2	61	2	15	11	11	"but i he's hin did the place an me; but ixice seld mes for see t"
+8192	91	223	16	7388	bigram	0.0	days	it	0	3	61	2	14	10	8	"it thendropo you min'll, and he was f', and agge all i bigon, i "
+8192	91	223	16	7388	mixed	0.5	days	she	0	3	61	2	12	6	5	'she s abook the gun and wolit ed, juck-caust she lper, and thrun'
+8192	91	223	16	7388	nerva	1.0	days	she	0	0	61	1	10	7	7	'she conbout apter many, and pitchin there whole to se pile wasme'
+8192	91	223	16	8618	bigram	0.0	in	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	16	8618	mixed	0.5	in	but	0	5	61	2	13	10	8	"but n'down the his  harked  his ishen she h just she lper, and t"
+8192	91	223	16	8618	nerva	1.0	in	but	0	5	61	2	12	7	6	'but iondly ti you minud shall never. thin you min his ban she ka'
+8192	91	223	16	9851	bigram	0.0	to	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+8192	91	223	16	9851	mixed	0.5	to	he	0	3	61	2	12	6	5	'he wendly tile way thating, and lai down sho, and the ple quer, '
+8192	91	223	16	9851	nerva	1.0	to	when	0	0	61	1	10	5	5	'when if ofer und litened on you, bettturight he longrasb foron a'
+8192	91	223	16	11077	bigram	0.0	the	that	0	0	61	1	11	8	7	'that we bout tireideased of mome. but igge all i bigon, i taster'
+8192	91	223	16	11077	mixed	0.5	the	a	0	3	61	2	12	6	5	'a readly tile way thating, and lai down sho, and the ple quer, a'
+8192	91	223	16	11077	nerva	1.0	the	you	0	0	61	1	12	8	8	"you' ether should the place an me; but ixice seld mes for see th"
+8192	91	223	16	12310	bigram	0.0	chariot	she	0	3	61	2	13	9	8	"she  whadropo you min'll, and he was f', and agge all i bigon, i"
+8192	91	223	16	12310	mixed	0.5	chariot	in	0	1	61	2	13	9	8	'in the obout alare en sor time the. but ilove got, and if i wash'
+8192	91	223	16	12310	nerva	1.0	chariot	in	0	3	61	2	11	7	6	'in the pbout aove nothing said to said fore epe a however, surie'
+8192	91	223	16	13540	bigram	0.0	somewhat	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+8192	91	223	16	13540	mixed	0.5	somewhat	all	0	2	61	2	12	7	6	'all it book the gun and wolit ed, juck-caust she lper, and thrun'
+8192	91	223	16	13540	nerva	1.0	somewhat	he	0	2	61	2	13	10	9	"he looks on's all ins menth of them a crve, and and round, downe"
+8192	91	223	16	14770	bigram	0.0	so	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+8192	91	223	16	14770	mixed	0.5	so	p	0	2	61	2	11	5	4	'p thandromplace ing the would not a cryslet ped plea wa the brig'
+8192	91	223	16	14770	nerva	1.0	so	portdly	0	6	61	2	11	8	6	'portdly about and ss and she reptleflvun to se pile wasmed she l'
+10240	17	73	55	1234	bigram	0.0	forget	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	17	73	55	1234	mixed	0.5	forget	they	0	2	61	2	11	7	6	"they n and sdidn't seouspropplfalast stilled and you ke gold of "
+10240	17	73	55	1234	nerva	1.0	forget	they	0	1	61	2	12	9	9	"they of done it a got'r halfrmack bed tom his meady seadyes, wis"
+10240	17	73	55	2464	bigram	0.0	crying	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	17	73	55	2464	mixed	0.5	crying	the	0	0	61	1	10	5	5	'the0 hime better a likely: therecle: hundway i dol at bover, wou'
+10240	17	73	55	2464	nerva	1.0	crying	they	0	0	61	1	13	8	8	"they  i sween foot hi he dsoecite sof ors in and thenought'd mi "
+10240	17	73	55	3696	bigram	0.0	i	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+10240	17	73	55	3696	mixed	0.5	i	so	0	0	61	1	13	10	10	"so it you'd a going druragildale se goo to me uptt timey, and ir"
+10240	17	73	55	3696	nerva	1.0	i	so	0	0	61	1	10	4	4	'so i thgote, and lad id tilem keccher nobe it trogperenccanold g'
+10240	17	73	55	4925	bigram	0.0	before	wher	0	1	61	2	9	5	5	'wher; fordidto said: ear lodaust ined dor the sid. then makestyo'
+10240	17	73	55	4925	mixed	0.5	before	that	0	5	61	3	11	7	5	'that we like, and sa, and on. ropplfalast stilled and you ke gol'
+10240	17	73	55	4925	nerva	1.0	before	that	0	1	61	2	10	5	5	'that y the rancanst all headly; therecat? and sies to mentyer he'
+10240	17	73	55	6156	bigram	0.0	hurt	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	17	73	55	6156	mixed	0.5	hurt	they	0	2	61	2	11	7	6	"they n and sdidn't seouspropplfalast stilled and you ke gold of "
+10240	17	73	55	6156	nerva	1.0	hurt	they	0	1	61	2	12	9	9	"they of done it a got'r halfrmack bed tom his meady seadyes, wis"
+10240	17	73	55	7387	bigram	0.0	dark	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	17	73	55	7387	mixed	0.5	dark	and	0	2	61	2	13	9	8	'and the l, and quch wait to g of thournale, saidn to me uptt tim'
+10240	17	73	55	7387	nerva	1.0	dark	and	0	2	61	2	10	5	5	'and the ill scor say goodly; therecat? and sies to mentyer helin'
+10240	17	73	55	8617	bigram	0.0	suspect	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	17	73	55	8617	mixed	0.5	suspect	to	0	3	61	3	12	6	5	'to the king the bould ity ke hamy, about thesenm to me uptt time'
+10240	17	73	55	8617	nerva	1.0	suspect	to	0	1	61	2	11	7	7	"to the glaseed a got'r halfrmack bed tom his meady seadyes, wish"
+10240	17	73	55	9849	bigram	0.0	what	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	17	73	55	9849	mixed	0.5	what	was	0	0	61	1	10	5	5	'was mend better a likely: therecle: hundway i dol at bover, woul'
+10240	17	73	55	9849	nerva	1.0	what	frying	0	1	61	2	9	5	5	'frying about no bargely; sifack bed tom his meady seadyes, wishi'
+10240	17	73	55	11078	bigram	0.0	trees	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	17	73	55	11078	mixed	0.5	trees	in	0	0	61	1	12	7	7	'in want weense, you g of thournale, saidn to me uptt timey, and '
+10240	17	73	55	11078	nerva	1.0	trees	was	0	0	61	1	10	4	4	'was king scor say goodly; therecat? and sies to mentyer heling. '
+10240	17	73	55	12312	bigram	0.0	viii	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	17	73	55	12312	mixed	0.5	viii	a	0	1	61	2	13	7	6	'a pred quch wait to g of thournale, saidn to me uptt timey, and '
+10240	17	73	55	12312	nerva	1.0	viii	saand	0	1	61	2	13	8	8	"saand of heen foot hi he dsoecite sof ors in and thenought'd mi "
+10240	17	73	55	13539	bigram	0.0	tin	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	17	73	55	13539	mixed	0.5	tin	in	0	0	61	1	12	7	7	'in want weense, you g of thournale, saidn to me uptt timey, and '
+10240	17	73	55	13539	nerva	1.0	tin	was	0	0	61	1	10	4	4	'was king scor say goodly; therecat? and sies to mentyer heling. '
+10240	17	73	55	14770	bigram	0.0	any	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	17	73	55	14770	mixed	0.5	any	was	0	0	61	1	10	5	5	'was mend better a likely: therecle: hundway i dol at bover, woul'
+10240	17	73	55	14770	nerva	1.0	any	you'd	0	0	61	1	10	3	3	"you'd hatdle seoming, aung aldaster?. itom his tion withn; but't"
+10240	17	73	16	1232	bigram	0.0	and	that	0	0	61	1	10	4	4	"that we you'blacketch-bout tigabrost chi comd goold lidust. th c"
+10240	17	73	16	1232	mixed	0.5	and	soon	0	0	61	1	12	7	7	'soon as weense, you g of thournale, saidn to me uptt timey, and '
+10240	17	73	16	1232	nerva	1.0	and	a	0	1	61	2	10	6	6	'a poor about no bargely; sifack bed tom his meady seadyes, wishi'
+10240	17	73	16	2467	bigram	0.0	ay	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+10240	17	73	16	2467	mixed	0.5	ay	so	0	0	61	1	13	10	10	"so it you'd a going druragildale se goo to me uptt timey, and ir"
+10240	17	73	16	2467	nerva	1.0	ay	who	0	0	61	1	12	7	7	"who? whyeen foot hi he dsoecite sof ors in and thenought'd mi di"
+10240	17	73	16	3693	bigram	0.0	about	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	17	73	16	3693	mixed	0.5	about	to	0	0	61	1	10	5	5	'to werings better a likely: therecle: hundway i dol at bover, wo'
+10240	17	73	16	3693	nerva	1.0	about	me	0	0	61	1	10	4	4	'me would barch forts it!innecartany dim to mentyer heling. yume '
+10240	17	73	16	4926	bigram	0.0	their	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	17	73	16	4926	mixed	0.5	their	you	0	0	61	1	10	4	4	"you' gotall of a goodly: therecle: hundway i dol at bover, would"
+10240	17	73	16	4926	nerva	1.0	their	they	0	0	61	1	10	4	4	"they you wouldn't seoming, aung aldaster?. itom his tion withn; "
+10240	17	73	16	6159	bigram	0.0	tink	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+10240	17	73	16	6159	mixed	0.5	tink	so	0	0	61	1	13	10	10	"so it you'd a going druragildale se goo to me uptt timey, and ir"
+10240	17	73	16	6159	nerva	1.0	tink	so	0	1	61	2	13	8	8	"so i as quite away, auni gecite sof ors in and thenought'd mi di"
+10240	17	73	16	7388	bigram	0.0	days	she	0	1	61	2	10	5	5	'she  span ean, re and afoundsodaust ined dor the sid. then makes'
+10240	17	73	16	7388	mixed	0.5	days	in	0	1	61	2	11	6	6	'in the ment better a likely: therecle: hundway i dol at bover, w'
+10240	17	73	16	7388	nerva	1.0	days	plaughencan	0	3	61	2	10	6	5	"plaughencan and. i hyknow, the fecite sof ors in and thenought'd"
+10240	17	73	16	8618	bigram	0.0	in	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+10240	17	73	16	8618	mixed	0.5	in	whyer	0	1	61	2	11	7	7	'whyer to the better a likely: therecle: hundway i dol at bover, '
+10240	17	73	16	8618	nerva	1.0	in	who	0	0	61	1	12	7	7	"who? whyeen foot hi he dsoecite sof ors in and thenought'd mi di"
+10240	17	73	16	9851	bigram	0.0	to	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	17	73	16	9851	mixed	0.5	to	was	0	0	61	1	10	5	5	'was mend better a likely: therecle: hundway i dol at bover, woul'
+10240	17	73	16	9851	nerva	1.0	to	waing	0	0	61	1	11	6	6	'waing as pall of that en gwas mmmecat? and sies to mentyer helin'
+10240	17	73	16	11077	bigram	0.0	the	clipan	0	1	61	2	9	5	5	'clipan ean, re and afoundsodaust ined dor the sid. then makestyo'
+10240	17	73	16	11077	mixed	0.5	the	was	0	0	61	1	10	5	5	'was mend better a likely: therecle: hundway i dol at bover, woul'
+10240	17	73	16	11077	nerva	1.0	the	psull	0	1	61	2	11	6	6	'psull and bar they lams of the eldaster?. itom his tion withn; b'
+10240	17	73	16	12310	bigram	0.0	chariot	a	0	0	61	1	9	2	2	'a rthing ifrecketch-bout tigabrost chi comd goold lidust. th cls'
+10240	17	73	16	12310	mixed	0.5	chariot	fin	0	0	61	1	12	7	7	'fin as weense, you g of thournale, saidn to me uptt timey, and i'
+10240	17	73	16	12310	nerva	1.0	chariot	fouin	0	2	61	2	11	5	4	'fouin the beat lippive mishele, said the sut you ke nobost agon.'
+10240	17	73	16	13540	bigram	0.0	somewhat	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	17	73	16	13540	mixed	0.5	somewhat	was	0	0	61	1	10	5	5	'was mend better a likely: therecle: hundway i dol at bover, woul'
+10240	17	73	16	13540	nerva	1.0	somewhat	frying	0	1	61	2	9	5	5	'frying about no bargely; sifack bed tom his meady seadyes, wishi'
+10240	17	73	16	14770	bigram	0.0	so	for	0	0	61	1	10	3	3	'for got blacketch-bout tigabrost chi comd goold lidust. th clse '
+10240	17	73	16	14770	mixed	0.5	so	theeam	0	1	61	2	11	7	7	'theeam to the better a likely: therecle: hundway i dol at bover,'
+10240	17	73	16	14770	nerva	1.0	so	cany	0	0	61	1	13	10	10	"cany ite by lay said was agadcle? my just in't do ordull; the si"
+10240	17	149	55	1234	bigram	0.0	forget	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	55	1234	mixed	0.5	forget	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	55	1234	nerva	1.0	forget	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	55	2464	bigram	0.0	crying	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	55	2464	mixed	0.5	crying	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	55	2464	nerva	1.0	crying	thing	0	2	61	2	11	8	7	'thing the boat into the mokets bey. she was, and whinnerssem to '
+10240	17	149	55	3696	bigram	0.0	i	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	55	3696	mixed	0.5	i	tried	0	3	61	2	12	9	9	'tried, with i saws mo yourid, sawithout the tid f there a going '
+10240	17	149	55	3696	nerva	1.0	i	no	0	0	61	1	13	10	10	"no hut didn't de milef, and lookere this mand; then las to pry p"
+10240	17	149	55	4925	bigram	0.0	before	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	17	149	55	4925	mixed	0.5	before	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	55	4925	nerva	1.0	before	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	55	6156	bigram	0.0	hurt	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	55	6156	mixed	0.5	hurt	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	55	6156	nerva	1.0	hurt	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	55	7387	bigram	0.0	dark	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	55	7387	mixed	0.5	dark	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	55	7387	nerva	1.0	dark	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	55	8617	bigram	0.0	suspect	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	55	8617	mixed	0.5	suspect	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	55	8617	nerva	1.0	suspect	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	55	9849	bigram	0.0	what	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	17	149	55	9849	mixed	0.5	what	tup	0	1	61	2	12	8	8	"tup sid gotraf stile bow. and a curred hero, this hidn't ss, and"
+10240	17	149	55	9849	nerva	1.0	what	unk	0	0	61	1	12	6	6	'unk over srips soati dill. pros to key riough fill of as iree la'
+10240	17	149	55	11078	bigram	0.0	trees	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	17	149	55	11078	mixed	0.5	trees	the	0	4	61	2	13	9	8	"the went'll this hanol fall. and a curred hero, this hidn't ss, "
+10240	17	149	55	11078	nerva	1.0	trees	got	0	2	61	2	12	5	4	"got twent's fwint all orm and mun on, and onrye, sto-tooking; bu"
+10240	17	149	55	12312	bigram	0.0	viii	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	17	149	55	12312	mixed	0.5	viii	gotye	0	2	61	2	13	9	8	"gotye not it ps olardn't don. but was comexe. lemor say, but i c"
+10240	17	149	55	12312	nerva	1.0	viii	xigled	0	0	61	1	11	6	6	'xigled; but i dwritigh inne thir sinid f. unded they muse he ees'
+10240	17	149	55	13539	bigram	0.0	tin	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	17	149	55	13539	mixed	0.5	tin	the	0	4	61	2	13	9	8	"the went'll this hanol fall. and a curred hero, this hidn't ss, "
+10240	17	149	55	13539	nerva	1.0	tin	shark	0	0	61	1	11	8	8	"shark uptlemon as she couldn't bright to dakne here pun towar th"
+10240	17	149	55	14770	bigram	0.0	any	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	17	149	55	14770	mixed	0.5	any	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	55	14770	nerva	1.0	any	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	16	1232	bigram	0.0	and	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	17	149	16	1232	mixed	0.5	and	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	16	1232	nerva	1.0	and	a	0	0	61	1	13	7	7	'a s. over srips soati dill. pros to key riough fill of as iree l'
+10240	17	149	16	2467	bigram	0.0	ay	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	17	149	16	2467	mixed	0.5	ay	shatw	0	0	61	1	11	8	8	'shatw. why he looking, that did as hearly and whers thin wayway '
+10240	17	149	16	2467	nerva	1.0	ay	the	0	0	61	1	13	10	10	"the void no here n'se form to. bile urreds; a sicker, and say, b"
+10240	17	149	16	3693	bigram	0.0	about	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+10240	17	149	16	3693	mixed	0.5	about	tim	0	1	61	2	11	7	7	'tim, the kes; but i drysees fanefor had of ohentout she say, but'
+10240	17	149	16	3693	nerva	1.0	about	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	16	4926	bigram	0.0	their	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+10240	17	149	16	4926	mixed	0.5	their	reck	0	0	61	1	13	9	9	"reck! the wo you t'srees fanefor had of ohentout she say, but i "
+10240	17	149	16	4926	nerva	1.0	their	up	0	0	61	1	12	7	7	'up age to sunder, with likant, i had yous! agay many pe was just'
+10240	17	149	16	6159	bigram	0.0	tink	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	16	6159	mixed	0.5	tink	tried	0	3	61	2	12	9	9	'tried, with i saws mo yourid, sawithout the tid f there a going '
+10240	17	149	16	6159	nerva	1.0	tink	no	0	0	61	1	13	10	10	"no hut didn't de milef, and lookere this mand; then las to pry p"
+10240	17	149	16	7388	bigram	0.0	days	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	17	149	16	7388	mixed	0.5	days	tlaum	0	0	61	1	11	8	8	'tlaum. why he looking, that did as hearly and whers thin wayway '
+10240	17	149	16	7388	nerva	1.0	days	laugh	0	0	61	1	10	6	6	"laugh, whole, saer laded; they it's pisherts clas to pry pleagla"
+10240	17	149	16	8618	bigram	0.0	in	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	17	149	16	8618	mixed	0.5	in	shatw	0	0	61	1	11	8	8	'shatw. why he looking, that did as hearly and whers thin wayway '
+10240	17	149	16	8618	nerva	1.0	in	sidouse	0	0	61	1	11	6	6	'sidouse up. plenpoati dill. pros to key riough fill of as iree l'
+10240	17	149	16	9851	bigram	0.0	to	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	17	149	16	9851	mixed	0.5	to	that	0	0	61	1	12	8	8	"that sid gotraf stile bow. and a curred hero, this hidn't ss, an"
+10240	17	149	16	9851	nerva	1.0	to	as	0	1	61	2	13	9	9	"as wryes? she get anyesoll. do wales in. any's all his wano on s"
+10240	17	149	16	11077	bigram	0.0	the	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	17	149	16	11077	mixed	0.5	the	tcherni	0	0	61	1	16	10	8	"tcherni save ay i's a juse of a cear the sie fe h's himse, well,"
+10240	17	149	16	11077	nerva	1.0	the	these	0	1	61	2	14	11	11	'these id ite it quem said i di wait r did f looking, and ch wint'
+10240	17	149	16	12310	bigram	0.0	chariot	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	16	12310	mixed	0.5	chariot	no	0	1	61	2	10	4	4	'no hintarnever insy waleag to usere or hin king raigh f3. alicin'
+10240	17	149	16	12310	nerva	1.0	chariot	likguine	0	2	61	2	11	6	5	'likguine to went. all orm and mun on, and onrye, sto-tooking; bu'
+10240	17	149	16	13540	bigram	0.0	somewhat	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	17	149	16	13540	mixed	0.5	somewhat	as	0	3	61	2	12	8	7	'as wni you; but i drysees fanefor had of ohentout she say, but i'
+10240	17	149	16	13540	nerva	1.0	somewhat	tupy	0	2	61	2	12	5	4	"tupy twent's fwint all orm and mun on, and onrye, sto-tooking; b"
+10240	17	149	16	14770	bigram	0.0	so	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	17	149	16	14770	mixed	0.5	so	seatt	0	2	61	2	12	9	8	"seatt, so the good olardn't don. but was comexe. lemor say, but "
+10240	17	149	16	14770	nerva	1.0	so	the	0	0	61	1	12	7	7	'the time, so slemer, with likant, i had yous! agay many pe was j'
+10240	17	223	55	1234	bigram	0.0	forget	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	17	223	55	1234	mixed	0.5	forget	all	0	2	61	2	13	10	9	'all h, and book herses , to m as laft now, sh, is woulds and rie'
+10240	17	223	55	1234	nerva	1.0	forget	a	0	0	61	1	12	7	6	'a prdly: away inyess in was a cagge the mantsonly seent on a dow'
+10240	17	223	55	2464	bigram	0.0	crying	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	17	223	55	2464	mixed	0.5	crying	all	0	0	61	1	13	9	9	'all howdly! a mant quen, and said e armeith me no till of the bl'
+10240	17	223	55	2464	nerva	1.0	crying	all	0	2	61	2	12	9	8	"all his bout? the lins with down a lone the hureckon't hoought a"
+10240	17	223	55	3696	bigram	0.0	i	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	17	223	55	3696	mixed	0.5	i	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	55	3696	nerva	1.0	i	prancout	0	1	61	2	14	9	8	"prancout oi sa'd s can't good it olf she stand meen plfter it pl"
+10240	17	223	55	4925	bigram	0.0	before	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	17	223	55	4925	mixed	0.5	before	it	0	0	61	1	14	9	9	'it ardly! a mant quen, and said e armeith me no till of the ble '
+10240	17	223	55	4925	nerva	1.0	before	it'si	0	0	61	1	10	3	3	"it'si halfter didim, and anow you. sleldge the mantsonly seent o"
+10240	17	223	55	6156	bigram	0.0	hurt	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	17	223	55	6156	mixed	0.5	hurt	all	0	2	61	2	13	10	9	'all h, and book herses , to m as laft now, sh, is woulds and rie'
+10240	17	223	55	6156	nerva	1.0	hurt	a	0	0	61	1	12	7	6	'a prdly: away inyess in was a cagge the mantsonly seent on a dow'
+10240	17	223	55	7387	bigram	0.0	dark	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+10240	17	223	55	7387	mixed	0.5	dark	all	0	0	61	1	13	9	9	'all howdly! a mant quen, and said e armeith me no till of the bl'
+10240	17	223	55	7387	nerva	1.0	dark	all	0	2	61	2	12	9	8	"all his bout? the lins with down a lone the hureckon't hoought a"
+10240	17	223	55	8617	bigram	0.0	suspect	say	0	3	61	2	14	10	8	"say throundo you min'll, and he was f', and agge all i bigon, i "
+10240	17	223	55	8617	mixed	0.5	suspect	they	0	0	61	1	12	8	8	'they nather, the edant quen, and said e armeith me no till of th'
+10240	17	223	55	8617	nerva	1.0	suspect	they	0	3	61	2	12	5	5	'they gogros un ino fen mid, saidly. le, said alicely seent on a '
+10240	17	223	55	9849	bigram	0.0	what	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	55	9849	mixed	0.5	what	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	55	9849	nerva	1.0	what	that	0	0	61	1	11	6	6	"that pucross. i bettered up to peen he caighty on't hoought angi"
+10240	17	223	55	11078	bigram	0.0	trees	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	55	11078	mixed	0.5	trees	on	0	2	61	2	13	9	8	'on it bout-down down shat you cring ploge a hand med for the ble'
+10240	17	223	55	11078	nerva	1.0	trees	of	0	0	61	1	10	7	7	'of houb it? watching-would seem so, sick down beclearvey plaugh '
+10240	17	223	55	12312	bigram	0.0	viii	in	0	0	61	1	11	7	6	'in the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	55	12312	mixed	0.5	viii	that	0	3	61	2	13	9	8	'that we bout-down down shat you cring ploge a hand med for the b'
+10240	17	223	55	12312	nerva	1.0	viii	so	0	0	61	1	12	7	6	"so: he's kick, enough mench oat sketo me selfing's lfter it plas"
+10240	17	223	55	13539	bigram	0.0	tin	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	55	13539	mixed	0.5	tin	on	0	0	61	1	13	9	9	'on wondly! a mant quen, and said e armeith me no till of the ble'
+10240	17	223	55	13539	nerva	1.0	tin	of	0	0	61	1	10	7	7	'of houb it? watching-would seem so, sick down beclearvey plaugh '
+10240	17	223	55	14770	bigram	0.0	any	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	55	14770	mixed	0.5	any	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	55	14770	nerva	1.0	any	in	0	0	61	1	11	5	5	"in staout kick, enough mench oat sketo me selfing's lfter it pla"
+10240	17	223	16	1232	bigram	0.0	and	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	16	1232	mixed	0.5	and	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	16	1232	nerva	1.0	and	in	0	2	61	2	13	5	4	'in the mawas al foor. buteat cause ipe a stese fere a glas and r'
+10240	17	223	16	2467	bigram	0.0	ay	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	16	2467	mixed	0.5	ay	she	0	0	61	1	14	10	10	'she  to ely! a mant quen, and said e armeith me no till of the b'
+10240	17	223	16	2467	nerva	1.0	ay	all	0	2	61	2	12	9	8	"all his bout? the lins with down a lone the hureckon't hoought a"
+10240	17	223	16	3693	bigram	0.0	about	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+10240	17	223	16	3693	mixed	0.5	about	a	0	0	61	1	14	9	9	'a prdly! a mant quen, and said e armeith me no till of the ble w'
+10240	17	223	16	3693	nerva	1.0	about	wait	0	0	61	1	11	6	6	'wait taire fles wand of his buripske the nory, said alice? say i'
+10240	17	223	16	4926	bigram	0.0	their	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	16	4926	mixed	0.5	their	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	16	4926	nerva	1.0	their	put	0	2	61	2	11	8	7	"put bout? the lins with down a lone the hureckon't hoought angit"
+10240	17	223	16	6159	bigram	0.0	tink	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	17	223	16	6159	mixed	0.5	tink	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	16	6159	nerva	1.0	tink	but	0	0	61	1	12	6	6	"but she booking. so they lipt hair oat sketo me selfing's lfter "
+10240	17	223	16	7388	bigram	0.0	days	it	0	3	61	2	14	10	8	"it thendropo you min'll, and he was f', and agge all i bigon, i "
+10240	17	223	16	7388	mixed	0.5	days	it	0	0	61	1	14	9	9	'it ardly! a mant quen, and said e armeith me no till of the ble '
+10240	17	223	16	7388	nerva	1.0	days	it'si	0	0	61	1	10	3	3	"it'si halfter didim, and anow you. sleldge the mantsonly seent o"
+10240	17	223	16	8618	bigram	0.0	in	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	16	8618	mixed	0.5	in	she	0	0	61	1	14	10	10	'she  to ely! a mant quen, and said e armeith me no till of the b'
+10240	17	223	16	8618	nerva	1.0	in	all	0	2	61	2	12	9	8	"all his bout? the lins with down a lone the hureckon't hoought a"
+10240	17	223	16	9851	bigram	0.0	to	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	17	223	16	9851	mixed	0.5	to	all	0	0	61	1	13	9	9	'all howdly! a mant quen, and said e armeith me no till of the bl'
+10240	17	223	16	9851	nerva	1.0	to	that	0	0	61	1	11	6	6	"that suc it; thite the mand of you know kireckon't hoought angit"
+10240	17	223	16	11077	bigram	0.0	the	that	0	0	61	1	11	8	7	'that we bout tireideased of mome. but igge all i bigon, i taster'
+10240	17	223	16	11077	mixed	0.5	the	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	16	11077	nerva	1.0	the	it	0	0	61	1	12	6	6	'it agaown. noing the him to cgood it olf she stand meen plfter i'
+10240	17	223	16	12310	bigram	0.0	chariot	she	0	3	61	2	13	9	8	"she  whadropo you min'll, and he was f', and agge all i bigon, i"
+10240	17	223	16	12310	mixed	0.5	chariot	that	0	3	61	2	13	9	8	'that se bout-down down shat you cring ploge a hand med for the b'
+10240	17	223	16	12310	nerva	1.0	chariot	he	0	0	61	1	11	5	5	'he pencropoat all his oliped here aifme as mor jusen scome of hi'
+10240	17	223	16	13540	bigram	0.0	somewhat	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	17	223	16	13540	mixed	0.5	somewhat	in	0	2	61	2	14	9	7	'in the mave mi was int im withirs a cloge a hand med for the ble'
+10240	17	223	16	13540	nerva	1.0	somewhat	that	0	0	61	1	11	6	6	"that pucross. i bettered up to peen he caighty on't hoought angi"
+10240	17	223	16	14770	bigram	0.0	so	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	17	223	16	14770	mixed	0.5	so	putave	0	0	61	1	13	8	7	'putave mi was int im withirs a cloge a hand med for the ble what'
+10240	17	223	16	14770	nerva	1.0	so	in	0	2	61	2	13	5	4	'in the mawas al foor. buteat cause ipe a stese fere a glas and r'
+10240	37	73	55	1234	bigram	0.0	forget	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	37	73	55	1234	mixed	0.5	forget	and	0	4	61	2	11	6	5	'and the mantainto you meece  neece the wood to me seel thates, a'
+10240	37	73	55	1234	nerva	1.0	forget	to	0	0	61	1	12	8	7	'to be: he to pettersive mohubout s, while s hall just bost tull.'
+10240	37	73	55	2464	bigram	0.0	crying	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	37	73	55	2464	mixed	0.5	crying	they	0	0	61	1	10	7	7	"they sing the better forsm's ggifale; and walen to bed hutandywa"
+10240	37	73	55	2464	nerva	1.0	crying	they	0	2	61	2	12	8	7	"they in't ween you, and  fadly abodcseos, i can't itry time. you"
+10240	37	73	55	3696	bigram	0.0	i	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+10240	37	73	55	3696	mixed	0.5	i	so	0	0	61	1	13	8	8	"so it haweing all fof se's ilkece the wood to me seel thates, an"
+10240	37	73	55	3696	nerva	1.0	i	so	0	0	61	1	13	6	6	'so it id hh, for all ctair, the gabe ame steen be notrough just '
+10240	37	73	55	4925	bigram	0.0	before	wher	0	1	61	2	9	5	5	'wher; fordidto said: ear lodaust ined dor the sid. then makestyo'
+10240	37	73	55	4925	mixed	0.5	before	soon	0	1	61	2	11	7	6	"soon as indidn't set ifly): thrd that sin't beating fake omeving"
+10240	37	73	55	4925	nerva	1.0	before	soon	0	1	61	2	11	7	7	"soon the wween you, and  fadly abodcseos, i can't itry time. you"
+10240	37	73	55	6156	bigram	0.0	hurt	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	37	73	55	6156	mixed	0.5	hurt	and	0	4	61	2	11	6	5	'and the mantainto you meece  neece the wood to me seel thates, a'
+10240	37	73	55	6156	nerva	1.0	hurt	to	0	0	61	1	12	8	7	'to be: he to pettersive mohubout s, while s hall just bost tull.'
+10240	37	73	55	7387	bigram	0.0	dark	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	37	73	55	7387	mixed	0.5	dark	and	0	4	61	2	11	6	5	'and the mantainto you meece  neece the wood to me seel thates, a'
+10240	37	73	55	7387	nerva	1.0	dark	they	0	0	61	1	13	9	8	'they you se aine the andi ham jubout s, while s hall just bost t'
+10240	37	73	55	8617	bigram	0.0	suspect	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	37	73	55	8617	mixed	0.5	suspect	to	0	0	61	1	9	1	1	'to wand ween waim cuece 9; secle, they dy ort ity, himevantuzpri'
+10240	37	73	55	8617	nerva	1.0	suspect	to	0	3	61	3	13	11	9	"to her to hdead you to the droniffast thing to . don't do off, w"
+10240	37	73	55	9849	bigram	0.0	what	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	37	73	55	9849	mixed	0.5	what	say	0	0	61	1	10	7	7	"say sing the better forsm's ggifale; and walen to bed hutandywar"
+10240	37	73	55	9849	nerva	1.0	what	can't	0	2	61	2	11	8	7	"can't wandedn't nothing out! thinecle end of times ckso off, whi"
+10240	37	73	55	11078	bigram	0.0	trees	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	37	73	55	11078	mixed	0.5	trees	she	0	3	61	2	11	5	5	'she wan stainto you meece  neece the wood to me seel thates, and'
+10240	37	73	55	11078	nerva	1.0	trees	dlem	0	4	61	2	16	12	9	'dlem to hble up, and up g it? i gagot to day, and in a lum baf d'
+10240	37	73	55	12312	bigram	0.0	viii	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	37	73	55	12312	mixed	0.5	viii	was	0	0	61	1	8	2	2	'was san een wasteagely tildaeter the whow dead hutandywarsint. w'
+10240	37	73	55	12312	nerva	1.0	viii	wait	0	0	61	1	13	10	10	"wait tin didn't see five mplkee the town. bend hamy as bogot a t"
+10240	37	73	55	13539	bigram	0.0	tin	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	37	73	55	13539	mixed	0.5	tin	she	0	3	61	2	11	5	5	'she wan stainto you meece  neece the wood to me seel thates, and'
+10240	37	73	55	13539	nerva	1.0	tin	can't	0	2	61	2	11	8	7	"can't wandedn't nothing out! thinecle end of times ckso off, whi"
+10240	37	73	55	14770	bigram	0.0	any	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	37	73	55	14770	mixed	0.5	any	you'san	0	1	61	2	12	5	5	"you'san'cat he sa ansive moidais'she bomen i doke omeving? the s"
+10240	37	73	55	14770	nerva	1.0	any	and	0	7	61	3	12	7	5	'and all the teac, and sayy juse the flkee the town. bend hamy as'
+10240	37	73	16	1232	bigram	0.0	and	that	0	0	61	1	10	4	4	"that we you'blacketch-bout tigabrost chi comd goold lidust. th c"
+10240	37	73	16	1232	mixed	0.5	and	you'san	0	1	61	2	12	5	5	"you'san'cat he sa ansive moidais'she bomen i doke omeving? the s"
+10240	37	73	16	1232	nerva	1.0	and	didn't	0	1	61	2	12	8	7	"didn't gotdle up my mbout-cadbout s, while s hall just bost tull"
+10240	37	73	16	2467	bigram	0.0	ay	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+10240	37	73	16	2467	mixed	0.5	ay	soon	0	1	61	2	11	7	6	"soon as indidn't set ifly): thrd that sin't beating fake omeving"
+10240	37	73	16	2467	nerva	1.0	ay	who	0	1	61	2	12	8	7	'who as onathe the andi ham jubout s, while s hall just bost tull'
+10240	37	73	16	3693	bigram	0.0	about	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	37	73	16	3693	mixed	0.5	about	cand	0	0	61	1	13	8	8	"cand of heing all fof se's ilkece the wood to me seel thates, an"
+10240	37	73	16	3693	nerva	1.0	about	say	0	0	61	1	13	10	9	"say an ob, for so they've mohubout s, while s hall just bost tul"
+10240	37	73	16	4926	bigram	0.0	their	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	37	73	16	4926	mixed	0.5	their	was	0	0	61	1	10	7	7	"was rid the better forsm's ggifale; and walen to bed hutandywars"
+10240	37	73	16	4926	nerva	1.0	their	you's	0	3	61	2	12	9	8	"you's, and seen you, and  fadly abodcseos, i can't itry time. yo"
+10240	37	73	16	6159	bigram	0.0	tink	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+10240	37	73	16	6159	mixed	0.5	tink	so	0	0	61	1	13	8	8	"so it haweing all fof se's ilkece the wood to me seel thates, an"
+10240	37	73	16	6159	nerva	1.0	tink	so	0	0	61	1	13	6	6	'so it id hh, for all ctair, the gabe ame steen be notrough just '
+10240	37	73	16	7388	bigram	0.0	days	she	0	1	61	2	10	5	5	'she  span ean, re and afoundsodaust ined dor the sid. then makes'
+10240	37	73	16	7388	mixed	0.5	days	he	0	0	61	1	10	6	6	"he wen it better forsm's ggifale; and walen to bed hutandywarsin"
+10240	37	73	16	7388	nerva	1.0	days	wait	0	0	61	1	13	10	10	"wait tin didn't see five mplkee the town. bend hamy as bogot a t"
+10240	37	73	16	8618	bigram	0.0	in	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+10240	37	73	16	8618	mixed	0.5	in	soon	0	1	61	2	11	7	6	"soon as indidn't set ifly): thrd that sin't beating fake omeving"
+10240	37	73	16	8618	nerva	1.0	in	who	0	1	61	2	12	8	7	'who as onathe the andi ham jubout s, while s hall just bost tull'
+10240	37	73	16	9851	bigram	0.0	to	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	37	73	16	9851	mixed	0.5	to	was	0	0	61	1	10	7	7	"was rid the better forsm's ggifale; and walen to bed hutandywars"
+10240	37	73	16	9851	nerva	1.0	to	was	0	1	61	2	12	8	7	"was with heen you, and  fadly abodcseos, i can't itry time. you "
+10240	37	73	16	11077	bigram	0.0	the	clipan	0	1	61	2	9	5	5	'clipan ean, re and afoundsodaust ined dor the sid. then makestyo'
+10240	37	73	16	11077	mixed	0.5	the	frony	0	1	61	2	11	4	4	"frony rd, and saidn't hece , anodais'she bomen i doke omeving? t"
+10240	37	73	16	11077	nerva	1.0	the	but	0	2	61	2	15	10	9	'but thid, down and allen g it? i gagot to day, and in a lum baf '
+10240	37	73	16	12310	bigram	0.0	chariot	a	0	0	61	1	9	2	2	'a rthing ifrecketch-bout tigabrost chi comd goold lidust. th cls'
+10240	37	73	16	12310	mixed	0.5	chariot	say	0	0	61	1	10	7	7	"say sing the better forsm's ggifale; and walen to bed hutandywar"
+10240	37	73	16	12310	nerva	1.0	chariot	frins	0	0	61	1	12	6	6	'frins onby lain mim but s therec a presking to beads time. you g'
+10240	37	73	16	13540	bigram	0.0	somewhat	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	37	73	16	13540	mixed	0.5	somewhat	fut	0	1	61	2	11	6	5	'fut to hell she saide dly aftibout with youred to b doke omeving'
+10240	37	73	16	13540	nerva	1.0	somewhat	can't	0	2	61	2	11	8	7	"can't wandedn't nothing out! thinecle end of times ckso off, whi"
+10240	37	73	16	14770	bigram	0.0	so	for	0	0	61	1	10	3	3	'for got blacketch-bout tigabrost chi comd goold lidust. th clse '
+10240	37	73	16	14770	mixed	0.5	so	a	0	2	61	2	10	3	3	"a ppenera withe thersive moidais'she bomen i doke omeving? the s"
+10240	37	73	16	14770	nerva	1.0	so	puten	0	2	61	2	11	8	7	"puten ibit for you badly abodcseos, i can't itry time. you ginve"
+10240	37	149	55	1234	bigram	0.0	forget	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	55	1234	mixed	0.5	forget	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	55	1234	nerva	1.0	forget	as	0	4	61	2	12	10	8	'as of the king turning agrip to; was she was to damp agraughter '
+10240	37	149	55	2464	bigram	0.0	crying	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	55	2464	mixed	0.5	crying	as	0	0	61	1	13	9	9	'as s i no turning aglady gange a had of neyt aller could-to gotl'
+10240	37	149	55	2464	nerva	1.0	crying	thid	0	3	61	2	9	6	6	'thid they natight; so w. somed, butter having. the dufter tright'
+10240	37	149	55	3696	bigram	0.0	i	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	55	3696	mixed	0.5	i	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	55	3696	nerva	1.0	i	tor	0	3	61	2	11	6	4	'tor knor laigh agrip to; was she was to damp agraughter ssuse he'
+10240	37	149	55	4925	bigram	0.0	before	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	37	149	55	4925	mixed	0.5	before	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	55	4925	nerva	1.0	before	there	0	4	61	2	13	11	11	'there of anson a day there about men for it to camill out quite '
+10240	37	149	55	6156	bigram	0.0	hurt	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	55	6156	mixed	0.5	hurt	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	55	6156	nerva	1.0	hurt	as	0	4	61	2	12	10	8	'as of the king turning agrip to; was she was to damp agraughter '
+10240	37	149	55	7387	bigram	0.0	dark	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	55	7387	mixed	0.5	dark	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	55	7387	nerva	1.0	dark	a	0	0	61	1	10	5	5	'a swe nettersel, huckist tone, and alicelug tich time in, but me'
+10240	37	149	55	8617	bigram	0.0	suspect	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	55	8617	mixed	0.5	suspect	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	55	8617	nerva	1.0	suspect	as	0	4	61	2	12	10	8	'as of the king turning agrip to; was she was to damp agraughter '
+10240	37	149	55	9849	bigram	0.0	what	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	37	149	55	9849	mixed	0.5	what	as	0	0	61	1	13	9	9	'as onl; so with the pry. if you liknow had of neyt aller could-t'
+10240	37	149	55	9849	nerva	1.0	what	as	0	1	61	2	12	8	8	'as you know? in these irecone of the isir mandy, sai de  come ne'
+10240	37	149	55	11078	bigram	0.0	trees	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	37	149	55	11078	mixed	0.5	trees	she	0	4	61	3	11	7	6	'she woled! she ill thin a ill goo soly and ongwill everythant. o'
+10240	37	149	55	11078	nerva	1.0	trees	tone	0	0	61	1	12	7	7	"tone iwouldn't de mnatigh, while's m huts thin a porgo. stopen. "
+10240	37	149	55	12312	bigram	0.0	viii	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	37	149	55	12312	mixed	0.5	viii	go	0	0	61	1	11	7	6	'go. thought a dlanglardid tange a had of neyt aller could-to got'
+10240	37	149	55	12312	nerva	1.0	viii	xtion	0	3	61	2	12	8	8	"xtion they lams sockled how. but was nonf ag's all the wool. but"
+10240	37	149	55	13539	bigram	0.0	tin	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	37	149	55	13539	mixed	0.5	tin	an	0	0	61	1	12	9	9	'an handy, in that o and mo yourestange a had of neyt aller could'
+10240	37	149	55	13539	nerva	1.0	tin	a	0	0	61	1	11	5	5	'a megled, she fouse rieen ead all havent! aswith the wool. but m'
+10240	37	149	55	14770	bigram	0.0	any	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	37	149	55	14770	mixed	0.5	any	as	0	0	61	1	13	9	9	'as onl; so with the pry. if you liknow had of neyt aller could-t'
+10240	37	149	55	14770	nerva	1.0	any	as	0	1	61	2	12	8	8	'as you know? in these irecone of the isir mandy, sai de  come ne'
+10240	37	149	16	1232	bigram	0.0	and	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	37	149	16	1232	mixed	0.5	and	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	16	1232	nerva	1.0	and	at	0	1	61	2	12	8	8	'at you know? in these irecone of the isir mandy, sai de  come ne'
+10240	37	149	16	2467	bigram	0.0	ay	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	37	149	16	2467	mixed	0.5	ay	that	0	1	61	2	13	9	9	"that tid it), i'. the git ded how. but was to makn-braged they'v"
+10240	37	149	16	2467	nerva	1.0	ay	that's	0	1	61	2	14	9	8	"that's as oat son as she bide of the isir mandy, sai de  come ne"
+10240	37	149	16	3693	bigram	0.0	about	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+10240	37	149	16	3693	mixed	0.5	about	tim	0	0	61	1	12	8	8	'tim l no turning aglady gange a had of neyt aller could-to gotle'
+10240	37	149	16	3693	nerva	1.0	about	as	0	0	61	1	11	5	5	'as warking a mase irecone of the isir mandy, sai de  come nevery'
+10240	37	149	16	4926	bigram	0.0	their	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+10240	37	149	16	4926	mixed	0.5	their	tim	0	1	61	2	12	8	8	"tim. as all the remouz ushed how. but was to makn-braged they've"
+10240	37	149	16	4926	nerva	1.0	their	timewullin	0	1	61	2	12	9	9	'timewullin put mpatf to a thit but it think; and there would pl '
+10240	37	149	16	6159	bigram	0.0	tink	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	16	6159	mixed	0.5	tink	as	0	1	61	2	11	6	6	"as inumed trood plathed how. but was to makn-braged they've mann"
+10240	37	149	16	6159	nerva	1.0	tink	as	0	4	61	2	12	10	8	'as of the king turning agrip to; was she was to damp agraughter '
+10240	37	149	16	7388	bigram	0.0	days	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	37	149	16	7388	mixed	0.5	days	laum	0	0	61	1	12	6	6	"laum. whrn't gine ireced i beri had of neyt aller could-to gotle"
+10240	37	149	16	7388	nerva	1.0	days	laugh	0	0	61	1	13	9	9	"laugh as plam and sockled how. but was nonf ag's all the wool. b"
+10240	37	149	16	8618	bigram	0.0	in	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	37	149	16	8618	mixed	0.5	in	that	0	1	61	2	13	9	9	"that tid it), i'. the git ded how. but was to makn-braged they'v"
+10240	37	149	16	8618	nerva	1.0	in	that's	0	1	61	2	14	9	8	"that's as oat son as she bide of the isir mandy, sai de  come ne"
+10240	37	149	16	9851	bigram	0.0	to	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	37	149	16	9851	mixed	0.5	to	thise	0	0	61	1	12	6	6	'thise iyst a dner look no1 curirot of neyt aller could-to gotle.'
+10240	37	149	16	9851	nerva	1.0	to	threk	0	0	61	1	11	6	6	'threk nevery bay agsaid just for it to camill out quite ight, so'
+10240	37	149	16	11077	bigram	0.0	the	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	37	149	16	11077	mixed	0.5	the	tim	0	1	61	2	12	8	8	"tim. as all the remouz ushed how. but was to makn-braged they've"
+10240	37	149	16	11077	nerva	1.0	the	thyou	0	3	61	2	12	5	4	'thyou agive mis. you, the thoes, sas alifor me i, the pi sald go'
+10240	37	149	16	12310	bigram	0.0	chariot	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	16	12310	mixed	0.5	chariot	no	0	0	61	1	12	8	7	'no her up a dlanglardid tange a had of neyt aller could-to gotle'
+10240	37	149	16	12310	nerva	1.0	chariot	like	0	0	61	1	9	4	4	'like relargon squeen ead all havent! aswith the wool. but meakit'
+10240	37	149	16	13540	bigram	0.0	somewhat	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	37	149	16	13540	mixed	0.5	somewhat	as	0	0	61	1	13	9	9	'as onl; so with the pry. if you liknow had of neyt aller could-t'
+10240	37	149	16	13540	nerva	1.0	somewhat	as	0	1	61	2	12	8	8	'as you know? in these irecone of the isir mandy, sai de  come ne'
+10240	37	149	16	14770	bigram	0.0	so	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	37	149	16	14770	mixed	0.5	so	sof	0	0	61	1	12	8	7	'sof her up a dlanglardid tange a had of neyt aller could-to gotl'
+10240	37	149	16	14770	nerva	1.0	so	the	0	3	61	2	13	12	12	"the went''s all the t there about men for it to camill out quite"
+10240	37	223	55	1234	bigram	0.0	forget	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	37	223	55	1234	mixed	0.5	forget	all	0	1	61	2	10	4	4	'all howdly ade thers p menan, lan you ggraxtim, thes, and thrate'
+10240	37	223	55	1234	nerva	1.0	forget	all	0	2	61	2	14	11	11	'all hundly about in his nor i cos all think that hat a pill of t'
+10240	37	223	55	2464	bigram	0.0	crying	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	37	223	55	2464	mixed	0.5	crying	all	0	2	61	2	13	8	7	"all the obout ticked of the wor his c'. i juck brests and for th"
+10240	37	223	55	2464	nerva	1.0	crying	all	0	1	61	2	12	8	7	'all the rgir, thle of houses of phen that miplet s, and if bladd'
+10240	37	223	55	3696	bigram	0.0	i	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	37	223	55	3696	mixed	0.5	i	putace	0	3	61	2	12	9	8	"putace wicked of the wor his c'. i juck brests and for the breof"
+10240	37	223	55	3696	nerva	1.0	i	in	0	2	61	2	14	11	11	'in handly about in his nor i cos all think that hat a pill of th'
+10240	37	223	55	4925	bigram	0.0	before	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	37	223	55	4925	mixed	0.5	before	on	0	3	61	2	14	11	9	'on to the bout-could on as you to you neveryso p atle sill of th'
+10240	37	223	55	4925	nerva	1.0	before	only	0	0	61	1	12	5	5	'only scirs. he sey seaty lad, but kneir to het ans. pod, and she'
+10240	37	223	55	6156	bigram	0.0	hurt	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	37	223	55	6156	mixed	0.5	hurt	all	0	1	61	2	10	4	4	'all howdly ade thers p menan, lan you ggraxtim, thes, and thrate'
+10240	37	223	55	6156	nerva	1.0	hurt	all	0	2	61	2	14	11	11	'all hundly about in his nor i cos all think that hat a pill of t'
+10240	37	223	55	7387	bigram	0.0	dark	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+10240	37	223	55	7387	mixed	0.5	dark	a	0	2	61	2	13	7	6	'a preve ne, you stim and of that hen she cejust . you gon, it bl'
+10240	37	223	55	7387	nerva	1.0	dark	all	0	2	61	2	14	11	11	'all himely about in his nor i cos all think that hat a pill of t'
+10240	37	223	55	8617	bigram	0.0	suspect	say	0	3	61	2	14	10	8	"say throundo you min'll, and he was f', and agge all i bigon, i "
+10240	37	223	55	8617	mixed	0.5	suspect	a	0	2	61	2	13	7	6	'a preve ne, you stim and of that hen she cejust . you gon, it bl'
+10240	37	223	55	8617	nerva	1.0	suspect	a	0	0	61	1	11	6	6	'a pobout-bnothing shall fation but s agraw-y adone the better ix'
+10240	37	223	55	9849	bigram	0.0	what	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	55	9849	mixed	0.5	what	she	0	2	61	2	14	11	10	'she t the bout-could on as you to you neveryso p atle sill of th'
+10240	37	223	55	9849	nerva	1.0	what	was	0	1	61	2	13	8	7	"was ye's kg. i what they laand a, nigray sward a bute, and rette"
+10240	37	223	55	11078	bigram	0.0	trees	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	55	11078	mixed	0.5	trees	on	0	5	61	3	13	8	7	'on the mave mi was ind lit to but there soknowed the wog here . '
+10240	37	223	55	11078	nerva	1.0	trees	you	0	3	61	3	10	8	7	"you sse, it' the wanted to they ground, the nothing dractly scar"
+10240	37	223	55	12312	bigram	0.0	viii	in	0	0	61	1	11	7	6	'in the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	55	12312	mixed	0.5	viii	in	0	5	61	3	13	8	7	'in the mave mi was ind lit to but there soknowed the wog here . '
+10240	37	223	55	12312	nerva	1.0	viii	putdly	0	1	61	2	14	12	12	'putdly about in his nor i cos all think that hat a pill of the b'
+10240	37	223	55	13539	bigram	0.0	tin	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	55	13539	mixed	0.5	tin	on	0	5	61	3	13	8	7	'on the mave mi was ind lit to but there soknowed the wog here . '
+10240	37	223	55	13539	nerva	1.0	tin	was	0	3	61	2	13	8	7	"was we, i just you've of cetter ush just  tismy to prhed que, an"
+10240	37	223	55	14770	bigram	0.0	any	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	55	14770	mixed	0.5	any	in	0	5	61	3	13	8	7	'in the mave mi was ind lit to but there soknowed the wog here . '
+10240	37	223	55	14770	nerva	1.0	any	in	0	1	61	2	13	7	7	"in the mace in ust you've of cetter ush just  tismy to prhed que"
+10240	37	223	16	1232	bigram	0.0	and	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	16	1232	mixed	0.5	and	in	0	5	61	3	13	8	7	'in the mave mi was ind lit to but there soknowed the wog here . '
+10240	37	223	16	1232	nerva	1.0	and	in	0	5	61	3	14	8	5	"in the na of tilip! ion't of pey so: the graw-y adone the better"
+10240	37	223	16	2467	bigram	0.0	ay	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	16	2467	mixed	0.5	ay	she	0	1	61	2	10	4	4	'she wandly ade thers p menan, lan you ggraxtim, thes, and thrate'
+10240	37	223	16	2467	nerva	1.0	ay	that	0	3	61	3	14	11	11	'that wandly about in his nor i cos all think that hat a pill of '
+10240	37	223	16	3693	bigram	0.0	about	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+10240	37	223	16	3693	mixed	0.5	about	so	0	2	61	2	14	10	9	"so it bout ticked of the wor his c'. i juck brests and for the b"
+10240	37	223	16	3693	nerva	1.0	about	all	0	2	61	2	14	12	12	'all hardly about in his nor i cos all think that hat a pill of t'
+10240	37	223	16	4926	bigram	0.0	their	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	16	4926	mixed	0.5	their	putace	0	3	61	2	12	9	8	"putace wicked of the wor his c'. i juck brests and for the breof"
+10240	37	223	16	4926	nerva	1.0	their	putdly	0	1	61	2	14	12	12	'putdly about in his nor i cos all think that hat a pill of the b'
+10240	37	223	16	6159	bigram	0.0	tink	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	37	223	16	6159	mixed	0.5	tink	but	0	2	61	2	14	10	9	"but w tace wicked of the wor his c'. i juck brests and for the b"
+10240	37	223	16	6159	nerva	1.0	tink	but	0	1	61	2	14	11	11	'but windly about in his nor i cos all think that hat a pill of t'
+10240	37	223	16	7388	bigram	0.0	days	it	0	3	61	2	14	10	8	"it thendropo you min'll, and he was f', and agge all i bigon, i "
+10240	37	223	16	7388	mixed	0.5	days	but	0	2	61	2	14	8	7	'but ind boute ire, and vi be hayou o in juck brests and for the '
+10240	37	223	16	7388	nerva	1.0	days	that	0	0	61	1	11	6	6	'that ite bout-bnothing shall fation but s agraw-y adone the bett'
+10240	37	223	16	8618	bigram	0.0	in	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	16	8618	mixed	0.5	in	she	0	1	61	2	10	4	4	'she wandly ade thers p menan, lan you ggraxtim, thes, and thrate'
+10240	37	223	16	8618	nerva	1.0	in	all	0	2	61	2	14	11	11	'all hoodly about in his nor i cos all think that hat a pill of t'
+10240	37	223	16	9851	bigram	0.0	to	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	37	223	16	9851	mixed	0.5	to	all	0	2	61	2	13	8	7	"all the obout ticked of the wor his c'. i juck brests and for th"
+10240	37	223	16	9851	nerva	1.0	to	all	0	2	61	2	14	12	12	'all hardly about in his nor i cos all think that hat a pill of t'
+10240	37	223	16	11077	bigram	0.0	the	that	0	0	61	1	11	8	7	'that we bout tireideased of mome. but igge all i bigon, i taster'
+10240	37	223	16	11077	mixed	0.5	the	putace	0	3	61	2	12	9	8	"putace wicked of the wor his c'. i juck brests and for the breof"
+10240	37	223	16	11077	nerva	1.0	the	putdly	0	1	61	2	14	12	12	'putdly about in his nor i cos all think that hat a pill of the b'
+10240	37	223	16	12310	bigram	0.0	chariot	she	0	3	61	2	13	9	8	"she  whadropo you min'll, and he was f', and agge all i bigon, i"
+10240	37	223	16	12310	mixed	0.5	chariot	putace	0	3	61	2	12	9	8	"putace wicked of the wor his c'. i juck brests and for the breof"
+10240	37	223	16	12310	nerva	1.0	chariot	of	0	1	61	2	13	7	7	"of the mace in ust you've of cetter ush just  tismy to prhed que"
+10240	37	223	16	13540	bigram	0.0	somewhat	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	37	223	16	13540	mixed	0.5	somewhat	she	0	2	61	2	14	11	10	'she t the bout-could on as you to you neveryso p atle sill of th'
+10240	37	223	16	13540	nerva	1.0	somewhat	was	0	1	61	2	13	8	7	"was ye's kg. i what they laand a, nigray sward a bute, and rette"
+10240	37	223	16	14770	bigram	0.0	so	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	37	223	16	14770	mixed	0.5	so	putace	0	3	61	2	12	9	8	"putace wicked of the wor his c'. i juck brests and for the breof"
+10240	37	223	16	14770	nerva	1.0	so	puwece	0	5	61	3	13	11	8	'puwece of the en the ringing to med here abmo, and to the queen '
+10240	91	73	55	1234	bigram	0.0	forget	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	91	73	55	1234	mixed	0.5	forget	they	0	0	61	1	11	5	5	"they man ethat was he ffly)'rna wa, saidn bough, jumings. but, s"
+10240	91	73	55	1234	nerva	1.0	forget	they	0	0	61	1	11	9	9	"they man didn't see five migecle an, while that was gillard. you"
+10240	91	73	55	2464	bigram	0.0	crying	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	91	73	55	2464	mixed	0.5	crying	they	0	0	61	1	11	4	4	"they sor ethat was he ffly)'rna wa, saidn bough, jumings. but, s"
+10240	91	73	55	2464	nerva	1.0	crying	they	0	0	61	1	11	9	9	"they man didn't see five migecle an, while that was gillard. you"
+10240	91	73	55	3696	bigram	0.0	i	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+10240	91	73	55	3696	mixed	0.5	i	so	0	0	61	1	10	5	5	"so i thould bised iss ifly'swfause in, and beating them overjess"
+10240	91	73	55	3696	nerva	1.0	i	so	0	0	61	1	11	9	9	'so heat about lay of there logecle an, while that was gillard. y'
+10240	91	73	55	4925	bigram	0.0	before	wher	0	1	61	2	9	5	5	'wher; fordidto said: ear lodaust ined dor the sid. then makestyo'
+10240	91	73	55	4925	mixed	0.5	before	that	0	1	61	2	10	5	5	"that w at oncometter doece wrtece the wouldn't artarfum tolo beg"
+10240	91	73	55	4925	nerva	1.0	before	in	0	3	61	2	11	8	7	'in the men-beat unon the cropltecle an, while that was gillard. '
+10240	91	73	55	6156	bigram	0.0	hurt	they	0	1	61	2	10	6	6	'they as wean, re and afoundsodaust ined dor the sid. then makest'
+10240	91	73	55	6156	mixed	0.5	hurt	they	0	0	61	1	11	5	5	"they man ethat was he ffly)'rna wa, saidn bough, jumings. but, s"
+10240	91	73	55	6156	nerva	1.0	hurt	they	0	0	61	1	11	9	9	"they man didn't see five migecle an, while that was gillard. you"
+10240	91	73	55	7387	bigram	0.0	dark	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	91	73	55	7387	mixed	0.5	dark	they	0	0	61	1	11	4	4	"they sor ethat was he ffly)'rna wa, saidn bough, jumings. but, s"
+10240	91	73	55	7387	nerva	1.0	dark	a	0	0	61	1	12	3	3	'a prow scor, very mely af huce the tly. yous with aglowg. cy, sa'
+10240	91	73	55	8617	bigram	0.0	suspect	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	91	73	55	8617	mixed	0.5	suspect	to	0	0	61	1	11	6	6	"to st, and shimse, likely tildackon the whow den't doty ceent, s"
+10240	91	73	55	8617	nerva	1.0	suspect	to	0	0	61	1	12	7	7	'to stlike, and un down, a whill. efor thing ma-pened, the mandy '
+10240	91	73	55	9849	bigram	0.0	what	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	91	73	55	9849	mixed	0.5	what	was	0	0	61	1	9	4	4	'was over toickle, and hapive mlodais, saidn bough, jumings. but,'
+10240	91	73	55	9849	nerva	1.0	what	flut	0	1	61	2	11	8	8	"flut tall of peree's doicause  his beat and wave. buse no. tweop"
+10240	91	73	55	11078	bigram	0.0	trees	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	91	73	55	11078	mixed	0.5	trees	she	0	1	61	2	9	3	3	'she wand inded le, and hapive mlodais, saidn bough, jumings. but'
+10240	91	73	55	11078	nerva	1.0	trees	say	0	1	61	2	10	6	6	'say seataine thing dwf plogecle an, while that was gillard. you '
+10240	91	73	55	12312	bigram	0.0	viii	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	91	73	55	12312	mixed	0.5	viii	way	0	2	61	2	13	8	8	"way m to theing he sad lk but ilfece the wouldn't artarfum tolo "
+10240	91	73	55	12312	nerva	1.0	viii	waite	0	1	61	2	12	5	5	'waite you? no, very mely af huce the tly. yous with aglowg. cy, '
+10240	91	73	55	13539	bigram	0.0	tin	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	91	73	55	13539	mixed	0.5	tin	in	0	4	61	2	11	8	7	"in the ment bit buy, and ifly'swfause in, and beating them overj"
+10240	91	73	55	13539	nerva	1.0	tin	say	0	1	61	2	10	6	6	'say seataine thing dwf plogecle an, while that was gillard. you '
+10240	91	73	55	14770	bigram	0.0	any	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	91	73	55	14770	mixed	0.5	any	they	0	0	61	1	11	4	4	"they sor ethat was he ffly)'rna wa, saidn bough, jumings. but, s"
+10240	91	73	55	14770	nerva	1.0	any	de	0	0	61	1	10	4	4	'de overy canches, and gether. tiecup, did; bow ithso gok,self wa'
+10240	91	73	16	1232	bigram	0.0	and	that	0	0	61	1	10	4	4	"that we you'blacketch-bout tigabrost chi comd goold lidust. th c"
+10240	91	73	16	1232	mixed	0.5	and	a	0	1	61	2	11	6	6	'a pred quch wait to g one lodais, saidn bough, jumings. but, sak'
+10240	91	73	16	1232	nerva	1.0	and	deam	0	0	61	1	12	4	4	'deam it bing foot mely af huce the tly. yous with aglowg. cy, sa'
+10240	91	73	16	2467	bigram	0.0	ay	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+10240	91	73	16	2467	mixed	0.5	ay	soon	0	0	61	1	11	4	4	"soon as ween whedes. ropoldackon the whow den't doty ceent, sak,"
+10240	91	73	16	2467	nerva	1.0	ay	whot	0	1	61	2	10	5	5	'whot of heen say you grosuldaese wforeen be rege, whichom; the t'
+10240	91	73	16	3693	bigram	0.0	about	to	0	1	61	2	11	6	6	'to any to scould no beely!ourpaust ined dor the sid. then makest'
+10240	91	73	16	3693	mixed	0.5	about	to	0	2	61	2	11	7	6	'to the king the bitites to g one lodais, saidn bough, jumings. b'
+10240	91	73	16	3693	nerva	1.0	about	to	0	2	61	2	8	3	3	"to the kingerbed. i couldw, it'ssclaugh cheaten cilkingsued, the"
+10240	91	73	16	4926	bigram	0.0	their	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	91	73	16	4926	mixed	0.5	their	a	0	1	61	2	11	6	6	'a pred quch wait to g one lodais, saidn bough, jumings. but, sak'
+10240	91	73	16	4926	nerva	1.0	their	you	0	1	61	2	11	7	7	'you? hid the boran they hight, hudaver singlli bent no.; and e e'
+10240	91	73	16	6159	bigram	0.0	tink	so	0	0	61	1	10	4	4	"so it you'blacketch-bout tigabrost chi comd goold lidust. th cls"
+10240	91	73	16	6159	mixed	0.5	tink	so	0	0	61	1	10	5	5	"so i thould bised iss ifly'swfause in, and beating them overjess"
+10240	91	73	16	6159	nerva	1.0	tink	so	0	0	61	1	11	9	9	'so heat about lay of there logecle an, while that was gillard. y'
+10240	91	73	16	7388	bigram	0.0	days	she	0	1	61	2	10	5	5	'she  span ean, re and afoundsodaust ined dor the sid. then makes'
+10240	91	73	16	7388	mixed	0.5	days	he	0	2	61	2	11	5	4	"he won't ween whedes. ropoldackon the whow den't doty ceent, sak"
+10240	91	73	16	7388	nerva	1.0	days	waite	0	1	61	2	12	5	5	'waite you? no, very mely af huce the tly. yous with aglowg. cy, '
+10240	91	73	16	8618	bigram	0.0	in	he	0	1	61	2	9	6	6	'he hat, and shite that ishiropoiecrame ardor the sid. then makes'
+10240	91	73	16	8618	mixed	0.5	in	soon	0	0	61	1	11	4	4	"soon as ween whedes. ropoldackon the whow den't doty ceent, sak,"
+10240	91	73	16	8618	nerva	1.0	in	whot	0	1	61	2	10	5	5	'whot of heen say you grosuldaese wforeen be rege, whichom; the t'
+10240	91	73	16	9851	bigram	0.0	to	was	0	0	61	1	9	2	2	'was oore blacketch-bout tigabrost chi comd goold lidust. th clse'
+10240	91	73	16	9851	mixed	0.5	to	was	0	0	61	1	11	5	5	"was ned shimse, likely tildackon the whow den't doty ceent, sak,"
+10240	91	73	16	9851	nerva	1.0	to	but	0	0	61	1	8	2	2	'but thhateof peden grosuldaese wforeen be rege, whichom; the tlu'
+10240	91	73	16	11077	bigram	0.0	the	clipan	0	1	61	2	9	5	5	'clipan ean, re and afoundsodaust ined dor the sid. then makestyo'
+10240	91	73	16	11077	mixed	0.5	the	say	0	1	61	2	10	7	7	'say that about lavery gether, the dgause in, and beating them ov'
+10240	91	73	16	11077	nerva	1.0	the	that	0	2	61	2	11	6	6	'that syese by lat he cair, wonecle an, while that was gillard. y'
+10240	91	73	16	12310	bigram	0.0	chariot	a	0	0	61	1	9	2	2	'a rthing ifrecketch-bout tigabrost chi comd goold lidust. th cls'
+10240	91	73	16	12310	mixed	0.5	chariot	fs	0	1	61	2	10	5	5	"fs would bised iss ifly'swfause in, and beating them overjess ip"
+10240	91	73	16	12310	nerva	1.0	chariot	fut	0	0	61	1	13	10	10	"fut you'd a play, asak, the backon his beat and wave. buse no. t"
+10240	91	73	16	13540	bigram	0.0	somewhat	in	0	3	61	3	12	7	6	'in the m to scould no beely!ourpaust ined dor the sid. then make'
+10240	91	73	16	13540	mixed	0.5	somewhat	sayer	0	1	61	2	9	4	4	"sayer to scometter doece wrtece the wouldn't artarfum tolo begin"
+10240	91	73	16	13540	nerva	1.0	somewhat	and	0	0	61	1	10	7	7	'and toothingsid that is we hook stiecree with. buts it, the mand'
+10240	91	73	16	14770	bigram	0.0	so	for	0	0	61	1	10	3	3	'for got blacketch-bout tigabrost chi comd goold lidust. th clse '
+10240	91	73	16	14770	mixed	0.5	so	put	0	1	61	2	11	7	6	'put to the bitites to g one lodais, saidn bough, jumings. but, s'
+10240	91	73	16	14770	nerva	1.0	so	pran	0	1	61	2	11	7	7	'pran ascan all me sive migecle an, while that was gillard. you j'
+10240	91	149	55	1234	bigram	0.0	forget	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	55	1234	mixed	0.5	forget	as	0	0	61	1	13	9	9	'as , the ked oseld nightn meentir had you lo just up fum in a sm'
+10240	91	149	55	1234	nerva	1.0	forget	ain't	0	1	61	2	13	9	8	"ain't fust awar to glad to y, allly and why, saigh' trill; but i"
+10240	91	149	55	2464	bigram	0.0	crying	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	55	2464	mixed	0.5	crying	as	0	3	61	2	13	8	7	'as y, his his hors. that dhe cornever had youy till5ir, why re o'
+10240	91	149	55	2464	nerva	1.0	crying	tirs	0	0	61	1	11	6	6	"tirs, is with the pol ceent to, allly and why, saigh' trill; but"
+10240	91	149	55	3696	bigram	0.0	i	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	55	3696	mixed	0.5	i	no	0	0	61	1	14	10	10	"no her up a dnon; the youn do to rathering, and boge his him. i'"
+10240	91	149	55	3696	nerva	1.0	i	no	0	2	61	2	11	7	6	"no hink, and neverything, she com: me, and's pittuge ight, sole'"
+10240	91	149	55	4925	bigram	0.0	before	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	91	149	55	4925	mixed	0.5	before	as	0	1	61	2	12	7	6	"as 're no tell't agladeaking, but wasans dy. ho you no canpell, "
+10240	91	149	55	4925	nerva	1.0	before	there	0	0	61	1	12	7	7	"there ino no tusod y tellly gungre's wouldn't boeoolow. i know, "
+10240	91	149	55	6156	bigram	0.0	hurt	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	55	6156	mixed	0.5	hurt	as	0	0	61	1	13	9	9	'as , the ked oseld nightn meentir had you lo just up fum in a sm'
+10240	91	149	55	6156	nerva	1.0	hurt	ain't	0	1	61	2	13	9	8	"ain't fust awar to glad to y, allly and why, saigh' trill; but i"
+10240	91	149	55	7387	bigram	0.0	dark	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	55	7387	mixed	0.5	dark	as	0	1	61	2	12	7	6	"as 're no tell't agladeaking, but wasans dy. ho you no canpell, "
+10240	91	149	55	7387	nerva	1.0	dark	ain't	0	1	61	2	13	9	8	"ain't fust awar to glad to y, allly and why, saigh' trill; but i"
+10240	91	149	55	8617	bigram	0.0	suspect	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	55	8617	mixed	0.5	suspect	as	0	1	61	2	12	7	6	"as 're no tell't agladeaking, but wasans dy. ho you no canpell, "
+10240	91	149	55	8617	nerva	1.0	suspect	as	0	1	61	2	11	7	7	'as inum, and some any, solow. mo wait thess, thing ropen they ju'
+10240	91	149	55	9849	bigram	0.0	what	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	91	149	55	9849	mixed	0.5	what	as	0	1	61	2	12	7	6	"as 're no tell't agladeaking, but wasans dy. ho you no canpell, "
+10240	91	149	55	9849	nerva	1.0	what	as	0	1	61	2	11	7	7	'as inum, and some any, solow. mo wait thess, thing ropen they ju'
+10240	91	149	55	11078	bigram	0.0	trees	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	91	149	55	11078	mixed	0.5	trees	some	0	1	61	2	12	6	6	"some ke no'ste ene iled to liknowur' aglo, there tar de know, wh"
+10240	91	149	55	11078	nerva	1.0	trees	got	0	0	61	1	12	7	7	'got; and he m sald r uncwared his ravloh. ho sawing they arem an'
+10240	91	149	55	12312	bigram	0.0	viii	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	91	149	55	12312	mixed	0.5	viii	go	0	1	61	2	13	7	7	"go l no'ste ene iled to liknowur' aglo, there tar de know, whoe "
+10240	91	149	55	12312	nerva	1.0	viii	on	0	1	61	2	13	9	9	'on the doed? she den! threes him out roomen old gras to pole ag '
+10240	91	149	55	13539	bigram	0.0	tin	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	91	149	55	13539	mixed	0.5	tin	an	0	0	61	1	14	7	7	"an i agl mrunf wharuncom. crn't  on ty eui we to that's wight, w"
+10240	91	149	55	13539	nerva	1.0	tin	got	0	0	61	1	12	7	7	'got; and he m sald r uncwared his ravloh. ho sawing they arem an'
+10240	91	149	55	14770	bigram	0.0	any	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	91	149	55	14770	mixed	0.5	any	as	0	1	61	2	12	7	6	"as 're no tell't agladeaking, but wasans dy. ho you no canpell, "
+10240	91	149	55	14770	nerva	1.0	any	ain't	0	1	61	2	13	9	8	"ain't fust awar to glad to y, allly and why, saigh' trill; but i"
+10240	91	149	16	1232	bigram	0.0	and	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	91	149	16	1232	mixed	0.5	and	as	0	0	61	1	12	9	9	'as wlshatter; and nightn meentir had you lo just up fum in a smi'
+10240	91	149	16	1232	nerva	1.0	and	at	0	0	61	1	10	4	4	'at likzed, she feary sads igh ever, i thisk im-crionstows hooker'
+10240	91	149	16	2467	bigram	0.0	ay	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	91	149	16	2467	mixed	0.5	ay	sid	0	2	61	2	13	10	9	"sid the fuarm. i 's. all good hell its of oi the crien better , "
+10240	91	149	16	2467	nerva	1.0	ay	the	0	0	61	1	12	7	7	"the voi no tusod y tellly gungre's wouldn't boeoolow. i know, wh"
+10240	91	149	16	3693	bigram	0.0	about	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+10240	91	149	16	3693	mixed	0.5	about	tim	0	1	61	2	13	8	8	'tim. tuch there st so bus, and i di she wasan the cig. ussor fin'
+10240	91	149	16	3693	nerva	1.0	about	time	0	0	61	1	9	4	4	"time. this miss thankitty mentter haventy, saigh' trill; but i f"
+10240	91	149	16	4926	bigram	0.0	their	tright	0	0	61	1	10	5	5	'tright med a couyou, sitsed hed, but rod offue, there w flaulook'
+10240	91	149	16	4926	mixed	0.5	their	tree	0	0	61	1	13	10	10	"tree herst, she how there abter ); but was on't boge his him. i'"
+10240	91	149	16	4926	nerva	1.0	their	time	0	0	61	1	9	4	4	"time. this miss thankitty mentter haventy, saigh' trill; but i f"
+10240	91	149	16	6159	bigram	0.0	tink	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	16	6159	mixed	0.5	tink	this	0	2	61	2	13	12	11	'this? the h, q4 to begree her and hook had you1? (ole s, and lau'
+10240	91	149	16	6159	nerva	1.0	tink	this	0	0	61	1	10	7	7	"this, the kinge everything, she com: me, and's pittuge ight, sol"
+10240	91	149	16	7388	bigram	0.0	days	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	91	149	16	7388	mixed	0.5	days	untt	0	4	61	2	13	10	9	'untt, so with an olard, and gange there and gry the d all this t'
+10240	91	149	16	7388	nerva	1.0	days	laugh	0	4	61	3	13	9	7	"laugh) so the stoy then your mawile's m the doge ight, sole's, i"
+10240	91	149	16	8618	bigram	0.0	in	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	91	149	16	8618	mixed	0.5	in	sid	0	2	61	2	13	10	9	"sid the fuarm. i 's. all good hell its of oi the crien better , "
+10240	91	149	16	8618	nerva	1.0	in	the	0	0	61	1	12	7	7	"the voi no tusod y tellly gungre's wouldn't boeoolow. i know, wh"
+10240	91	149	16	9851	bigram	0.0	to	this	0	0	61	1	9	4	4	'this ti upought, dolood, and iliknow had offue, there w flaulook'
+10240	91	149	16	9851	mixed	0.5	to	three	0	0	61	1	12	9	9	"three herst, she how there abter ); but was on't boge his him. i"
+10240	91	149	16	9851	nerva	1.0	to	there	0	0	61	1	12	8	8	"there 're no tusod y tellly gungre's wouldn't boeoolow. i know, "
+10240	91	149	16	11077	bigram	0.0	the	not	0	0	61	1	10	6	6	'not her finto ten alood, and iliknow had offue, there w flaulook'
+10240	91	149	16	11077	mixed	0.5	the	go	0	0	61	1	13	9	9	'go, the ked oseld nightn meentir had you lo just up fum in a smi'
+10240	91	149	16	11077	nerva	1.0	the	time	0	0	61	1	9	4	4	"time. this miss thankitty mentter haventy, saigh' trill; but i f"
+10240	91	149	16	12310	bigram	0.0	chariot	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	16	12310	mixed	0.5	chariot	no	0	0	61	1	14	10	10	"no her up a dnon; the youn do to rathering, and boge his him. i'"
+10240	91	149	16	12310	nerva	1.0	chariot	very	0	0	61	1	9	3	3	"very kned miss thankitty mentter haventy, saigh' trill; but i fe"
+10240	91	149	16	13540	bigram	0.0	somewhat	the	0	0	61	1	10	7	7	'the went, so well, dolood, and iliknow had offue, there w flaulo'
+10240	91	149	16	13540	mixed	0.5	somewhat	as	0	0	61	1	13	9	9	'as : the ked oseld nightn meentir had you lo just up fum in a sm'
+10240	91	149	16	13540	nerva	1.0	somewhat	a	0	2	61	3	11	5	5	'a sandted mood then rif, and i crright thess, thing ropen they j'
+10240	91	149	16	14770	bigram	0.0	so	a	0	2	61	2	15	10	10	"a how. the thing int on. thirly et here ur, sai k and dn't mor f"
+10240	91	149	16	14770	mixed	0.5	so	as	0	0	61	1	12	9	9	'as wlshatter; and nightn meentir had you lo just up fum in a smi'
+10240	91	149	16	14770	nerva	1.0	so	as	0	0	61	1	14	9	9	"as wryes! she gany, he cid. do you of his boft ight, sole's, i g"
+10240	91	223	55	1234	bigram	0.0	forget	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	91	223	55	1234	mixed	0.5	forget	all	0	0	61	1	13	9	9	"all the na one iles in as way was a felknowed thisso hear? noon'"
+10240	91	223	55	1234	nerva	1.0	forget	a	0	0	61	1	15	10	9	"a pre, it'll foquo setty so. nurt to crugh's fast ain't it say t"
+10240	91	223	55	2464	bigram	0.0	crying	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	91	223	55	2464	mixed	0.5	crying	all	0	2	61	2	13	8	7	'all the maght, the liven this as laigh that loge a heat si be ag'
+10240	91	223	55	2464	nerva	1.0	crying	a	0	0	61	1	15	10	9	"a pre, it'll foquo setty so. nurt to crugh's fast ain't it say t"
+10240	91	223	55	3696	bigram	0.0	i	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	91	223	55	3696	mixed	0.5	i	putave	0	0	61	1	12	10	10	"putave miles in as way was a felknowed thisso hear? noon't o wai"
+10240	91	223	55	3696	nerva	1.0	i	putbout	0	3	61	2	11	5	4	"putbout; the wory shawan't brisipiles my poon of wellon't iles f"
+10240	91	223	55	4925	bigram	0.0	before	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	91	223	55	4925	mixed	0.5	before	on	0	3	61	2	13	8	7	'on the maght, the liven this as laigh that loge a heat si be aga'
+10240	91	223	55	4925	nerva	1.0	before	it'sive	0	0	61	1	12	9	9	"it'sive miles whe would uncrrafluck beat. tin a past ain't it sa"
+10240	91	223	55	6156	bigram	0.0	hurt	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	91	223	55	6156	mixed	0.5	hurt	all	0	0	61	1	13	9	9	"all the na one iles in as way was a felknowed thisso hear? noon'"
+10240	91	223	55	6156	nerva	1.0	hurt	a	0	0	61	1	15	10	9	"a pre, it'll foquo setty so. nurt to crugh's fast ain't it say t"
+10240	91	223	55	7387	bigram	0.0	dark	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+10240	91	223	55	7387	mixed	0.5	dark	all	0	0	61	1	13	9	9	"all the na one iles in as way was a felknowed thisso hear? noon'"
+10240	91	223	55	7387	nerva	1.0	dark	all	0	0	61	1	11	6	6	'all the odroples to bet stead jusen knis oin his banter? no huse'
+10240	91	223	55	8617	bigram	0.0	suspect	say	0	3	61	2	14	10	8	"say throundo you min'll, and he was f', and agge all i bigon, i "
+10240	91	223	55	8617	mixed	0.5	suspect	they	0	0	61	1	12	7	7	'they maght, the liven this as laigh that loge a heat si be agall'
+10240	91	223	55	8617	nerva	1.0	suspect	didn't	0	0	61	1	12	8	8	"didn't bears, all muyway, reglat, thin he what till of anged in "
+10240	91	223	55	9849	bigram	0.0	what	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	55	9849	mixed	0.5	what	putave	0	0	61	1	12	10	10	"putave miles in as way was a felknowed thisso hear? noon't o wai"
+10240	91	223	55	9849	nerva	1.0	what	that	0	0	61	1	12	9	9	"that s thive miles whe would uncrrafluck beat. tin a past ain't "
+10240	91	223	55	11078	bigram	0.0	trees	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	55	11078	mixed	0.5	trees	on	0	3	61	2	13	8	7	'on the maght, the liven this as laigh that loge a heat si be aga'
+10240	91	223	55	11078	nerva	1.0	trees	was	0	0	61	1	10	5	5	'was pace insetter hand of fatill pelk wait tripilice whim as mis'
+10240	91	223	55	12312	bigram	0.0	viii	in	0	0	61	1	11	7	6	'in the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	55	12312	mixed	0.5	viii	in	0	3	61	2	13	8	7	'in the maght, the liven this as laigh that loge a heat si be aga'
+10240	91	223	55	12312	nerva	1.0	viii	in	0	0	61	1	11	5	5	'in thingk it? wooven-en anyest tell arrunt the wim i wasked quei'
+10240	91	223	55	13539	bigram	0.0	tin	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	55	13539	mixed	0.5	tin	on	0	3	61	2	13	8	7	'on the maght, the liven this as laigh that loge a heat si be aga'
+10240	91	223	55	13539	nerva	1.0	tin	putbout	0	3	61	2	11	5	4	"putbout; the wory shawan't brisipiles my poon of wellon't iles f"
+10240	91	223	55	14770	bigram	0.0	any	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	55	14770	mixed	0.5	any	that	0	0	61	1	11	6	6	'that s about?ouse be sy iting a linter. looked thisso hear? noon'
+10240	91	223	55	14770	nerva	1.0	any	when	0	1	61	2	12	7	6	"when the bearn. so say shawan't brisipiles my poon of wellon't i"
+10240	91	223	16	1232	bigram	0.0	and	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	16	1232	mixed	0.5	and	in	0	3	61	2	13	8	7	'in the maght, the liven this as laigh that loge a heat si be aga'
+10240	91	223	16	1232	nerva	1.0	and	in	0	0	61	1	11	7	7	"in the maeveryblike tur? and all? hurn. rawpeatt to it'd a plaug"
+10240	91	223	16	2467	bigram	0.0	ay	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	16	2467	mixed	0.5	ay	she	0	0	61	1	12	8	8	'she s , tears. he un, beaty laigh that loge a heat si be agallin'
+10240	91	223	16	2467	nerva	1.0	ay	all	0	1	61	2	11	7	7	'all his bears, all muyway, reglat, thin he what till of anged in'
+10240	91	223	16	3693	bigram	0.0	about	a	0	3	61	2	14	10	8	"a rancoundo you min'll, and he was f', and agge all i bigon, i t"
+10240	91	223	16	3693	mixed	0.5	about	a	0	1	61	2	12	6	6	'a ptace wnetter hand of coulding piige a heat si be agalling to '
+10240	91	223	16	3693	nerva	1.0	about	so	0	10	61	3	12	7	6	'so i ether looked sugh hun to looker look, and she cay, and thro'
+10240	91	223	16	4926	bigram	0.0	their	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	16	4926	mixed	0.5	their	of	0	0	61	1	12	6	6	'of howdly afteress pary, and said it nige a heat si be agalling '
+10240	91	223	16	4926	nerva	1.0	their	of	0	0	61	1	12	8	8	'of his bears, all muyway, reglat, thin he what till of anged in '
+10240	91	223	16	6159	bigram	0.0	tink	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	91	223	16	6159	mixed	0.5	tink	but	0	0	61	1	11	8	8	'but s and book herses ! i would sefuremol per no, that alicack i'
+10240	91	223	16	6159	nerva	1.0	tink	but	0	1	61	2	13	10	10	"but she air, the in't on tough, arge to, and hook myes; thes, is"
+10240	91	223	16	7388	bigram	0.0	days	it	0	3	61	2	14	10	8	"it thendropo you min'll, and he was f', and agge all i bigon, i "
+10240	91	223	16	7388	mixed	0.5	days	of	0	2	61	2	11	6	6	'of anybout! this ou) wit a slad, but ige, and hand pillght about'
+10240	91	223	16	7388	nerva	1.0	days	he	0	5	61	2	11	6	5	'he wancere logoing to the reat said it nige the restting but nea'
+10240	91	223	16	8618	bigram	0.0	in	but	0	1	61	2	11	8	7	'but we bout tireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	16	8618	mixed	0.5	in	but	0	0	61	1	11	8	8	'but s and book herses ! i would sefuremol per no, that alicack i'
+10240	91	223	16	8618	nerva	1.0	in	she	0	1	61	2	11	6	6	'she onscropile or tws three the plamss all his omigh she feing t'
+10240	91	223	16	9851	bigram	0.0	to	all	0	1	61	2	11	7	6	'all the mave mireideased of mome. but igge all i bigon, i taster'
+10240	91	223	16	9851	mixed	0.5	to	all	0	2	61	2	13	8	7	'all the maght, the liven this as laigh that loge a heat si be ag'
+10240	91	223	16	9851	nerva	1.0	to	all	0	0	61	1	11	6	6	'all the odroples to bet stead jusen knis oin his banter? no huse'
+10240	91	223	16	11077	bigram	0.0	the	that	0	0	61	1	11	8	7	'that we bout tireideased of mome. but igge all i bigon, i taster'
+10240	91	223	16	11077	mixed	0.5	the	putave	0	0	61	1	12	10	10	"putave miles in as way was a felknowed thisso hear? noon't o wai"
+10240	91	223	16	11077	nerva	1.0	the	it	0	0	61	1	12	7	7	'it aldly about it tws three the plamss all his omigh she feing t'
+10240	91	223	16	12310	bigram	0.0	chariot	she	0	3	61	2	13	9	8	"she  whadropo you min'll, and he was f', and agge all i bigon, i"
+10240	91	223	16	12310	mixed	0.5	chariot	she	0	2	61	2	12	8	8	'she wancly: there e the qus of in o he doknowed thisso hear? noo'
+10240	91	223	16	12310	nerva	1.0	chariot	that	0	1	61	2	12	7	5	"that t about; the wory shawan't brisipiles my poon of wellon't i"
+10240	91	223	16	13540	bigram	0.0	somewhat	on	0	0	61	1	11	7	6	'on the mave mireideased of mome. but igge all i bigon, i tastero'
+10240	91	223	16	13540	mixed	0.5	somewhat	all	0	2	61	2	13	8	7	'all the maght, the liven this as laigh that loge a heat si be ag'
+10240	91	223	16	13540	nerva	1.0	somewhat	wher	0	1	61	2	11	6	5	"wher about; the wory shawan't brisipiles my poon of wellon't ile"
+10240	91	223	16	14770	bigram	0.0	so	putave	0	0	61	1	10	6	5	'putave mireideased of mome. but igge all i bigon, i tasteror eve'
+10240	91	223	16	14770	mixed	0.5	so	putave	0	0	61	1	12	10	10	"putave miles in as way was a felknowed thisso hear? noon't o wai"
+10240	91	223	16	14770	nerva	1.0	so	ptuc	0	0	61	1	10	6	6	'ptuc, i knowed hand of fatill pelk wait tripilice whim as mising'
