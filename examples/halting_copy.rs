@@ -191,17 +191,24 @@ fn main() -> TokenResult<()> {
     let mut attention_prior = None;
     let mut depth_ablation = false;
     let mut delay_transfer = false;
+    let mut mixed_delays = false;
     for argument in std::env::args().skip(1) {
         match argument.as_str() {
             "--attention" => attention_prior = Some(0.0),
             "--attention-prior" => attention_prior = Some(8.0),
             "--depth-ablation" => depth_ablation = true,
             "--delay-transfer" => delay_transfer = true,
+            "--mixed-delays" => mixed_delays = true,
             _ => return Err(format!("unknown benchmark option {argument}").into()),
         }
     }
     if delay_transfer && attention_prior != Some(8.0) {
         return Err("--delay-transfer requires --attention-prior".into());
+    }
+    if mixed_delays && (attention_prior.is_none() || delay_transfer) {
+        return Err(
+            "--mixed-delays requires an attention mode and excludes --delay-transfer".into(),
+        );
     }
     let memory = MultiScaleReadout {
         retentions: vec![0.75, 0.99],
@@ -226,9 +233,21 @@ fn main() -> TokenResult<()> {
     println!(
         "delay,seed,split,policy,loss,correct,tokens,micros,generated_exact,generated_correct,min_bias_margin,min_score_gap,margin_queries,diagnostic_iterations,diagnostic_tokens"
     );
-    for delay in [4, 16] {
-        let data = shuffled_copy_sequences(delay);
-        let start = COPY_WIDTH + delay;
+    let groups: &[&[usize]] = if mixed_delays {
+        &[&[4, 16]]
+    } else {
+        &[&[4], &[16]]
+    };
+    for &delays in groups {
+        let datasets: Vec<_> = delays
+            .iter()
+            .map(|&delay| (delay, shuffled_copy_sequences(delay)))
+            .collect();
+        let data = &datasets.last().expect("nonempty delay group").1;
+        let mut test_data = datasets.clone();
+        if mixed_delays {
+            test_data.extend([0, 8, 12, 18].map(|delay| (delay, shuffled_copy_sequences(delay))));
+        }
         let mut models = Vec::new();
         let mut validation = vec![(0.0, 0); policies.len()];
         for seed in SEEDS {
@@ -252,17 +271,21 @@ fn main() -> TokenResult<()> {
                     rotary_base: None,
                 };
                 let mut bias = vec![0.0; window.get()];
-                bias[start] = prior;
+                for &delay in delays {
+                    bias[COPY_WIDTH + delay] = prior;
+                }
                 model.initialize_attention_relative_bias(bias)?;
                 model.enable_trainable_attention_scales()?;
                 for _ in 0..EPOCHS {
-                    for batch in data[..TRAIN_END].chunks(9) {
-                        model.train_batch_with_top_k_attention_on_suffix(
-                            batch,
-                            options,
-                            NonZeroUsize::MIN,
-                            start,
-                        )?;
+                    for (delay, data) in &datasets {
+                        for batch in data[..TRAIN_END].chunks(9) {
+                            model.train_batch_with_top_k_attention_on_suffix(
+                                batch,
+                                options,
+                                NonZeroUsize::MIN,
+                                COPY_WIDTH + delay,
+                            )?;
+                        }
                     }
                 }
                 DeclarativeReadout::Attention {
@@ -281,29 +304,31 @@ fn main() -> TokenResult<()> {
                             &mut memory,
                             rate,
                             tape_budget,
-                            start,
+                            COPY_WIDTH + delays[0],
                         )?;
                     }
                 }
                 DeclarativeReadout::MultiScale(memory)
             };
             for ((name, policy), totals) in policies.iter().zip(&mut validation) {
-                let report = score(
-                    &mut model,
-                    &data[TRAIN_END..VALIDATION_END],
-                    start,
-                    &readout,
-                    *policy,
-                )?;
-                totals.0 += report.loss;
-                totals.1 += report.correct;
-                print_score(delay, seed, "validation", name, report, None, None);
+                for (delay, data) in &datasets {
+                    let report = score(
+                        &mut model,
+                        &data[TRAIN_END..VALIDATION_END],
+                        COPY_WIDTH + delay,
+                        &readout,
+                        *policy,
+                    )?;
+                    totals.0 += report.loss;
+                    totals.1 += report.correct;
+                    print_score(*delay, seed, "validation", name, report, None, None);
+                }
             }
             models.push((seed, model, readout));
         }
         let fixed = validation[0];
         let eligible = |&(loss, correct): &(f64, usize)| {
-            loss <= fixed.0 + 0.02 * SEEDS.len() as f64 && correct >= fixed.1
+            loss <= fixed.0 + 0.02 * (SEEDS.len() * datasets.len()) as f64 && correct >= fixed.1
         };
         let adaptive = validation[..adaptive_end]
             .iter()
@@ -319,30 +344,33 @@ fn main() -> TokenResult<()> {
                 .chain((adaptive != 0).then_some(&policies[adaptive]))
                 .chain(constant)
             {
-                let report = score(
-                    &mut model,
-                    &data[VALIDATION_END..],
-                    start,
-                    &readout,
-                    *policy,
-                )?;
-                let generated = generate(&mut model, &data[VALIDATION_END..], start, &readout)?;
-                let margins = if let DeclarativeReadout::Attention { options, .. } = readout {
-                    Some(diagnose_attention(
+                for (delay, data) in &test_data {
+                    let start = COPY_WIDTH + delay;
+                    let report = score(
                         &mut model,
                         &data[VALIDATION_END..],
                         start,
-                        options,
-                    )?)
-                } else {
-                    None
-                };
-                print_score(delay, seed, "test", name, report, Some(generated), margins);
-                if delay_transfer
-                    && delay == 16
-                    && let DeclarativeReadout::Attention { options, .. } = readout
-                {
-                    transfer(&mut model, seed, delay, name, *policy, options, &readout)?;
+                        &readout,
+                        *policy,
+                    )?;
+                    let generated = generate(&mut model, &data[VALIDATION_END..], start, &readout)?;
+                    let margins = if let DeclarativeReadout::Attention { options, .. } = readout {
+                        Some(diagnose_attention(
+                            &mut model,
+                            &data[VALIDATION_END..],
+                            start,
+                            options,
+                        )?)
+                    } else {
+                        None
+                    };
+                    print_score(*delay, seed, "test", name, report, Some(generated), margins);
+                    if delay_transfer
+                        && *delay == 16
+                        && let DeclarativeReadout::Attention { options, .. } = readout
+                    {
+                        transfer(&mut model, seed, *delay, name, *policy, options, &readout)?;
+                    }
                 }
             }
         }

@@ -221,3 +221,38 @@ eine vollständige Kopie. Nach Verschieben des Bias generalisiert der
 Abruf auf die geprüften Abstände, sofern der Abstand vorgegeben wird.
 Ein Wiederholungslauf reproduzierte alle Werte außer der Laufzeit.
 [Rohdaten](halting-copy-delay-transfer.csv)
+
+## Gemeinsames Training auf zwei Abrufabständen
+
+```sh
+cargo run --release --locked --example halting_copy -- --attention --mixed-delays
+cargo run --release --locked --example halting_copy -- --attention-prior --mixed-delays
+```
+
+Je Seed trainiert ein gemeinsames Top-1-Modell auf den Verzögerungen
+4 und 16. Jede Epoche enthält sechs Updates je Verzögerung, insgesamt
+also 240 Updates. Zu beiden Abständen gehören dieselben 54 Trainings-
+Payloads, zwölf Validierungs-Payloads und 15 Test-Payloads. Auf den
+zusätzlichen Testabständen 0, 8, 12 und 18 werden nur die 15
+Test-Payloads verwendet. Die Validierung aggregiert beide
+Trainingsabstände und wählt in beiden Biasvarianten Toleranz 0,1.
+In der Vorwissensvariante starten beide korrekten Bias-Bins bei 8,
+in der Kontrolle alle Bins bei null. Alle Testauswertungen behalten
+die trainierte Bias-Tabelle unverändert bei.
+
+| Testverzögerung | Ohne Hinweis fest | Ohne Hinweis adaptiv | Zwei Bias-Bins fest | Zwei Bias-Bins adaptiv |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0/45 | 1/45 | 0/45 | 0/45 |
+| 4 | 0/45 | 0/45 | 36/45 | 43/45 |
+| 8 | 0/45 | 0/45 | 0/45 | 0/45 |
+| 12 | 0/45 | 0/45 | 0/45 | 0/45 |
+| 16 | 0/45 | 0/45 | 0/45 | 3/45 |
+| 18 | 0/45 | 0/45 | 0/45 | 0/45 |
+
+Die Tabelle zählt vollständig korrekte frei generierte Kopien über
+drei Seeds. Das Modell mit Positionshinweis ist bei Verzögerung 4
+deutlich erfolgreicher als bei 16, obwohl beide Abstände in Training
+und Positionsbias vertreten sind. Die Resultate zeigen in diesem
+Versuch keine zuverlässige Übertragung auf ungesehene Abstände.
+[Rohdaten ohne Hinweis](halting-copy-mixed-attention.csv)
+[Rohdaten mit zwei Bias-Bins](halting-copy-mixed-attention-prior.csv)
