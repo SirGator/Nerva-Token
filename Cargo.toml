@@ -21,3 +21,7 @@ required-features = ["cuda", "checkpoint"]
 [[example]]
 name = "train_text"
 required-features = ["checkpoint"]
+
+[[example]]
+name = "compare_decoding"
+required-features = ["checkpoint"]

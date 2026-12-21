@@ -172,6 +172,102 @@ pub fn sample(
     Ok(tokens)
 }
 
+/// Controls for sampling from a fixed autoregressive model.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SamplingOptions {
+    pub temperature: f32,
+    /// Retain the smallest sorted prefix whose mass reaches this value.
+    pub top_p: f32,
+    /// Values above one reduce logits of tokens in the recent window.
+    pub repetition_penalty: f32,
+    pub repetition_window: usize,
+}
+
+impl Default for SamplingOptions {
+    fn default() -> Self {
+        Self {
+            temperature: 1.0,
+            top_p: 1.0,
+            repetition_penalty: 1.0,
+            repetition_window: 0,
+        }
+    }
+}
+
+/// Sample using nucleus filtering and an optional recent-token penalty.
+pub fn sample_with_options(
+    model: &mut TokenModel,
+    prompt: &[usize],
+    count: usize,
+    options: SamplingOptions,
+) -> TokenResult<Vec<usize>> {
+    if !options.temperature.is_finite()
+        || options.temperature <= 0.0
+        || !options.top_p.is_finite()
+        || options.top_p <= 0.0
+        || options.top_p > 1.0
+        || !options.repetition_penalty.is_finite()
+        || options.repetition_penalty < 1.0
+    {
+        return Err("sampling requires positive temperature, top-p in (0, 1], and repetition penalty at least one".into());
+    }
+    if prompt.iter().any(|&token| token >= model.vocab_size()) {
+        return Err("sampling prompt contains a token outside the vocabulary".into());
+    }
+    let mut tokens = prompt.to_vec();
+    let mut logits = warm_up(model, prompt)?;
+    for _ in 0..count {
+        let recent = &tokens[tokens.len().saturating_sub(options.repetition_window)..];
+        let next = nucleus_draw(&logits, recent, options, model.next_random());
+        tokens.push(next);
+        logits = model.forward(next)?.logits;
+    }
+    Ok(tokens)
+}
+
+fn nucleus_draw(logits: &[f32], recent: &[usize], options: SamplingOptions, draw: f32) -> usize {
+    let factor = f64::from(options.repetition_penalty);
+    let mut ranked: Vec<_> = logits
+        .iter()
+        .enumerate()
+        .map(|(index, &logit)| {
+            let mut score = f64::from(logit);
+            if recent.contains(&index) {
+                score = if score < 0.0 {
+                    score * factor
+                } else {
+                    score / factor
+                };
+            }
+            (index, score)
+        })
+        .collect();
+    ranked.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let max = ranked[0].1;
+    let temperature = f64::from(options.temperature);
+    for (_, score) in &mut ranked {
+        *score = ((*score - max) / temperature).exp();
+    }
+    let target = f64::from(options.top_p) * ranked.iter().map(|(_, weight)| weight).sum::<f64>();
+    let mut retained_mass = 0.0;
+    let mut retained_count = 0;
+    for (_, weight) in &ranked {
+        retained_mass += weight;
+        retained_count += 1;
+        if retained_mass >= target {
+            break;
+        }
+    }
+    let mut threshold = f64::from(draw) * retained_mass;
+    for &(token, weight) in &ranked[..retained_count] {
+        threshold -= weight;
+        if threshold <= 0.0 {
+            return token;
+        }
+    }
+    ranked[retained_count - 1].0
+}
+
 /// Feeds the prompt through the model and returns the scores after it.
 fn warm_up(model: &mut TokenModel, prompt: &[usize]) -> TokenResult<Vec<f32>> {
     let (first, rest) = prompt
@@ -198,11 +294,31 @@ pub(crate) fn argmax(logits: &[f32]) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::argmax;
+    use super::{SamplingOptions, argmax, nucleus_draw};
 
     #[test]
     fn ties_go_to_the_lowest_index() {
         assert_eq!(argmax(&[1.0, 3.0, 3.0, 2.0]), 1);
         assert_eq!(argmax(&[-1.0]), 0);
+    }
+
+    #[test]
+    fn nucleus_sampling_respects_cutoff_penalty_and_temperature() {
+        let options = SamplingOptions {
+            top_p: 0.5,
+            ..SamplingOptions::default()
+        };
+        assert_eq!(nucleus_draw(&[3.0, 1.0, -1.0], &[], options, 0.99), 0);
+        let penalty = SamplingOptions {
+            repetition_penalty: 3.0,
+            ..options
+        };
+        assert_eq!(nucleus_draw(&[3.0, 2.0], &[0], penalty, 0.99), 1);
+        let cold = SamplingOptions {
+            temperature: f32::MIN_POSITIVE,
+            ..options
+        };
+        assert_eq!(nucleus_draw(&[f32::MAX, -f32::MAX], &[], cold, 0.99), 0);
+        assert_eq!(nucleus_draw(&[0.0, 0.0], &[], options, 0.99), 0);
     }
 }

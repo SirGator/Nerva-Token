@@ -118,3 +118,34 @@ und der Transformer mit `e t t t`. Der zweite Prompt löst
 dieselben Wiederholungsmuster aus. Beide Modelle scheitern in
 diesen freien Greedy-Proben an zusammenhängendem Text.
 [Messwerte](text-pilot-long-pair.csv)
+
+## Decodierung mit festen Gewichten
+
+```sh
+cargo run --release --locked --features checkpoint --example compare_decoding -- \
+  ./text-long-pair-17/model.nt 'local resour' 'oping tissue' 'a resource ' 'all processing'
+```
+
+Der Vergleich lädt für jede Kombination denselben exportierten
+Trainingsstand nach 1.024 Updates und beginnt mit dessen identischem
+Zufallszustand. Die vier Prompts stammen aus dem Testdokument.
+Jede Fortsetzung enthält 64 Zeichen. Die Sampling-Varianten
+verwenden Temperatur 0,8. Nucleus-Sampling begrenzt die kumulierte
+Wahrscheinlichkeitsmasse auf den kleinsten Präfix, der 0,9 erreicht.
+Die letzte Variante bestraft außerdem Zeichen aus den letzten
+24 Prompt- oder Generierungspositionen mit Faktor 1,4.
+
+| Decoder | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: |
+| Greedy | 228/244 |
+| Temperatur | 20/244 |
+| Nucleus | 19/244 |
+| Nucleus mit Wiederholungsstrafe | 5/244 |
+
+Gezählt wird die Zahl aller überlappenden Vierergruppen abzüglich
+der Zahl unterschiedlicher Vierergruppen je Fortsetzung. Ein
+Wiederholungslauf reproduzierte alle Zeichen exakt. Die niedrigste
+Wiederholungszahl ging weiterhin mit kaum lesbaren Ausgaben einher.
+Die Messung betrifft ausschließlich die Decodierung desselben
+Modells und umfasst vier Prompts.
+[Ausgaben und Zählwerte](text-pilot-decoding.tsv)
