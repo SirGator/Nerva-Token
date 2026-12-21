@@ -285,6 +285,63 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
     Ok(())
 }
 
+fn boundary_windows(
+    tokens: &[usize],
+    context: NonZeroUsize,
+    targets: NonZeroUsize,
+    warm: bool,
+) -> Vec<Vec<usize>> {
+    let context = context.get();
+    (context.saturating_add(1)..tokens.len())
+        .step_by(context)
+        .map(|first_target| {
+            let history = if warm { context } else { 0 };
+            let start = first_target - 1 - history;
+            let end = first_target.saturating_add(targets.get()).min(tokens.len());
+            tokens[start..end].to_vec()
+        })
+        .collect()
+}
+
+fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
+    let (selection, args) = EvaluationReadout::parse(args);
+    let [context, targets, documents @ ..] = args else {
+        return Err("usage: train_text --score-window-boundaries MODEL CONTEXT TARGETS DOCUMENT...".into());
+    };
+    let context = context.parse::<NonZeroUsize>()?;
+    let targets = targets.parse::<NonZeroUsize>()?;
+    if documents.is_empty() || targets > context {
+        return Err("boundary scoring requires documents and targets no larger than the context".into());
+    }
+    let (mut model, tokenizer, readout) = selection.load(path)?;
+    println!("document\tcontext\ttargets_per_boundary\tpredicted_tokens\tcold_nats_per_token\twarm_nats_per_token");
+    for document in documents {
+        let tokens = tokenizer.encode(&normalize(&fs::read_to_string(document)?))?;
+        let mut results = [(0usize, 0.0); 2];
+        for (warm, (count, loss)) in [false, true].into_iter().zip(&mut results) {
+            let windows = boundary_windows(&tokens, context, targets, warm);
+            if windows.is_empty() {
+                return Err("each document requires a target beyond the first context boundary".into());
+            }
+            let prefix = if warm { context.get() } else { 0 };
+            for batch in windows.chunks(16) {
+                for (report, _) in model.evaluate_declarative_batch_packed(batch, prefix, readout.clone())? {
+                    *count += report.tokens;
+                    *loss += f64::from(report.loss) * report.tokens as f64;
+                }
+            }
+        }
+        let [(cold_count, cold_loss), (warm_count, warm_loss)] = results;
+        if cold_count != warm_count {
+            return Err("warm and cold boundary scoring must cover the same targets".into());
+        }
+        let cold = cold_loss / cold_count as f64;
+        let warm = warm_loss / warm_count as f64;
+        println!("{document:?}\t{context}\t{targets}\t{cold_count}\t{cold:.9}\t{warm:.9}");
+    }
+    Ok(())
+}
+
 fn score_suffixes(path: &str, args: &[String]) -> TokenResult<()> {
     let (selection, args) = EvaluationReadout::parse(args);
     let [cases] = args else {
@@ -401,6 +458,11 @@ fn main() -> TokenResult<()> {
         && command == "--score-context-swaps"
     {
         return context_swap::run(parameters);
+    }
+    if let [command, path, parameters @ ..] = args.as_slice()
+        && command == "--score-window-boundaries"
+    {
+        return score_window_boundaries(path, parameters);
     }
     if let [command, path, cases @ ..] = args.as_slice()
         && command == "--score-suffixes"
@@ -1021,6 +1083,20 @@ mod tests {
         result?;
         cleanup?;
         Ok(())
+    }
+
+    #[test]
+    fn warm_boundary_windows_preserve_cold_targets_and_short_tail() {
+        let tokens: Vec<_> = (0..10).collect();
+        let context = NonZeroUsize::new(4).unwrap();
+        let targets = NonZeroUsize::new(2).unwrap();
+        let cold = boundary_windows(&tokens, context, targets, false);
+        let warm = boundary_windows(&tokens, context, targets, true);
+        assert_eq!(cold, [vec![4, 5, 6], vec![8, 9]]);
+        assert_eq!(warm, [vec![0, 1, 2, 3, 4, 5, 6], vec![4, 5, 6, 7, 8, 9]]);
+        for (cold, warm) in cold.iter().zip(warm) {
+            assert_eq!(cold, &warm[context.get()..]);
+        }
     }
 
     #[test]

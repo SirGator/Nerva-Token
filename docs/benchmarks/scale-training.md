@@ -856,3 +856,31 @@ hatte das zusätzliche Präfix keinen klaren
 Qualitätsvorteil. Größere Zeithorizonte,
 andere Modellzustände und einzelne Übergänge
 direkt an der Grenze bleiben offen.
+
+## Zielübergänge direkt nach der Fenstergrenze
+
+`--score-window-boundaries` vergleicht dieselben
+acht Zielübergänge nach jeder 256er-Grenze.
+Die kalte Sitzung startet mit dem letzten Token
+vor dem Zielbereich. Die warme Sitzung verarbeitet
+zusätzlich die 256 davor liegenden Tokens. In
+beiden Testbüchern ergeben sich je 120 Ziele.
+Die Sitzungen beginnen an jeder Grenze frisch.
+
+| Small-Training | Buch 55, kalt | Buch 55, warm | Buch 16, kalt | Buch 16, warm |
+| --- | ---: | ---: | ---: | ---: |
+| Ohne Trainingspräfix | 5,942288 | 5,929929 | 5,939300 | 5,929976 |
+| Mit Trainingspräfix | 5,940263 | 5,927133 | 5,939278 | 5,930045 |
+
+Der zusätzliche Kontext senkt den lokalen
+Verlust um 0,009 bis 0,013 Nats pro Token.
+Die Verbesserung tritt auch beim Modell ohne
+Trainingspräfix auf. Die lokale Messung
+stützt damit keinen besonderen Vorteil des
+Trainingspräfixes und erlaubt keine Aussage
+über weiter zurückliegende Informationen.
+
+```sh
+target/release/examples/train_text --score-window-boundaries "$MODEL" 256 8 \
+  "$EXPANDED/pg55.txt" "$EXPANDED/pg16.txt"
+```
