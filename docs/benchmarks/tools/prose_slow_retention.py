@@ -19,6 +19,8 @@ ARM_REPORTS = {
     "slow95": "slow-retention", "cap97": "capped-retention",
     "attention": "fitted-attention", "attention-zero": "attention-control",
     "attention-ablated": "attention-ablated",
+    "associative": "fitted-associative", "associative-zero": "associative-control",
+    "associative-ablated": "associative-ablated",
 }
 
 
@@ -62,7 +64,7 @@ def main():
     lexicon = {word for split, text in books.values() if split == "train"
                for word in re.findall("[a-z]+", text)}
     penalties = ("1", "1.4")
-    if arm != "attention-ablated":
+    if not arm.endswith("-ablated"):
         generated = generate_split(args, "test", get_prompts(books), lexicon, penalties, (arm,))
         words = first_words(args, penalties, (arm,))
         write_table(args.reports / f"text-pilot-gutenberg-{ARM_REPORTS[arm]}-generation.tsv",

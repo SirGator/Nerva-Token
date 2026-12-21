@@ -1,27 +1,37 @@
 use super::{BATCH, CONTEXT, full_evaluation_windows, normalize, score_windows, training_window};
 use nerva::training::Sgd;
 use nerva_token::{
-    AttentionReadout, DeclarativeReadout, MultiScaleReadout, SplitMix64, TokenResult,
-    WindowAttentionSelection, export_declarative_model,
-    load_declarative_model, load_training_file,
+    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
+    DeclarativeReadout, MultiScaleReadout, SplitMix64, TokenResult, WindowAttentionSelection,
+    export_declarative_model, load_declarative_model, load_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::Path};
 
-pub(super) fn run(args: &[String], fit_attention: bool) -> TokenResult<()> {
+enum FitReadout {
+    Memory(MultiScaleReadout),
+    Attention(AttentionReadout),
+    Associative(AssociativeReadout, AssociativeKeyProjection),
+}
+
+pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
-        if fit_attention {
-            return Err("usage: train_text --fit-attention CHECKPOINT EXPORT UPDATES MIX VALIDATION TRAIN... -- TEST...".into());
-        }
-        return Err(
-            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION [--retention-lr=RATE] [--slow-retention=VALUE] [--max-slow-retention=VALUE] TRAIN... -- TEST..."
-                .into(),
-        );
+        let options = if command == "--fit-memory" {
+            " [--retention-lr=RATE] [--slow-retention=VALUE] [--max-slow-retention=VALUE]"
+        } else {
+            ""
+        };
+        return Err(format!("usage: train_text {command} CHECKPOINT EXPORT UPDATES MIX VALIDATION{options} TRAIN... -- TEST...").into());
     };
-    let mut retention_rate = 0.1;
+    let mut retention_rate = if command == "--fit-associative" {
+        0.01
+    } else {
+        0.1
+    };
     let mut slow_retention = 0.75;
     let mut max_slow_retention: f32 = 1.0;
     let mut split = split;
-    while let Some((option, remaining)) = split.split_first().filter(|_| !fit_attention) {
+    while let Some((option, remaining)) = split.split_first().filter(|_| command == "--fit-memory")
+    {
         if let Some(rate) = option.strip_prefix("--retention-lr=") {
             retention_rate = rate.parse()?;
         } else if let Some(retention) = option.strip_prefix("--slow-retention=") {
@@ -50,12 +60,9 @@ pub(super) fn run(args: &[String], fit_attention: bool) -> TokenResult<()> {
         return Err("provide training and test documents".into());
     }
     let updates: NonZeroUsize = updates.parse()?;
-    let mut memory = MultiScaleReadout {
-        mix: mix.parse()?,
-        retentions: vec![0.25, slow_retention],
-    };
-    if !(0.0..=1.0).contains(&memory.mix) {
-        return Err("memory mix must be in [0, 1]".into());
+    let mix = mix.parse()?;
+    if !(0.0..=1.0).contains(&mix) {
+        return Err("readout mix must be in [0, 1]".into());
     }
     if Path::new(output).exists() {
         return Err("choose a new path for the inference export".into());
@@ -87,18 +94,44 @@ pub(super) fn run(args: &[String], fit_attention: bool) -> TokenResult<()> {
     let training_windows: usize = training.iter().map(|tokens| tokens.len() - CONTEXT).sum();
     let mut rng = SplitMix64::new(73);
     let tape_budget = NonZeroUsize::new(CONTEXT).expect("positive context");
-    let attention = AttentionReadout {
-        window: tape_budget,
-        mix: memory.mix,
-        rotary_base: None,
+    let mut fit = match command {
+        "--fit-attention" => {
+            eprintln!("attention_window={tape_budget} mix={mix}");
+            FitReadout::Attention(AttentionReadout {
+                window: tape_budget,
+                mix,
+                rotary_base: None,
+            })
+        }
+        "--fit-associative" => {
+            let block = NonZeroUsize::new(16).expect("positive key block");
+            let projection = AssociativeKeyProjection::BlockMean(block);
+            let width = model.config().readout_width;
+            let keys = projection.encoded_width(width);
+            eprintln!(
+                "associative_rule=delta key_block={block} key_width={keys} value_width={width}"
+            );
+            eprintln!("retention_lr={retention_rate} initial_retention=0.95");
+            FitReadout::Associative(
+                AssociativeReadout {
+                    retention: 0.95,
+                    mix,
+                    write_rule: AssociativeWriteRule::Delta,
+                },
+                projection,
+            )
+        }
+        "--fit-memory" => {
+            eprintln!("retention_lr={retention_rate}");
+            eprintln!("initial_retentions=0.25,{slow_retention}");
+            eprintln!("max_slow_retention={max_slow_retention}");
+            FitReadout::Memory(MultiScaleReadout {
+                mix,
+                retentions: vec![0.25, slow_retention],
+            })
+        }
+        _ => return Err("unsupported context readout fit".into()),
     };
-    if fit_attention {
-        eprintln!("attention_window={} mix={}", attention.window, attention.mix);
-    } else {
-        eprintln!("retention_lr={retention_rate}");
-        eprintln!("initial_retentions=0.25,{slow_retention}");
-        eprintln!("max_slow_retention={max_slow_retention}");
-    }
     for update in 1..=updates.get() {
         let batch: Vec<_> = (0..BATCH)
             .map(|_| {
@@ -108,25 +141,53 @@ pub(super) fn run(args: &[String], fit_attention: bool) -> TokenResult<()> {
                     .to_vec()
             })
             .collect();
-        let report = if fit_attention {
-            model.train_batch_with_attention(&batch, attention)?
-        } else {
-            let report = model.train_batch_with_memory(&batch, &mut memory, optimizer, tape_budget)?;
-            memory.retentions[1] = memory.retentions[1].min(max_slow_retention);
-            report
+        let report = match &mut fit {
+            FitReadout::Memory(memory) => {
+                let report =
+                    model.train_batch_with_memory(&batch, memory, optimizer, tape_budget)?;
+                memory.retentions[1] = memory.retentions[1].min(max_slow_retention);
+                report
+            }
+            FitReadout::Attention(attention) => {
+                model.train_batch_with_attention(&batch, *attention)?
+            }
+            FitReadout::Associative(memory, projection) => model
+                .train_batch_with_projected_associative_memory_on_suffix(
+                    &batch,
+                    memory,
+                    *projection,
+                    optimizer,
+                    tape_budget,
+                    0,
+                )?,
         };
         if update == 1 || update % 64 == 0 || update == updates.get() {
             eprintln!("update={update} train_loss={:.6}", report.loss);
         }
     }
 
-    let (readout, fast, slow) = if fit_attention {
-        (DeclarativeReadout::Attention { options: attention, selection: WindowAttentionSelection::Dense },
-         "-".to_owned(), "-".to_owned())
-    } else {
-        let fast = memory.retentions[0].to_string();
-        let slow = memory.retentions[1].to_string();
-        (DeclarativeReadout::MultiScale(memory), fast, slow)
+    let (readout, fast, slow) = match fit {
+        FitReadout::Attention(options) => (
+            DeclarativeReadout::Attention {
+                options,
+                selection: WindowAttentionSelection::Dense,
+            },
+            "-".to_owned(),
+            "-".to_owned(),
+        ),
+        FitReadout::Memory(memory) => {
+            let fast = memory.retentions[0].to_string();
+            let slow = memory.retentions[1].to_string();
+            (DeclarativeReadout::MultiScale(memory), fast, slow)
+        }
+        FitReadout::Associative(options, key_projection) => (
+            DeclarativeReadout::Associative {
+                options,
+                key_projection,
+            },
+            "-".to_owned(),
+            options.retention.to_string(),
+        ),
     };
     export_declarative_model(&mut model, &tokenizer, &readout, output)?;
     let (mut restored, vocabulary, restored_readout) = load_declarative_model(output)?;
@@ -141,10 +202,7 @@ pub(super) fn run(args: &[String], fit_attention: bool) -> TokenResult<()> {
         }
         let split = if index == 0 { "validation" } else { "test" };
         let (predictions, correct, loss) = scores;
-        println!(
-            "{path:?}\t{split}\t{}\t{fast}\t{slow}\t{predictions}\t{correct}\t{loss:.9}",
-            attention.mix
-        );
+        println!("{path:?}\t{split}\t{mix}\t{fast}\t{slow}\t{predictions}\t{correct}\t{loss:.9}");
     }
     Ok(())
 }

@@ -24,10 +24,13 @@ def identity(corpus, run):
         return corpus / f"bpe128-matched-8192-{seed}" / "model.nt", ()
     if arm in ("slow95", "cap97"):
         return corpus / f"bpe128-memory-{arm}-{seed}.nt", ("--archived-readout",)
-    mix = "0" if arm in ("zero", "attention-zero") else "0.15"
+    mix = "0" if arm in ("zero", "attention-zero", "associative-zero") else "0.15"
     if arm in ("attention", "attention-zero", "attention-ablated"):
         option = "--archived-backbone" if arm == "attention-ablated" else "--archived-readout"
         return corpus / f"bpe128-attention-{mix}-{seed}.nt", (option,)
+    if arm in ("associative", "associative-zero", "associative-ablated"):
+        option = "--archived-backbone" if arm == "associative-ablated" else "--archived-readout"
+        return corpus / f"bpe128-associative-{mix}-{seed}.nt", (option,)
     option = "--archived-backbone" if arm == "ablated" else "--archived-readout"
     return corpus / f"bpe128-memory-{mix}-{seed}.nt", (option,)
 
@@ -38,16 +41,23 @@ def evaluate(binary, corpus, run):
     documents = [corpus / f"{book}.txt" for book in DOCUMENTS]
     rows = []
     train = {}
-    if arm in ("zero", "memory", "slow95", "cap97", "attention", "attention-zero"):
+    if arm in (
+        "zero", "memory", "slow95", "cap97", "attention", "attention-zero", "associative", "associative-zero",
+    ):
         with model.with_suffix(".tsv").open() as stream:
             for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
                 train[Path(ast.literal_eval(row["document"])).stem] = row
         check(set(train) == set(DOCUMENTS) and all(
-            float(row["mix"]) == (0.0 if arm in ("zero", "attention-zero") else 0.15) for row in train.values()
+            float(row["mix"]) == (0.0 if arm in ("zero", "attention-zero", "associative-zero") else 0.15) for row in train.values()
         ), f"{model}: fitted configuration differs")
         log = model.with_suffix(".log").read_text()
-        setting = (f"attention_window=24 mix={train['pg514']['mix']}\n"
-                   if arm in ("attention", "attention-zero") else "retention_lr=0.01\n")
+        if arm in ("attention", "attention-zero"):
+            setting = f"attention_window=24 mix={train['pg514']['mix']}\n"
+        elif arm in ("associative", "associative-zero"):
+            setting = "retention_lr=0.01 initial_retention=0.95\n"
+            check("associative_rule=delta key_block=16 " in log, f"{model}: associative settings differ")
+        else:
+            setting = "retention_lr=0.01\n"
         check(setting in log and "update=256 " in log, f"{model}: fit schedule differs")
     for context in (24, 48):
         raw = subprocess.check_output(

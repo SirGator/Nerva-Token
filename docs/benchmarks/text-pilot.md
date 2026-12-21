@@ -2392,3 +2392,96 @@ durchgängigen Vorteil.
 [Abschaltung des Readouts](text-pilot-gutenberg-attention-ablated-context.tsv) ·
 [Freie Fortsetzungen](text-pilot-gutenberg-fitted-attention-generation.tsv) ·
 [Erstwortprobe](text-pilot-gutenberg-fitted-attention-first-word.tsv)
+
+## Projiziertes assoziatives Gedächtnis auf Subword-Prosa
+
+Der Pilot `--fit-associative` trainiert das vorhandene
+kausale Delta-Gedächtnis zusammen mit dem Backbone.
+Ein Blockmittel über jeweils 16 Merkmale reduziert die
+Schlüssel und Abfragen von 327 auf 21 Dimensionen.
+Die Werte bleiben 327-dimensional. Die Speichermatrix
+umfasst damit 6.867 Elemente je laufender Sitzung.
+Ihre Größe bleibt über die Sequenz konstant.
+
+Aus denselben drei 8.192-Update-Checkpoints entstehen
+je ein Speicherarm mit Mischanteil 0,15 und eine
+Nullmix-Kontrolle. Beide durchlaufen 256 Updates mit
+denselben vier Trainingsfenstern je Update und
+24 Vorhersagen je Fenster. Die Retention des
+assoziativen Speichers beginnt bei 0,95 und wird
+mit SGD bei Lernrate 0,01 trainiert.
+Der Export enthält sowohl das Readout als auch
+die Schlüsselprojektion. Zur Kontrolle wird
+der gelernte Backbone des Speicherarms zusätzlich
+ohne seinen Speicher-Readout bewertet.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  for mix in 0 0.15; do
+    dest="$CORPUS/bpe128-associative-$mix-$seed"
+    target/release/examples/train_text --fit-associative \
+      "$CORPUS/bpe128-matched-8192-$seed/training.nt" "$dest.nt" 256 "$mix" \
+      "$CORPUS/pg514.txt" "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" -- \
+      "$CORPUS/pg55.txt" "$CORPUS/pg16.txt" > "$dest.tsv" 2> "$dest.log"
+  done
+done
+for arm in associative-zero associative associative-ablated; do
+  python3 docs/benchmarks/tools/prose_slow_retention.py "$CORPUS" \
+    target/release/examples/train_text target/release/examples/compare_decoding docs/benchmarks --arm "$arm"
+done
+```
+
+Die Auswertung verwendet erneut dieselben Testfenster,
+Kontextpaare und freien Prompts. Der Nullmix-Arm
+und der assoziative Arm werden mit und ohne die
+vorher gewählte Wiederholungsstrafe von 1,4
+bewertet. Die Abschaltung des Speicher-Readouts
+wird anhand vorgegebener Fortsetzungen geprüft.
+
+| Arm | Test bei 24 | Test bei 48 | Kontextmarge bei 48 Prompt- und 16 Zieltokens | Marge für Zieltokens 5 bis 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Nachtraining mit Mischanteil null | 1,96775 | 1,96579 | +0,000562 | <0,000001 absolut |
+| Projiziertes Delta-Gedächtnis | 1,96124 | 1,95964 | +0,000586 | −0,000119 |
+| Dasselbe Delta-Modell mit abgeschalteter Speicherbahn | 1,99473 | 1,99288 | +0,000576 | <0,000001 absolut |
+| Kausale Attention | 1,96369 | 1,95752 | +0,001803 | +0,001524 |
+
+Verluste sind Nats pro Zeichen und Kontextmargen Nats
+pro Zieltoken. Die Nullmix-Messungen stimmen mit der
+früheren Attention-Kontrolle überein. Das
+Delta-Gedächtnis verbessert den Testverlust
+gegenüber dieser Kontrolle bei beiden Fenstergrößen
+in allen drei Seeds. Gegenüber seinem eigenen
+Backbone mit ausgeschaltetem Speicher sinkt der
+mittlere Testverlust bei 48 Vorhersagen um rund
+0,0332 Nats pro Zeichen. Der Speicher trägt somit
+zur Vorhersage bei. Die Retention endet zwischen
+0,9109 und 0,9146.
+
+Im Kontexttausch bevorzugt das Delta-Gedächtnis den
+Originalprompt bei 48 Prompt- und 16 Zieltokens in
+256 von 516 Fällen. Die späte Marge fällt bei zwei
+Seeds leicht negativ aus. Die dichte Attention
+erhält unter diesen Versuchsbedingungen mehr
+Information aus dem Originalprompt für spätere
+Vorhersagen.
+
+| Arm | Faktor der Wiederholungsstrafe | Wiederholte Vierergruppen | Starke Wiederholungen | Exakte erste Buchwörter |
+| --- | ---: | ---: | ---: | ---: |
+| Mischanteil null | 1,0 | 4.907/45.540 | 0/180 | 3/216 |
+| Delta-Gedächtnis | 1,0 | 4.944/45.540 | 6/180 | 3/216 |
+| Mischanteil null | 1,4 | 4.045/45.540 | 1/180 | 5/216 |
+| Delta-Gedächtnis | 1,4 | 4.138/45.540 | 0/180 | 6/216 |
+
+Bei derselben Wiederholungsstrafe enthält die
+Stichprobe des Delta-Gedächtnisses weniger starke
+Wiederholungen, aber mehr wiederholte Vierergruppen
+insgesamt. Die kleine Zahl exakter Erstworttreffer
+liefert keinen belastbaren Nachweis eines Vorteils
+bei der freien Generierung.
+
+[Verluste und Retention](text-pilot-gutenberg-fitted-associative-loss.tsv) ·
+[Kontexttausch](text-pilot-gutenberg-fitted-associative-context.tsv) ·
+[Abschaltung des Speichers](text-pilot-gutenberg-associative-ablated-context.tsv) ·
+[Freie Fortsetzungen](text-pilot-gutenberg-fitted-associative-generation.tsv) ·
+[Erstwortprobe](text-pilot-gutenberg-fitted-associative-first-word.tsv)
