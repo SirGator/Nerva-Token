@@ -1,0 +1,51 @@
+"""Prepare the fixed Gutenberg prose splits from locally downloaded text files."""
+
+import argparse
+import hashlib
+from pathlib import Path
+import string
+
+BOOKS = (
+    (11, "train"), (12, "train"), (76, "train"),
+    (514, "validation"), (55, "test"), (16, "test"),
+)
+ALPHABET = frozenset(string.ascii_lowercase + "0123456789 .,;:!?'-()")
+TRANSLATION = str.maketrans(string.ascii_uppercase + "‘’", string.ascii_lowercase + "''")
+EXCERPT_LENGTH = 16_000
+
+
+def normalize(text):
+    return " ".join(
+        "".join(char if char in ALPHABET else " " for char in text.translate(TRANSLATION)).split()
+    )
+
+
+def prepare(source, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    print("ebook\tsplit\traw_sha256\ttext_sha256\toffset\tcharacters")
+    for book, split in BOOKS:
+        raw = (source / f"pg{book}.raw").read_bytes()
+        lines = raw.decode("utf-8-sig").splitlines()
+        starts = [i for i, line in enumerate(lines) if line.startswith("*** START OF THE PROJECT GUTENBERG EBOOK")]
+        ends = [i for i, line in enumerate(lines) if line.startswith("*** END OF THE PROJECT GUTENBERG EBOOK")]
+        if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
+            raise ValueError(f"Missing or ambiguous book markers in pg{book}.raw")
+        text = normalize("\n".join(lines[starts[0] + 1:ends[0]]))
+        offset = 0
+        if split != "train":
+            offset = text.index(" ", len(text) // 4) + 1
+            text = text[offset:offset + EXCERPT_LENGTH]
+            if len(text) != EXCERPT_LENGTH:
+                raise ValueError(f"Excerpt exceeds available text in pg{book}.raw")
+        payload = text.encode("ascii")
+        (destination / f"pg{book}.txt").write_bytes(payload)
+        print(book, split, hashlib.sha256(raw).hexdigest(),
+              hashlib.sha256(payload).hexdigest(), offset, len(text), sep="\t")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    prepare(args.source, args.destination)
