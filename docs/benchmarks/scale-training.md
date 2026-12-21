@@ -1081,3 +1081,35 @@ und Medium 512. Die Seed-17-Messung trennt
 Modellgröße, Lernrate und Updatezahl deshalb
 nicht kausal. Der nächste gemeinsame
 Budgetpunkt liegt bei 262.144 Zielübergängen.
+
+## Small nach 4.096 Updates mit drei Seeds
+
+Die beiden Wiederholungen sind abgeschlossen.
+Je Seed wurden 2.097.152 Trainingsübergänge
+auf dem erweiterten Korpus verarbeitet.
+
+| Seed | NERVA Buch 55 | Transformer Buch 55 | NERVA Buch 16 | Transformer Buch 16 |
+| --- | ---: | ---: | ---: | ---: |
+| 17 | 5,629258 | 5,744846 | 5,693691 | 5,754632 |
+| 37 | 5,648434 | 5,715880 | 5,698098 | 5,743317 |
+| 91 | 5,641602 | 5,696466 | 5,670222 | 5,744257 |
+
+NERVA erreicht auf beiden Testbüchern und
+bei allen drei Seeds geringere Verluste als
+die parametergleiche Transformer-Referenz.
+Auf der Validierungsvorschau lag der
+Transformer bei Seed 91 am Endpunkt knapp vorn.
+Die Bestätigung gilt für diese Datenaufteilung,
+diese Modellgröße und dieses Trainingsbudget.
+
+Die festen Prompts ergaben bei Seed 17 und 37
+je einen exakten Erstworttreffer und bei Seed 91
+keinen. Das sind zwei Treffer in 216
+Fortsetzungen. Ein einziges erwartetes
+Erstwort ist ein enger Test für generativen
+Text. Zusammen mit den beobachteten Brüchen
+in den Fortsetzungen zeigt die Auswertung,
+dass der geringere Testverlust noch keine
+zuverlässige freie Generierung belegt.
+
+[Fortsetzungen für Seed 37 und 91](text-pilot-gutenberg-expanded-small-replication-generation.tsv)

@@ -80,7 +80,7 @@ def generate(args, models):
         return [row for batch in pool.map(
             lambda case: sample_archive(
                 args.nerva_token, models[case[0]], (),
-                prompts, lexicon, (case[0], 17, case[1]),
+                prompts, lexicon, (case[0], args.generation_seed, case[1]),
             ),
             product(models, SAMPLE_SEEDS),
         ) for row in batch]
@@ -93,6 +93,7 @@ def main():
     parser.add_argument("--nerva-token", type=Path)
     parser.add_argument("--generation-model", nargs=2, action="append", metavar=("LABEL", "ARCHIVE"))
     parser.add_argument("--generation-output", type=Path)
+    parser.add_argument("--generation-seed", type=int, default=17)
     parser.add_argument("--workers", type=int, default=5)
     args = parser.parse_args()
     if args.generation_model:
