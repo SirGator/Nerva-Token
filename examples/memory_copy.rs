@@ -42,6 +42,9 @@ fn main() -> TokenResult<()> {
         Some("--declarative-context-cascade") => {
             return context_ablation::run(context_ablation::Study::Cascade);
         }
+        Some("--declarative-context-parallel") => {
+            return context_ablation::run(context_ablation::Study::Parallel);
+        }
         Some("--search") => return search(None),
         Some("--associative") => return compare_associative(false, ProjectionStudy::Full),
         Some("--projected-associative") => {

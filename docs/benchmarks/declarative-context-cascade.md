@@ -53,3 +53,43 @@ eine etwas höhere Trefferquote. Alle Kontexte waren fest
 konfiguriert und wurden erst zur Inferenz zugeschaltet.
 
 [Rohdaten](declarative-context-cascade.csv)
+
+## Parallele Mischung
+
+```bash
+cargo run --release --locked --example memory_copy -- --declarative-context-parallel
+```
+
+Der zusätzliche Parallelplan verwendet dieselben beiden
+16-Werte-Speicher wie die Kaskaden. Beide Zweige lesen je
+Token denselben Feature-Vektor. Ihre Ausgaben werden
+mit gleichen Gewichten gemischt. Das Gesamtbudget bleibt
+bei 32 persistenten FP32-Kontextwerten. Die übrigen acht
+Konfigurationen wurden im selben Lauf erneut gemessen.
+Ihre Qualitätswerte stimmten mit der Kaskadenablation
+überein. Das Protokoll enthält 270 Ergebniszeilen.
+
+| Verzögerung | Kontext | Testverlust | Testtreffer | CPU ms pro Testsplit |
+| ---: | :--- | ---: | ---: | ---: |
+| 0 | State-Space, 32 Werte | 1,123572 | 26,33 % | 0,555 |
+| 0 | State-Space → assoziativ | 1,129461 | 27,00 % | 0,593 |
+| 0 | Assoziativ → State-Space | 1,130666 | 27,33 % | 0,593 |
+| 0 | Parallel | 1,127864 | 26,00 % | 0,596 |
+| 16 | State-Space, 32 Werte | 1,125505 | 26,33 % | 1,643 |
+| 16 | State-Space → assoziativ | 1,129172 | 26,67 % | 1,771 |
+| 16 | Assoziativ → State-Space | 1,129447 | 26,67 % | 1,771 |
+| 16 | Parallel | 1,128246 | 25,67 % | 1,776 |
+| 64 | State-Space, 32 Werte | 1,124986 | 26,33 % | 4,923 |
+| 64 | State-Space → assoziativ | 1,127101 | 26,67 % | 5,260 |
+| 64 | Assoziativ → State-Space | 1,127396 | 26,00 % | 5,266 |
+| 64 | Parallel | 1,127484 | 26,00 % | 5,287 |
+
+Die parallele Mischung hatte bei Verzögerung 0 und 16 den
+niedrigsten Testverlust der zusammengesetzten Varianten,
+bei Verzögerung 64 den höchsten. In allen drei Fällen
+erzielte State-Space allein einen kleineren Testverlust
+und kürzere Laufzeit. Der CPU-Interpreter führt die
+Fork-Arme logisch getrennt und seriell aus. Die Messung
+erfasst daher den Aufwand der Komposition auf der CPU.
+
+[Rohdaten des Parallelvergleichs](declarative-context-parallel.csv)

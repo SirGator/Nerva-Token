@@ -15,6 +15,7 @@ pub(super) enum Study {
     Frozen,
     Joint,
     Cascade,
+    Parallel,
 }
 
 type Candidate = (&'static str, DeclarativeReadout, usize);
@@ -60,7 +61,7 @@ fn readouts(width: usize) -> [Candidate; 4] {
     ]
 }
 
-fn cascade_readouts(width: usize) -> [Candidate; 4] {
+fn composed_readouts(width: usize, include_parallel: bool) -> Vec<Candidate> {
     let mix = 0.35;
     let state_space = DeclarativeReadout::MultiScale(MultiScaleReadout {
         retentions: vec![0.75, 0.99],
@@ -78,7 +79,7 @@ fn cascade_readouts(width: usize) -> [Candidate; 4] {
     let state_space_size = width * 2;
     let associative_size = width * key_projection.encoded_width(width);
     let total = state_space_size + associative_size;
-    [
+    let mut candidates = vec![
         ("half-state-space", state_space.clone(), state_space_size),
         ("half-associative", associative.clone(), associative_size),
         (
@@ -88,10 +89,22 @@ fn cascade_readouts(width: usize) -> [Candidate; 4] {
         ),
         (
             "associative-then-state-space",
-            DeclarativeReadout::Cascade(vec![associative, state_space]),
+            DeclarativeReadout::Cascade(vec![associative.clone(), state_space.clone()]),
             total,
         ),
-    ]
+    ];
+    if include_parallel {
+        candidates.push((
+            "parallel",
+            DeclarativeReadout::Parallel {
+                left: Box::new(state_space),
+                right: Box::new(associative),
+                right_weight: 0.5,
+            },
+            total,
+        ));
+    }
+    candidates
 }
 
 fn train(
@@ -186,8 +199,8 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 return Err("matched context sizes require eight readout features".into());
             }
             let mut candidates = Vec::from(readouts(width));
-            if study == Study::Cascade {
-                candidates.extend(cascade_readouts(width));
+            if matches!(study, Study::Cascade | Study::Parallel) {
+                candidates.extend(composed_readouts(width, study == Study::Parallel));
             }
             let order = index % candidates.len();
             candidates.rotate_left(order);
