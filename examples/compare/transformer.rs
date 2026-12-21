@@ -10,7 +10,7 @@ use nerva::{
     },
     training::{AdamW, Gradients, Optimizer, ParameterBuffers},
 };
-use nerva_token::{SplitMix64, TokenResult};
+use nerva_token::{SamplingOptions, SplitMix64, TokenResult};
 
 const EPSILON: f32 = 1e-5;
 const ROPE_BASE: f64 = 10_000.0;
@@ -210,17 +210,43 @@ impl Transformer {
     /// forward path as training. Ties use the smaller token id.
     #[allow(dead_code, reason = "decoding is used by the text pilot, not every benchmark")]
     pub fn greedy(&self, prompt: &[usize], count: usize, context: usize) -> TokenResult<Vec<usize>> {
+        self.generate(prompt, count, context, |logits, _| {
+            (0..logits.len())
+                .max_by(|&a, &b| logits[a].total_cmp(&logits[b]).then_with(|| b.cmp(&a)))
+                .ok_or_else(|| "missing transformer logits".into())
+        })
+    }
+
+    #[allow(dead_code, reason = "sampling is used by the text pilot, not every benchmark")]
+    pub fn sample(
+        &self,
+        prompt: &[usize],
+        count: usize,
+        context: usize,
+        options: SamplingOptions,
+        rng: &mut SplitMix64,
+    ) -> TokenResult<Vec<usize>> {
+        self.generate(prompt, count, context, |logits, history| {
+            options.draw_from_logits(logits, history, rng)
+        })
+    }
+
+    fn generate(
+        &self,
+        prompt: &[usize],
+        count: usize,
+        context: usize,
+        mut choose: impl FnMut(&[f32], &[usize]) -> TokenResult<usize>,
+    ) -> TokenResult<Vec<usize>> {
         if context == 0 || prompt.is_empty() || prompt.iter().any(|&token| token >= self.vocabulary) {
-            return Err("greedy decoding requires a nonempty in-vocabulary prompt and context".into());
+            return Err("decoding requires a nonempty in-vocabulary prompt and context".into());
         }
         let mut output = prompt.to_vec();
         let mut logits = Vec::new();
         for _ in 0..count {
             let input = &output[output.len().saturating_sub(context)..];
             self.sequence_impl(input, &[], None, 0, Some(&mut logits))?;
-            let next = (0..logits.len())
-                .max_by(|&a, &b| logits[a].total_cmp(&logits[b]).then_with(|| b.cmp(&a)))
-                .ok_or("missing transformer logits")?;
+            let next = choose(&logits, &output)?;
             output.push(next);
         }
         Ok(output)
@@ -480,6 +506,21 @@ mod tests {
         assert_eq!(&generated[3..], &model.greedy(&prompt[1..], 5, 2)?[2..]);
         assert!(model.greedy(&[4], 1, 2).is_err());
         assert!(model.greedy(&prompt, 1, 0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn transformer_sampling_replays_and_a_small_nucleus_matches_greedy() -> TokenResult<()> {
+        let model = Transformer::new(4, 8, 4, 7)?;
+        let prompt = [0, 1, 2];
+        let sample = |options, seed| model.sample(
+            &prompt, 12, 4, options, &mut SplitMix64::new(seed)
+        );
+        let options = SamplingOptions::default();
+        assert_eq!(sample(options, 23)?, sample(options, 23)?);
+        assert_ne!(sample(options, 23)?, sample(options, 29)?);
+        let narrow = SamplingOptions { top_p: 1e-6, ..options };
+        assert_eq!(sample(narrow, 23)?, model.greedy(&prompt, 12, 4)?);
         Ok(())
     }
 

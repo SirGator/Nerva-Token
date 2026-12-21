@@ -242,6 +242,21 @@ impl Default for SamplingOptions {
 }
 
 impl SamplingOptions {
+    /// Draw a token from finite logits using the same sampler as declarative generation.
+    pub fn draw_from_logits(
+        self,
+        logits: &[f32],
+        history: &[usize],
+        rng: &mut crate::SplitMix64,
+    ) -> TokenResult<usize> {
+        self.validate()?;
+        if logits.is_empty() || logits.iter().any(|score| !score.is_finite()) {
+            return Err("sampling requires nonempty finite logits".into());
+        }
+        let recent = &history[history.len().saturating_sub(self.repetition_window)..];
+        Ok(nucleus_draw(logits, recent, self, rng.next_f32()))
+    }
+
     pub(crate) fn validate(self) -> TokenResult<()> {
         if !self.temperature.is_finite()
             || self.temperature <= 0.0

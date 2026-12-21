@@ -2,7 +2,7 @@
 mod transformer;
 
 use nerva_token::{
-    DeclarativeReadout, ModelSize, MultiScaleReadout, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, export_model,
+    DeclarativeReadout, ModelSize, MultiScaleReadout, SamplingOptions, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, export_model,
     load_declarative_model, load_exported_model, load_training_file, sample, save_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
@@ -547,7 +547,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -557,6 +557,7 @@ fn main() -> TokenResult<()> {
     let mut transformer_checkpoint = None;
     let mut transformer_checkpoint_every: Option<NonZeroUsize> = None;
     let mut compare_prompts = None;
+    let mut comparison_sample_seed: Option<u64> = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
     let mut tokenizer_from = None;
@@ -591,6 +592,8 @@ fn main() -> TokenResult<()> {
             compare = true;
         } else if let Some(path) = option.strip_prefix("--compare-prompts=") {
             compare_prompts = Some(fs::read_to_string(path)?);
+        } else if let Some(value) = option.strip_prefix("--compare-sample-seed=") {
+            comparison_sample_seed = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
         } else if let Some(value) = option.strip_prefix("--bpe-merges=") {
@@ -643,6 +646,9 @@ fn main() -> TokenResult<()> {
     }
     if transformer_checkpoint.is_some() && !compare {
         return Err("--transformer-checkpoint requires a Transformer run".into());
+    }
+    if comparison_sample_seed.is_some() && compare_prompts.is_none() {
+        return Err("--compare-sample-seed requires --compare-prompts".into());
     }
     if compare_prompts.is_some() && !compare {
         return Err("--compare-prompts requires a Transformer run".into());
@@ -1103,9 +1109,34 @@ fn main() -> TokenResult<()> {
         }
     }
     if let Some((prompts, transformer)) = generation_prompts.zip(reference.as_ref()) {
+        let options = SamplingOptions {
+            temperature: 0.8,
+            ..SamplingOptions::default()
+        };
+        if let Some(seed) = comparison_sample_seed {
+            println!(
+                "comparison_sample_seed={seed} temperature={} top_p={}",
+                options.temperature, options.top_p
+            );
+        }
         for (index, (prompt, tokens)) in prompts.iter().enumerate() {
-            let nerva = model.greedy_declarative(tokens, COMPARISON_CONTINUATION, None)?;
-            let baseline = transformer.greedy(tokens, COMPARISON_CONTINUATION, eval_context.get())?;
+            let (nerva, baseline) = if let Some(seed) = comparison_sample_seed {
+                let seed = seed.wrapping_add(index as u64);
+                (
+                    model.sample_declarative(
+                        tokens, COMPARISON_CONTINUATION, None, options, &mut SplitMix64::new(seed),
+                    )?,
+                    transformer.sample(
+                        tokens, COMPARISON_CONTINUATION, eval_context.get(), options,
+                        &mut SplitMix64::new(seed),
+                    )?,
+                )
+            } else {
+                (
+                    model.greedy_declarative(tokens, COMPARISON_CONTINUATION, None)?,
+                    transformer.greedy(tokens, COMPARISON_CONTINUATION, eval_context.get())?,
+                )
+            };
             println!(
                 "comparison_prompt={} prompt={:?} nerva={:?} transformer={:?}",
                 index + 1,

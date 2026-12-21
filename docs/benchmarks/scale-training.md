@@ -1572,3 +1572,23 @@ Merkmal vergeben. Die Beurteilung gilt für Seed 17
 und diese Decoding-Einstellung. Die beiden
 Medium-Replikationen laufen weiterhin.
 [Ausgefüllter Medium-Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-512-review.tsv)
+
+## Gepaarte Stichprobe mit probabilistischem Decoding
+
+`--compare-sample-seed=N` schaltet den direkten
+Promptvergleich von Greedy auf Sampling um. Beide
+Modelle verwenden denselben Sampler mit Temperatur
+0,8, vollständigem Vokabular (`top_p=1`) und ohne
+Wiederholungsstrafe. Je Prompt beginnen beide
+Zufallsströme mit demselben Seed. Der verwendete
+Prompt-Seed ist der Basis-Seed plus nullbasierter
+Promptindex. Greedy bleibt der Standard.
+
+Der neue Medium-Vergleich lädt den unveränderten
+NERVA-Export und das gespeicherte Transformer-
+Trainingsarchiv bei Update 512. Mit den Basis-Seeds
+73, 149 und 223 erzeugt er auf den vorhandenen 24
+Prompts je 64 Tokens pro Modell und Seed. Die
+Messung prüft, wie sich die im Greedy-Vergleich
+beobachteten Wiederholungen bei anderem Decoding
+verändern.
