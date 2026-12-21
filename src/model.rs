@@ -658,6 +658,23 @@ impl TokenModel {
         Ok(SizedTokenModel { model, context_length })
     }
 
+    /// Initializes a sized model with the default head amplitude at the
+    /// reference width, scaled by the square root of the fan-in ratio.
+    pub fn from_size_with_width_scaled_head(
+        size: scaling::ModelSize, seed: u64, backbone_learning_rate: f32, head_learning_rate: f32,
+        reference_width: NonZeroUsize,
+    ) -> TokenResult<SizedTokenModel> {
+        let mut sized = Self::from_size_with_learning_rates(
+            size, seed, backbone_learning_rate, head_learning_rate,
+        )?;
+        let scale = (reference_width.get() as f64 / sized.model.config.readout_width as f64)
+            .sqrt() as f32;
+        for weight in &mut sized.model.head {
+            *weight *= scale;
+        }
+        Ok(sized)
+    }
+
     /// Reuses a framework graph as a continuous backbone. Graph identities,
     /// synapse weights and biological parameters are kept. Only the Token
     /// embedding and head are initialized, and their scales are measured.

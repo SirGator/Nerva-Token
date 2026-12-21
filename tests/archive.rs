@@ -62,6 +62,48 @@ fn subword_archive_restores_training_and_inference_token_ids() -> TokenResult<()
 }
 
 #[test]
+fn width_scaled_head_preserves_features_and_replays_after_archive_restore() -> TokenResult<()> {
+    use std::num::NonZeroUsize;
+
+    let files = TestFiles::new()?;
+    let tokenizer = Tokenizer::from_text("abc ");
+    let size = nerva_token::ModelSize {
+        neurons: 40,
+        layers: 4,
+        degree: 4,
+        steps: 2,
+        context_length: 8,
+        vocabulary_size: tokenizer.vocab_size() as u64,
+    };
+    let defaults = TokenConfig::default();
+    let mut baseline = TokenModel::from_size(size)?.into_model();
+    let width = baseline.config().readout_width;
+    let mut scaled = TokenModel::from_size_with_width_scaled_head(
+        size,
+        defaults.seed,
+        defaults.backbone_learning_rate,
+        defaults.head_learning_rate,
+        NonZeroUsize::new(width * 4).unwrap(),
+    )?.into_model();
+    let before = baseline.forward(0)?;
+    let after = scaled.forward(0)?;
+    assert_eq!(before.features, after.features);
+    assert!(before.logits.iter().any(|logit| *logit != 0.0));
+    for (before, after) in before.logits.iter().zip(after.logits) {
+        assert_eq!(2.0 * before, after);
+    }
+
+    let batch = [tokenizer.encode("abc abc")?];
+    scaled.train_batch(&batch)?;
+    let path = files.0.join("scaled-head.nt");
+    save_training_file(&scaled, &tokenizer, &path)?;
+    let (mut restored, vocabulary) = load_training_file(&path)?;
+    assert_eq!(vocabulary, tokenizer);
+    assert_eq!(scaled.train_batch(&batch)?, restored.train_batch(&batch)?);
+    Ok(())
+}
+
+#[test]
 fn archive_resumes_grown_stochastic_training_and_exports_inference() -> TokenResult<()> {
     let files = TestFiles::new()?;
     let training = files.0.join("training.nt");

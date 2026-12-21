@@ -440,7 +440,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -455,6 +455,7 @@ fn main() -> TokenResult<()> {
     let mut preview = true;
     let mut backbone_rate = None;
     let mut head_rate = None;
+    let mut head_reference_width = None;
     let mut training_context = CONTEXT;
     let mut bptt_window: Option<NonZeroUsize> = None;
     let mut neurons = None;
@@ -485,6 +486,8 @@ fn main() -> TokenResult<()> {
             backbone_rate = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--head-lr=") {
             head_rate = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--head-init-reference-width=") {
+            head_reference_width = Some(value.parse::<NonZeroUsize>()?);
         } else if let Some(value) = option.strip_prefix("--neurons=") {
             neurons = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--train-context=") {
@@ -514,6 +517,9 @@ fn main() -> TokenResult<()> {
     }
     if resume_from.is_some() && (reference_from.is_some() || train_memory) {
         return Err("--resume-from uses the archive's model configuration and trains NERVA".into());
+    }
+    if head_reference_width.is_some() && (resume_from.is_some() || reference_from.is_some()) {
+        return Err("--head-init-reference-width applies only to a new NERVA model".into());
     }
     if train_memory && reference_from.is_some() {
         return Err("--train-memory applies only when training a new NERVA model".into());
@@ -666,13 +672,18 @@ fn main() -> TokenResult<()> {
         }
         model
     } else {
-        TokenModel::from_size_with_learning_rates(
-            size,
-            seed.unwrap_or(17),
-            backbone_rate.unwrap_or(TokenConfig::default().backbone_learning_rate),
-            head_rate.unwrap_or(TokenConfig::default().head_learning_rate),
-        )?
-        .into_model()
+        let seed = seed.unwrap_or(17);
+        let defaults = TokenConfig::default();
+        let backbone_rate = backbone_rate.unwrap_or(defaults.backbone_learning_rate);
+        let head_rate = head_rate.unwrap_or(defaults.head_learning_rate);
+        if let Some(width) = head_reference_width {
+            println!("head_init_reference_width={width}");
+            TokenModel::from_size_with_width_scaled_head(size, seed, backbone_rate, head_rate, width)?
+                .into_model()
+        } else {
+            TokenModel::from_size_with_learning_rates(size, seed, backbone_rate, head_rate)?
+                .into_model()
+        }
     };
     if neurons.is_some_and(|count| count != model.execution().neuron_ids().len() as u64) {
         return Err("neuron count does not match the loaded model".into());
