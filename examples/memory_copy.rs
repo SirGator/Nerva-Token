@@ -1,6 +1,9 @@
 #[path = "compare/copy_data.rs"]
 mod copy_data;
 
+#[path = "memory_copy/context_ablation.rs"]
+mod context_ablation;
+
 use copy_data::{COPY_WIDTH, VOCABULARY, shuffled_copy_sequences};
 use nerva::{
     experiment::architecture_search::{ArchitectureSpace, Objectives, pareto_frontier},
@@ -30,6 +33,7 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 fn main() -> TokenResult<()> {
     let mode = std::env::args().nth(1);
     match mode.as_deref() {
+        Some("--declarative-context-ablation") => return context_ablation::run(),
         Some("--search") => return search(None),
         Some("--associative") => return compare_associative(false, ProjectionStudy::Full),
         Some("--projected-associative") => {
