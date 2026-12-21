@@ -28,6 +28,17 @@ impl Drop for ExportDirectory {
 }
 
 fn main() -> TokenResult<()> {
+    let scaling = match std::env::args().nth(1).as_deref() {
+        None => false,
+        Some("--scaling") => true,
+        Some(_) => return Err("expected --scaling or no argument".into()),
+    };
+    let sizes: &[u64] = if scaling {
+        &[32, 256, 1024, 4096]
+    } else {
+        &[32, 256]
+    };
+    let widths: &[usize] = if scaling { &[1, 4, 15] } else { &[15] };
     let directory = ExportDirectory::new()?;
     let path = directory.0.join("model.nt");
     let tokenizer = Tokenizer::from_text("abcd");
@@ -35,16 +46,20 @@ fn main() -> TokenResult<()> {
     let dataset = shuffled_copy_sequences(delay);
     let sequences = &dataset[66..];
     let first = COPY_WIDTH + delay;
-    let tokens = sequences
-        .iter()
-        .map(|sequence| sequence.len() - 1)
-        .sum::<usize>();
     let readout = DeclarativeReadout::MultiScale(MultiScaleReadout {
         retentions: vec![0.75, 0.99],
         mix: 0.35,
     });
-    println!("neurons,edges,backend,executed_tokens,median_ms,tokens_per_second,max_loss_delta");
-    for neurons in [32, 256] {
+    if scaling {
+        println!(
+            "neurons,edges,lanes,backend,executed_tokens,median_ms,tokens_per_second,max_loss_delta"
+        );
+    } else {
+        println!(
+            "neurons,edges,backend,executed_tokens,median_ms,tokens_per_second,max_loss_delta"
+        );
+    }
+    for &neurons in sizes {
         let size = ModelSize {
             neurons,
             layers: 4,
@@ -63,13 +78,6 @@ fn main() -> TokenResult<()> {
         let (cpu_packed, _, _) = load_declarative_model(&path)?;
         let (mut cuda_packed, _, _) = load_declarative_model(&path)?;
         cuda_packed.use_cuda(0)?;
-        let evaluate = |model: &mut TokenModel, packed| {
-            if packed {
-                model.evaluate_declarative_batch_packed(sequences, first, config.clone())
-            } else {
-                model.evaluate_declarative_batch(sequences, first, config.clone())
-            }
-        };
         let mut paths = [
             ("cpu", cpu, false),
             ("cuda", cuda, false),
@@ -77,46 +85,73 @@ fn main() -> TokenResult<()> {
             ("cpu-packed", cpu_packed, true),
             ("cuda-packed", cuda_packed, true),
         ];
-        let reference = evaluate(&mut paths[0].1, false)?;
-        for (_, model, packed) in &mut paths[1..] {
-            evaluate(model, *packed)?;
-        }
-
-        let mut times = [[0.0; 5]; 5];
-        let mut max_delta = [0.0_f32; 5];
-        for (trial, elapsed) in times.iter_mut().enumerate() {
-            for offset in 0..paths.len() {
-                let index = (trial + offset) % paths.len();
-                let start = Instant::now();
-                let (_, model, packed) = &mut paths[index];
-                let scores = evaluate(model, *packed)?;
-                elapsed[index] = start.elapsed().as_secs_f64();
-                for ((report, hits), (target, reference_hits)) in scores.iter().zip(&reference) {
-                    if report.tokens != target.tokens || hits != reference_hits {
-                        return Err("CPU/CUDA prediction counts differ".into());
-                    }
-                    let delta = (report.loss - target.loss).abs();
-                    if !delta.is_finite() || delta > 0.00002 {
-                        return Err(
-                            format!("CPU/CUDA loss delta exceeds tolerance: {delta}").into()
-                        );
-                    }
-                    max_delta[index] = max_delta[index].max(delta);
-                }
+        for &lanes in widths {
+            let group = &sequences[..lanes];
+            let records = profile(&mut paths, group, first, &config)?;
+            let edges = paths[0].1.execution().edges().len();
+            let tokens = group
+                .iter()
+                .map(|sequence| sequence.len() - 1)
+                .sum::<usize>();
+            let lane_column = if scaling {
+                format!("{lanes},")
+            } else {
+                String::new()
+            };
+            for ((backend, _, _), (median, max_delta)) in paths.iter().zip(records) {
+                println!(
+                    "{neurons},{edges},{lane_column}{backend},{tokens},{:.3},{:.2},{max_delta:.9}",
+                    median * 1_000.0,
+                    tokens as f64 / median,
+                );
             }
-        }
-        let edges = paths[0].1.execution().edges().len();
-        for (index, (backend, _, _)) in paths.iter().enumerate() {
-            let mut timings = times.map(|trial| trial[index]);
-            timings.sort_by(f64::total_cmp);
-            let median = timings[2];
-            println!(
-                "{neurons},{edges},{backend},{tokens},{:.3},{:.2},{:.9}",
-                median * 1_000.0,
-                tokens as f64 / median,
-                max_delta[index],
-            );
         }
     }
     Ok(())
+}
+
+fn profile(
+    paths: &mut [(&str, TokenModel, bool); 5],
+    sequences: &[Vec<usize>],
+    first: usize,
+    config: &DeclarativeReadout,
+) -> TokenResult<[(f64, f32); 5]> {
+    let evaluate = |model: &mut TokenModel, packed| {
+        if packed {
+            model.evaluate_declarative_batch_packed(sequences, first, config.clone())
+        } else {
+            model.evaluate_declarative_batch(sequences, first, config.clone())
+        }
+    };
+    let reference = evaluate(&mut paths[0].1, false)?;
+    for (_, model, packed) in &mut paths[1..] {
+        evaluate(model, *packed)?;
+    }
+
+    let mut times = [[0.0; 5]; 5];
+    let mut max_delta = [0.0_f32; 5];
+    for (trial, elapsed) in times.iter_mut().enumerate() {
+        for offset in 0..paths.len() {
+            let index = (trial + offset) % paths.len();
+            let start = Instant::now();
+            let (_, model, packed) = &mut paths[index];
+            let scores = evaluate(model, *packed)?;
+            elapsed[index] = start.elapsed().as_secs_f64();
+            for ((report, hits), (target, reference_hits)) in scores.iter().zip(&reference) {
+                if report.tokens != target.tokens || hits != reference_hits {
+                    return Err("CPU/CUDA prediction counts differ".into());
+                }
+                let delta = (report.loss - target.loss).abs();
+                if !delta.is_finite() || delta > 0.00002 {
+                    return Err(format!("CPU/CUDA loss delta exceeds tolerance: {delta}").into());
+                }
+                max_delta[index] = max_delta[index].max(delta);
+            }
+        }
+    }
+    Ok(std::array::from_fn(|index| {
+        let mut timings = times.map(|trial| trial[index]);
+        timings.sort_by(f64::total_cmp);
+        (timings[2], max_delta[index])
+    }))
 }
