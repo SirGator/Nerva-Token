@@ -1482,3 +1482,19 @@ Trainingsarchiv mit SHA-256
 `95bacb662cb6bad8b4541df0e6081484125733651390031399c2241a0bae4165`
 gespeichert.
 [Alle 48 Medium-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-512-paired-greedy.tsv)
+
+## CUDA-Auswertung eines gespeicherten Large-Modells
+
+`--evaluate-characters` kann mit einem für CUDA gebauten
+Trainer direkt aus dem Export auf der GPU auswerten.
+Ohne Geräteoption bleibt die CPU der Standard.
+
+```sh
+target/release/examples/train_text --evaluate-characters "$LARGE_MODEL" \
+  --context=256 --cuda-device=0 "$CORPUS/pg514.txt" "$CORPUS/pg55.txt" "$CORPUS/pg16.txt"
+```
+
+Auf einem Ausschnitt aus dem gehaltenen Testbuch 55
+bewerteten beide Backends dieselben 260 Zielübergänge
+und 997 Zeichen. Der Verlust betrug 6,750265650 Nats
+pro Token auf der CPU und 6,750265657 mit CUDA.

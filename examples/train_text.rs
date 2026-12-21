@@ -256,18 +256,31 @@ impl EvaluationReadout {
 }
 
 fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> {
-    let (selection, documents) = EvaluationReadout::parse(documents);
-    let (context, documents) = if let Some((option, remaining)) = documents.split_first()
-        && let Some(value) = option.strip_prefix("--context=")
-    {
-        (value.parse::<NonZeroUsize>()?, remaining)
-    } else {
-        (NonZeroUsize::new(CONTEXT).expect("positive context"), documents)
-    };
+    let (selection, mut documents) = EvaluationReadout::parse(documents);
+    let mut context = NonZeroUsize::new(CONTEXT).expect("positive context");
+    let mut cuda_device: Option<usize> = None;
+    while let Some((option, remaining)) = documents.split_first() {
+        if let Some(value) = option.strip_prefix("--context=") {
+            context = value.parse()?;
+        } else if let Some(value) = option.strip_prefix("--cuda-device=") {
+            cuda_device = Some(value.parse()?);
+        } else {
+            break;
+        }
+        documents = remaining;
+    }
     if documents.is_empty() {
         return Err("character evaluation needs at least one test document".into());
     }
+    #[cfg(not(feature = "cuda"))]
+    if cuda_device.is_some() {
+        return Err("--cuda-device requires the cuda feature".into());
+    }
     let (mut model, tokenizer, readout) = selection.load(path)?;
+    #[cfg(feature = "cuda")]
+    if let Some(device) = cuda_device {
+        model.use_cuda(device)?;
+    }
     println!("document\tpredicted_tokens\tpredicted_characters\tnats_per_token\tnats_per_character");
     for document in documents {
         let text = normalize(&fs::read_to_string(document)?);
