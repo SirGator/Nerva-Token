@@ -453,3 +453,57 @@ Dokumenten bis auf neun Nachkommastellen mit den Referenzläufen
 Wiederholungen. Die drei Seeds prüfen die Empfindlichkeit
 gegenüber der Initialisierung bei festem Korpus und Trainingsbudget.
 [Rohdaten je Seed und Dokument](text-pilot-backbone-rate-seeds.tsv)
+
+### Freie Fortsetzungen nach der Lernratenänderung
+
+Die sechs exportierten Modelle aus der Lernratenablation werden
+paarweise pro Seed ausgewertet. Für jedes Archiv wählt
+`--mix-bigram` den Mischanteil auf demselben Validierungsdokument
+wie im ursprünglichen Mischversuch. Danach erzeugt
+`--generate-mix` je 128 Zeichen auf denselben vier Testprompts.
+Die Trainingsdokumente, Greedy-Regel und der Sampling-Seed 73
+sind in allen Paaren gleich. Damit lässt sich der Effekt der
+Lernrate unter beiden Decodern direkt vergleichen. Die vier
+Prompts wurden bereits im Pilotprojekt ausgewertet.
+
+Eine zweite Gruppe benutzt die ersten 24 normalisierten Zeichen
+jedes der drei Testdokumente als Prompt. Keiner dieser
+Zeichenabschnitte kommt in den normalisierten Trainings- oder
+Validierungsdokumenten vor. Die Prompts wurden vor Sichtung
+ihrer Fortsetzungen festgelegt. Zur Reproduktion die oben
+gezeigten Befehle mit den sechs Archiven verwenden.
+`--generate-mix` erhält den Anteil mit dem niedrigsten
+Validierungsverlust und für die zweite Gruppe die Argumente
+`'local resources in devel'`, `'competition, recovery an'`
+und `'local competition for sy'`.
+
+Die Validierung wählt bei allen sechs Archiven einen NERVA-Anteil
+von 0,5. Der mittlere Testverlust der Mischung steigt mit der
+höheren Lernrate von 2,4705 auf 2,4769 Nats pro Zeichen,
+während er für reines NERVA von 2,6856 auf 2,5904 sinkt.
+Die Mischung mit der höheren Rate bleibt unter beiden
+Einzelkomponenten. Die bisherigen Fortsetzungen der Standardrate
+wurden auf den vier alten Prompts exakt reproduziert.
+
+| Decoder auf den neuen Prompts | Modell | Rate | Wiederholte Vierergruppen | Bekannte vollständige Wörter |
+| --- | --- | ---: | ---: | ---: |
+| Greedy | Bigramm | — | 1.089/1.125 | 279/279 |
+| Greedy | Mischung | 0,0001 | 1.098/1.125 | 378/378 |
+| Greedy | Mischung | 0,001 | 1.089/1.125 | 301/302 |
+| Greedy | NERVA | 0,0001 | 1.098/1.125 | 378/378 |
+| Greedy | NERVA | 0,001 | 1.090/1.125 | 228/290 |
+| Sampling | Bigramm | — | 9/1.125 | 45/171 |
+| Sampling | Mischung | 0,0001 | 9/1.125 | 23/159 |
+| Sampling | Mischung | 0,001 | 12/1.125 | 20/140 |
+| Sampling | NERVA | 0,0001 | 33/1.125 | 33/172 |
+| Sampling | NERVA | 0,001 | 2/1.125 | 17/145 |
+
+Die höhere Rate verringert Wiederholungen beim Sampling aus
+reinem NERVA in beiden Promptgruppen. Gleichzeitig sinkt der
+Anteil bekannter Wörter. Die Greedy-Ausgaben bleiben stark
+repetitiv. Der Bigramm-Kontrollwert enthält dieselbe Fortsetzung
+je Prompt für jeden Seed. Die Kennzahlen messen Wiederholung
+und Korpuswortschatz. Die Stichprobe mit einem Sampling-Seed
+pro Prompt liefert keinen Nachweis für zusammenhängenden Text.
+[Fortsetzungen](text-pilot-rate-generation.tsv) ·
+[Verluste je Dokument](text-pilot-rate-mix-loss.tsv)
