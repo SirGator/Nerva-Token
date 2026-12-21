@@ -187,3 +187,84 @@ Quellstände aus der folgenden Tabelle.
 | Zusätzlich zusammenhängende Readout-Zugriffe | `c759708` | `a32976a` |
 
 [Einzelmessungen und Archivprüfsummen](text-pilot-gutenberg-scale-small-dispatch.tsv)
+
+## Frühe Medium-Trainingsläufe
+
+Für Medium wird die gleiche Architektur mit 2.410
+Neuronen verwendet. Der Lauf lädt das BPE-Vokabular
+des Small-Exports, initialisiert die Gewichte aber
+neu. NERVA hat 5.001.712 Koeffizienten und die
+Transformer-Referenz 5.001.536. Beide verwenden
+Seed 17 und dieselben 256er-Fenster und Zieltokens.
+
+Der Ausgabekopf benötigt hier eine kleinere Lernrate.
+Mit der bisherigen Rate 0,02 beträgt der vollständige
+Validierungsverlust nach vier Updates 12,79405 Nats pro
+Token. Mit `--head-lr=0.002` fällt er vom gleichen
+Initialisierungsstand (10,00795) auf 9,57341 nach vier
+Updates und 9,04354 nach 16 Updates. Die übrigen
+Modell- und Datenparameter bleiben gleich. Die beiden
+Vier-Update-Werte wurden aus den eingefrorenen
+Checkpoints über das ganze Validierungsbuch ausgelesen.
+
+Für die Wiederholung im Small-Befehl `--neurons=2410`
+und `--tokenizer-from="$CORPUS/small-gpu-dense-17/model.nt"`
+verwenden. Der erste Lauf verwendet vier Updates und
+die voreingestellte Lernrate. Der zweite verwendet
+16 Updates, `--head-lr=0.002` und
+`--best-validation-every=4`. Der reguläre
+Transformer-Vergleich bleibt jeweils aktiv.
+`--no-preview` kann die zusätzlichen Vorschauen nach
+dem Archivexport überspringen.
+
+| Medium-Lauf | Testbuch 55, NERVA | Testbuch 16, NERVA | Testbuch 55, Transformer | Testbuch 16, Transformer |
+| --- | ---: | ---: | ---: | ---: |
+| 4 Updates, Head-Lernrate 0,02 | 12,62779 | 12,65859 | 8,05418 | 8,05191 |
+| 16 Updates, Head-Lernrate 0,002 | 9,05205 | 9,09839 | 7,92976 | 7,94852 |
+
+Die Verluste sind Nats pro Token. Innerhalb jeder
+Zeile verwenden NERVA und Transformer dieselben
+Trainingsfenster und Testziele. Der Vergleich der
+beiden Head-Lernraten bei gleichem Updatebudget
+verwendet die oben ausgewiesene Validierung nach
+vier Updates. Der Medium-Pilot bleibt ein Ein-Seed-
+Versuch; die sichtbare Abnahme des Verlusts beim
+kleineren Schritt ist ein Ergebnis für diesen Start.
+
+## Large-Funktionstest und Startverluste
+
+Der Large-Funktionstest verwendet 9.650 Neuronen,
+20.002.992 Koeffizienten und denselben BPE-Tokenizer.
+Er führt auf CUDA ein volles Fenster mit 256
+Zielübergängen aus. Ausgehend vom Small-Befehl
+sind dafür `--neurons=9650`,
+`--predictions-per-update=256`,
+`--head-lr=0.002`, `--no-preview` und das
+Updateziel 1 gesetzt. Der reine NERVA-Lauf
+verwendet `--tokenizer-from` und überspringt
+`--transformer` und `--test-extra`.
+
+| Größe | Readout-Breite | Validierung vor Training | Überschuss über ln(4096) je Readout-Merkmal |
+| --- | ---: | ---: | ---: |
+| Small | 119 | 8,65992 | 0,002875 |
+| Medium | 603 | 10,01053 | 0,002807 |
+| Large | 2.413 | 14,57448 | 0,002593 |
+
+Der Startverlust steigt deutlich mit der Readout-Breite.
+Die Initialisierung zieht die Gewichte des Ausgabekopfs
+in allen drei Größen aus demselben Intervall.
+Bei unabhängigen, zentrierten Gewichten ist die bedingte
+Varianz eines Logits das Produkt aus Gewichtsvarianz
+und der quadrierten Norm des Eingabevektors. Der
+beobachtete Verlustanstieg macht dadurch die Skalierung
+der Logits zu einer konkreten Untersuchung für die
+größeren Modelle. Die Tabelle allein identifiziert
+die Ursache nicht. Der Large-Validierungsverlust nach
+einem Update beträgt 14,25447 Nats pro Token. Dieser
+Lauf prüft GPU-Training und Export, ohne die
+Sprachqualität des Modells zu belegen.
+
+[Trainingsdaten](text-pilot-gutenberg-scale-larger-training.tsv) ·
+[Medium-Vergleich](text-pilot-gutenberg-scale-larger-test.tsv) ·
+[Validierung der Head-Lernraten](text-pilot-gutenberg-scale-larger-medium-head-rates.tsv) ·
+[Archivprüfsummen](text-pilot-gutenberg-scale-larger-artifacts.tsv)

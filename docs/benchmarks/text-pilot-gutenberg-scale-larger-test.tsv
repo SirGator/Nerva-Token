@@ -1,0 +1,5 @@
+run	book	predictions	nerva_nats_per_token	transformer_nats_per_token	bigram_nats_per_token
+medium-gpu-17	pg55	3961	12.627792080	8.054176484	6.797657138
+medium-gpu-17	pg16	4096	12.658589721	8.051910584	6.840409500
+medium-gpu-head002-17	pg55	3961	9.052052315	7.929757281	6.797657138
+medium-gpu-head002-17	pg16	4096	9.098392189	7.948522176	6.840409500

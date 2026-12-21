@@ -1,0 +1,4 @@
+run	size	nerva_parameters	transformer_parameters	updates	predictions_per_update	head_lr	train_seconds	validation_before	validation_after
+medium-gpu-17	Medium	5001712	5001536	4	512	0.02	8.265	10.010525	12.798942
+medium-gpu-head002-17	Medium	5001712	5001536	16	512	0.002	33.238	10.010525	9.046695
+large-gpu-head002-17	Large	20002992	-	1	256	0.002	4.530	14.574481	14.254466
