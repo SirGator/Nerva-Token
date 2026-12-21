@@ -670,3 +670,31 @@ als die Bigramm-Referenz. Der kalibrierte
 Transformer-Vergleich läuft separat.
 
 [Generierte Fortsetzungen bei gleichem Trainingsbudget](text-pilot-gutenberg-large-update-128-generation.tsv)
+
+## Large mit 262.144 Trainingsübergängen
+
+Der CUDA-Lauf setzt den Export mit Head-Lernrate
+0,0002 nach Update 128 bis Update 1.024 fort.
+Bei 256 Zielübergängen pro Update entspricht das
+dem bisherigen Small- und Medium-Budget von
+262.144 Zielübergängen. Large hat weiterhin
+eine Sequenz pro Update, Small und Medium zwei.
+Gleich viele Trainingsübergänge bedeuten hier
+unterschiedlich viele Optimiererschritte.
+
+```sh
+set --
+for id in 12 76 84 1342 1661 2701 1228 46; do
+  set -- "$@" "--train-extra=$CORPUS/pg$id.txt"
+done
+target/release/examples/train_text "$CORPUS/pg11.txt" "$CORPUS/pg514.txt" "$CORPUS/pg55.txt" \
+  "$OUTPUT" 1024 --seed=17 --neurons=9650 --vocab-size=4096 --train-context=256 \
+  --eval-context=256 --predictions-per-update=256 --cuda-device=0 \
+  --resume-from="$LARGE_128_CHECKPOINT" --best-validation-every=128 \
+  --no-preview --test-extra="$CORPUS/pg16.txt" "$@"
+```
+
+Der Lauf übernimmt Lernraten und Zustand des
+Optimierers aus dem Trainingsarchiv. Der
+Transformer-Vergleich bei Update 128 bleibt
+ein eigener Lauf mit übereinstimmenden Fenstern.
