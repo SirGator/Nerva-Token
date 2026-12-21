@@ -50,7 +50,7 @@ def prepare(cases, path):
         for book, group in cases.items():
             for offset, boundary in product(group, BOUNDARIES):
                 _, word, alternative = group[offset]
-                for context_offset, (prompt, _, _) in group.items():
+                for prompt, _, _ in group.values():
                     prefix = " " if boundary == "leading-space" else ""
                     prompt = prompt[:-1] if prefix else prompt
                     for candidate in (word, alternative):
@@ -59,9 +59,8 @@ def prepare(cases, path):
     return groups
 
 
-def score(binary, corpus, path, groups, run):
-    budget, seed = run
-    model = corpus / f"bpe128-matched-{budget}-{seed}" / "model.nt"
+def score(binary, model, path, groups, run):
+    label, seed = run
     output = subprocess.check_output([binary, "--score-suffixes", model, path], text=True)
     parsed = list(csv.DictReader(output.splitlines(), delimiter="\t"))
     check([int(row["case"]) for row in parsed] == list(range(1, 2 * sum(
@@ -83,7 +82,7 @@ def score(binary, corpus, path, groups, run):
                 correct = (book_loss, alternative_loss, margin)
             else:
                 distractors.append((book_loss, alternative_loss, margin))
-        results.append((budget, seed, book, target, boundary,
+        results.append((label, seed, book, target, boundary,
                         *(f"{value:.9f}" for value in correct),
                         *(f"{mean(column):.9f}" for column in zip(*distractors, strict=True)),
                         sum(margin > 0 for _, _, margin in distractors),
@@ -91,9 +90,8 @@ def score(binary, corpus, path, groups, run):
     return results
 
 
-def sample(decoder, corpus, prompts, run):
-    budget, seed, sample_seed = run
-    model = corpus / f"bpe128-matched-{budget}-{seed}" / "model.nt"
+def sample(decoder, model, prompts, run):
+    label, seed, sample_seed = run
     output = subprocess.check_output(
         [decoder, model, "--space-boundary", f"--sample-seed={sample_seed}", *prompts], text=True,
     )
@@ -106,7 +104,7 @@ def sample(decoder, corpus, prompts, run):
     results = []
     for prompt, (book, offset, reference) in prompts.items():
         word = WORD.match(by_prompt[prompt].lstrip(" "))
-        results.append((budget, seed, sample_seed, book, offset, int(
+        results.append((label, seed, sample_seed, book, offset, int(
             word is not None and word[0] == reference
         )))
     return results
@@ -119,13 +117,18 @@ def main():
     parser.add_argument("compare_decoding", type=Path)
     parser.add_argument("reports", type=Path)
     args = parser.parse_args()
+
+    def archive(run):
+        budget, seed = run[:2]
+        return args.corpus / f"bpe128-matched-{budget}-{seed}" / "model.nt"
+
     cases = read_cases(args.corpus, args.reports)
     with TemporaryDirectory() as work:
         path = Path(work) / "cases.tsv"
         groups = prepare(cases, path)
         with ThreadPoolExecutor(max_workers=3) as pool:
             batches = pool.map(
-                lambda run: score(args.train_text, args.corpus, path, groups, run),
+                lambda run: score(args.train_text, archive(run), path, groups, run),
                 product(BUDGETS, SEEDS),
             )
             rows = [row for batch in batches for row in batch]
@@ -134,7 +137,7 @@ def main():
     check(len(prompts) == sum(map(len, cases.values())), "duplicate text prompts")
     with ThreadPoolExecutor(max_workers=4) as pool:
         batches = pool.map(
-            lambda run: sample(args.compare_decoding, args.corpus, prompts, run),
+            lambda run: sample(args.compare_decoding, archive(run), prompts, run),
             product(BUDGETS, SEEDS, SAMPLE_SEEDS),
         )
         sampled = [row for batch in batches for row in batch]

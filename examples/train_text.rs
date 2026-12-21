@@ -95,6 +95,21 @@ fn training_window(documents: &[Vec<usize>], context: usize, mut index: usize) -
     None
 }
 
+#[derive(Clone, Copy, Debug)]
+enum PrefixAblation {
+    Warm,
+    Cold,
+}
+
+impl PrefixAblation {
+    fn retained_prefix(self, prefix: usize) -> usize {
+        match self {
+            Self::Warm => prefix,
+            Self::Cold => 0,
+        }
+    }
+}
+
 fn full_evaluation_windows(tokens: &[usize]) -> impl Iterator<Item = &[usize]> {
     windows_with_context(tokens, NonZeroUsize::new(CONTEXT).expect("positive context"))
 }
@@ -339,7 +354,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--train-context=N] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--train-context=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -349,6 +364,7 @@ fn main() -> TokenResult<()> {
     let mut backbone_rate = None;
     let mut training_context = CONTEXT;
     let mut neurons = None;
+    let mut prefix_ablation = None;
     let mut reference_from = None;
     let mut resume_from = None;
     let mut extra_tests = Vec::new();
@@ -366,6 +382,12 @@ fn main() -> TokenResult<()> {
             neurons = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--train-context=") {
             training_context = value.parse()?;
+        } else if let Some(arm) = option.strip_prefix("--prefix-ablation=") {
+            prefix_ablation = Some(match arm {
+                "warm" => PrefixAblation::Warm,
+                "cold" => PrefixAblation::Cold,
+                _ => return Err("--prefix-ablation expects warm or cold".into()),
+            });
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
             reference_from = Some(path);
             compare = true;
@@ -389,6 +411,9 @@ fn main() -> TokenResult<()> {
     }
     if !extra_tests.is_empty() && !compare {
         return Err("--test-extra requires a Transformer comparison".into());
+    }
+    if prefix_ablation.is_some() && (resume_from.is_none() || compare) {
+        return Err("--prefix-ablation requires --resume-from and runs without a Transformer".into());
     }
     let prediction_budget = CONTEXT * BATCH;
     if training_context == 0 || !prediction_budget.is_multiple_of(training_context) {
@@ -430,17 +455,24 @@ fn main() -> TokenResult<()> {
         .iter()
         .map(|text| tokenizer.encode(text))
         .collect::<TokenResult<Vec<_>>>()?;
+    let prefix = prefix_ablation.map_or(0, |_| training_context);
+    let sampled_context = training_context + prefix;
+    let supervision_start = prefix_ablation.map_or(0, |arm| arm.retained_prefix(prefix));
+    let discarded_prefix = prefix - supervision_start;
     let training_token_count: usize = train_tokens.iter().map(Vec::len).sum();
     if train_tokens
         .iter()
-        .any(|tokens| tokens.len() <= training_context)
+        .any(|tokens| tokens.len() <= sampled_context)
     {
-        return Err("each training document needs more tokens than the training context".into());
+        return Err("each training document needs more tokens than the sampled window context".into());
     }
-    let training_windows = training_token_count - training_context * train_tokens.len();
+    let training_windows = training_token_count - sampled_context * train_tokens.len();
     println!(
         "training_context={training_context} batch_size={batch_size} predictions_per_update={prediction_budget}"
     );
+    if let Some(arm) = prefix_ablation {
+        println!("prefix_ablation={arm:?} sampled_context={sampled_context} prefix_tokens={prefix}");
+    }
     let output = PathBuf::from(output);
     if reference_from.is_none() {
         fs::create_dir(&output)?;
@@ -575,16 +607,21 @@ fn main() -> TokenResult<()> {
         let batch: Vec<_> = (0..batch_size)
             .map(|_| {
                 let position = (rng.next_u64() % training_windows as u64) as usize;
-                training_window(&train_tokens, training_context, position)
-                    .expect("sampled training index in range")
-                    .to_vec()
+                let window = training_window(&train_tokens, sampled_context, position)
+                    .expect("sampled training index in range");
+                window[discarded_prefix..].to_vec()
             })
             .collect();
         if reference_from.is_none() && update > completed_updates {
             let start = Instant::now();
-            let report =
-                model.train_batch_through_sequence_parallel(&batch, workers, None, None)?;
+            let report = match prefix_ablation {
+                Some(_) => model.train_batch_supervised_suffix(&batch, supervision_start)?,
+                None => model.train_batch_through_sequence_parallel(&batch, workers, None, None)?,
+            };
             nerva_time += start.elapsed();
+            if prefix_ablation.is_some() && report.tokens != prediction_budget {
+                return Err("prefix ablation scored a different number of targets than planned".into());
+            }
             if update == completed_updates + 1 || update % 8 == 0 || update == updates.get() {
                 println!("update={update} train_loss={:.6}", report.loss);
             }
@@ -722,6 +759,20 @@ mod tests {
             Some(&[1; CONTEXT + 1][..])
         );
         assert!(training_window(&documents, CONTEXT, 3).is_none());
+    }
+
+    #[test]
+    fn prefix_ablation_scores_the_same_target_transitions() {
+        let documents = vec![(0..2 * CONTEXT + 2).collect::<Vec<_>>()];
+        let window = training_window(&documents, 2 * CONTEXT, 1).unwrap();
+        let warm = PrefixAblation::Warm.retained_prefix(CONTEXT);
+        let cold = PrefixAblation::Cold.retained_prefix(CONTEXT);
+        assert_eq!(warm, CONTEXT);
+        assert_eq!(cold, 0);
+        let warm_pairs = window.windows(2).skip(warm).collect::<Vec<_>>();
+        let cold_pairs = window[CONTEXT - cold..].windows(2).collect::<Vec<_>>();
+        assert_eq!(warm_pairs.len(), CONTEXT);
+        assert_eq!(warm_pairs, cold_pairs);
     }
 
     #[test]

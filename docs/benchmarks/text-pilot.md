@@ -1796,3 +1796,78 @@ python3 docs/benchmarks/tools/prose_word_context.py "$CORPUS" \
 [Wortpaare und Offsets](text-pilot-gutenberg-word-context-cases.tsv) ·
 [Kontextvergleich](text-pilot-gutenberg-word-context.tsv) ·
 [Sampling an der Wortgrenze](text-pilot-gutenberg-word-context-sampling.tsv)
+
+## Präfix im Suffixtraining
+
+Aus jedem der drei 8.192-Update-Checkpoints entstehen
+zwei Fortsetzungen mit 512 zusätzlichen Updates.
+Pro Update ziehen beide Arme dieselben vier Fenster
+aus den Trainingsbüchern und bewerten dieselben 96
+Zielvorhersagen. Der kalte Arm startet am ersten
+bewerteten Übergang. Der warme Arm verarbeitet davor
+24 zusätzliche Tokens. Der Verlust beginnt an
+derselben Stelle, und BPTT kann im warmen Arm durch
+das Präfix zurücklaufen. Beide Arme verwenden die
+bestehende Suffix-BPTT-Implementierung, denselben
+Optimizer und dieselbe Fensterziehung. Die Zahl der
+bewerteten Vorhersagen ist gleich. Die Rechenkosten
+für das zusätzliche Präfix unterscheiden sich.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  for arm in warm cold; do
+    target/release/examples/train_text "$CORPUS/pg11.txt" "$CORPUS/pg514.txt" "$CORPUS/pg55.txt" \
+      "$CORPUS/bpe128-prefix-$arm-$seed" 8704 \
+      "--resume-from=$CORPUS/bpe128-matched-8192-$seed/training.nt" \
+      "--prefix-ablation=$arm" "--seed=$seed" --backbone-lr=0.001 --bpe-merges=128 --neurons=1306 \
+      "--train-extra=$CORPUS/pg12.txt" "--train-extra=$CORPUS/pg76.txt" \
+      > "$CORPUS/bpe128-prefix-$arm-$seed.log"
+  done
+done
+python3 docs/benchmarks/tools/prose_prefix_ablation.py "$CORPUS" \
+  target/release/examples/train_text target/release/examples/compare_decoding docs/benchmarks
+```
+
+Der ursprüngliche Checkpoint bleibt als Referenz für
+den Effekt weiterer Updates erhalten. Alle drei Arme
+werden auf dem vollständigen Validierungsausschnitt und
+den beiden vollständigen Testausschnitten bei
+Resetabständen von 24 und 48 Vorhersagen gemessen.
+Die 24 Erstwortfälle verwenden dieselben Paarungen,
+Kontrollkontexte und Sampling-Seeds wie die
+vorangehende Wortprobe.
+
+| Training | Validierung bei 24 | Validierung bei 48 | Test bei 24 | Test bei 48 | Zusätzliche Trainingszeit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8.192-Update-Referenz | 2,0582 | 2,0565 | 1,9589 | 1,9570 | — |
+| 512 Updates, kalt | 2,0396 | 2,0384 | 1,95408 | 1,95219 | 68,0 s |
+| 512 Updates, warm | 2,0389 | 2,0376 | 1,95408 | 1,95213 | 134,5 s |
+
+Die Verluste sind Nats pro Zeichen, gemittelt über
+drei Modellseeds. Zeitwerte sind die im parallel
+gestarteten CPU-Versuch gemessenen mittleren
+Trainingszeiten für das Zusatzsegment. Beide
+Fortsetzungen verbessern die mittleren Verluste.
+Verglichen mit dem kalten Arm gewinnt der warme Arm
+bei beiden Test-Resetabständen nur bei Seed 91.
+Der mittlere Abstand bei 48 Vorhersagen beträgt
+rund 0,00006 Nats pro Zeichen.
+
+| Training | Buchwort gewinnt bei führendem Leerzeichen | Marge Original minus Kontrollprompts | Exakte erste Buchwörter |
+| --- | ---: | ---: | ---: |
+| 8.192-Update-Referenz | 42/72 | +0,0256 | 3/216 |
+| 512 Updates, kalt | 44/72 | +0,0311 | 2/216 |
+| 512 Updates, warm | 46/72 | +0,0248 | 2/216 |
+
+Der warme Arm bevorzugt das Buchwort in zwei
+zusätzlichen Paaren. Sein Margengewinn durch den
+Originalprompt ist kleiner als im kalten Arm, und
+beide erzielen dieselbe Zahl exakter Erstworttreffer.
+Die Probe liefert für dieses Präfix und Updatebudget
+keinen durchgängigen Qualitätsgewinn bei fast
+doppelter Trainingszeit.
+
+[Test- und Validierungsverluste](text-pilot-gutenberg-prefix-loss.tsv) ·
+[Wortpaare mit Kontrollkontexten](text-pilot-gutenberg-prefix-word.tsv) ·
+[Freies Erstwort-Sampling](text-pilot-gutenberg-prefix-sampling.tsv)
