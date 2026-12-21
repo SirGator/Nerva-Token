@@ -2084,3 +2084,73 @@ ohne Strafe. Diese Stichprobe erlaubt keine
 verlässliche Aussage über Wortwahl oder Kohärenz.
 [Prosa-Fortsetzungen](text-pilot-gutenberg-repetition-control.tsv) ·
 [Erstwortprobe](text-pilot-gutenberg-repetition-first-word.tsv)
+
+### Gleiche Wortgrenze, vertauschter Prosakontext
+
+Die neue Probe bewertet echte Fortsetzungen unter
+ihrem Originalprompt und unter einem anderen Prompt
+aus demselben Testausschnitt. Jedes Dokument wird
+als Ganzes in BPE-Tokens zerlegt. Es entstehen
+überlappungsfreie Blöcke von 96 Tokens. In jedem
+Block kommen Schnittstellen infrage, die mindestens
+48 Prompt-Tokens und 16 Zieltokens im Block lassen.
+Zwei Blöcke werden gepaart, wenn ihre Prompts mit
+denselben letzten zwei Token-IDs enden. Der
+Algorithmus durchsucht Blöcke und Schnittstellen
+in Dokumentreihenfolge und nutzt jeden gepaarten
+Block einmal. Die Zuordnung verwendet nur die
+Promptgrenze, ohne Bewertung der Zieltokens.
+
+Der Austausch erfolgt in beiden Richtungen. Die
+eigentliche Zielpassage und die zwei unmittelbar
+vorausgehenden Tokens bleiben jeweils gleich.
+Eine Bigramm-Referenz hat daher in beiden Varianten
+dieselben Übergänge und exakt dieselbe Punktzahl.
+Die Probe bewertet zuerst vier und dann 16
+vorgegebene Zieltokens mit 24 oder 48 Prompt-Tokens.
+Ein positiver Abstand zwischen Verlust mit
+vertauschtem und Verlust mit ursprünglichem Prompt
+bedeutet, dass früherer Kontext die Zielpassage
+begünstigt. Die Probe erfasst dabei gemeinsam
+thematische, lexikalische und syntaktische Hinweise.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text
+python3 docs/benchmarks/tools/prose_context_swaps.py "$CORPUS" \
+  target/release/examples/train_text docs/benchmarks
+```
+
+Die beiden Testausschnitte ergeben je 43 Paare.
+Mit beiden Tauschrichtungen und drei Modellseeds
+liegen pro Arm und Fensterkombination 516
+Messungen vor. Dieselben Passagen wiederholen sich
+über Seeds und Bedingungen. Die Messungen
+bilden keine 516 unabhängigen Textstellen.
+
+| Arm | Marge bei 48 Prompt- und 4 Zieltokens | Marge bei 48 Prompt- und 16 Zieltokens | Original günstiger bei 16 Zieltokens |
+| --- | ---: | ---: | ---: |
+| 8.192-Update-Referenz | +0,000532 | +0,000133 | 255/516 |
+| Nachtraining mit Mischanteil null | +0,002246 | +0,000562 | 254/516 |
+| Nachtraining mit Mehrskalen-Gedächtnis | +0,002161 | +0,000830 | 260/516 |
+| Derselbe Speicherarm mit abgeschalteter Speicherbahn | +0,002188 | +0,000547 | 254/516 |
+
+Die Marge ist der Verlust mit vertauschtem minus
+ursprünglichem Prompt in Nats pro Zieltoken.
+Bei allen drei Armen ohne aktive Speicherbahn sind
+die gemeldeten Verluste mit 24 und 48 Prompt-Tokens
+gleich. Beim Speicherarm ändert sich die Marge
+für 16 Zieltokens pro Fall im Mittel um absolut
+0,000030 Nats. Alle drei Seeds des Speicherarms
+haben bei 16 Zieltokens eine positive mittlere
+Marge. Aus der Differenz der kumulierten Verluste
+für 16 und vier Zieltokens ergibt sich für die
+letzten zwölf Zieltokens eine mittlere Marge von
+0,000386 im Speicherarm und Werte nahe null bei
+den anderen Armen. Der Speicher erhält in dieser
+Probe einen kleinen Vorteil des Originalprompts
+über die ersten vier Vorhersagen hinaus.
+
+Die Marge bleibt nahe null. Der Versuchsaufbau
+erzwingt die tatsächliche Buchfortsetzung und
+prüft keine frei erzeugten plausiblen Alternativen.
+[Bewertete Kontextpaare und Verluste](text-pilot-gutenberg-context-swaps.tsv)

@@ -10,6 +10,8 @@ use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Ins
 mod bigram_mix;
 #[path = "train_text/fit_memory.rs"]
 mod fit_memory;
+#[path = "train_text/context_swap.rs"]
+mod context_swap;
 #[cfg(feature = "cuda")]
 #[path = "train_text/profile_cuda.rs"]
 mod profile_cuda;
@@ -351,6 +353,11 @@ fn main() -> TokenResult<()> {
             let _ = parameters;
             return Err("--profile-cuda requires the cuda feature".into());
         }
+    }
+    if let Some((command, parameters)) = args.split_first()
+        && command == "--score-context-swaps"
+    {
+        return context_swap::run(parameters);
     }
     if let [command, path, cases @ ..] = args.as_slice()
         && command == "--score-suffixes"
