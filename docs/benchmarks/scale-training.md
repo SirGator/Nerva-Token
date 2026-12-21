@@ -884,3 +884,44 @@ Trainingspräfixes und erlaubt keine Aussage
 target/release/examples/train_text --score-window-boundaries "$MODEL" 256 8 \
   "$EXPANDED/pg55.txt" "$EXPANDED/pg16.txt"
 ```
+
+## Small nach 4.096 Updates auf dem erweiterten Korpus
+
+Seed 17 absolvierte 2.097.152 Zielübergänge.
+NERVA setzte ab Update 512 fort. Der Transformer
+trainierte ab Update 1 auf denselben Fenstern.
+Beide verwenden denselben 4.096-Token-Tokenizer
+und 256 Kontexttokens.
+
+| Modell | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: |
+| NERVA Small, Update 4.096 | 5,629258 | 5,693691 |
+| Transformer, Update 4.096 | 5,744846 | 5,754632 |
+| Bigramm | 6,021248 | 6,101106 |
+
+NERVA liegt im Test auf beiden Büchern vor
+beiden Referenzen. Sein niedrigster vollständiger
+Validierungsverlust in diesem Lauf lag bei
+Update 3.072 mit 5,801633. Bei Update 4.096
+betrug er 5,801980. Die Tabelle berichtet den
+vorab festgelegten Endpunkt.
+
+Auf den 72 festen Prompts und Sampling-Saaten
+erreichte der finale Export einen exakten
+Erstworttreffer. Die wiederholten Zeichen-
+Vierergruppen lagen bei 87 von 4.392.
+Die Fortsetzungen enthalten verständliche
+Satzteile, aber auch Wortformen wie
+`undievarent` und grammatische Brüche.
+Der Testverlust belegt daher noch keine
+zuverlässig verständliche freie Generierung.
+
+Die Messung verwendet den finalen Export
+mit SHA-256
+`988ad4f00e9a61c7e10fea79439d515a95d2a3c25fa8f529c93710f1042d47e5`.
+Das Trainingsarchiv hat SHA-256
+`7fcb8c0c9116c5b1b25ef57f26997edb08e7bced9e9f1ce40304056fde95cdfc`.
+Die Wiederholungen mit Seed 37 und 91
+verwenden dieselben Daten und Budgets.
+
+[Generierte Fortsetzungen bei Update 4.096](text-pilot-gutenberg-expanded-small-update-4096-generation.tsv)
