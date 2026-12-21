@@ -1614,3 +1614,32 @@ Durchlauf ein vorgegebenes Erstwort. Damit hängt der
 starke Wiederholungsunterschied der Greedy-Probe
 zumindest in diesem Durchlauf wesentlich vom Decoding
 ab. Die Auswertung aller drei Seeds folgt.
+
+## Gepaarte Trainingsfenster mit Zustandsreset oder Zustandsübernahme
+
+`--reset-training-every=256` zerlegt bereits gezogene
+Trainingsabschnitte in getrennte Sitzungen. Ein
+Abschnitt mit 1.024 Zielübergängen ergibt vier
+Sitzungen. Das letzte Eingabetoken vor einer Grenze
+wird für die erste Vorhersage im folgenden Abschnitt
+bereitgestellt. Jeder Zielübergang wird genau einmal
+gewertet. Mit `--bptt-window=256` bleiben dieselben
+Trainingsabschnitte zusammenhängend. Der Zustand fließt
+dann über die Grenze weiter, der Gradient endet dort.
+
+Der gepaarte CPU-Lauf setzt denselben Small-Checkpoint
+aus Update 8.192 mit demselben Tokenizer, denselben
+26 Trainingsbüchern und demselben Samplingstrom fort.
+Beide Arme verarbeiten zwei dokumentinterne Abschnitte
+mit je 1.024 Zielübergängen pro Update bis Update 8.320.
+Das sind 262.144 zusätzliche Zielübergänge pro Arm.
+Nach dem Training vergleicht dieselbe Grenzprobe auf
+den beiden Testbüchern mehrere Historien bis 2.048
+Tokens. Der Vergleich untersucht Zustandsübernahme
+an den internen Grenzen dieser Trainingsabschnitte.
+
+Im CLI-Kontrolltest ergab ein Resetintervall in voller
+Abschnittslänge ein byteidentisches Archiv zum
+Training ohne interne Grenzen. Bei kürzerem Intervall
+bewerteten beide Betriebsarten das gleiche Budget
+und erzeugten unterschiedliche Trainingsstände.

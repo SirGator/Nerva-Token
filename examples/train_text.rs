@@ -547,7 +547,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -571,6 +571,7 @@ fn main() -> TokenResult<()> {
     let mut head_reference_width = None;
     let mut training_context = CONTEXT;
     let mut bptt_window: Option<NonZeroUsize> = None;
+    let mut reset_training_every: Option<NonZeroUsize> = None;
     let mut neurons = None;
     let mut prefix_ablation = None;
     let mut reference_from = None;
@@ -620,6 +621,8 @@ fn main() -> TokenResult<()> {
             training_context = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--bptt-window=") {
             bptt_window = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--reset-training-every=") {
+            reset_training_every = Some(value.parse()?);
         } else if let Some(arm) = option.strip_prefix("--prefix-ablation=") {
             prefix_ablation = Some(PrefixAblation::parse(arm)?);
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
@@ -672,6 +675,12 @@ fn main() -> TokenResult<()> {
     }
     if bptt_window.is_some() && (prefix_ablation.is_some() || compare) {
         return Err("--bptt-window requires standalone NERVA training without prefix ablation".into());
+    }
+    if reset_training_every.is_some() && (compare || prefix_ablation.is_some() || bptt_window.is_some()) {
+        return Err("--reset-training-every requires standalone NERVA training without prefix ablation or --bptt-window".into());
+    }
+    if reset_training_every.is_some_and(|window| window.get() > training_context) {
+        return Err("--reset-training-every cannot exceed the training context".into());
     }
     if best_validation_every.is_some() && reference_from.is_some() {
         return Err("--best-validation-every requires NERVA training".into());
@@ -785,6 +794,9 @@ fn main() -> TokenResult<()> {
     }
     if let Some(window) = bptt_window {
         println!("bptt_window={window}");
+    }
+    if let Some(window) = reset_training_every {
+        println!("training_state_reset_every={window}");
     }
     if let Some(arm) = prefix_ablation {
         println!("prefix_ablation={arm:?} sampled_context={sampled_context} prefix_tokens={prefix}");
@@ -992,10 +1004,22 @@ fn main() -> TokenResult<()> {
             .collect();
         if reference_from.is_none() && update > completed_updates {
             let start = Instant::now();
-            let report = match (prefix_ablation, bptt_window) {
-                (Some(_), _) => model.train_batch_supervised_suffix(&batch, supervision_start)?,
-                (None, Some(window)) => model.train_batch_truncated(&batch, window, Some(workers), None, None)?,
-                (None, None) => model.train_batch_through_sequence_parallel(&batch, workers, None, None)?,
+            let report = match (prefix_ablation, bptt_window, reset_training_every) {
+                (Some(_), _, _) => model.train_batch_supervised_suffix(&batch, supervision_start)?,
+                (None, Some(window), _) => {
+                    model.train_batch_truncated(&batch, window, Some(workers), None, None)?
+                }
+                (None, None, Some(window)) => {
+                    let reset_batch: Vec<_> = batch
+                        .iter()
+                        .flat_map(|sequence| windows_with_context(sequence, window))
+                        .map(<[_]>::to_vec)
+                        .collect();
+                    model.train_batch_through_sequence_parallel(&reset_batch, workers, None, None)?
+                }
+                (None, None, None) => {
+                    model.train_batch_through_sequence_parallel(&batch, workers, None, None)?
+                }
             };
             nerva_time += start.elapsed();
             if report.tokens != prediction_budget {
