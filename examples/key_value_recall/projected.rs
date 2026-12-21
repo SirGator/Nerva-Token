@@ -29,18 +29,30 @@ fn prepare(sequences: &[Vec<usize>], overwrite: bool) -> Vec<Vec<usize>> {
     prepared
 }
 
-fn events(sequence: &[usize], overwrite: bool) -> Vec<AssociationEvent> {
+fn events(sequence: &[usize], overwrites: usize) -> Vec<AssociationEvent> {
     let mut events = association_events(sequence);
-    if overwrite {
-        events.splice(
-            EVENTS - 1..EVENTS - 1,
-            [
-                AssociationEvent::Key(one_hot(COPY_WIDTH, sequence[0] - VALUES)),
-                AssociationEvent::Value(one_hot(VALUES, sequence[FIRST_TARGET + 2])),
-            ],
-        );
+    if overwrites > 0 {
+        let query = events.pop().expect("query is always present");
+        for _ in 0..overwrites {
+            events.push(AssociationEvent::Key(one_hot(
+                COPY_WIDTH,
+                sequence[0] - VALUES,
+            )));
+            events.push(AssociationEvent::Value(one_hot(
+                VALUES,
+                sequence[FIRST_TARGET + 2],
+            )));
+        }
+        events.push(query);
     }
     events
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Width,
+    Overwrite,
+    RepeatedOverwrite,
 }
 
 pub(super) fn run(
@@ -48,8 +60,10 @@ pub(super) fn run(
     validation: &[Vec<usize>],
     test: &[Vec<usize>],
     reverse: &[Vec<usize>],
-    overwrite: bool,
+    mode: Mode,
 ) -> TokenResult<()> {
+    let overwrite = mode != Mode::Width;
+    let training_overwrites = usize::from(overwrite);
     let keys = NonZeroUsize::new(COPY_WIDTH).unwrap();
     let values = NonZeroUsize::new(VALUES).unwrap();
     let document = PlanDocument::V1(PlanSpec::Sequence(
@@ -62,7 +76,7 @@ pub(super) fn run(
     let validation = prepare(validation, overwrite);
     let test = prepare(test, overwrite);
     let reverse = prepare(reverse, overwrite);
-    let event_count = EVENTS + if overwrite { 2 } else { 0 };
+    let event_count = EVENTS + 2 * training_overwrites;
     let header = "seed,key_width,parameters,state_scalars,split,mse,correct,tokens,paired_correct,paired_total,retention";
     let configurations: &[(usize, AssociativeWriteRule)] = if overwrite {
         println!(
@@ -121,8 +135,8 @@ pub(super) fn run(
                     let mut gradients = Vec::new();
                     for example in batch {
                         session.reset()?;
-                        let (output, tape) =
-                            session.record_sequence(events(example, overwrite), event_count)?;
+                        let (output, tape) = session
+                            .record_sequence(events(example, training_overwrites), event_count)?;
                         let target = example[FIRST_TARGET + 1];
                         let derivative = output[event_count - 1]
                             .iter()
@@ -146,11 +160,19 @@ pub(super) fn run(
             let retention = parameters.value("memory", "retention").unwrap();
             let count = width * COPY_WIDTH + VALUES * VALUES + 1;
             let state = width * VALUES;
-            for (split, sequences) in [
-                ("validation", &validation),
-                ("test", &test),
-                ("test-reversed", &reverse),
-            ] {
+            let mut splits = vec![
+                ("validation", &validation, training_overwrites),
+                ("test", &test, training_overwrites),
+                ("test-reversed", &reverse, training_overwrites),
+            ];
+            if mode == Mode::RepeatedOverwrite {
+                splits.extend([
+                    ("test-repeat-2", &test, 2),
+                    ("test-repeat-4", &test, 4),
+                    ("test-repeat-8", &test, 8),
+                ]);
+            }
+            for (split, sequences, overwrites) in splits {
                 let mut hits = Vec::with_capacity(sequences.len());
                 let mut squared_error = 0.0;
                 let mut overwritten_correct = 0;
@@ -158,7 +180,7 @@ pub(super) fn run(
                 for example in sequences {
                     session.reset()?;
                     let mut output = None;
-                    for event in events(example, overwrite) {
+                    for event in events(example, overwrites) {
                         output = Some(session.run(event)?);
                     }
                     let output = output.expect("query is always present");
@@ -218,12 +240,21 @@ mod tests {
                 changed
             );
             assert_ne!(original[1], prepared[FIRST_TARGET + 2]);
-            let writes = events(prepared, true);
+            let writes = events(prepared, 1);
             assert!(matches!(&writes[EVENTS - 1], AssociationEvent::Key(key)
                 if *key == one_hot(COPY_WIDTH, original[0] - VALUES)));
             assert!(matches!(&writes[EVENTS], AssociationEvent::Value(value)
                 if *value == one_hot(VALUES, prepared[FIRST_TARGET + 2])));
             assert!(matches!(&writes[EVENTS + 1], AssociationEvent::Query(_)));
+            let repeated = events(prepared, 4);
+            assert_eq!(repeated.len(), EVENTS + 8);
+            for pair in repeated[EVENTS - 1..EVENTS + 7].as_chunks::<2>().0 {
+                assert!(matches!(&pair[0], AssociationEvent::Key(key)
+                    if *key == one_hot(COPY_WIDTH, original[0] - VALUES)));
+                assert!(matches!(&pair[1], AssociationEvent::Value(value)
+                    if *value == one_hot(VALUES, prepared[FIRST_TARGET + 2])));
+            }
+            assert!(matches!(repeated.last(), Some(AssociationEvent::Query(_))));
         }
     }
 }

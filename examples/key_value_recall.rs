@@ -153,13 +153,19 @@ fn main() -> TokenResult<()> {
     let validation = queries(&payloads[TRAIN_END..VALIDATION_END], false);
     let test = queries(&payloads[VALIDATION_END..], false);
     let reverse = queries(&payloads[VALIDATION_END..], true);
-    match std::env::args().nth(1).as_deref() {
-        Some("--projected") => return projected::run(&train, &validation, &test, &reverse, false),
-        Some("--projected-overwrite") => {
-            return projected::run(&train, &validation, &test, &reverse, true);
-        }
-        Some(_) => return Err("expected --projected, --projected-overwrite or no argument".into()),
-        None => {}
+    let projected_mode =
+        match std::env::args().nth(1).as_deref() {
+            Some("--projected") => Some(projected::Mode::Width),
+            Some("--projected-overwrite") => Some(projected::Mode::Overwrite),
+            Some("--projected-repeat") => Some(projected::Mode::RepeatedOverwrite),
+            Some(_) => return Err(
+                "expected --projected, --projected-overwrite, --projected-repeat or no argument"
+                    .into(),
+            ),
+            None => None,
+        };
+    if let Some(mode) = projected_mode {
+        return projected::run(&train, &validation, &test, &reverse, mode);
     }
     let size = ModelSize {
         neurons: 32,

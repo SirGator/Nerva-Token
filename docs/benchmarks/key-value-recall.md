@@ -122,3 +122,37 @@ Der Versuch umfasst genau ein Überschreibereignis pro Kontext
 und verwendet vorgegebene Ereignisrollen. Die Rohdaten wurden
 in einem zweiten Lauf exakt reproduziert.
 [Rohdaten](key-value-recall-overwrite.csv)
+
+## Wiederholte Überschreibungen ohne Nachtraining
+
+```sh
+cargo run --offline --locked --release --example key_value_recall -- --projected-repeat
+```
+
+Der Zusatzmodus reproduziert das Training mit genau einer
+Überschreibung. Auf den zurückgehaltenen Kontexten schreibt er
+denselben neuen Wert zwei-, vier- oder achtmal. Der erwartete
+Wert jeder Abfrage bleibt gleich. Die Modelle werden zwischen
+den Testbedingungen weder nachtrainiert noch neu kalibriert.
+
+| Writes des neuen Werts | Regel | Test-MSE | Aktualisierte Treffer | Unveränderte Treffer | Beide Abfragen korrekt |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Additiv | 0,0321 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+| 2 | Additiv | 0,1344 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+| 4 | Additiv | 0,5982 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+| 8 | Additiv | 1,5570 | 360/360 | 372/1.080 | 0/1.452 |
+| 1 | Delta | 0,0039 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+| 2 | Delta | 0,0081 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+| 4 | Delta | 0,0147 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+| 8 | Delta | 0,0243 | 360/360 | 1.080/1.080 | 1.452/1.452 |
+
+Der additive Fehler steigt schon beim zweiten Schreibzugriff,
+bevor sich die Trefferquote ändert. Bei acht Zugriffen betreffen
+die zusätzlichen Fehlvorhersagen die unveränderten Schlüssel.
+Delta hält in diesem Versuchsbereich sämtliche Treffer, während
+auch dort der quadratische Fehler steigt. Die Regeln lernen ihre
+Retention jeweils selbst. Der Vergleich untersucht die trainierten
+Systeme und isoliert den Effekt der Schreibformel nicht von der
+gelernten Retention. Die ursprünglichen Einzelschreibdaten wurden
+exakt reproduziert.
+[Rohdaten](key-value-recall-repeat-writes.csv)
