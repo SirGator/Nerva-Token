@@ -688,3 +688,65 @@ Zeichen pro Kontext. Die 16 Updates prüfen die Integration.
 Für einen Qualitätsvergleich sind getrennte Trainingsläufe
 mit ausgewiesenem Budget und eine Auswertung auf gemeinsamer
 Zeichenbasis erforderlich.
+
+### Zeichenmodell und 32 Subword-Regeln bei 2.048 Updates
+
+Der Zwölf-Dokumente-Lauf mit 2.048 Updates wird mit
+`--bpe-merges=32` und neuen Ausgabepfaden für die Seeds
+17, 37 und 91 wiederholt. Beide Tokenisierungen verwenden
+96 vorhergesagte Tokens je Update. Die feste Kontextlänge
+beträgt 24 Tokens. Der Subword-Lauf verarbeitet dadurch
+mehr Zeichen pro Trainingsfenster. Das Vokabular wächst
+von 47 auf 79 Einträge. Die NERVA-Modellkoeffizienten
+steigen von 146.014 auf 195.230. Der jeweilige Transformer
+hat 145.967 bzw. 195.151 Parameter. Trainingsbudget in
+Zeichen und Modellgröße ändern sich damit zusammen mit
+der Tokenisierung. Die drei Subword-Läufe liefen parallel.
+
+Für jedes vollständige Testdokument summieren wir die
+negativen Log-Wahrscheinlichkeiten der vorhergesagten Tokens
+und teilen durch die Zahl der Zeichen in diesen Tokens.
+Die Zeichen des ersten Tokens je Dokument werden dabei
+ausgelassen. In diesem Versuch besteht das erste Token
+in jeder der beiden Segmentierungen aus genau einem Zeichen.
+Beide Bedingungen decken damit dieselben 15.015 Testzeichen ab.
+Innerhalb eines Dokuments bleibt das
+bisherige Zurücksetzen nach jeweils 24 Vorhersagen bestehen.
+Der Verlust pro Zeichen gibt die Kosten der deterministisch
+segmentierten Folge an. Die getrennten Trainingsläufe ändern
+auch die effektive Kontextlänge in Zeichen.
+
+Für die freie Generierung behalten wir die neun Testprompts,
+Modellseeds, Temperatur 0,8 und den Wortschatz aus den fünf
+ursprünglichen Trainingsdokumenten bei. Wir werten pro
+Fortsetzung genau die ersten 64 dekodierten Zeichen aus.
+Wiederholungen zählen überlappende Zeichen-Vierergruppen.
+
+| Tokenisierung | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: |
+| Zeichen | 2,4833 | 2,6022 | 2,5326 |
+| 32 Subword-Regeln | 2,3423 | 2,4178 | 2,2787 |
+
+Die Werte sind Mittelwerte in Nats pro Zeichen über drei
+Seeds. Bei der Subword-Segmentierung sinkt der Testverlust
+für alle drei Modelltypen. Das Subword-Bigramm erzielt den
+niedrigsten Verlust. Die Segmentierung bündelt bereits
+häufige Zeichenfolgen in einem Token, sodass auch die
+Bigramm-Referenz über einzelne Zeichen hinausblickt.
+Die beiden wieder geladenen Zeichenarchive der Seeds 37
+und 91 reproduzierten ihre vollständigen Testverluste
+auf neun Nachkommastellen.
+
+| Tokenisierung | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: |
+| Zeichen | 65/272 | 31/1.647 |
+| 32 Subword-Regeln | 46/220 | 86/1.647 |
+
+In den freien Fortsetzungen fällt der Anteil verschiedener
+bekannter Wörter von 23,9 % auf 20,9 %. Die Wiederholungen
+nehmen zu. Der Verlustgewinn bei vorgegebenem Kontext geht
+somit in dieser Stichprobe mit schwächeren Werten auf beiden
+Generierungskennzahlen einher. Beide Tokenisierungen
+erzeugen weiterhin Wortfragmente.
+[Verluste je Dokument](text-pilot-bpe32-loss.tsv) ·
+[Fortsetzungen und Zeichenstatistik](text-pilot-bpe32-generation.tsv)
