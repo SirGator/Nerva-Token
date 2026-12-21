@@ -76,3 +76,35 @@ Standard-Readout. Auf dem Testsplit betrug der mittlere Abstand
 0,0520. Das Experiment identifiziert damit auf diesem kleinen Korpus
 keinen Vorteil für die Speicher-Variante. Gemeinsames Training mit
 dem Backbone und Aufgaben mit längeren Abhängigkeiten bleiben offen.
+
+## Gemeinsames Training mit dem kontinuierlichen Backbone
+
+```sh
+cargo run --locked --release --example memory_readout -- --joint
+```
+
+Der dritte Versuch verwendet für beide Varianten den kontinuierlichen
+Backbone. Mit denselben Satzsplits und Seeds folgen auf 40 gemeinsame
+Vortrainingsupdates je 20 zusätzliche Sequenz-BPTT-Updates pro
+Variante. Bei aktivem Speicher gelangt der Readout-Gradient sowohl
+über die direkte Verbindung als auch durch die früheren
+Speicherzustände zum Backbone. Die Varianten teilen dieselbe
+Backbone-Topologie und dieselbe Zahl an Updates. Die Speicher-Variante
+trainiert zusätzlich zwei Retentionsraten und hat ein weiteres Tape.
+Der Mischanteil bleibt 0,35.
+
+Gemessen mit NERVA `303d5e3` und NERVA Token `f4130ea` auf CPU.
+Die [Einzelwerte](multiscale-readout-joint.csv) enthalten fünf gepaarte
+Seeds, die Verluste und die gelernten Retentionen.
+
+| Split | Standard-Readout | Mehrskaliger Readout |
+| --- | ---: | ---: |
+| Validierung | 0,5624 | 0,5564 |
+| Test | 0,6163 | 0,6025 |
+
+Der Testverlust sank im Mittel um 0,0137. Bei vier Seeds sank er,
+bei Seed 71 stieg er von 0,6317 auf 0,6537. Dieser Versuch betrifft
+kurze Sätze auf einem kleinen Korpus mit gemeinsamem Vokabular.
+Lange Abhängigkeiten, Durchsatz und Skalierung sind hier noch
+nicht untersucht. Die absoluten Verluste der vorherigen Versuche
+entstanden mit einem anderen Backbone.
