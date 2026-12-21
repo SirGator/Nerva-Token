@@ -115,3 +115,58 @@ fn declarative_batch_reuses_plan_with_independent_noisy_state() -> TokenResult<(
     assert_eq!(model.execution().noise_stream_state(), initial_rng);
     Ok(())
 }
+
+#[test]
+fn declarative_association_matches_native_projection_and_generation() -> TokenResult<()> {
+    use nerva_token::{
+        AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, DeclarativeReadout,
+        greedy_with_projected_associative_memory,
+    };
+    use std::num::NonZeroUsize;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let prompt = [0, 3, 5, 2, 1, 0];
+    let sequences = vec![prompt.to_vec(), vec![2, 4, 1, 0, 5]];
+    let block = NonZeroUsize::new(5).unwrap();
+    for key_projection in [
+        AssociativeKeyProjection::BlockMean(NonZeroUsize::MIN),
+        AssociativeKeyProjection::BlockMean(block),
+        AssociativeKeyProjection::BlockAffine(block),
+    ] {
+        for write_rule in [AssociativeWriteRule::Additive, AssociativeWriteRule::Delta] {
+            let options = AssociativeReadout {
+                retention: 0.8,
+                mix: 0.45,
+                write_rule,
+            };
+            let readout = DeclarativeReadout::Associative {
+                options,
+                key_projection,
+            };
+            let reports = model.evaluate_declarative_batch(&sequences, 1, readout.clone())?;
+            for (sequence, report) in sequences.iter().zip(reports) {
+                assert_eq!(
+                    report,
+                    model.evaluate_projected_associative_memory_suffix(
+                        sequence,
+                        options,
+                        key_projection,
+                        1,
+                    )?
+                );
+            }
+            assert_eq!(
+                model.greedy_declarative(&prompt, 5, readout)?,
+                greedy_with_projected_associative_memory(
+                    &mut model,
+                    &prompt,
+                    5,
+                    options,
+                    key_projection,
+                )?
+            );
+        }
+    }
+    Ok(())
+}

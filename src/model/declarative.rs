@@ -1,8 +1,11 @@
 use super::{SequenceModel, TokenModel};
 use crate::{
-    MultiScaleReadout, SequenceReport, TokenResult,
+    AssociativeKeyProjection, AssociativeReadout, MultiScaleReadout, SequenceReport, TokenResult,
     generation::greedy_from_logits,
-    memory::{mix_features, score_prediction_suffix},
+    memory::{
+        ProjectedAssociation, associative_input, mix_associative_features, mix_features,
+        score_prediction_suffix,
+    },
 };
 use nerva::{
     core::NeuronId,
@@ -16,6 +19,45 @@ use std::error::Error;
 type Drive = Vec<(NeuronId, f32)>;
 type TokenPlan<'r, 'a> = TypedPlan<'r, 'a, Drive, Vec<f32>, Box<dyn Error>>;
 type Scores = (SequenceReport, usize);
+
+/// Context variant used by a declarative Token inference plan.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum DeclarativeReadout {
+    #[default]
+    Backbone,
+    MultiScale(MultiScaleReadout),
+    Associative {
+        options: AssociativeReadout,
+        key_projection: AssociativeKeyProjection,
+    },
+}
+
+impl From<Option<MultiScaleReadout>> for DeclarativeReadout {
+    fn from(memory: Option<MultiScaleReadout>) -> Self {
+        memory.map_or(Self::Backbone, Self::MultiScale)
+    }
+}
+
+struct AssociativeProjection(AssociativeKeyProjection);
+
+impl Mechanism for AssociativeProjection {
+    type Input = [f32];
+    type Output = ProjectedAssociation;
+    type State = ();
+    type Error = Box<dyn Error>;
+
+    fn effects(&self) -> Effects {
+        Effects::default()
+    }
+
+    fn initial_state(&self) -> TokenResult<()> {
+        Ok(())
+    }
+
+    fn transition(&self, features: &[f32], _: &()) -> TokenResult<(ProjectedAssociation, ())> {
+        Ok((associative_input(features, self.0)?, ()))
+    }
+}
 
 struct Readout<'m, 'a>(&'m SequenceModel<'a>);
 
@@ -47,13 +89,13 @@ impl TokenModel {
         &mut self,
         prompt: &[usize],
         count: usize,
-        memory: Option<MultiScaleReadout>,
+        readout: impl Into<DeclarativeReadout>,
     ) -> TokenResult<Vec<usize>> {
         if prompt.is_empty() || prompt.iter().any(|&token| token >= self.vocab_size()) {
             return Err("generation requires a nonempty prompt of vocabulary tokens".into());
         }
 
-        self.with_declarative_plan(memory, |model, plan| {
+        self.with_declarative_plan(readout.into(), |model, plan| {
             with_logits(model, plan, |forward| {
                 greedy_from_logits(prompt, count, forward)
             })
@@ -67,10 +109,10 @@ impl TokenModel {
         &mut self,
         tokens: &[usize],
         first_supervised_prediction: usize,
-        memory: Option<MultiScaleReadout>,
+        readout: impl Into<DeclarativeReadout>,
     ) -> TokenResult<(SequenceReport, usize)> {
         self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
-        self.with_declarative_plan(memory, |model, plan| {
+        self.with_declarative_plan(readout.into(), |model, plan| {
             score_sequence(model, plan, tokens, first_supervised_prediction)
         })
     }
@@ -82,7 +124,7 @@ impl TokenModel {
         &mut self,
         sequences: &[Vec<usize>],
         first_supervised_prediction: usize,
-        memory: Option<MultiScaleReadout>,
+        readout: impl Into<DeclarativeReadout>,
     ) -> TokenResult<Vec<Scores>> {
         for sequence in sequences {
             self.validate_prediction_suffix(sequence, first_supervised_prediction)?;
@@ -90,7 +132,7 @@ impl TokenModel {
         if sequences.is_empty() {
             return Ok(Vec::new());
         }
-        self.with_declarative_plan(memory, |model, plan| {
+        self.with_declarative_plan(readout.into(), |model, plan| {
             sequences
                 .iter()
                 .map(|tokens| score_sequence(model, plan, tokens, first_supervised_prediction))
@@ -100,7 +142,7 @@ impl TokenModel {
 
     fn with_declarative_plan<T>(
         &mut self,
-        memory: Option<MultiScaleReadout>,
+        readout: DeclarativeReadout,
         run: impl FnOnce(&SequenceModel<'_>, &TokenPlan<'_, '_>) -> TokenResult<T>,
     ) -> TokenResult<T> {
         let graph = ContinuousGraph::new(&self.execution, self.execution.noise_stream_state())?;
@@ -116,8 +158,34 @@ impl TokenModel {
             PlanSpec::Call("graph".into()),
             PlanSpec::Call("readout".into()),
         ];
-        let budget = if let Some(options) = memory {
-            let memory = options.build(model.width)?;
+        let budget = register_context(readout, model.width, &mut registry, &mut chain)?;
+
+        let plan = registry.compile_bounded::<Drive, Vec<f32>>(
+            &PlanSpec::Sequence(chain),
+            ExecutionMode::TokenInference,
+            budget,
+        )?;
+        run(&model, &plan)
+    }
+}
+
+fn register_context(
+    readout: DeclarativeReadout,
+    width: usize,
+    registry: &mut PortRegistry<'_, Box<dyn Error>>,
+    chain: &mut Vec<PlanSpec>,
+) -> TokenResult<PlanBudget> {
+    let backbone = PlanBudget {
+        calls: 2,
+        node_visits: 3,
+    };
+    let (context, budget) = match readout {
+        DeclarativeReadout::Backbone => return Ok(backbone),
+        DeclarativeReadout::MultiScale(options) => {
+            let memory = options.build(width)?;
+            if options.mix == 0.0 {
+                return Ok(backbone);
+            }
             let scales = memory.retentions().len();
             registry.register_borrowed::<Vec<f32>, _>(
                 "memory".into(),
@@ -131,28 +199,55 @@ impl TokenModel {
                     Ok(mixed)
                 },
             )?;
-            chain.push(PlanSpec::Parallel {
-                branches: vec![PlanSpec::Sequence(vec![]), PlanSpec::Call("memory".into())],
-                join: "mix".into(),
-            });
-            PlanBudget {
-                calls: 4,
-                node_visits: 6,
+            (
+                PlanSpec::Call("memory".into()),
+                PlanBudget {
+                    calls: 4,
+                    node_visits: 6,
+                },
+            )
+        }
+        DeclarativeReadout::Associative {
+            options,
+            key_projection,
+        } => {
+            let memory = options.build_with_projection(width, key_projection)?;
+            if options.mix == 0.0 {
+                return Ok(backbone);
             }
-        } else {
-            PlanBudget {
-                calls: 2,
-                node_visits: 3,
-            }
-        };
-
-        let plan = registry.compile_bounded::<Drive, Vec<f32>>(
-            &PlanSpec::Sequence(chain),
-            ExecutionMode::TokenInference,
-            budget,
-        )?;
-        run(&model, &plan)
-    }
+            registry.register_borrowed::<Vec<f32>, _>(
+                "projection".into(),
+                AssociativeProjection(key_projection),
+            )?;
+            registry.register_borrowed::<ProjectedAssociation, _>(
+                "memory".into(),
+                MapMechanismError::new(memory, Box::<dyn Error>::from),
+            )?;
+            registry.register_join(
+                "mix".into(),
+                move |features: &Vec<f32>, context: &Vec<f32>| {
+                    let mut mixed = features.clone();
+                    mix_associative_features(&mut mixed, context, options.mix);
+                    Ok(mixed)
+                },
+            )?;
+            (
+                PlanSpec::Sequence(vec![
+                    PlanSpec::Call("projection".into()),
+                    PlanSpec::Call("memory".into()),
+                ]),
+                PlanBudget {
+                    calls: 5,
+                    node_visits: 8,
+                },
+            )
+        }
+    };
+    chain.push(PlanSpec::Parallel {
+        branches: vec![PlanSpec::Sequence(vec![]), context],
+        join: "mix".into(),
+    });
+    Ok(budget)
 }
 
 fn with_logits<T>(

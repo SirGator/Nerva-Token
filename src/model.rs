@@ -5,6 +5,7 @@
 //! head and the next-token objective.
 
 mod declarative;
+pub use declarative::DeclarativeReadout;
 mod memory_training;
 
 use std::{collections::{BTreeMap, BTreeSet}, num::NonZeroUsize};
