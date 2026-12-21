@@ -456,9 +456,6 @@ fn main() -> TokenResult<()> {
     if train_memory && reference_from.is_some() {
         return Err("--train-memory applies only when training a new NERVA model".into());
     }
-    if !extra_tests.is_empty() && !compare {
-        return Err("--test-extra requires a Transformer comparison".into());
-    }
     if prefix_ablation.is_some() && (resume_from.is_none() || compare) {
         return Err("--prefix-ablation requires --resume-from and runs without a Transformer".into());
     }
@@ -724,9 +721,6 @@ fn main() -> TokenResult<()> {
     }
 
     if reference_from.is_some() || !extra_tests.is_empty() {
-        let transformer = reference
-            .as_ref()
-            .expect("full comparison trains a Transformer");
         for (path, text) in [test.as_str()]
             .into_iter()
             .chain(extra_tests)
@@ -737,11 +731,14 @@ fn main() -> TokenResult<()> {
                 .map(<[_]>::to_vec)
                 .collect();
             let (count, _, nerva_loss) = score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
-            let (transformer_loss, _) = transformer.evaluate_with_tail(&windows, 0)?;
             let bigram = bigram_loss_for_pairs(&train_tokens, tokens.windows(2), vocabulary);
-            println!(
-                "full_document={path:?} predictions={count} nerva={nerva_loss:.9} transformer={transformer_loss:.9} bigram={bigram:.9}"
-            );
+            let result = format!("full_document={path:?} predictions={count} nerva={nerva_loss:.9}");
+            if let Some(transformer) = &reference {
+                let (transformer_loss, _) = transformer.evaluate_with_tail(&windows, 0)?;
+                println!("{result} transformer={transformer_loss:.9} bigram={bigram:.9}");
+            } else {
+                println!("{result} bigram={bigram:.9}");
+            }
         }
     }
     if reference_from.is_some() {
