@@ -750,3 +750,52 @@ Generierungskennzahlen einher. Beide Tokenisierungen
 erzeugen weiterhin Wortfragmente.
 [Verluste je Dokument](text-pilot-bpe32-loss.tsv) ·
 [Fortsetzungen und Zeichenstatistik](text-pilot-bpe32-generation.tsv)
+
+## Lernbare Zustandsfaktoren auf dem Zwölf-Dokumente-Korpus
+
+Die Option `--train-memory` aktiviert einen additiven
+Zustandsfaktor je kontinuierlichem Neuron. Alle 3.072
+Offsets beginnen bei null. Der gemeinsame Zustandsfaktor
+bleibt fest. Der Pilot verwendet die vorhandene
+Sequenz-Backpropagation und dieselbe Backbone-Lernrate von
+0,001. Der Export enthält die gelernten Offsets.
+
+Für den Vergleich den Zeichenlauf mit zwölf Dokumenten,
+1.024 Updates und den Seeds 17, 37 und 91 wiederholen.
+Der neue Lauf erhält `--train-memory` und einen eigenen
+Ausgabepfad. Trainingsfenster, Graph und Initialisierung
+bleiben je Seed gleich. Die 3.072 zusätzlichen Parameter
+erhöhen das ausgewiesene NERVA-Budget von 146.014 auf
+149.086 Koeffizienten. Die Transformer-Referenz des neuen
+Laufs ist daran angepasst und hat 149.039 Parameter.
+Verglichen werden die vollständigen Testdokumente und
+64 Zeichen Sampling mit Temperatur 0,8 auf den gleichen
+neun Testprompts. Die drei neuen Läufe liefen parallel.
+
+| Zustandsfaktor | NERVA-Test | Transformer-Test | Bigramm-Test | NERVA-Validierung |
+| --- | ---: | ---: | ---: | ---: |
+| Gemeinsam und fest | 2,5323 | 2,6348 | 2,5326 | 2,4674 |
+| Individuelle Offsets | 2,5312 | 2,6322 | 2,5326 | 2,4134 |
+
+Die anfänglichen Validierungswerte stimmen pro Seed auf
+sechs Nachkommastellen überein. Alle Offsets ändern sich
+beim Training. Der größte Absolutwert pro Seed liegt
+zwischen 0,00227 und 0,00321. Der Validierungsverlust auf
+dem Präfix sinkt bei allen drei Seeds. Auf dem vollständigen
+Test verbessern sich die Offsets nur bei Seed 37. Der
+mittlere Unterschied von rund 0,0011 Nats pro Zeichen
+ist kleiner als die Unterschiede der gepaarten Einzelwerte.
+
+| Zustandsfaktor | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: |
+| Gemeinsam und fest | 46/183 | 109/1.647 |
+| Individuelle Offsets | 28/181 | 62/1.647 |
+
+Die lernbaren Offsets gehen mit weniger Wiederholungen und
+einem geringeren Anteil verschiedener bekannter Wörter einher.
+Die Stichprobe zeigt weiterhin Wortfragmente. Der Textpilot
+prüfte nach jedem Export die exakte Wiederherstellung des
+Präfixverlusts und erzeugte die Testfortsetzungen aus den
+geladenen Archiven.
+[Testverluste](text-pilot-train-memory-loss.tsv) ·
+[Fortsetzungen](text-pilot-train-memory-generation.tsv)

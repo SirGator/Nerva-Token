@@ -167,12 +167,13 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE] [--bpe-merges=N]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = 17;
     let mut compare = false;
     let mut bpe_merges = 0;
+    let mut train_memory = false;
     let mut backbone_rate = TokenConfig::default().backbone_learning_rate;
     let mut training_context = CONTEXT;
     let mut reference_from = None;
@@ -194,11 +195,16 @@ fn main() -> TokenResult<()> {
             compare = true;
         } else if let Some(path) = option.strip_prefix("--test-extra=") {
             extra_tests.push(path);
+        } else if option == "--train-memory" {
+            train_memory = true;
         } else if option == "--transformer" {
             compare = true;
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
+    }
+    if train_memory && reference_from.is_some() {
+        return Err("--train-memory applies only when training a new NERVA model".into());
     }
     if !extra_tests.is_empty() && !compare {
         return Err("--test-extra requires a Transformer comparison".into());
@@ -282,15 +288,30 @@ fn main() -> TokenResult<()> {
         )?
         .into_model()
     };
+    if train_memory {
+        let offsets = model
+            .execution()
+            .neuron_ids()
+            .iter()
+            .map(|&id| (id, 0.0))
+            .collect();
+        model.use_trainable_memory_offsets(offsets)?;
+    }
+    let memory_parameters = model.execution().continuous_memory_offsets().len();
+    if memory_parameters > 0 {
+        println!("trainable_memory_offsets={memory_parameters}");
+    }
     let config = model.config();
     println!(
         "backbone_lr={} head_lr={}",
         config.backbone_learning_rate, config.head_learning_rate
     );
     let coefficients = model.execution().edges().len()
+        + memory_parameters
         + tokenizer.vocab_size() * (config.embedding_dim + config.readout_width + 1);
     println!(
-        "synapses_embedding_head={coefficients} train_chars={} validation_chars={} test_chars={}",
+        "synapses_embedding_head={} train_chars={} validation_chars={} test_chars={}",
+        coefficients - memory_parameters,
         training_documents.iter().map(String::len).sum::<usize>(),
         documents[0].len(),
         documents[1].len()
@@ -369,6 +390,12 @@ fn main() -> TokenResult<()> {
                 transformer.evaluate(&validation_windows)?.0
             );
         }
+    }
+    if train_memory {
+        let offsets = model.execution().continuous_memory_offsets();
+        let changed = offsets.values().filter(|&&value| value != 0.0).count();
+        let maximum = offsets.values().map(|value| value.abs()).fold(0.0, f32::max);
+        println!("memory_offsets_changed={changed} memory_offset_max_abs={maximum:.9}");
     }
     println!("train_seconds={:.3}", nerva_time.as_secs_f64());
     println!(
