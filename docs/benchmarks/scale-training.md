@@ -1604,3 +1604,13 @@ python3 -B docs/benchmarks/tools/prose_paired_greedy.py \
   "$CORPUS" docs/benchmarks "$RUN/sampling-73.log" "$RUN/paired-sampling.tsv" \
   --sample-log "$RUN/sampling-149.log" --sample-log "$RUN/sampling-223.log"
 ```
+
+Der erste vollständige Sampling-Durchlauf mit Basis-Seed
+73 lag bei 23 wiederholten Zeichen-Vierergruppen für
+NERVA und 35 für den Transformer (je 1.464 Gruppen).
+Im Greedy-Lauf waren es 39 beziehungsweise 979.
+Keines der beiden Modelle traf in diesem Sampling-
+Durchlauf ein vorgegebenes Erstwort. Damit hängt der
+starke Wiederholungsunterschied der Greedy-Probe
+zumindest in diesem Durchlauf wesentlich vom Decoding
+ab. Die Auswertung aller drei Seeds folgt.
