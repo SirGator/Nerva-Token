@@ -43,24 +43,12 @@ fn evaluation_windows(tokens: &[usize]) -> impl ExactSizeIterator<Item = &[usize
     tokens.as_chunks::<{ CONTEXT + 1 }>().0.iter().take(16)
 }
 
-fn evaluation(model: &mut TokenModel, tokens: &[usize]) -> TokenResult<f64> {
-    let sequences: Vec<_> = evaluation_windows(tokens)
-        .map(|window| window.to_vec())
-        .collect();
-    let reports = model.evaluate_declarative_batch_packed(&sequences, 0, None)?;
-    Ok(reports
-        .iter()
-        .map(|(report, _)| f64::from(report.loss))
-        .sum::<f64>()
-        / reports.len() as f64)
-}
-
-fn bigram_loss(training: &[Vec<usize>], evaluation: &[usize], vocabulary: usize) -> f64 {
-    bigram_loss_for_pairs(
-        training,
-        evaluation_windows(evaluation).flat_map(|sequence| sequence.windows(2)),
-        vocabulary,
-    )
+fn evaluation(model: &mut TokenModel, sequences: &[Vec<usize>]) -> TokenResult<f64> {
+    let reports = model.evaluate_declarative_batch_packed(sequences, 0, None)?;
+    let (loss, count) = reports.iter().fold((0.0, 0), |(loss, count), (report, _)| {
+        (loss + f64::from(report.loss) * report.tokens as f64, count + report.tokens)
+    });
+    Ok(loss / count as f64)
 }
 
 fn bigram_loss_for_pairs<'a>(
@@ -446,12 +434,16 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N | --vocab-size=N] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
     let mut compare = false;
     let mut bpe_merges = 0;
+    let mut vocabulary_target: Option<usize> = None;
+    let mut prediction_budget = CONTEXT * BATCH;
+    let mut evaluation_context: Option<NonZeroUsize> = None;
+    let mut cuda_device: Option<usize> = None;
     let mut train_memory = false;
     let mut backbone_rate = None;
     let mut training_context = CONTEXT;
@@ -469,6 +461,14 @@ fn main() -> TokenResult<()> {
             training_paths.push(path);
         } else if let Some(value) = option.strip_prefix("--bpe-merges=") {
             bpe_merges = value.parse()?;
+        } else if let Some(value) = option.strip_prefix("--vocab-size=") {
+            vocabulary_target = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--predictions-per-update=") {
+            prediction_budget = value.parse()?;
+        } else if let Some(value) = option.strip_prefix("--eval-context=") {
+            evaluation_context = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--cuda-device=") {
+            cuda_device = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--backbone-lr=") {
             backbone_rate = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--neurons=") {
@@ -506,9 +506,12 @@ fn main() -> TokenResult<()> {
     if best_validation_every.is_some() && reference_from.is_some() {
         return Err("--best-validation-every requires NERVA training".into());
     }
-    let prediction_budget = CONTEXT * BATCH;
-    if training_context == 0 || !prediction_budget.is_multiple_of(training_context) {
-        return Err("training context must be a positive divisor of 96".into());
+    #[cfg(not(feature = "cuda"))]
+    if cuda_device.is_some() {
+        return Err("--cuda-device requires the cuda feature".into());
+    }
+    if prediction_budget == 0 || training_context == 0 || !prediction_budget.is_multiple_of(training_context) {
+        return Err("training context must be a positive divisor of predictions per update".into());
     }
     let batch_size = prediction_budget / training_context;
     let test_offset = 2 + training_paths.len();
@@ -532,16 +535,43 @@ fn main() -> TokenResult<()> {
         documents.push(text);
     }
     let training_documents = &documents[2..test_offset];
-    let tokenizer = if bpe_merges == 0 {
-        Tokenizer::from_text(ALPHABET)
+    let resume = resume_from.map(load_training_file).transpose()?;
+    let base = Tokenizer::from_text(ALPHABET);
+    if bpe_merges > 0 && vocabulary_target.is_some() {
+        return Err("select either --bpe-merges or --vocab-size".into());
+    }
+    let tokenizer = if let Some(target) = vocabulary_target {
+        let merges = target.checked_sub(base.vocab_size())
+            .ok_or("vocabulary target is smaller than the base alphabet")?;
+        let tokenizer = if let Some((_, vocabulary)) = &resume {
+            vocabulary.clone()
+        } else {
+            Tokenizer::train_bpe(ALPHABET, training_documents, merges)?
+        };
+        if tokenizer.vocab_size() != target {
+            return Err("the corpus or checkpoint did not yield the requested vocabulary size".into());
+        }
+        tokenizer
+    } else if bpe_merges == 0 {
+        base
     } else {
         Tokenizer::train_bpe(ALPHABET, training_documents, bpe_merges)?
     };
     let validation_tokens = tokenizer.encode(&documents[0])?;
     let test_tokens = tokenizer.encode(&documents[1])?;
-    if validation_tokens.len() <= CONTEXT || test_tokens.len() <= CONTEXT {
+    let eval_context = evaluation_context.unwrap_or(NonZeroUsize::new(CONTEXT).unwrap());
+    if validation_tokens.len() <= eval_context.get() || test_tokens.len() <= eval_context.get() {
         return Err("validation and primary test documents need more tokens than the evaluation context".into());
     }
+    let preview_windows = |tokens: &[usize]| -> Vec<Vec<usize>> {
+        if let Some(context) = evaluation_context {
+            windows_with_context(tokens, context).take(16).map(<[_]>::to_vec).collect()
+        } else {
+            evaluation_windows(tokens).map(|w| w.to_vec()).collect()
+        }
+    };
+    let validation_windows = preview_windows(&validation_tokens);
+    let test_windows = preview_windows(&test_tokens);
     let train_tokens = training_documents
         .iter()
         .map(|text| tokenizer.encode(text))
@@ -561,6 +591,9 @@ fn main() -> TokenResult<()> {
     println!(
         "training_context={training_context} batch_size={batch_size} predictions_per_update={prediction_budget}"
     );
+    if evaluation_context.is_some() {
+        println!("evaluation_context={eval_context}");
+    }
     if let Some(arm) = prefix_ablation {
         println!("prefix_ablation={arm:?} sampled_context={sampled_context} prefix_tokens={prefix}");
     }
@@ -578,8 +611,7 @@ fn main() -> TokenResult<()> {
         vocabulary_size: tokenizer.vocab_size() as u64,
     };
     let mut completed_updates = 0;
-    let mut model = if let Some(path) = resume_from {
-        let (model, loaded_tokenizer) = load_training_file(path)?;
+    let mut model = if let Some((model, loaded_tokenizer)) = resume {
         if tokenizer != loaded_tokenizer {
             return Err("training archive must use the pilot tokenizer".into());
         }
@@ -614,6 +646,11 @@ fn main() -> TokenResult<()> {
     if neurons.is_some_and(|count| count != model.execution().neuron_ids().len() as u64) {
         return Err("neuron count does not match the loaded model".into());
     }
+    #[cfg(feature = "cuda")]
+    if let Some(device) = cuda_device {
+        model.use_cuda(device)?;
+        println!("backend=cuda device={device}");
+    }
     if train_memory {
         let offsets = model
             .execution()
@@ -642,7 +679,7 @@ fn main() -> TokenResult<()> {
         documents[0].len(),
         documents[1].len()
     );
-    if bpe_merges > 0 {
+    if bpe_merges > 0 || vocabulary_target.is_some() {
         println!(
             "vocab={} train_tokens={training_token_count} validation_tokens={} test_tokens={} loss_units=nats_per_token",
             tokenizer.vocab_size(),
@@ -653,12 +690,12 @@ fn main() -> TokenResult<()> {
     if reference_from.is_none() {
         println!(
             "validation_before={:.6}",
-            evaluation(&mut model, &validation_tokens)?
+            evaluation(&mut model, &validation_windows)?
         );
     }
     let mut best_validation = best_validation_every.map(|every| BestValidation {
         every,
-        windows: full_evaluation_windows(&validation_tokens)
+        windows: windows_with_context(&validation_tokens, eval_context)
             .map(<[_]>::to_vec)
             .collect(),
         best: None,
@@ -668,18 +705,19 @@ fn main() -> TokenResult<()> {
     }
     let vocabulary = tokenizer.vocab_size();
     let seed = seed.unwrap_or(17);
-    let width = 128;
+    let width = if vocabulary_target.is_some() {
+        (2..=1024).step_by(2)
+            .take_while(|&width| Transformer::parameters(width, 4 * width, vocabulary) <= coefficients)
+            .last()
+            .unwrap_or(2)
+    } else {
+        128
+    };
     let fixed = Transformer::parameters(width, 0, vocabulary);
     let hidden = ((coefficients.saturating_sub(fixed) + width) / (2 * width)).max(1);
     let mut reference = compare
         .then(|| Transformer::new(width, hidden, vocabulary, seed))
         .transpose()?;
-    let validation_windows: Vec<_> = evaluation_windows(&validation_tokens)
-        .map(|w| w.to_vec())
-        .collect();
-    let test_windows: Vec<_> = evaluation_windows(&test_tokens)
-        .map(|w| w.to_vec())
-        .collect();
     if let Some(transformer) = &reference {
         println!(
             "seed={seed} transformer_parameters={} transformer_width={width} transformer_ff={hidden}",
@@ -720,8 +758,8 @@ fn main() -> TokenResult<()> {
                 None => model.train_batch_through_sequence_parallel(&batch, workers, None, None)?,
             };
             nerva_time += start.elapsed();
-            if prefix_ablation.is_some() && report.tokens != prediction_budget {
-                return Err("prefix ablation scored a different number of targets than planned".into());
+            if report.tokens != prediction_budget {
+                return Err("training scored a different number of targets than planned".into());
             }
             if update == completed_updates + 1 || update % 8 == 0 || update == updates.get() {
                 println!("update={update} train_loss={:.6}", report.loss);
@@ -744,7 +782,7 @@ fn main() -> TokenResult<()> {
         {
             println!(
                 "validation_update={update} nerva={:.6} transformer={:.6}",
-                evaluation(&mut model, &validation_tokens)?,
+                evaluation(&mut model, &validation_windows)?,
                 transformer.evaluate(&validation_windows)?.0
             );
         }
@@ -761,13 +799,13 @@ fn main() -> TokenResult<()> {
     println!("train_seconds={:.3}", nerva_time.as_secs_f64());
     println!(
         "validation_after={:.6}",
-        evaluation(&mut model, &validation_tokens)?
+        evaluation(&mut model, &validation_windows)?
     );
-    let test_loss = evaluation(&mut model, &test_tokens)?;
+    let test_loss = evaluation(&mut model, &test_windows)?;
     println!("test_after={test_loss:.6}");
     println!(
         "test_bigram={:.6}",
-        bigram_loss(&train_tokens, &test_tokens, tokenizer.vocab_size())
+        bigram_loss_for_pairs(&train_tokens, test_windows.iter().flat_map(|w| w.windows(2)), vocabulary)
     );
 
     if let Some(transformer) = &reference {
@@ -792,7 +830,7 @@ fn main() -> TokenResult<()> {
             .zip(std::iter::once(&documents[1]).chain(&documents[test_offset..]))
         {
             let tokens = tokenizer.encode(text)?;
-            let windows: Vec<_> = full_evaluation_windows(&tokens)
+            let windows: Vec<_> = windows_with_context(&tokens, eval_context)
                 .map(<[_]>::to_vec)
                 .collect();
             let (count, _, nerva_loss) = score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
@@ -814,7 +852,11 @@ fn main() -> TokenResult<()> {
     let archive = output.join("model.nt");
     export_model(&model, &tokenizer, &archive)?;
     let (mut inference, vocabulary) = load_exported_model(&archive)?;
-    if vocabulary != tokenizer || evaluation(&mut inference, &test_tokens)? != test_loss {
+    #[cfg(feature = "cuda")]
+    if let Some(device) = cuda_device {
+        inference.use_cuda(device)?;
+    }
+    if vocabulary != tokenizer || evaluation(&mut inference, &test_windows)? != test_loss {
         return Err("loaded model changed tokenizer or test loss".into());
     }
     for prompt in [0, CONTEXT] {
@@ -827,7 +869,7 @@ fn main() -> TokenResult<()> {
         };
         if let Some(transformer) = &reference {
             let nerva = inference.greedy_declarative(prompt_tokens, 64, None)?;
-            let baseline = transformer.greedy(prompt_tokens, 64, CONTEXT)?;
+            let baseline = transformer.greedy(prompt_tokens, 64, eval_context.get())?;
             println!(
                 "greedy_prompt={:?} nerva={:?} transformer={:?}",
                 vocabulary.decode(prompt_tokens)?,

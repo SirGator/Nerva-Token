@@ -9,6 +9,7 @@ BOOKS = (
     (11, "train"), (12, "train"), (76, "train"),
     (514, "validation"), (55, "test"), (16, "test"),
 )
+SCALE_BOOKS = (*BOOKS, *((book, "train") for book in (84, 1342, 1661, 2701, 1228, 46)))
 ALPHABET = frozenset(string.ascii_lowercase + "0123456789 .,;:!?'-()")
 TRANSLATION = str.maketrans(string.ascii_uppercase + "‘’", string.ascii_lowercase + "''")
 EXCERPT_LENGTH = 16_000
@@ -20,10 +21,10 @@ def normalize(text):
     )
 
 
-def prepare(source, destination):
+def prepare(source, destination, books=BOOKS):
     destination.mkdir(parents=True, exist_ok=True)
     print("ebook\tsplit\traw_sha256\ttext_sha256\toffset\tcharacters")
-    for book, split in BOOKS:
+    for book, split in books:
         raw = (source / f"pg{book}.raw").read_bytes()
         lines = raw.decode("utf-8-sig").splitlines()
         starts = [i for i, line in enumerate(lines) if line.startswith("*** START OF THE PROJECT GUTENBERG EBOOK")]
@@ -47,5 +48,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--scale", action="store_true", help="include six additional training books")
     args = parser.parse_args()
-    prepare(args.source, args.destination)
+    prepare(args.source, args.destination, SCALE_BOOKS if args.scale else BOOKS)
