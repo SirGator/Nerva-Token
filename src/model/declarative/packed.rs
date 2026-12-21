@@ -3,9 +3,38 @@ use crate::{SequenceReport, TokenResult, generation::argmax, model::cross_entrop
 use nerva::{
     compute::{ComputeBackend, CpuCompute},
     framework::mechanism::{ExecutionMode, PlanBudget, PlanSpec, PortRegistry},
-    runtime::iterative::{HaltingMode, IterativeExecution},
+    runtime::iterative::{HaltingMode, InferenceReport, IterativeExecution},
 };
 use std::error::Error;
+
+/// Work observed during packed generation, including the shared prefix.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PackedGenerationProfile {
+    /// Number of packed token waves submitted to the backbone.
+    pub token_waves: usize,
+    /// Number of actual token transitions summed across active lanes.
+    pub token_transitions: usize,
+    /// Number of internal iterations summed across lanes.
+    pub lane_iterations: u64,
+    /// Sum of the maximum lane iteration count in each wave.
+    pub packed_iterations: u64,
+    /// Largest number of active lanes submitted in a single wave.
+    pub peak_active_lanes: usize,
+}
+
+impl PackedGenerationProfile {
+    fn record(&mut self, reports: &[InferenceReport]) {
+        self.token_waves += 1;
+        self.token_transitions += reports.len();
+        self.peak_active_lanes = self.peak_active_lanes.max(reports.len());
+        let mut longest = 0;
+        for report in reports {
+            longest = longest.max(report.steps);
+            self.lane_iterations += u64::from(report.steps);
+        }
+        self.packed_iterations += u64::from(longest);
+    }
+}
 
 impl TokenModel {
     /// Evaluate sequences using packed backbone steps and independent declarative
@@ -86,6 +115,36 @@ impl TokenModel {
         count: usize,
         readout: impl Into<DeclarativeReadout>,
     ) -> TokenResult<Vec<Vec<usize>>> {
+        self.greedy_declarative_branches_packed_inner(prefix, suffixes, count, readout.into(), None)
+    }
+
+    /// Generate packed continuations and report observed token and graph work.
+    pub fn greedy_declarative_branches_packed_profiled(
+        &mut self,
+        prefix: &[usize],
+        suffixes: &[Vec<usize>],
+        count: usize,
+        readout: impl Into<DeclarativeReadout>,
+    ) -> TokenResult<(Vec<Vec<usize>>, PackedGenerationProfile)> {
+        let mut profile = PackedGenerationProfile::default();
+        let results = self.greedy_declarative_branches_packed_inner(
+            prefix,
+            suffixes,
+            count,
+            readout.into(),
+            Some(&mut profile),
+        )?;
+        Ok((results, profile))
+    }
+
+    fn greedy_declarative_branches_packed_inner(
+        &mut self,
+        prefix: &[usize],
+        suffixes: &[Vec<usize>],
+        count: usize,
+        readout: DeclarativeReadout,
+        mut profile: Option<&mut PackedGenerationProfile>,
+    ) -> TokenResult<Vec<Vec<usize>>> {
         let (&last, leading) = prefix.split_last().ok_or("generation needs a prefix")?;
         if prefix
             .iter()
@@ -102,7 +161,7 @@ impl TokenModel {
             self.packed_lanes([self.execution.noise_stream_state()])?;
         let (model, _) = self.sequence_parts();
         let mut registry = PortRegistry::default();
-        let (spec, budget) = packed_context(&model, &mut registry, readout.into())?;
+        let (spec, budget) = packed_context(&model, &mut registry, readout)?;
         let plan = registry.compile_bounded::<Vec<f32>, Vec<f32>>(
             &spec,
             ExecutionMode::TokenInference,
@@ -110,12 +169,22 @@ impl TokenModel {
         )?;
         let mut prefix_session = plan.session().map_err(|error| error.to_string())?;
         for &token in leading {
-            let features = model.packed_wave(&mut prefix_lane, [token], backend.as_mut())?;
+            let features = model.packed_wave(
+                &mut prefix_lane,
+                [token],
+                backend.as_mut(),
+                profile.as_deref_mut(),
+            )?;
             prefix_session
                 .run(features)
                 .map_err(|error| error.to_string())?;
         }
-        let features = model.packed_wave(&mut prefix_lane, [last], backend.as_mut())?;
+        let features = model.packed_wave(
+            &mut prefix_lane,
+            [last],
+            backend.as_mut(),
+            profile.as_deref_mut(),
+        )?;
         let prefix_readout = prefix_session
             .run(features)
             .map_err(|error| error.to_string())?;
@@ -149,7 +218,8 @@ impl TokenModel {
                     token
                 }
             });
-            let features = model.packed_wave(&mut lanes, tokens, backend.as_mut())?;
+            let features =
+                model.packed_wave(&mut lanes, tokens, backend.as_mut(), profile.as_deref_mut())?;
             position += 1;
             for (lane, row) in features.chunks_exact(model.width).enumerate().rev() {
                 let (_, steps, session, logits) = &mut active[lane];
@@ -210,12 +280,16 @@ impl SequenceModel<'_> {
         lanes: &mut [IterativeExecution],
         tokens: impl IntoIterator<Item = usize>,
         backend: &mut dyn ComputeBackend,
+        profile: Option<&mut PackedGenerationProfile>,
     ) -> TokenResult<Vec<f32>> {
         let inputs = tokens
             .into_iter()
             .map(|token| self.token_input(token))
             .collect::<TokenResult<Vec<_>>>()?;
-        IterativeExecution::run_inference_batch(lanes, &inputs, backend)?;
+        let reports = IterativeExecution::run_inference_batch(lanes, &inputs, backend)?;
+        if let Some(profile) = profile {
+            profile.record(&reports);
+        }
         let raw = self.gather_readout(lanes.iter().map(IterativeExecution::outputs));
         self.normalize_readout_rows(&raw)
     }
@@ -255,5 +329,34 @@ impl SequenceModel<'_> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nerva::runtime::iterative::HaltReason;
+
+    #[test]
+    fn generation_profile_counts_mixed_halting_depths() {
+        let report = |steps| InferenceReport {
+            steps,
+            halt: HaltReason::Converged,
+            spikes: 0,
+            updates: 0,
+        };
+        let mut profile = PackedGenerationProfile::default();
+        profile.record(&[report(1), report(4), report(2)]);
+        profile.record(&[report(3)]);
+        assert_eq!(
+            profile,
+            PackedGenerationProfile {
+                token_waves: 2,
+                token_transitions: 4,
+                lane_iterations: 10,
+                packed_iterations: 7,
+                peak_active_lanes: 3,
+            }
+        );
     }
 }

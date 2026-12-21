@@ -1,6 +1,7 @@
 mod attention;
 mod gate_training;
 mod packed;
+pub use packed::PackedGenerationProfile;
 pub use gate_training::RmsGateTraining;
 
 pub use nerva::framework::mechanism::WindowAttentionSelection;
