@@ -25,7 +25,7 @@ fn main() -> TokenResult<()> {
         mix: 0.35,
     };
     println!(
-        "seed,neurons,edges,prefix,branches,repetition,replay_steps,shared_steps,replay_us,shared_us"
+        "seed,neurons,edges,prefix,branches,repetition,replay_steps,shared_steps,replay_us,shared_us,packed_us"
     );
     for seed in [11, 37, 91] {
         for neurons in [32, 256] {
@@ -85,14 +85,23 @@ fn main() -> TokenResult<()> {
                                 let shared_result = measure(|| shared(&mut model))?;
                                 (measure(|| replay(&mut model))?, shared_result)
                             };
-                        if replayed != forked {
+                        let (packed, packed_time) = measure(|| {
+                            model.greedy_declarative_branches_packed(
+                                &prefix,
+                                &suffixes,
+                                GENERATED,
+                                Some(memory.clone()),
+                            )
+                        })?;
+                        if replayed != forked || replayed != packed {
                             return Err(format!("generation differs for seed {seed}, {neurons} neurons, prefix {prefix_len}, {branches} branches").into());
                         }
                         if repetition > 0 {
                             println!(
-                                "{seed},{neurons},{edges},{prefix_len},{branches},{repetition},{replay_steps},{shared_steps},{},{}",
+                                "{seed},{neurons},{edges},{prefix_len},{branches},{repetition},{replay_steps},{shared_steps},{},{},{}",
                                 replay_time.as_micros(),
-                                shared_time.as_micros()
+                                shared_time.as_micros(),
+                                packed_time.as_micros()
                             );
                         }
                     }

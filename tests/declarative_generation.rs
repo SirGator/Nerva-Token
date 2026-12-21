@@ -549,6 +549,10 @@ fn branched_generation_matches_replayed_prompts_with_noise_and_memory() -> Token
     for count in [0, 8] {
         let generated =
             model.greedy_declarative_branches(&prefix, &suffixes, count, Some(memory.clone()))?;
+        assert_eq!(
+            generated,
+            model.greedy_declarative_branches_packed(&prefix, &suffixes, count, Some(memory.clone()))?
+        );
         for (suffix, output) in suffixes.iter().zip(generated) {
             let prompt = [prefix.as_slice(), suffix.as_slice()].concat();
             assert_eq!(output, model.greedy_declarative(&prompt, count, Some(memory.clone()))?);

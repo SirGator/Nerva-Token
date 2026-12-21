@@ -60,3 +60,30 @@ Bei 32 Neuronen lag das Verhältnis GPU zu CPU bei 8,7 bis 8,9. Bei 256
 Neuronen lag es bei 2,1 bis 2,2. Die Pfade führen die Fortsetzungen
 nacheinander aus. Der Messbereich belegt keinen Vorteil durch
 gleichzeitige GPU-Ausführung mehrerer Fortsetzungen.
+
+## Gepackte Fortsetzungen
+
+Die aktuellen Benchmark-Aufrufe liefern zusätzlich `packed_us`.
+Dieser Pfad übernimmt den Präfixzustand und gruppiert Fortsetzungen
+gleicher Länge. Pro Gruppe laufen Graph-Updates gemeinsam, während
+jede Fortsetzung ihren eigenen Kontextzustand behält. Der gepackte
+Pfad wurde jeweils nach den beiden sequenziellen Pfaden gemessen.
+Auf CPU und CUDA stimmen in jeweils 144 Messpaaren alle erzeugten
+Tokens zwischen den drei Pfaden auf demselben Backend überein.
+[CPU-Rohdaten](declarative-branches-packed-cpu.csv)
+[CUDA-Rohdaten](declarative-branches-packed-cuda.csv)
+
+Median der gepaarten Beschleunigung gegenüber sequenzieller
+Präfix-Wiederverwendung bei 16 Fortsetzungen.
+
+| Neuronen | Präfix-Tokens | CPU | CUDA |
+| ---: | ---: | ---: | ---: |
+| 32 | 4 | 1,15× | 6,15× |
+| 32 | 64 | 1,15× | 2,77× |
+| 256 | 4 | 1,11× | 2,27× |
+| 256 | 64 | 1,11× | 1,77× |
+
+In diesen vier Konfigurationen blieb die gepackte CPU-Ausführung
+schneller als die gepackte CUDA-Ausführung. Bei 256 Neuronen, vier
+Präfix-Tokens und 16 Fortsetzungen betrugen die Medianzeiten
+5,89 ms auf der CPU und 6,88 ms auf der GPU.
