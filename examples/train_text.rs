@@ -167,11 +167,12 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE] [--bpe-merges=N]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = 17;
     let mut compare = false;
+    let mut bpe_merges = 0;
     let mut backbone_rate = TokenConfig::default().backbone_learning_rate;
     let mut training_context = CONTEXT;
     let mut reference_from = None;
@@ -182,6 +183,8 @@ fn main() -> TokenResult<()> {
             seed = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
+        } else if let Some(value) = option.strip_prefix("--bpe-merges=") {
+            bpe_merges = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--backbone-lr=") {
             backbone_rate = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--train-context=") {
@@ -225,21 +228,29 @@ fn main() -> TokenResult<()> {
         }
         documents.push(text);
     }
-    let tokenizer = Tokenizer::from_text(ALPHABET);
+    let training_documents = &documents[2..test_offset];
+    let tokenizer = if bpe_merges == 0 {
+        Tokenizer::from_text(ALPHABET)
+    } else {
+        Tokenizer::train_bpe(ALPHABET, training_documents, bpe_merges)?
+    };
     let validation_tokens = tokenizer.encode(&documents[0])?;
     let test_tokens = tokenizer.encode(&documents[1])?;
-    let train_tokens = documents[2..test_offset]
+    if validation_tokens.len() <= CONTEXT || test_tokens.len() <= CONTEXT {
+        return Err("validation and primary test documents need more tokens than the evaluation context".into());
+    }
+    let train_tokens = training_documents
         .iter()
         .map(|text| tokenizer.encode(text))
         .collect::<TokenResult<Vec<_>>>()?;
-    let training_chars: usize = train_tokens.iter().map(Vec::len).sum();
+    let training_token_count: usize = train_tokens.iter().map(Vec::len).sum();
     if train_tokens
         .iter()
         .any(|tokens| tokens.len() <= training_context)
     {
         return Err("each training document needs more tokens than the training context".into());
     }
-    let training_windows = training_chars - training_context * train_tokens.len();
+    let training_windows = training_token_count - training_context * train_tokens.len();
     println!(
         "training_context={training_context} batch_size={batch_size} predictions_per_update={prediction_budget}"
     );
@@ -280,10 +291,18 @@ fn main() -> TokenResult<()> {
         + tokenizer.vocab_size() * (config.embedding_dim + config.readout_width + 1);
     println!(
         "synapses_embedding_head={coefficients} train_chars={} validation_chars={} test_chars={}",
-        training_chars,
-        validation_tokens.len(),
-        test_tokens.len()
+        training_documents.iter().map(String::len).sum::<usize>(),
+        documents[0].len(),
+        documents[1].len()
     );
+    if bpe_merges > 0 {
+        println!(
+            "vocab={} train_tokens={training_token_count} validation_tokens={} test_tokens={} loss_units=nats_per_token",
+            tokenizer.vocab_size(),
+            validation_tokens.len(),
+            test_tokens.len()
+        );
+    }
     if reference_from.is_none() {
         println!(
             "validation_before={:.6}",

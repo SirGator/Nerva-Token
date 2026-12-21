@@ -659,3 +659,32 @@ und einen Sampling-Lauf pro Modell und Prompt.
 [Testverluste](text-pilot-update-budget-loss.tsv) ·
 [Validierungsverlauf](text-pilot-update-budget-validation.tsv) ·
 [Fortsetzungen](text-pilot-update-budget-generation.tsv)
+
+## Subword-Pilot
+
+`train_text` akzeptiert optional `--bpe-merges=N`. Die
+Byte-Pair-Regeln werden aus den normalisierten
+Trainingsdokumenten gelernt. Paare werden pro Dokument gezählt.
+Das feste Zeichenalphabet steht weiterhin als Basis zur
+Verfügung, auch für Zeichen, die in einem Trainingsdokument
+fehlen. Bei Gleichstand entscheidet die Reihenfolge der
+Token-IDs. Zeichenmodelle verwenden weiterhin das bisherige
+Archivformat. Subword-Archive speichern einen zusätzlichen
+Abschnitt mit den geordneten Merge-Regeln.
+
+Ein Integrationstest mit `--bpe-merges=64 --seed=17 --transformer
+--backbone-lr=0.001`, den drei primären Pilotdokumenten und
+16 Updates reduzierte das Trainingsdokument von 82.301 Zeichen
+auf 51.692 Tokens bei 111 Vokabulareinträgen. Der Pilot
+trainierte, exportierte und lud das Modell. Der Präfixverlust
+nach dem Laden stimmt exakt mit dem Verlust vor dem Export
+überein. Greedy und Sampling erzeugten Fortsetzungen.
+Ein älteres Zeichenarchiv aus dem 2.048-Update-Lauf ließ sich
+weiterhin auf dem vollständigen Testdokument anwenden.
+
+Subword-Verluste werden in Nats pro **Token** gemessen. Die
+Wortteile ändern zugleich Vokabulargröße und Zahl der
+Zeichen pro Kontext. Die 16 Updates prüfen die Integration.
+Für einen Qualitätsvergleich sind getrennte Trainingsläufe
+mit ausgewiesenem Budget und eine Auswertung auf gemeinsamer
+Zeichenbasis erforderlich.

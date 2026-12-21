@@ -27,6 +27,8 @@ const DISTANCE_BIAS_VERSION: u16 = 8;
 const SYNAPSE_INT8_VERSION: u16 = 9;
 const DECLARATIVE_VERSION: u16 = 10;
 const DECLARATIVE_SYNAPSE_INT8_VERSION: u16 = 11;
+// The high bit announces a merge table after the existing versioned payload.
+const SUBWORD_FLAG: u16 = 1 << 15;
 const TRAINING: u8 = 1;
 const INFERENCE: u8 = 2;
 const INT8_INFERENCE: u8 = 3;
@@ -182,7 +184,12 @@ fn save(
         } else {
             FIXED_VERSION
         };
-        writer.write_all(&version.to_le_bytes())?;
+        let archive_version = if tokenizer.merges().is_empty() {
+            version
+        } else {
+            version | SUBWORD_FLAG
+        };
+        writer.write_all(&archive_version.to_le_bytes())?;
         if let Some(weights) = model.quantized_weights() {
             writer.write_all(&[INT8_INFERENCE])?;
             postcard::to_io(
@@ -224,6 +231,9 @@ fn save(
         if let Some(operations) = &operations {
             postcard::to_io(operations, &mut writer)?;
         }
+        if !tokenizer.merges().is_empty() {
+            postcard::to_io(&tokenizer.merges(), &mut writer)?;
+        }
         writer.flush()?;
         Ok(())
     })
@@ -240,7 +250,8 @@ fn load(
     if &header[..8] != MAGIC {
         return Err("unrecognized NERVA Token archive".into());
     }
-    let version = u16::from_le_bytes([header[8], header[9]]);
+    let archive_version = u16::from_le_bytes([header[8], header[9]]);
+    let version = archive_version & !SUBWORD_FLAG;
     if !matches!(version, FIXED_VERSION | HALTING_VERSION | READOUT_VERSION | GATE_VERSION | BIAS_VERSION | MEMORY_VERSION | ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION | DECLARATIVE_SYNAPSE_INT8_VERSION) {
         return Err(format!("unsupported NERVA Token archive version {version}").into());
     }
@@ -342,10 +353,17 @@ fn load(
     } else {
         None
     };
+    let merges: Vec<(usize, usize)> = if archive_version & SUBWORD_FLAG != 0 {
+        let (merges, (remaining, _)) = postcard::from_io((reader, &mut scratch))?;
+        reader = remaining;
+        merges
+    } else {
+        Vec::new()
+    };
     if !reader.fill_buf()?.is_empty() {
         return Err("unexpected bytes after NERVA Token archive".into());
     }
-    let tokenizer = Tokenizer::from_symbols(archive.symbols)?;
+    let tokenizer = Tokenizer::from_symbols(archive.symbols, merges)?;
     let mut model = TokenModel::from_snapshot(&archive.model, weights)?;
     if let Some(synapses) = &compressed_synapses {
         model.use_quantized_synaptic_magnitudes(synapses)?;

@@ -11,7 +11,7 @@ use nerva::{
     training::{GradientGrowth, PhaseBudgets, PhaseScheduler, TransitionConfig},
 };
 use nerva_token::{
-    TokenConfig, TokenModel, TokenResult, Tokenizer, export_model, greedy, load_exported_model,
+    TokenConfig, TokenModel, TokenResult, Tokenizer, export_model, export_model_with_quantized_synapses, greedy, load_exported_model,
     load_training_file, save_training_file,
 };
 
@@ -35,6 +35,30 @@ impl Drop for TestFiles {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn subword_archive_restores_training_and_inference_token_ids() -> TokenResult<()> {
+    let files = TestFiles::new()?;
+    let training = files.0.join("subword-training.nt");
+    let inference = files.0.join("subword-inference.nt");
+    let tokenizer = Tokenizer::train_bpe("abc ", &["abc abc abc", "abc abc cab"], 4)?;
+    let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
+    let batch = [tokenizer.encode("abc abc abc cab")?];
+    assert!(batch[0].len() >= 2 && batch[0].len() < "abc abc abc cab".len());
+    model.train_batch(&batch)?;
+    save_training_file(&model, &tokenizer, &training)?;
+    export_model_with_quantized_synapses(&model, &tokenizer, &inference)?;
+    let (mut restored, restored_tokenizer) = load_training_file(&training)?;
+    let (mut exported, exported_tokenizer) = load_exported_model(&inference)?;
+    assert_eq!(restored_tokenizer, tokenizer);
+    assert_eq!(exported_tokenizer, tokenizer);
+    assert_eq!(exported_tokenizer.decode(&batch[0])?, "abc abc abc cab");
+    assert_eq!(model.train_batch(&batch)?, restored.train_batch(&batch)?);
+    let prompt = exported_tokenizer.encode("abc ")?;
+    assert_eq!(greedy(&mut exported, &prompt, 4)?.len(), prompt.len() + 4);
+    assert!(exported.train_batch(&batch).is_err());
+    Ok(())
 }
 
 #[test]
