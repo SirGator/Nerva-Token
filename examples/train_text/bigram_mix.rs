@@ -109,6 +109,7 @@ fn mixed_draw(
     mix: f64,
     draw: Option<f64>,
     allowed: Option<&[bool]>,
+    repetition: Option<(&[usize], f64)>,
 ) -> usize {
     // At the pure neural endpoint the excluded logits cannot contribute to the peak.
     let normalization_mask = if mix == 1.0 { allowed } else { None };
@@ -137,19 +138,23 @@ fn mixed_draw(
         .enumerate()
         .filter(|(index, _)| allowed.is_none_or(|mask| mask[*index]))
         .map(|(index, (&weight, &count))| {
-            (
-                index,
-                mix * (weight / mass) + (1.0 - mix) * (count as f64 / total as f64),
-            )
+            let probability = mix * (weight / mass) + (1.0 - mix) * (count as f64 / total as f64);
+            let adjusted = match repetition {
+                Some((recent, factor)) if recent.contains(&index) => probability / factor,
+                _ => probability,
+            };
+            (index, adjusted)
         });
     if let Some(draw) = draw {
-        let mut threshold = draw
-            * allowed.map_or(1.0, |_| {
-                probabilities
-                    .clone()
-                    .map(|(_, probability)| probability)
-                    .sum()
-            });
+        let total_mass = if allowed.is_some() || repetition.is_some() {
+            probabilities
+                .clone()
+                .map(|(_, probability)| probability)
+                .sum()
+        } else {
+            1.0
+        };
+        let mut threshold = draw * total_mass;
         let mut last = 0;
         for (index, probability) in probabilities {
             last = index;
@@ -171,7 +176,7 @@ fn mixed_draw(
 /// involved in selecting the weight.
 pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     let [archive, weight, split @ ..] = args else {
-        return Err("usage: train_text --generate-mix MODEL WEIGHT [--sample-seed=N] [--space-boundary] TRAIN... -- PROMPT...".into());
+        return Err("usage: train_text --generate-mix MODEL WEIGHT [--sample-seed=N] [--space-boundary] [--repetition-penalty=FACTOR] TRAIN... -- PROMPT...".into());
     };
     let weight: f64 = weight.parse()?;
     if !(0.0..=1.0).contains(&weight) {
@@ -179,10 +184,16 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     }
     let mut sample_seed = 73;
     let mut space_boundary = false;
+    let mut repetition_penalty = 1.0_f64;
     let mut split = split;
     while let Some((option, remaining)) = split.split_first() {
         if let Some(value) = option.strip_prefix("--sample-seed=") {
             sample_seed = value.parse()?;
+        } else if let Some(value) = option.strip_prefix("--repetition-penalty=") {
+            repetition_penalty = value.parse()?;
+            if !repetition_penalty.is_finite() || repetition_penalty < 1.0 {
+                return Err("repetition penalty must be finite and at least one".into());
+            }
         } else if option == "--space-boundary" {
             space_boundary = true;
         } else {
@@ -244,7 +255,8 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
                     logits = model.forward(token)?.logits;
                     last = token;
                 }
-                let mut generated = Vec::with_capacity(128);
+                let mut history = tokens.clone();
+                history.reserve(128);
                 for index in 0..128 {
                     let draw = (policy == "sample").then(|| f64::from(rng.next_f32()));
                     let mask = if index == 0 {
@@ -252,14 +264,29 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
                     } else {
                         None
                     };
-                    last = mixed_draw(&logits, &counts[last], totals[last], mix, draw, mask);
-                    generated.push(last);
+                    let repetition = (repetition_penalty > 1.0).then(|| {
+                        (
+                            &history[history.len().saturating_sub(24)..],
+                            repetition_penalty,
+                        )
+                    });
+                    last = mixed_draw(
+                        &logits,
+                        &counts[last],
+                        totals[last],
+                        mix,
+                        draw,
+                        mask,
+                        repetition,
+                    );
+                    history.push(last);
                     logits = model.forward(last)?.logits;
                 }
+                let generated = &history[tokens.len()..];
                 let windows = generated.windows(4);
                 let total = windows.len();
                 let repeat = total - windows.collect::<BTreeSet<_>>().len();
-                let decoded = tokenizer.decode(&generated)?;
+                let decoded = tokenizer.decode(generated)?;
                 let text = if prefix.is_some() {
                     decoded
                         .strip_prefix(' ')
@@ -293,10 +320,16 @@ mod tests {
     fn mixed_decoding_uses_the_same_probability_endpoints() {
         let logits = [3.0, 0.0];
         let counts = [1, 100];
-        assert_eq!(mixed_draw(&logits, &counts, 101, 0.0, None, None), 1);
-        assert_eq!(mixed_draw(&logits, &counts, 101, 1.0, None, None), 0);
-        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.1), None), 0);
-        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.9), None), 1);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 0.0, None, None, None), 1);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 1.0, None, None, None), 0);
+        assert_eq!(
+            mixed_draw(&logits, &counts, 101, 0.5, Some(0.1), None, None),
+            0
+        );
+        assert_eq!(
+            mixed_draw(&logits, &counts, 101, 0.5, Some(0.9), None, None),
+            1
+        );
     }
 
     #[test]
@@ -305,16 +338,43 @@ mod tests {
         let counts = [1000, 1, 3];
         let logits = [3., 1., 0.];
         assert_eq!(
-            mixed_draw(&logits, &counts, 1004, 0., Some(0.2), Some(&mask)),
+            mixed_draw(&logits, &counts, 1004, 0., Some(0.2), Some(&mask), None),
             1
         );
         assert_eq!(
-            mixed_draw(&logits, &counts, 1004, 0., Some(0.3), Some(&mask)),
+            mixed_draw(&logits, &counts, 1004, 0., Some(0.3), Some(&mask), None),
             2
         );
-        assert_eq!(mixed_draw(&logits, &counts, 1004, 1., None, Some(&mask)), 1);
         assert_eq!(
-            mixed_draw(&[1000., 1., 0.], &counts, 1004, 1., Some(0.5), Some(&mask)),
+            mixed_draw(&logits, &counts, 1004, 1., None, Some(&mask), None),
+            1
+        );
+        assert_eq!(
+            mixed_draw(
+                &[1000., 1., 0.],
+                &counts,
+                1004,
+                1.,
+                Some(0.5),
+                Some(&mask),
+                None
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn repetition_reweights_once_then_renormalizes_the_mixed_distribution() {
+        let logits = [0., 0.];
+        let counts = [2, 1];
+        let repeated = [0, 0];
+        let penalty = Some((repeated.as_slice(), 2.));
+        assert_eq!(
+            mixed_draw(&logits, &counts, 3, 0., Some(0.4), None, penalty),
+            0
+        );
+        assert_eq!(
+            mixed_draw(&logits, &counts, 3, 0., Some(0.6), None, penalty),
             1
         );
     }

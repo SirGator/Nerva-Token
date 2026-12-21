@@ -3,6 +3,7 @@
 import argparse
 import ast
 import csv
+import math
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -36,6 +37,7 @@ def generate(args, cases, lexicon, weights, run):
     raw = subprocess.check_output(
         [args.train_text, "--generate-mix", archive, str(weight),
          "--space-boundary", f"--sample-seed={sample_seed}",
+         f"--repetition-penalty={args.penalty}",
          *(args.corpus / f"{book}.txt" for book in TRAINING), "--", *cases],
         text=True,
     )
@@ -67,7 +69,10 @@ def main():
     parser.add_argument("corpus", type=Path)
     parser.add_argument("train_text", type=Path)
     parser.add_argument("reports", type=Path)
+    parser.add_argument("--penalty", type=float, default=1.0)
     args = parser.parse_args()
+    if not math.isfinite(args.penalty) or args.penalty < 1:
+        parser.error("penalty must be finite and at least one")
     books = corpus_for(args.corpus, args.reports)
     cases = {prompt: (book, offset, word)
              for book, group in read_cases(args.corpus, args.reports).items()
@@ -91,7 +96,8 @@ def main():
             key = sample, book, offset
             check(control.setdefault(key, output) == output,
                   f"{budget}/{seed}: bigram output differs across archives")
-    write_table(args.reports / "text-pilot-gutenberg-10240-mixture-generation.tsv",
+    suffix = "generation" if args.penalty == 1 else f"generation-penalty-{args.penalty:g}"
+    write_table(args.reports / f"text-pilot-gutenberg-10240-mixture-{suffix}.tsv",
                 ("updates seed sample_seed ebook target_offset arm nerva_weight target_word "
                  "first_word exact_match repeated_4grams total_4grams max_4gram_count "
                  "complete_words known_words unique_known_words continuation_prefix").split(), rows)

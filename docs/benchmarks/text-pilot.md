@@ -2898,3 +2898,48 @@ Zusammenhang und Plausibilität ganzer Fortsetzungen
 wurden hier nicht beurteilt.
 
 [Einzelmessungen und Fortsetzungen](text-pilot-gutenberg-10240-mixture-generation.tsv)
+
+#### Wiederholungsstrafe auf der gemischten Verteilung
+
+Der Vergleich verwendet denselben Promptsatz, dieselben
+Archive und dieselben Sampling-Seeds wie die vorherige
+Probe. Bei allen drei Verteilungen wird die
+Wahrscheinlichkeitsmasse eines Tokens, das unter den
+letzten 24 Prompt- oder Ausgabetokens vorkommt, einmal
+durch den Faktor 1,4 geteilt und danach neu normiert.
+Die Strafe wirkt auf die fertige Verteilung und damit
+einheitlich auf Bigramm, Mischung und NERVA.
+Die frühere Probe für reine neuronale Readouts
+veränderte dagegen die Logits. Der Faktor 1,4 wird
+hier als fester Vergleichswert übernommen. Es findet
+keine erneute Auswahl auf dem Testkorpus statt.
+
+```sh
+python3 docs/benchmarks/tools/prose_mixture_generation.py \
+  "$CORPUS" target/release/examples/train_text docs/benchmarks --penalty 1.4
+```
+
+| Updates | Verteilung | Wiederholte Vierergruppen ohne Strafe | Mit Faktor 1,4 |
+| ---: | --- | ---: | ---: |
+| 8.192 | Bigramm | 198/13.176 | 261/13.176 |
+| 8.192 | Mischung | 379/13.176 | 220/13.176 |
+| 8.192 | NERVA | 260/13.176 | 268/13.176 |
+| 10.240 | Bigramm | 198/13.176 | 261/13.176 |
+| 10.240 | Mischung | 253/13.176 | 200/13.176 |
+| 10.240 | NERVA | 228/13.176 | 243/13.176 |
+
+Mit demselben Faktor erzeugt die Mischung bei
+10.240 Updates für jeden der drei Modellseeds
+weniger wiederholte Vierergruppen als beide
+Einzelmodelle. Gegenüber der eigenen unbestraften
+Variante sinkt die Wiederholung bei zwei Seeds
+und steigt beim dritten. Die Strafe erhöht in
+dieser Stichprobe die Wiederholungszahlen der
+Einzelmodelle im Mittel. Alle Arme bleiben bei
+0/216 exakten Erstworttreffern. Im 10.240-Update-
+Mischarm sinkt der Anteil bekannter vollständiger
+Wörter von 1.602/2.579 auf 1.505/2.508. Die
+Messwerte beschreiben unterschiedliche Eigenschaften
+der Fortsetzungen. Kohärenz wurde nicht bewertet.
+
+[Einzelmessungen und Fortsetzungen mit Faktor 1,4](text-pilot-gutenberg-10240-mixture-generation-penalty-1.4.tsv)
