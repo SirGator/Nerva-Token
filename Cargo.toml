@@ -17,3 +17,7 @@ postcard = { version = "=1.1.3", default-features = false, features = ["use-std"
 [[example]]
 name = "declarative_cuda"
 required-features = ["cuda", "checkpoint"]
+
+[[example]]
+name = "train_text"
+required-features = ["checkpoint"]
