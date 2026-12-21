@@ -151,6 +151,12 @@ fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args
         .first()
+        .is_some_and(|command| command == "--generate-mix")
+    {
+        return bigram_mix::generate(&args[1..]);
+    }
+    if args
+        .first()
         .is_some_and(|command| command == "--mix-bigram")
     {
         return bigram_mix::run(&args[1..]);

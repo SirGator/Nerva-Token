@@ -102,9 +102,133 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
+fn mixed_draw(
+    logits: &[f32],
+    counts: &[usize],
+    total: usize,
+    mix: f64,
+    draw: Option<f64>,
+) -> usize {
+    let peak = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let weights: Vec<_> = logits
+        .iter()
+        .map(|&logit| (f64::from(logit) - f64::from(peak)).exp())
+        .collect();
+    let mass = weights.iter().sum::<f64>();
+    let probabilities = weights.iter().zip(counts).map(|(&weight, &count)| {
+        mix * (weight / mass) + (1.0 - mix) * (count as f64 / total as f64)
+    });
+    if let Some(mut threshold) = draw {
+        for (index, probability) in probabilities.enumerate() {
+            threshold -= probability;
+            if threshold < 0.0 {
+                return index;
+            }
+        }
+        // Rounding can leave a residual below one ulp.
+        return logits.len() - 1;
+    }
+    probabilities
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+        .expect("nonempty vocabulary")
+        .0
+}
+
+/// Use a weight already chosen on validation. The test prompts are never
+/// involved in selecting the weight.
+pub(super) fn generate(args: &[String]) -> TokenResult<()> {
+    let [archive, weight, split @ ..] = args else {
+        return Err("usage: train_text --generate-mix MODEL WEIGHT TRAIN... -- PROMPT...".into());
+    };
+    let weight: f64 = weight.parse()?;
+    if !(0.0..=1.0).contains(&weight) {
+        return Err("NERVA weight must be in [0, 1]".into());
+    }
+    let separator = split
+        .iter()
+        .position(|arg| arg == "--")
+        .ok_or("separate training documents and prompts with --")?;
+    let (training, prompts) = split.split_at(separator);
+    let prompts = &prompts[1..];
+    if training.is_empty() || prompts.is_empty() {
+        return Err("provide training documents and prompts".into());
+    }
+    let (mut model, tokenizer) = load_exported_model(archive)?;
+    let texts = training
+        .iter()
+        .map(|path| fs::read_to_string(path).map(|text| normalize(&text)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let training = texts
+        .iter()
+        .map(|text| tokenizer.encode(text))
+        .collect::<TokenResult<Vec<_>>>()?;
+    let lexicon: BTreeSet<_> = texts
+        .iter()
+        .flat_map(|text| text.split(|c: char| !c.is_ascii_alphabetic()))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let (counts, totals) = bigram_counts(&training, tokenizer.vocab_size());
+    println!(
+        "prompt\tpolicy\tnerva_weight\trepeated_4grams\ttotal_4grams\tknown_complete_words\tcomplete_words\tcontinuation"
+    );
+    for prompt in prompts {
+        let tokens = tokenizer.encode(prompt)?;
+        if tokens.is_empty() {
+            return Err("prompt must not be empty".into());
+        }
+        for policy in ["greedy", "sample"] {
+            for mix in [0.0, weight, 1.0] {
+                model.reset_state()?;
+                let mut rng = SplitMix64::new(73);
+                let mut logits = Vec::new();
+                let mut last = 0;
+                for &token in &tokens {
+                    logits = model.forward(token)?.logits;
+                    last = token;
+                }
+                let mut generated = Vec::with_capacity(128);
+                for _ in 0..128 {
+                    let draw = (policy == "sample").then(|| f64::from(rng.next_f32()));
+                    last = mixed_draw(&logits, &counts[last], totals[last], mix, draw);
+                    generated.push(last);
+                    logits = model.forward(last)?.logits;
+                }
+                let windows = generated.windows(4);
+                let total = windows.len();
+                let repeat = total - windows.collect::<BTreeSet<_>>().len();
+                let text = tokenizer.decode(&generated)?;
+                let words: Vec<_> = text.split(|c: char| !c.is_ascii_alphabetic()).collect();
+                let complete = words
+                    .get(1..words.len().saturating_sub(1))
+                    .unwrap_or_default();
+                let known = complete
+                    .iter()
+                    .filter(|&&word| lexicon.contains(word))
+                    .count();
+                let words = complete.iter().filter(|word| !word.is_empty()).count();
+                println!(
+                    "{prompt:?}\t{policy}\t{mix}\t{repeat}\t{total}\t{known}\t{words}\t{text:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mixed_decoding_uses_the_same_probability_endpoints() {
+        let logits = [3.0, 0.0];
+        let counts = [1, 100];
+        assert_eq!(mixed_draw(&logits, &counts, 101, 0.0, None), 1);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 1.0, None), 0);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.1)), 0);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.9)), 1);
+    }
 
     #[test]
     fn mixture_endpoints_reproduce_the_component_losses() {

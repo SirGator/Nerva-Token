@@ -355,3 +355,44 @@ Bigramm hinaus beiträgt. Der Befund gilt für Vorhersagen mit
 vorgegebenem Kontext. Freie Generierung wurde in diesem
 Versuch nicht bewertet.
 [Rohdaten](text-pilot-bigram-mix.tsv)
+
+## Freie Fortsetzungen mit der Bigramm-Mischung
+
+```sh
+cargo run --release --locked --example train_text --features checkpoint -- \
+  --generate-mix ./text-multi-doc-17/model.nt 0.5 \
+  ../NERVA/docs/spatial-tissue.md ../NERVA/docs/aesm.md \
+  ../NERVA/docs/neuromodulation.md ../NERVA/docs/adaptive-sensory-tissue.md \
+  ../NERVA/docs/retinal-field.md -- 'local resour' 'oping tissue' \
+  'a resource ' 'all processing'
+```
+
+Der Modus erzeugt pro Prompt und Variante 128 Zeichen. Er
+vergleicht Bigramm, gleiche Mischung und NERVA jeweils mit
+Greedy-Decoding und Sampling aus der unveränderten Verteilung.
+Die Mischung verwendet das Gewicht aus dem Validierungslauf.
+Beim Sampling startet jede Fortsetzung mit demselben
+Zufallszustand. Die Tabelle summiert über vier Prompts und
+drei Modellseeds. Das Bigramm ist von der Modellinitialisierung
+unabhängig und wiederholt sich deshalb über die Seeds.
+Die Wortzählung prüft lediglich, ob vollständige alphabetische
+Abschnitte im Trainingskorpus vorkommen. Wortfragmente an
+beiden Grenzen werden ausgelassen.
+
+| Decoder | Modell | Wiederholte Vierergruppen | Bekannte vollständige Wörter |
+| --- | --- | ---: | ---: |
+| Greedy | Bigramm | 1.452/1.500 | 372/372 |
+| Greedy | Mischung | 1.455/1.500 | 405/405 |
+| Greedy | NERVA | 1.420/1.500 | 449/453 |
+| Sampling | Bigramm | 12/1.500 | 60/225 |
+| Sampling | Mischung | 15/1.500 | 30/207 |
+| Sampling | NERVA | 45/1.500 | 39/220 |
+
+Die Mischung bricht die periodischen Greedy-Schleifen nicht.
+Beim Sampling sinken die Wiederholungen gegenüber reinem
+NERVA, während der Anteil bekannter Wörter ebenfalls sinkt.
+Die niedrigere Kreuzentropie mit vorgegebenem Kontext
+übersetzt sich in diesen Proben nicht in zusammenhängenden
+Text. Ein Wiederholungslauf für Seed 17 reproduzierte
+sämtliche Ausgaben exakt.
+[Alle Fortsetzungen](text-pilot-mix-generation.tsv)
