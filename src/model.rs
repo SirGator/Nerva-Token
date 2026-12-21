@@ -1727,46 +1727,19 @@ impl TokenModel {
         if sequences.is_empty() {
             return Ok(Vec::new());
         }
-        let template = self.execution.continuous_template()?;
-        let backend: Box<dyn nerva::compute::ComputeBackend> = Box::new(nerva::compute::CpuCompute);
-        #[cfg(feature = "cuda")]
-        let backend = match &self.cuda {
-            Some(cuda) => Box::new(cuda.clone()),
-            None => backend,
-        };
-        let mut backend = backend;
         let mut rng = SplitMix64::new(self.execution.noise_stream_state());
-        let mut lanes = Vec::with_capacity(sequences.len());
-        for _ in sequences {
-            lanes.push(template.spawn(rng.next_u64())?);
-        }
+        let seeds = (0..sequences.len()).map(|_| rng.next_u64());
+        let (lanes, mut backend) = self.packed_lanes(seeds)?;
         let (model, _) = self.sequence_parts();
         let mut reports = vec![SequenceReport { tokens: 0, loss: 0.0, spikes: 0 }; sequences.len()];
-        let mut active: Vec<usize> = (0..sequences.len()).collect();
-        let mut position = 0;
-        while !active.is_empty() {
-            let inputs = active.iter().map(|&index| model.token_input(sequences[index][position]))
-                .collect::<TokenResult<Vec<_>>>()?;
-            let steps = IterativeExecution::run_inference_batch(&mut lanes, &inputs, backend.as_mut())?;
-            let raw = model.gather_readout(lanes.iter().map(IterativeExecution::outputs));
-            let features = model.normalize_readout_rows(&raw)?;
-            for ((&index, step), features) in active.iter().zip(steps)
-                .zip(features.chunks_exact(model.width))
-            {
-                let logits = model.readout_logits(features)?;
-                let report = &mut reports[index];
-                report.loss += cross_entropy(&logits, sequences[index][position + 1]);
-                report.tokens += 1;
-                report.spikes += step.spikes;
-            }
-            position += 1;
-            for lane in (0..active.len()).rev() {
-                if position + 1 == sequences[active[lane]].len() {
-                    active.swap_remove(lane);
-                    lanes.swap_remove(lane);
-                }
-            }
-        }
+        model.visit_packed_features(sequences, lanes, backend.as_mut(), |index, position, features, spikes| {
+            let logits = model.readout_logits(features)?;
+            let report = &mut reports[index];
+            report.loss += cross_entropy(&logits, sequences[index][position + 1]);
+            report.tokens += 1;
+            report.spikes += spikes;
+            Ok(())
+        })?;
         for report in &mut reports {
             report.loss /= report.tokens as f32;
         }

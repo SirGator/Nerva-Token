@@ -478,3 +478,49 @@ fn soft_gate_supports_nested_contexts_and_checks_width() -> TokenResult<()> {
     }
     Ok(())
 }
+
+#[test]
+fn packed_declarative_contexts_match_serial_with_noisy_ragged_sequences() -> TokenResult<()> {
+    use nerva::core::stochastic::{AdditiveNoise, NoiseDistribution};
+    use nerva_token::{AttentionReadout, DeclarativeReadout, WindowAttentionSelection};
+    use std::num::NonZeroUsize;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams {
+        noise: Some(AdditiveNoise {
+            distribution: NoiseDistribution::Uniform,
+            deviation: 0.02,
+        }),
+        ..ContinuousParams::default()
+    })?;
+    model.forward(2)?;
+    let time = model.execution().state().time();
+    let rng = model.execution().noise_stream_state();
+    let readout = DeclarativeReadout::Cascade(vec![
+        DeclarativeReadout::MultiScale(MultiScaleReadout {
+            mix: 0.5,
+            retentions: vec![0.2, 0.8],
+        }),
+        DeclarativeReadout::Attention {
+            options: AttentionReadout {
+                mix: 0.4,
+                window: NonZeroUsize::new(2).unwrap(),
+                rotary_base: Some(10_000.0),
+            },
+            selection: WindowAttentionSelection::Dense,
+        },
+    ]);
+    let sequences = vec![
+        vec![2, 3, 5],
+        vec![1, 0, 4, 3, 2, 5],
+        vec![2, 3, 5],
+        vec![5, 0, 4, 2],
+    ];
+    let serial = model.evaluate_declarative_batch(&sequences, 1, readout.clone())?;
+    let packed = model.evaluate_declarative_batch_packed(&sequences, 1, readout)?;
+    assert_eq!(packed, serial);
+    assert_eq!(packed[0], packed[2]);
+    assert_eq!(model.execution().state().time(), time);
+    assert_eq!(model.execution().noise_stream_state(), rng);
+    Ok(())
+}

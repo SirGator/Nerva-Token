@@ -60,22 +60,36 @@ fn main() -> TokenResult<()> {
         let (mut compact, _, _) = load_declarative_model(&path)?;
         cuda.use_cuda(0)?;
         compact.use_cuda_with_compact_synapse_aggregation(0)?;
-        let evaluate = |model: &mut TokenModel| {
-            model.evaluate_declarative_batch(sequences, first, config.clone())
+        let (cpu_packed, _, _) = load_declarative_model(&path)?;
+        let (mut cuda_packed, _, _) = load_declarative_model(&path)?;
+        cuda_packed.use_cuda(0)?;
+        let evaluate = |model: &mut TokenModel, packed| {
+            if packed {
+                model.evaluate_declarative_batch_packed(sequences, first, config.clone())
+            } else {
+                model.evaluate_declarative_batch(sequences, first, config.clone())
+            }
         };
-        let mut paths = [("cpu", cpu), ("cuda", cuda), ("cuda-compact", compact)];
-        let reference = evaluate(&mut paths[0].1)?;
-        for (_, model) in &mut paths[1..] {
-            evaluate(model)?;
+        let mut paths = [
+            ("cpu", cpu, false),
+            ("cuda", cuda, false),
+            ("cuda-compact", compact, false),
+            ("cpu-packed", cpu_packed, true),
+            ("cuda-packed", cuda_packed, true),
+        ];
+        let reference = evaluate(&mut paths[0].1, false)?;
+        for (_, model, packed) in &mut paths[1..] {
+            evaluate(model, *packed)?;
         }
 
-        let mut times = [[0.0; 3]; 5];
-        let mut max_delta = [0.0_f32; 3];
+        let mut times = [[0.0; 5]; 5];
+        let mut max_delta = [0.0_f32; 5];
         for (trial, elapsed) in times.iter_mut().enumerate() {
             for offset in 0..paths.len() {
                 let index = (trial + offset) % paths.len();
                 let start = Instant::now();
-                let scores = evaluate(&mut paths[index].1)?;
+                let (_, model, packed) = &mut paths[index];
+                let scores = evaluate(model, *packed)?;
                 elapsed[index] = start.elapsed().as_secs_f64();
                 for ((report, hits), (target, reference_hits)) in scores.iter().zip(&reference) {
                     if report.tokens != target.tokens || hits != reference_hits {
@@ -92,7 +106,7 @@ fn main() -> TokenResult<()> {
             }
         }
         let edges = paths[0].1.execution().edges().len();
-        for (index, (backend, _)) in paths.iter().enumerate() {
+        for (index, (backend, _, _)) in paths.iter().enumerate() {
             let mut timings = times.map(|trial| trial[index]);
             timings.sort_by(f64::total_cmp);
             let median = timings[2];

@@ -41,3 +41,34 @@ deklarativen Plans und bestimmen keinen Umschlagpunkt für
 größere oder gepackte CUDA-Workloads.
 
 [Rohdaten](declarative-cuda.csv)
+
+## Gepackte deklarative Batch-Auswertung
+
+`evaluate_declarative_batch_packed` führt die Graphschritte
+mehrerer Sequenzen gemeinsam aus. Die Kontexte laufen in
+unabhängigen Interpreter-Sessions pro Sequenz. Der Ablauf
+behält die ursprüngliche Reihenfolge auch bei unterschiedlichen
+Sequenzlängen. Für die deklarative Auswertung startet jede Lane
+mit demselben Seed wie ihr serieller Referenzlauf. Der native
+gepackte Token-Pfad behält seine eigenen pro Lane abgeleiteten Seeds.
+
+Das obige Kommando erfasst jetzt zusätzlich die beiden gepackten
+Pfade. In der Wiederholungsmessung wurden alle fünf Pfade
+aufgewärmt und in rotierender Reihenfolge gemessen.
+
+| Neuronen | Backend | Seriell (ms) | Gepackt (ms) |
+| ---: | :--- | ---: | ---: |
+| 32 | CPU | 5,380 | 4,606 |
+| 32 | CUDA | 44,333 | 7,553 |
+| 256 | CPU | 37,776 | 34,389 |
+| 256 | CUDA | 79,184 | 35,703 |
+
+Batching beschleunigte den CUDA-Pfad um den Faktor 5,9
+beziehungsweise 2,2, berechnet als Verhältnis der gemessenen
+Mediane. Bei 256 Neuronen lag gepacktes CUDA
+vor der seriellen CPU-Ausführung. Die gepackte CPU-Ausführung
+war in beiden Größen am schnellsten. Die größte absolute
+Verlustabweichung betrug erneut rund (1{,}19\cdot10^{-7}).
+Die Treffermetriken stimmten für alle Messsequenzen überein.
+
+[Rohdaten des gepackten Vergleichs](declarative-packed.csv)

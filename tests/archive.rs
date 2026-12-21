@@ -615,6 +615,14 @@ fn declarative_compact_cuda_archive_matches_native_cuda() -> TokenResult<()> {
     let result = declarative.evaluate_declarative_suffix(&prompt, 1, readout.clone())?;
     assert_eq!(report, result);
 
+    let batch = vec![prompt[..4].to_vec(), prompt.clone(), prompt[..5].to_vec()];
+    let serial = declarative.evaluate_declarative_batch(&batch, 1, readout.clone())?;
+    let packed = declarative.evaluate_declarative_batch_packed(&batch, 1, readout.clone())?;
+    for ((expected, expected_hits), (actual, actual_hits)) in serial.iter().zip(packed) {
+        assert_eq!((*expected_hits, expected.tokens), (actual_hits, actual.tokens));
+        assert!((expected.loss - actual.loss).abs() < 0.00002);
+    }
+
     // Reload the native lane at the archive seed before comparing generation.
     let (mut native, _, _) = load_declarative_model(&path)?;
     native.use_cuda_with_compact_synapse_aggregation(0)?;
