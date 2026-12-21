@@ -93,8 +93,15 @@ fn training_window(documents: &[Vec<usize>], context: usize, mut index: usize) -
 }
 
 fn full_evaluation_windows(tokens: &[usize]) -> impl Iterator<Item = &[usize]> {
-    (1..tokens.len()).step_by(CONTEXT).map(|start| {
-        let end = (start + CONTEXT).min(tokens.len());
+    windows_with_context(tokens, NonZeroUsize::new(CONTEXT).expect("positive context"))
+}
+
+fn windows_with_context(
+    tokens: &[usize],
+    context: NonZeroUsize,
+) -> impl Iterator<Item = &[usize]> {
+    (1..tokens.len()).step_by(context.get()).map(move |start| {
+        let end = start.saturating_add(context.get()).min(tokens.len());
         &tokens[start - 1..end]
     })
 }
@@ -151,6 +158,13 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
 }
 
 fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> {
+    let (context, documents) = if let Some((option, remaining)) = documents.split_first()
+        && let Some(value) = option.strip_prefix("--context=")
+    {
+        (value.parse::<NonZeroUsize>()?, remaining)
+    } else {
+        (NonZeroUsize::new(CONTEXT).expect("positive context"), documents)
+    };
     if documents.is_empty() {
         return Err("character evaluation needs at least one test document".into());
     }
@@ -162,7 +176,9 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
         if tokens.len() < 2 {
             return Err("each document requires at least one token transition".into());
         }
-        let windows = full_evaluation_windows(&tokens).map(<[_]>::to_vec).collect::<Vec<_>>();
+        let windows = windows_with_context(&tokens, context)
+            .map(<[_]>::to_vec)
+            .collect::<Vec<_>>();
         let (predictions, _, loss) =
             score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
         // Full evaluation scores every token except the first, even across window boundaries.
@@ -693,10 +709,13 @@ mod tests {
     #[test]
     fn full_evaluation_scores_every_transition_once() {
         let tokens: Vec<_> = (0..2 * CONTEXT + 7).collect();
-        let recovered: Vec<_> = full_evaluation_windows(&tokens)
-            .flat_map(|window| window.windows(2))
-            .collect();
-        assert_eq!(recovered, tokens.windows(2).collect::<Vec<_>>());
+        for context in [1, CONTEXT, 2 * CONTEXT, usize::MAX] {
+            let context = NonZeroUsize::new(context).unwrap();
+            let recovered: Vec<_> = windows_with_context(&tokens, context)
+                .flat_map(|window| window.windows(2))
+                .collect();
+            assert_eq!(recovered, tokens.windows(2).collect::<Vec<_>>());
+        }
         assert_eq!(full_evaluation_windows(&tokens[..1]).count(), 0);
     }
 }

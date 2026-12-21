@@ -1389,3 +1389,63 @@ zeigt in dieser Stichprobe die wenigsten Wiederholungen.
 Die Wortformstatistik und Trefferzahl ergeben keinen
 klaren Vorteil gegenüber dem Kürzen.
 [Messwerte pro Prompt und Seed](text-pilot-gutenberg-space-continuations.tsv)
+
+### Doppelte Kontextlänge im Subword-Training
+
+Die kompakte Prosa-Konfiguration mit 1.306 Neuronen wird
+mit `--train-context=48` erneut aus der gleichen
+Initialisierung trainiert. Beide Varianten verwenden 2.048
+Updates mit 96 Vorhersagen je Update. Die kürzere Variante
+sampelt vier Fenster mit je 24 Vorhersagen, die längere
+zwei Fenster mit je 48. Die Fensterziehungen und die Zahl
+der Sequenzstarts ändern sich zusammen mit der Kontextlänge.
+Alle übrigen Modell- und Korpusparameter bleiben gleich.
+Die drei neuen Läufe wurden parallel ausgeführt.
+
+Der Standardtest bewertet beide Varianten mit höchstens
+24 Vorhersagen zwischen zwei Zustandsresets. Zusätzlich
+werden beide NERVA-Archive unter denselben 48-Token-Fenstern
+ausgewertet. Die Transformer-Referenzen in diesem
+Versuch wurden bei der Standardtestlänge ausgewertet.
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  --evaluate-characters MODEL --context=48 TEST...
+```
+
+Der vollständige Test bewertet bei beiden Fenstergrößen
+jede Zielvorhersage nach dem ersten Token genau einmal.
+Freie Fortsetzungen verwenden die zehn bisherigen
+Prosaprompts und denselben Temperatur-Sampling-Decoder.
+Die separate Prüfung des ersten Buchworts nutzt die
+24 Prompts mit abschließendem Leerzeichen und den
+Präfix-Samplingpfad für beide Trainingsvarianten.
+
+| Trainingsfenster | NERVA-Test bei 24 | NERVA-Test bei 48 | Transformer-Test bei 24 | Bigramm |
+| ---: | ---: | ---: | ---: | ---: |
+| 24 | 2,0049 | 2,0030 | 2,0370 | 1,8981 |
+| 48 | 2,0091 | 2,0077 | 2,0239 | 1,8981 |
+
+Die Verluste sind Nats pro Zeichen über drei Modellseeds
+und dieselben 31.996 Zielzeichen je Seed. Die anfänglichen
+Validierungsverluste stimmen pro Seed auf sechs
+Nachkommastellen überein. Längere Auswertungsfenster senken
+den NERVA-Verlust bei allen Seeds in beiden Trainingsarmen
+geringfügig. Der Wechsel zu längeren Trainingsfenstern
+senkt den NERVA-Testverlust nur bei Seed 37. Im Mittel
+liegt der kürzere Trainingsarm bei beiden Testfenstern
+vorn.
+
+| Trainingsfenster | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen | Exakte erste Buchwörter |
+| ---: | ---: | ---: | ---: |
+| 24 | 648/1.085 | 170/5.490 | 1/216 |
+| 48 | 670/1.055 | 172/5.490 | 1/216 |
+
+Das Training mit 48 Vorhersagen je Fenster erhöht in
+dieser Stichprobe den Anteil verschiedener bekannter
+Wörter von 59,7 % auf 63,5 %. Wiederholungen und exakte
+erste Worttreffer ändern sich kaum.
+[Standardtest](text-pilot-gutenberg-context-loss.tsv) ·
+[Test bei 48 Vorhersagen](text-pilot-gutenberg-context-eval48.tsv) ·
+[Fortsetzungen](text-pilot-gutenberg-context-generation.tsv) ·
+[Erstworttreffer](text-pilot-gutenberg-context-next-word.tsv)
