@@ -56,3 +56,80 @@ fn streaming_top_k_reuses_causal_keys_after_wrap() -> TokenResult<()> {
     assert_eq!(first.len(), 6);
     Ok(())
 }
+
+#[test]
+fn top_k_training_matches_streaming_loss_and_keeps_topology() -> TokenResult<()> {
+    use nerva::core::continuous::ContinuousParams;
+
+    let mut model = TokenModel::new(8, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    model.enable_trainable_attention_scales()?;
+    model.initialize_attention_relative_bias(vec![0.1, -0.3, 0.2])?;
+    let sequence = vec![1, 2, 1, 3, 4, 2, 7];
+    let options = AttentionReadout {
+        window: NonZeroUsize::new(4).unwrap(),
+        mix: 0.55,
+        rotary_base: Some(100.0),
+    };
+    let k = NonZeroUsize::new(2).unwrap();
+    let first = 3;
+    let score = |model: &mut TokenModel| -> TokenResult<f32> {
+        let mut session = model.top_k_attention_session(options, k)?;
+        let mut loss = 0.0;
+        for (index, pair) in sequence.windows(2).enumerate() {
+            let logits = session.forward(pair[0])?.logits;
+            if index >= first {
+                let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                loss += max
+                    + logits
+                        .iter()
+                        .map(|value| (value - max).exp())
+                        .sum::<f32>()
+                        .ln()
+                    - logits[pair[1]];
+            }
+        }
+        Ok(loss / (sequence.len() - 1 - first) as f32)
+    };
+
+    let before = score(&mut model)?;
+    let edges = model.execution().edges().synapse_ids().to_vec();
+    let report = model.train_batch_with_top_k_attention_on_suffix(
+        std::slice::from_ref(&sequence),
+        options,
+        k,
+        first,
+    )?;
+    assert_eq!(report.tokens, sequence.len() - 1 - first);
+    assert!((report.loss - before).abs() < 1e-5);
+    assert!(score(&mut model)? < before);
+    assert_eq!(model.execution().edges().synapse_ids(), edges);
+    Ok(())
+}
+
+#[test]
+fn full_top_k_training_replays_dense_attention() -> TokenResult<()> {
+    use nerva::core::continuous::ContinuousParams;
+
+    let mut dense = TokenModel::new(8, TokenConfig::default())?;
+    dense.use_continuous_backbone(ContinuousParams::default())?;
+    let mut sparse = TokenModel::from_checkpoint(&dense.training_checkpoint()?)?;
+    let sequences = [vec![1, 2, 3, 4, 5]];
+    let options = AttentionReadout {
+        window: NonZeroUsize::new(3).unwrap(),
+        mix: 0.5,
+        rotary_base: None,
+    };
+    assert_eq!(
+        dense.train_batch_with_attention_on_suffix(&sequences, options, 1)?,
+        sparse.train_batch_with_top_k_attention_on_suffix(
+            &sequences,
+            options,
+            options.window,
+            1
+        )?
+    );
+    assert_eq!(dense.execution().network(), sparse.execution().network());
+    assert_eq!(dense.forward(2)?, sparse.forward(2)?);
+    Ok(())
+}

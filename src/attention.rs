@@ -3,7 +3,7 @@
 use std::num::NonZeroUsize;
 
 use nerva::compute::tensor::{
-    attention::{Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow},
+    attention::{Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow, TopKAttention},
     positions::Rotary,
 };
 
@@ -246,10 +246,16 @@ impl<'a> ReadoutAttention<'a> {
         keys: &'a [f32],
         values: &'a [f32],
         width: usize,
-        mask: AttentionMask,
-        relative_bias: &[f32],
+        (mask, relative_bias): (AttentionMask, &[f32]),
+        top_k: Option<NonZeroUsize>,
         #[cfg(feature = "cuda")] cuda: Option<&nerva::compute::CudaCompute>,
     ) -> TokenResult<Self> {
+        if let Some(keys_limit) = top_k {
+            return Ok(Self::Cpu(Attention::forward_top_k(
+                query, keys, values, width, width,
+                TopKAttention { mask, relative_bias, keys: keys_limit },
+            )?));
+        }
         #[cfg(feature = "cuda")]
         if let Some(cuda) = cuda {
             return Ok(Self::Cuda(cuda.attention_with_score_bias(

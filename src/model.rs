@@ -485,6 +485,7 @@ impl Backpropagation {
 struct AttentionTraining {
     readout: crate::AttentionReadout,
     bias_learning_rate: Option<f32>,
+    top_k: Option<NonZeroUsize>,
 }
 
 enum ContinuousStart {
@@ -1989,6 +1990,40 @@ impl TokenModel {
         bias_learning_rate: Option<f32>,
         workers: Option<NonZeroUsize>,
     ) -> TokenResult<SequenceReport> {
+        self.train_attention_selected(
+            sequences, AttentionTraining { readout: attention, bias_learning_rate, top_k: None },
+            backpropagation, workers,
+        )
+    }
+
+    /// Train causal Top-k attention on the scored suffix. The discrete
+    /// selection is held fixed during backpropagation.
+    pub fn train_batch_with_top_k_attention_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        attention: crate::AttentionReadout,
+        keys: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
+        self.train_attention_selected(
+            sequences,
+            AttentionTraining {
+                readout: attention,
+                bias_learning_rate: None,
+                top_k: (keys < attention.window).then_some(keys),
+            },
+            Backpropagation::SupervisedSuffix(first_supervised_prediction), None,
+        )
+    }
+
+    fn train_attention_selected(
+        &mut self,
+        sequences: &[Vec<usize>],
+        training: AttentionTraining,
+        backpropagation: Backpropagation,
+        workers: Option<NonZeroUsize>,
+    ) -> TokenResult<SequenceReport> {
+        let AttentionTraining { readout: attention, bias_learning_rate, .. } = training;
         attention.validate(self.config.readout_width)?;
         if self.execution.continuous_params().is_none() {
             return Err("attention training requires a continuous backbone".into());
@@ -2002,7 +2037,7 @@ impl TokenModel {
             }
         }
         let attention = (attention.mix != 0.0 && attention.window.get() > 1)
-            .then_some(AttentionTraining { readout: attention, bias_learning_rate });
+            .then_some(training);
         self.train_batch_impl(sequences, None, None, workers, backpropagation, None, attention)
     }
 
@@ -2208,7 +2243,7 @@ impl TokenModel {
                             if let Some(attention) = attention {
                                 model.accumulate_attention(
                                     &mut worker, sequence, &mut local, &mut outcome,
-                                    attention.readout, backpropagation.supervision_start(),
+                                    attention, backpropagation.supervision_start(),
                                 )?;
                             } else {
                                 model.accumulate(&mut worker, sequence, &mut local, &mut outcome, backpropagation)?;
@@ -2231,12 +2266,12 @@ impl TokenModel {
                 if let Backpropagation::Checkpointed { segment, supervision_start } = backpropagation {
                     model.accumulate_checkpointed(
                         execution, sequence, &mut batch, &mut report,
-                        segment, supervision_start, attention.map(|attention| attention.readout),
+                        segment, supervision_start, attention,
                     )?;
                 } else if let Some(attention) = attention {
                     model.accumulate_attention(
                         execution, sequence, &mut batch, &mut report,
-                        attention.readout, backpropagation.supervision_start(),
+                        attention, backpropagation.supervision_start(),
                     )?;
                 } else {
                     model.accumulate(execution, sequence, &mut batch, &mut report, backpropagation)?;
@@ -2653,7 +2688,7 @@ impl SequenceModel<'_> {
         tokens: &[usize],
         batch: &mut Batch,
         report: &mut SequenceReport,
-        options: crate::AttentionReadout,
+        options: AttentionTraining,
         supervision_start: usize,
     ) -> TokenResult<()> {
         execution.reset()?;
@@ -2676,7 +2711,7 @@ impl SequenceModel<'_> {
         recorded: Vec<(Tape, usize)>,
         batch: &mut Batch,
         report: &mut SequenceReport,
-        options: crate::AttentionReadout,
+        options: AttentionTraining,
         supervision_start: usize,
     ) -> TokenResult<()> {
         let rows = kernel.edges().rows();
@@ -2709,10 +2744,11 @@ impl SequenceModel<'_> {
         batch: &mut Batch,
         report: &mut SequenceReport,
         rows: usize,
-        options: crate::AttentionReadout,
+        options: AttentionTraining,
         supervision_start: usize,
         block: Option<NonZeroUsize>,
     ) -> TokenResult<Vec<f32>> {
+        let AttentionTraining { readout: options, top_k, .. } = options;
         let width = self.width;
         let features = self.normalize_readout_rows(raw)?;
         let [mut queries, mut keys, values] = std::array::from_fn(|channel| {
@@ -2762,11 +2798,14 @@ impl SequenceModel<'_> {
                 &keys[key_range.clone()],
                 &values[key_range.clone()],
                 width,
-                nerva::compute::tensor::attention::AttentionMask::SlidingCausal {
-                    query_offset: start - oldest,
-                    window: options.window,
-                },
-                self.attention_relative_bias,
+                (
+                    nerva::compute::tensor::attention::AttentionMask::SlidingCausal {
+                        query_offset: start - oldest,
+                        window: options.window,
+                    },
+                    self.attention_relative_bias,
+                ),
+                top_k,
                 #[cfg(feature = "cuda")]
                 self.cuda,
             )?;
@@ -2837,7 +2876,7 @@ impl SequenceModel<'_> {
         report: &mut SequenceReport,
         segment: NonZeroUsize,
         supervision_start: usize,
-        attention: Option<crate::AttentionReadout>,
+        attention: Option<AttentionTraining>,
     ) -> TokenResult<()> {
         execution.reset()?;
         let kernel = StraightThroughBackward::from_execution(execution);
@@ -3105,7 +3144,7 @@ impl SequenceModel<'_> {
             for (((tokens, _), recorded), (batch, report)) in jobs.iter().zip(recorded).zip(&mut results) {
                 self.accumulate_recorded_attention(
                     &kernel, tokens, recorded, batch, report,
-                    attention.readout, backpropagation.supervision_start(),
+                    attention, backpropagation.supervision_start(),
                 )?;
             }
         }
@@ -3876,7 +3915,10 @@ mod attention_training_tests {
         let mut batch = Batch::new(token_model.execution().edges().len(), token_model.host_parameters(), token_model.execution().edges().rows());
         let mut report = SequenceReport { tokens: 0, loss: 0.0, spikes: 0 };
         let (model, execution) = token_model.sequence_parts();
-        model.accumulate_attention(execution, &tokens, &mut batch, &mut report, options, 1)?;
+        model.accumulate_attention(
+            execution, &tokens, &mut batch, &mut report,
+            AttentionTraining { readout: options, bias_learning_rate: None, top_k: None }, 1,
+        )?;
 
         let loss = |snapshot: &TokenTrainingCheckpoint| -> TokenResult<f32> {
             let mut model = TokenModel::from_checkpoint(snapshot)?;
