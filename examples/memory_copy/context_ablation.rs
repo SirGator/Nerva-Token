@@ -3,10 +3,10 @@ use super::{
     TokenResult, VALIDATION_ROWS, VOCABULARY, parameter_count, score_reports,
     shuffled_copy_sequences,
 };
-use nerva::training::Sgd;
+use nerva::{framework::mechanism::RmsGate, training::Sgd};
 use nerva_token::{
     AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
-    DeclarativeReadout, MultiScaleReadout, WindowAttentionSelection,
+    DeclarativeReadout, MultiScaleReadout, RmsGateTraining, WindowAttentionSelection,
 };
 use std::time::Instant;
 
@@ -18,6 +18,7 @@ pub(super) enum Study {
     Parallel,
     Routed,
     Gates,
+    FittedGate,
 }
 
 type Candidate = (&'static str, DeclarativeReadout, usize);
@@ -188,13 +189,19 @@ fn calibrate_rms(model: &mut TokenModel, training: &[Vec<usize>]) -> TokenResult
 pub(super) fn run(study: Study) -> TokenResult<()> {
     let joint = study == Study::Joint;
     let common = "delay,seed,variant,updates,model_parameters,context_state_floats,split,targets,loss,accuracy,training_ms,inference_median_ms";
-    let profiled = matches!(study, Study::Routed | Study::Gates);
-    let include_soft = study == Study::Gates;
+    let fit_gate = study == Study::FittedGate;
+    let include_soft = matches!(study, Study::Gates | Study::FittedGate);
+    let profiled = study == Study::Routed || include_soft;
+    const GATE_UPDATES: usize = 20;
     if profiled {
         let header = format!(
             "{common},rms_threshold,calibration_ms,executed_tokens,callbacks,node_visits,high,low"
         );
-        if include_soft {
+        if fit_gate {
+            println!(
+                "{header},soft_width,gate_updates,fitted_center,fitted_width,gate_fit_ms,initial_fit_loss,final_fit_loss"
+            );
+        } else if include_soft {
             println!("{header},soft_width");
         } else {
             println!("{header}");
@@ -227,7 +234,6 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                     training,
                     first,
                 )?;
-                model.enter_inference();
                 elapsed
             };
             let width = model.config().readout_width;
@@ -282,6 +288,50 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
             } else {
                 None
             };
+            let fit = if fit_gate {
+                let (center, width, _) =
+                    calibration.expect("gate study calibrates its initial values");
+                let DeclarativeReadout::MultiScale(memory) = &candidates[1].1 else {
+                    return Err("gate study requires a state-space reference".into());
+                };
+                let settings = RmsGateTraining {
+                    center_bounds: 0.0..=(center + 4.0 * width),
+                    width_bounds: (0.25 * width)..=(4.0 * width),
+                    optimizer: Sgd::new(0.1)?,
+                    segment_size: NonZeroUsize::new(16).unwrap(),
+                };
+                let mut gate = RmsGate::new(center, width)?;
+                let start = Instant::now();
+                let mut initial_fit_loss = 0.0;
+                for update in 0..GATE_UPDATES {
+                    let (report, next) = model
+                        .train_declarative_memory_gate(training, first, memory, gate, &settings)?;
+                    if update == 0 {
+                        initial_fit_loss = report.loss;
+                    }
+                    gate = next;
+                }
+                let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
+                let fitted = DeclarativeReadout::SoftGate {
+                    rms_center: gate.center(),
+                    rms_width: gate.width(),
+                    when_high: Box::new(DeclarativeReadout::MultiScale(memory.clone())),
+                    when_low: Box::new(DeclarativeReadout::Backbone),
+                };
+                let (final_fit_loss, _, _) = score_reports(
+                    model
+                        .evaluate_declarative_batch(training, first, fitted.clone())?
+                        .into_iter()
+                        .map(Ok),
+                )?;
+                candidates.push(("fitted-state-space", fitted, candidates[1].2));
+                Some((gate, elapsed, initial_fit_loss, final_fit_loss))
+            } else {
+                None
+            };
+            if !joint {
+                model.enter_inference();
+            }
             let order = index % candidates.len();
             candidates.rotate_left(order);
             for (variant, mut readout, state_floats) in candidates {
@@ -299,6 +349,8 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                         DeclarativeReadout::Associative { .. } => 1,
                         _ => 0,
                     }
+                } else if variant == "fitted-state-space" {
+                    2
                 } else {
                     0
                 };
@@ -357,7 +409,17 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                         let statistics = format!(
                             ",{threshold:.9},{calibration_ms:.3},{executed},{calls},{visits},{high},{low}"
                         );
-                        if include_soft {
+                        if let Some((gate, elapsed, initial_loss, final_loss)) = fit {
+                            if variant == "fitted-state-space" {
+                                format!(
+                                    "{statistics},{width:.9},{GATE_UPDATES},{:.9},{:.9},{elapsed:.3},{initial_loss:.6},{final_loss:.6}",
+                                    gate.center(),
+                                    gate.width()
+                                )
+                            } else {
+                                format!("{statistics},{width:.9},0,,,,,")
+                            }
+                        } else if include_soft {
                             format!("{statistics},{width:.9}")
                         } else {
                             statistics

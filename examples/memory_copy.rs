@@ -51,6 +51,9 @@ fn main() -> TokenResult<()> {
         Some("--declarative-context-gates") => {
             return context_ablation::run(context_ablation::Study::Gates);
         }
+        Some("--declarative-context-fitted-gate") => {
+            return context_ablation::run(context_ablation::Study::FittedGate);
+        }
         Some("--search") => return search(None),
         Some("--associative") => return compare_associative(false, ProjectionStudy::Full),
         Some("--projected-associative") => {

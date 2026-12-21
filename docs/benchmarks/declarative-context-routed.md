@@ -95,3 +95,41 @@ Aussage betrifft die gewählten, nachträglich eingesetzten
 Gate-Konfigurationen. Gate-Parameter wurden nicht trainiert.
 
 [Rohdaten des Gate-Vergleichs](declarative-context-gates.csv)
+
+## Trainiertes weiches Gate
+
+```bash
+cargo run --release --locked --example memory_copy -- --declarative-context-fitted-gate
+```
+
+Der Folgeversuch startet das trainierbare Gate bei denselben
+kalibrierten Werten wie das feste weiche Gate. Danach erfolgen
+20 zusätzliche SGD-Updates mit Schrittweite 0,1. Die
+Segmentgröße für die Rekonstruktion beträgt 16. Der zulässige
+Zentrumsbereich reicht von null bis zum Trainingsmedian plus vier
+initiale Breiten. Die Breite bleibt zwischen einem Viertel und
+dem Vierfachen ihres Startwerts. Backbone, Vokabularkopf und
+Speicherretentionen bleiben unverändert. Zwei zusätzliche
+skalare Parameter werden für das trainierte Gate gezählt.
+Validierung und Test werden erst nach dem Fit ausgewertet.
+
+| Verzögerung | Weich, kalibriert | Weich, trainiert | Feste Mischung | Immer aktiv | Test-Seeds mit Verbesserung |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1,125954 | 1,126048 | 1,125681 | 1,123572 | 1 von 5 |
+| 16 | 1,128621 | 1,128668 | 1,127149 | 1,125505 | 3 von 5 |
+| 64 | 1,128720 | 1,128687 | 1,126895 | 1,124986 | 3 von 5 |
+
+Die Tabelle zeigt den mittleren Testverlust. Die letzte Spalte
+vergleicht trainiertes und kalibriertes weiches Gate beim
+gleichen Seed. Der Trainingsverlust sank in allen 15 Läufen.
+Im Mittel sank er je Verzögerung um rund 0,00011 bis 0,00014.
+Der mittlere Testverlust verbesserte sich nur bei Verzögerung
+64, um rund 0,00003. Die mittlere Testtrefferquote änderte
+sich durch den Fit bei keiner Verzögerung. Feste Mischung und
+ständig aktiver Speicher erzielten weiterhin den niedrigeren
+mittleren Testverlust. Der zusätzliche Fit benötigte im
+Median je Verzögerung rund 46, 134 und 394 ms auf der CPU.
+Die Qualitätswerte der 180 Ergebniszeilen stimmten über zwei
+vollständige Läufe überein.
+
+[Rohdaten des zweiten Laufs](declarative-context-fitted.csv)
