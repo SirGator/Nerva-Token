@@ -8,7 +8,7 @@ use nerva::{
     training::Sgd,
 };
 use nerva_token::{ModelSize, MultiScaleReadout, TokenModel, TokenResult};
-use std::{collections::BTreeMap, num::NonZeroUsize};
+use std::{collections::BTreeMap, hint::black_box, num::NonZeroUsize, time::Instant};
 
 const SEEDS: [u64; 5] = [7, 29, 71, 113, 227];
 const DELAYS: [usize; 3] = [0, 16, 64];
@@ -25,8 +25,10 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 }
 
 fn main() -> TokenResult<()> {
-    if std::env::args().nth(1).as_deref() == Some("--search") {
-        return search();
+    match std::env::args().nth(1).as_deref() {
+        Some("--search") => return search(false),
+        Some("--profile") => return search(true),
+        _ => {}
     }
     let epochs = std::env::args()
         .nth(1)
@@ -116,7 +118,7 @@ struct TrainedCandidate {
     validation_accuracy: f64,
 }
 
-fn search() -> TokenResult<()> {
+fn search(profile: bool) -> TokenResult<()> {
     const DELAY: usize = 64;
     let configs: [(&str, f32, &[f32]); 6] = [
         ("baseline", 0.0, &[0.9]),
@@ -156,6 +158,11 @@ fn search() -> TokenResult<()> {
     }
 
     let mut trained = Vec::new();
+    if profile {
+        println!(
+            "variant,seed,train_ms,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns"
+        );
+    }
     for candidate in space.candidates(configs.len())? {
         let PlanSpec::Call(readout) = candidate.plan.specification() else {
             return Err("readout search requires one readout choice".into());
@@ -169,7 +176,7 @@ fn search() -> TokenResult<()> {
         let mut loss = 0.0;
         let mut accuracy = 0.0;
         let mut resources = [0; 2];
-        for checkpoint in &initial {
+        for (seed, checkpoint) in SEEDS.into_iter().zip(&initial) {
             let mut model = TokenModel::from_checkpoint(checkpoint)?;
             resources = [
                 parameter_count(&model, scales) as u128,
@@ -179,6 +186,7 @@ fn search() -> TokenResult<()> {
                 mix,
                 retentions: retentions.to_vec(),
             };
+            let training_start = profile.then(Instant::now);
             for _ in 0..EPOCHS {
                 model.train_batch_with_memory_on_suffix(
                     train,
@@ -188,10 +196,25 @@ fn search() -> TokenResult<()> {
                     first,
                 )?;
             }
+            if let Some(start) = training_start {
+                let train_ms = start.elapsed().as_secs_f64() * 1_000.0;
+                let mut times = profile_inference(&mut model, validation, &options)?;
+                let sum: u128 = times.iter().sum();
+                let count = times.len();
+                times.sort_unstable();
+                let p50 = times[percentile_index(count, 50)];
+                let p95 = times[percentile_index(count, 95)];
+                let throughput = count as f64 * 1e9 / sum as f64;
+                println!("{name},{seed},{train_ms:.3},{count},{throughput:.0},{p50},{p95}");
+                continue;
+            }
             let (seed_loss, seed_accuracy, _) = score(&mut model, validation, &options, first)?;
             loss += seed_loss;
             accuracy += seed_accuracy;
             replicas.push((model, options));
+        }
+        if profile {
+            continue;
         }
         let count = replicas.len() as f64;
         trained.push(TrainedCandidate {
@@ -205,6 +228,9 @@ fn search() -> TokenResult<()> {
         });
     }
 
+    if profile {
+        return Ok(());
+    }
     let points: Vec<_> = trained
         .iter()
         .map(|candidate| candidate.objectives)
@@ -241,10 +267,44 @@ fn search() -> TokenResult<()> {
     Ok(())
 }
 
+fn profile_inference(
+    model: &mut TokenModel,
+    sequences: &[Vec<usize>],
+    options: &MultiScaleReadout,
+) -> TokenResult<Vec<u128>> {
+    let mut times = Vec::new();
+    for repetition in 0..4 {
+        for sequence in sequences {
+            let mut session = model.memory_session(options.clone())?;
+            for &token in &sequence[..sequence.len() - 1] {
+                if repetition == 0 {
+                    black_box(session.forward(token)?);
+                } else {
+                    let start = Instant::now();
+                    black_box(session.forward(token)?);
+                    times.push(start.elapsed().as_nanos());
+                }
+            }
+        }
+    }
+    Ok(times)
+}
+
+fn percentile_index(count: usize, percentile: usize) -> usize {
+    (count * percentile).div_ceil(100) - 1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn percentile_uses_nearest_rank() {
+        assert_eq!(percentile_index(1, 95), 0);
+        assert_eq!(percentile_index(100, 50), 49);
+        assert_eq!(percentile_index(101, 95), 95);
+    }
 
     #[test]
     fn splits_are_disjoint_and_delayed_targets_match_payloads() {
