@@ -3,7 +3,7 @@ mod transformer;
 
 use nerva_token::{
     DeclarativeReadout, ModelSize, MultiScaleReadout, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, export_model,
-    load_exported_model, sample, save_training_file,
+    load_exported_model, load_training_file, sample, save_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
 #[path = "train_text/bigram_mix.rs"]
@@ -237,32 +237,35 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--train-context=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
-    let mut seed = 17;
+    let mut seed = None;
     let mut compare = false;
     let mut bpe_merges = 0;
     let mut train_memory = false;
-    let mut backbone_rate = TokenConfig::default().backbone_learning_rate;
+    let mut backbone_rate = None;
     let mut training_context = CONTEXT;
     let mut reference_from = None;
+    let mut resume_from = None;
     let mut extra_tests = Vec::new();
     let mut training_paths = vec![train.as_str()];
     for option in options {
         if let Some(value) = option.strip_prefix("--seed=") {
-            seed = value.parse()?;
+            seed = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
         } else if let Some(value) = option.strip_prefix("--bpe-merges=") {
             bpe_merges = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--backbone-lr=") {
-            backbone_rate = value.parse()?;
+            backbone_rate = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--train-context=") {
             training_context = value.parse()?;
         } else if let Some(path) = option.strip_prefix("--reference-from=") {
             reference_from = Some(path);
             compare = true;
+        } else if let Some(path) = option.strip_prefix("--resume-from=") {
+            resume_from = Some(path);
         } else if let Some(path) = option.strip_prefix("--test-extra=") {
             extra_tests.push(path);
         } else if option == "--train-memory" {
@@ -272,6 +275,9 @@ fn main() -> TokenResult<()> {
         } else {
             return Err(format!("unknown benchmark option {option}").into());
         }
+    }
+    if resume_from.is_some() && (reference_from.is_some() || train_memory) {
+        return Err("--resume-from uses the archive's model configuration and trains NERVA".into());
     }
     if train_memory && reference_from.is_some() {
         return Err("--train-memory applies only when training a new NERVA model".into());
@@ -343,7 +349,26 @@ fn main() -> TokenResult<()> {
         context_length: training_context as u64,
         vocabulary_size: tokenizer.vocab_size() as u64,
     };
-    let mut model = if let Some(path) = reference_from {
+    let mut completed_updates = 0;
+    let mut model = if let Some(path) = resume_from {
+        let (model, loaded_tokenizer) = load_training_file(path)?;
+        if tokenizer != loaded_tokenizer {
+            return Err("training archive must use the pilot tokenizer".into());
+        }
+        let config = model.config();
+        if seed.is_some_and(|seed| seed != config.seed)
+            || backbone_rate.is_some_and(|rate| rate != config.backbone_learning_rate)
+        {
+            return Err("seed and backbone learning rate must match the training archive".into());
+        }
+        seed = Some(config.seed);
+        completed_updates = usize::try_from(model.training_checkpoint()?.backbone_updates())?;
+        if completed_updates >= updates.get() {
+            return Err("target updates must exceed the archive's completed updates".into());
+        }
+        println!("resumed_after_update={completed_updates}");
+        model
+    } else if let Some(path) = reference_from {
         let (model, loaded_tokenizer) = load_exported_model(path)?;
         if tokenizer != loaded_tokenizer {
             return Err("reference archive must use the pilot vocabulary".into());
@@ -352,8 +377,8 @@ fn main() -> TokenResult<()> {
     } else {
         TokenModel::from_size_with_learning_rates(
             size,
-            seed,
-            backbone_rate,
+            seed.unwrap_or(17),
+            backbone_rate.unwrap_or(TokenConfig::default().backbone_learning_rate),
             TokenConfig::default().head_learning_rate,
         )?
         .into_model()
@@ -401,6 +426,7 @@ fn main() -> TokenResult<()> {
         );
     }
     let vocabulary = tokenizer.vocab_size();
+    let seed = seed.unwrap_or(17);
     let width = 128;
     let fixed = Transformer::parameters(width, 0, vocabulary);
     let hidden = ((coefficients.saturating_sub(fixed) + width) / (2 * width)).max(1);
@@ -427,7 +453,17 @@ fn main() -> TokenResult<()> {
     let mut rng = SplitMix64::new(29);
     let mut nerva_time = std::time::Duration::ZERO;
     let mut transformer_time = std::time::Duration::ZERO;
-    for update in 1..=updates.get() {
+    let first_update = if reference.is_some() {
+        1
+    } else {
+        for _ in 0..completed_updates {
+            for _ in 0..batch_size {
+                rng.next_u64();
+            }
+        }
+        completed_updates + 1
+    };
+    for update in first_update..=updates.get() {
         let batch: Vec<_> = (0..batch_size)
             .map(|_| {
                 let position = (rng.next_u64() % training_windows as u64) as usize;
@@ -436,12 +472,12 @@ fn main() -> TokenResult<()> {
                     .to_vec()
             })
             .collect();
-        if reference_from.is_none() {
+        if reference_from.is_none() && update > completed_updates {
             let start = Instant::now();
             let report =
                 model.train_batch_through_sequence_parallel(&batch, workers, None, None)?;
             nerva_time += start.elapsed();
-            if update == 1 || update % 8 == 0 || update == updates.get() {
+            if update == completed_updates + 1 || update % 8 == 0 || update == updates.get() {
                 println!("update={update} train_loss={:.6}", report.loss);
             }
         }
@@ -451,6 +487,7 @@ fn main() -> TokenResult<()> {
             transformer_time += start.elapsed();
         }
         if reference_from.is_none()
+            && update > completed_updates
             && update % 256 == 0
             && let Some(transformer) = &reference
         {

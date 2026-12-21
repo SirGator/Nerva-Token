@@ -57,6 +57,13 @@ struct QuantizedArchive<W> {
     weights: W,
 }
 
+impl TokenTrainingCheckpoint {
+    /// Number of updates applied to the backbone optimizer in this archive.
+    pub fn backbone_updates(&self) -> u64 {
+        self.graph.step
+    }
+}
+
 /// Saves the topology, weights, vocabulary, optimizer state and phase progress.
 pub fn save_training_file(
     model: &TokenModel,
