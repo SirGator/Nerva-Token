@@ -1,6 +1,11 @@
+mod attention;
+
+pub use nerva::framework::mechanism::WindowAttentionSelection;
+
 use super::{SequenceModel, TokenModel};
 use crate::{
-    AssociativeKeyProjection, AssociativeReadout, MultiScaleReadout, SequenceReport, TokenResult,
+    AssociativeKeyProjection, AssociativeReadout, AttentionReadout, MultiScaleReadout,
+    SequenceReport, TokenResult,
     generation::greedy_from_logits,
     memory::{
         ProjectedAssociation, associative_input, mix_associative_features, mix_features,
@@ -29,6 +34,10 @@ pub enum DeclarativeReadout {
     Associative {
         options: AssociativeReadout,
         key_projection: AssociativeKeyProjection,
+    },
+    Attention {
+        options: AttentionReadout,
+        selection: WindowAttentionSelection,
     },
 }
 
@@ -158,7 +167,7 @@ impl TokenModel {
             PlanSpec::Call("graph".into()),
             PlanSpec::Call("readout".into()),
         ];
-        let budget = register_context(readout, model.width, &mut registry, &mut chain)?;
+        let budget = register_context(readout, &model, &mut registry, &mut chain)?;
 
         let plan = registry.compile_bounded::<Drive, Vec<f32>>(
             &PlanSpec::Sequence(chain),
@@ -169,17 +178,21 @@ impl TokenModel {
     }
 }
 
-fn register_context(
+fn register_context<'a>(
     readout: DeclarativeReadout,
-    width: usize,
-    registry: &mut PortRegistry<'_, Box<dyn Error>>,
+    model: &SequenceModel<'a>,
+    registry: &mut PortRegistry<'a, Box<dyn Error>>,
     chain: &mut Vec<PlanSpec>,
 ) -> TokenResult<PlanBudget> {
     let backbone = PlanBudget {
         calls: 2,
         node_visits: 3,
     };
+    let width = model.width;
     let (context, budget) = match readout {
+        DeclarativeReadout::Attention { options, selection } => {
+            return attention::append_attention(options, selection, model, registry, chain);
+        }
         DeclarativeReadout::Backbone => return Ok(backbone),
         DeclarativeReadout::MultiScale(options) => {
             let memory = options.build(width)?;

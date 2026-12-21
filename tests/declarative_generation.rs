@@ -170,3 +170,69 @@ fn declarative_association_matches_native_projection_and_generation() -> TokenRe
     }
     Ok(())
 }
+
+#[test]
+fn declarative_attention_matches_native_after_the_window_wraps() -> TokenResult<()> {
+    use nerva_token::{
+        AttentionReadout, DeclarativeReadout, DiscardedMassBudget, WindowAttentionSelection,
+    };
+    use std::num::NonZeroUsize;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    model.initialize_attention_relative_bias(vec![0.1, -0.05, 0.02])?;
+    let tokens = [0, 3, 5, 2, 1, 0, 4, 3];
+    let options = AttentionReadout {
+        window: NonZeroUsize::new(3).unwrap(),
+        mix: 0.45,
+        rotary_base: Some(10_000.0),
+    };
+    for projected in [false, true] {
+        if projected {
+            model.enable_trainable_attention_scales()?;
+        }
+        for selection in [
+            WindowAttentionSelection::Dense,
+            WindowAttentionSelection::TopK(NonZeroUsize::MIN),
+            WindowAttentionSelection::Mass(DiscardedMassBudget::new(0.3).unwrap()),
+        ] {
+            let (report, hits) = model.evaluate_declarative_suffix(
+                &tokens,
+                0,
+                DeclarativeReadout::Attention { options, selection },
+            )?;
+            let mut session = match selection {
+                WindowAttentionSelection::Dense => model.attention_session(options)?,
+                WindowAttentionSelection::TopK(keys) => {
+                    model.top_k_attention_session(options, keys)?
+                }
+                WindowAttentionSelection::Mass(budget) => {
+                    model.mass_attention_session(options, budget)?
+                }
+            };
+            let mut expected = 0.0;
+            let mut expected_hits = 0;
+            for pair in tokens.windows(2) {
+                let logits = session.forward(pair[0])?.logits;
+                let (winner, &largest) = logits
+                    .iter()
+                    .enumerate()
+                    .max_by(|(a_index, a), (b_index, b)| {
+                        a.total_cmp(b).then_with(|| b_index.cmp(a_index))
+                    })
+                    .unwrap();
+                let normalizer = logits
+                    .iter()
+                    .map(|score| (score - largest).exp())
+                    .sum::<f32>();
+                expected += largest + normalizer.ln() - logits[pair[1]];
+                expected_hits += usize::from(winner == pair[1]);
+            }
+            assert_eq!(session.cached_tokens(), options.window.get());
+            assert_eq!(report.tokens, tokens.len() - 1);
+            assert!((report.loss - expected / report.tokens as f32).abs() < 1e-6);
+            assert_eq!(hits, expected_hits);
+        }
+    }
+    Ok(())
+}
