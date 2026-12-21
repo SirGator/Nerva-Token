@@ -824,3 +824,35 @@ trainierte Transformer-Referenz. Der gemessene
 Startverlust stimmt mit dem ersten Lauf überein.
 
 [Generierte Fortsetzungen bei Update 512](text-pilot-gutenberg-medium-update-512-generation.tsv)
+
+## Ergebnis der trainierten Zustandsübernahme
+
+Beide Small-Arme haben die 512 zusätzlichen
+Updates abgeschlossen. Die Tests bewerten
+dieselben 3.961 beziehungsweise 4.096
+Zielübergänge. Alle Verluste sind Nats pro
+Token.
+
+| Training | Testbuch 55, Reset je Fenster | Testbuch 55, Zustand je Dokument | Testbuch 16, Reset je Fenster | Testbuch 16, Zustand je Dokument |
+| --- | ---: | ---: | ---: | ---: |
+| Ohne Präfix | 5,765243 | 5,764877 | 5,804370 | 5,804096 |
+| Mit Präfix | 5,764577 | 5,764182 | 5,803657 | 5,803384 |
+
+Beim Training mit Präfix sank der Testverlust
+in beiden Betriebsarten um weniger als 0,001
+Nats pro Token. Die Verbesserung durch
+dokumentspezifische Zustandsübernahme lag
+in beiden Armen ebenfalls unter 0,001.
+Die vollständigen Validierungsverluste
+lagen bei 5,895580 ohne und 5,895640
+mit Präfix.
+
+Die im Trainer gemessene Trainingszeit lag bei
+210,080 Sekunden ohne und 371,685 Sekunden
+mit Präfix. Die Prozesse liefen gleichzeitig
+mit weiteren Jobs. Der Zeitvergleich ist daher
+eine Messung unter Last. In dieser Messung
+hatte das zusätzliche Präfix keinen klaren
+Qualitätsvorteil. Größere Zeithorizonte,
+andere Modellzustände und einzelne Übergänge
+direkt an der Grenze bleiben offen.
