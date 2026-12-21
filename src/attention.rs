@@ -120,10 +120,22 @@ impl TokenModel {
             None
         };
         #[cfg(feature = "cuda")]
-        let device_window = if top_k.is_none_or(|keys| keys == NonZeroUsize::MIN) && options.mix != 0.0 && options.window.get() > 1 {
-            self.cuda_backend().map(|cuda| cuda.attention_window(
-                options.window.get(), width, width, &self.attention_relative_bias,
-            )).transpose()?
+        let device_window = if options.mix != 0.0
+            && options.window.get() > 1
+            && top_k.is_none_or(|keys| {
+                keys.get() <= nerva::compute::cuda::CudaAttentionWindow::MAX_TOP_K
+            })
+        {
+            self.cuda_backend()
+                .map(|cuda| {
+                    cuda.attention_window(
+                        options.window.get(),
+                        width,
+                        width,
+                        &self.attention_relative_bias,
+                    )
+                })
+                .transpose()?
         } else {
             None
         };
@@ -200,14 +212,14 @@ impl TokenAttentionSession<'_> {
         } else {
             let query = query.as_deref().unwrap_or(&key);
             #[cfg(feature = "cuda")]
-            let device_output = self.device_window.as_mut()
-                .map(|device| {
-                    if self.top_k == Some(NonZeroUsize::MIN) {
-                        device.attend_top_one(query)
-                    } else {
-                        device.attend(query)
-                    }
-                }).transpose()?;
+            let device_output = self
+                .device_window
+                .as_mut()
+                .map(|device| match self.top_k {
+                    Some(keys) => device.attend_top_k(query, keys),
+                    None => device.attend(query),
+                })
+                .transpose()?;
             #[cfg(not(feature = "cuda"))]
             let device_output: Option<Vec<f32>> = None;
             let context = if let Some(output) = &device_output {

@@ -137,12 +137,12 @@ fn full_top_k_training_replays_dense_attention() -> TokenResult<()> {
 #[cfg(feature = "cuda")]
 #[test]
 #[ignore = "requires NVIDIA GPU and NVRTC"]
-fn cuda_top_one_matches_cpu_streaming_after_wrap() -> TokenResult<()> {
+fn cuda_top_k_matches_cpu_streaming_after_wrap() -> TokenResult<()> {
     use nerva::core::continuous::ContinuousParams;
 
     let mut cpu = TokenModel::new(8, TokenConfig::default())?;
     cpu.use_continuous_backbone(ContinuousParams::default())?;
-    cpu.initialize_attention_relative_bias(vec![-32.0, 32.0, -32.0])?;
+    cpu.initialize_attention_relative_bias(vec![-32.0, 1.0, 0.0])?;
     let mut cuda = TokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
     cuda.use_cuda(0)?;
     let options = AttentionReadout {
@@ -150,15 +150,18 @@ fn cuda_top_one_matches_cpu_streaming_after_wrap() -> TokenResult<()> {
         mix: 0.55,
         rotary_base: Some(100.0),
     };
-    let mut host = cpu.top_k_attention_session(options, NonZeroUsize::MIN)?;
-    let mut device = cuda.top_k_attention_session(options, NonZeroUsize::MIN)?;
-    for token in [1, 2, 3, 5, 6, 0, 1, 7] {
-        let expected = host.forward(token)?;
-        let observed = device.forward(token)?;
-        for (lhs, rhs) in expected.logits.iter().zip(&observed.logits) {
-            assert!((lhs - rhs).abs() < 1e-5, "CPU {lhs}, CUDA {rhs}");
+    for count in [1, 2] {
+        let keys = NonZeroUsize::new(count).unwrap();
+        let mut host = cpu.top_k_attention_session(options, keys)?;
+        let mut device = cuda.top_k_attention_session(options, keys)?;
+        for token in [1, 2, 3, 5, 6, 0, 1, 7] {
+            let expected = host.forward(token)?;
+            let observed = device.forward(token)?;
+            for (lhs, rhs) in expected.logits.iter().zip(&observed.logits) {
+                assert!((lhs - rhs).abs() < 1e-5, "k {count}, CPU {lhs}, CUDA {rhs}");
+            }
+            assert_eq!(host.cached_tokens(), device.cached_tokens());
         }
-        assert_eq!(host.cached_tokens(), device.cached_tokens());
     }
     Ok(())
 }
