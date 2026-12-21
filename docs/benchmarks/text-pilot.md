@@ -2013,3 +2013,74 @@ gewählt. Die Texte enthalten weiterhin Wortfragmente.
 Die Wortform- und Wiederholungszahlen messen
 keine inhaltliche Kohärenz.
 [Fortsetzungen und Einzelmessungen](text-pilot-gutenberg-long-generation.tsv)
+
+### Wiederholungsstrafe für freie Fortsetzungen
+
+Der deklarative Decoder kann die vorhandene
+Wiederholungsstrafe mit `--repetition-penalty=FACTOR`
+verwenden. Bei einem Faktor über 1 berücksichtigt
+sie die letzten 24 Tokens einschließlich des
+bereits gesehenen Prompts. Temperatur 0,8 und der
+volle Kandidatenraum bleiben im Vergleich gleich.
+Die Modelle bleiben unverändert.
+
+Wir wählen einen gemeinsamen Faktor aus 1, 1,2 und
+1,4 anhand von zehn 24-Zeichen-Prompts aus dem
+Validierungsbuch. Die Auswahl verwendet ausschließlich
+das trainierte Speichermodell. Ein Faktor ist
+zulässig, wenn er mindestens 95 % der Anzahl
+vollständiger Wörter der unbestraften Variante
+erhält und deren Anteil bekannter Wörter um
+höchstens einen Prozentpunkt unterschreitet. Unter
+den zulässigen Faktoren gewinnt der mit den wenigsten
+Fortsetzungen mit mindestens acht Vorkommen
+derselben Zeichen-Vierergruppe. Weitere
+Gleichstände entscheidet die Gesamtsumme
+wiederholter Vierergruppen, danach der kleinere
+Faktor. Anschließend wird die Einstellung auf die
+20 Testprompts und auf beide nachtrainierten
+Arme angewendet. Je Prompt und Arm laufen alle
+drei Modell- und Sampling-Seeds bis 256 Zeichen.
+
+```sh
+cargo build --release --locked --features checkpoint --example compare_decoding
+python3 docs/benchmarks/tools/prose_repetition_control.py "$CORPUS" \
+  target/release/examples/compare_decoding docs/benchmarks
+```
+
+| Faktor | Validierung, wiederholte Vierergruppen | Validierung, starke Wiederholungen | Bekannte vollständige Wörter |
+| ---: | ---: | ---: | ---: |
+| 1,0 | 2.474/22.770 | 4/90 | 3.224/4.648 |
+| 1,2 | 2.156/22.770 | 1/90 | 3.298/4.648 |
+| 1,4 | 2.034/22.770 | 0/90 | 3.295/4.648 |
+
+Alle drei Faktoren erfüllen die Wortform-Grenzen.
+Die Validierung wählt Faktor 1,4. Auf den
+Testprompts sinkt die Summe wiederholter
+Vierergruppen in beiden Armen bei jedem der
+drei Modellseeds. Beim Speichermodell gehen
+vor allem die starken Wiederholungen der
+Seeds 37 und 91 zurück.
+
+| Nachtrainierter Arm | Faktor | Test, wiederholte Vierergruppen | Test, starke Wiederholungen | Verschiedene bekannte Wortformen |
+| --- | ---: | ---: | ---: | ---: |
+| Mischanteil null | 1,0 | 4.907/45.540 | 0/180 | 4.767/9.163 |
+| Mischanteil null | 1,4 | 4.045/45.540 | 1/180 | 5.055/9.305 |
+| Mehrskalen-Gedächtnis | 1,0 | 4.925/45.540 | 15/180 | 4.843/9.307 |
+| Mehrskalen-Gedächtnis | 1,4 | 4.171/45.540 | 2/180 | 5.091/9.348 |
+
+Bei Mischanteil null sinkt die Gesamtsumme
+wiederholter Vierergruppen, obwohl eine vorher
+nicht beobachtete starke Wiederholung auftritt.
+Beim Speichermodell sinken beide Größen. Die
+Wortformstatistik gewinnt in beiden Armen.
+
+Die getrennte Erstwortprobe verwendet dieselben
+24 Prompts mit abschließendem Leerzeichen wie
+zuvor. Mit Faktor 1,4 ergibt sie 5/216
+exakte Buchwörter im Nullmix-Arm und 4/216
+im Speicherarm, gegenüber jeweils 3/216
+ohne Strafe. Diese Stichprobe erlaubt keine
+verlässliche Aussage über Wortwahl oder Kohärenz.
+[Prosa-Fortsetzungen](text-pilot-gutenberg-repetition-control.tsv) ·
+[Erstwortprobe](text-pilot-gutenberg-repetition-first-word.tsv)

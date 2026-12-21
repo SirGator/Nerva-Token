@@ -90,10 +90,10 @@ def score(binary, model, path, groups, run, options=()):
     return results
 
 
-def sample(decoder, model, prompts, run, option="--space-boundary"):
+def sample(decoder, model, prompts, run, option="--space-boundary", extra=()):
     label, seed, sample_seed = run
     output = subprocess.check_output(
-        [decoder, model, option, f"--sample-seed={sample_seed}", *prompts], text=True,
+        [decoder, model, option, f"--sample-seed={sample_seed}", *extra, *prompts], text=True,
     )
     by_prompt = {}
     for row in csv.DictReader(output.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE):

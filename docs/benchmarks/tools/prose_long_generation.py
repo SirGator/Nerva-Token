@@ -56,7 +56,7 @@ def metrics(text, lexicon):
             len(complete), len(known), len(set(known)))
 
 
-def generate(decoder, corpus, prompts, lexicon, run):
+def generate(decoder, corpus, prompts, lexicon, run, repetition=None):
     arm, seed, sample_seed = run
     model, _ = identity(corpus, run)
     option, selected = {
@@ -65,9 +65,10 @@ def generate(decoder, corpus, prompts, lexicon, run):
         "memory": ("--archived-readout", "archived"),
         "ablated": ("--archived-backbone", "archived-backbone"),
     }[arm]
+    penalty = [] if repetition is None else [f"--repetition-penalty={repetition}"]
     raw = subprocess.check_output(
         [decoder, model, option, f"--sample-seed={sample_seed}",
-         f"--characters={max(HORIZONS)}", *prompts], text=True,
+         f"--characters={max(HORIZONS)}", *penalty, *prompts], text=True,
     )
     controls = {}
     chosen = {}

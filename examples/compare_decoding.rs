@@ -14,7 +14,7 @@ fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [path, prompts @ ..] = args.as_slice() else {
         return Err(
-            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --archived-backbone | --space-boundary | --archived-space-boundary) [--sample-seed=N] [--characters=N]] PROMPT [PROMPT ...]".into(),
+            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --archived-backbone | --space-boundary | --archived-space-boundary) [--sample-seed=N] [--characters=N] [--repetition-penalty=FACTOR]] PROMPT [PROMPT ...]".into(),
         );
     };
     let mut context = None;
@@ -55,6 +55,18 @@ fn main() -> TokenResult<()> {
     } else {
         (64, prompts)
     };
+    let (repetition_penalty, prompts) = if context.is_some()
+        && let Some((option, rest)) = prompts.split_first()
+        && let Some(value) = option.strip_prefix("--repetition-penalty=")
+    {
+        let factor = value.parse::<f32>()?;
+        if !factor.is_finite() || factor < 1.0 {
+            return Err("repetition penalty must be finite and at least one".into());
+        }
+        (factor, rest)
+    } else {
+        (1.0, prompts)
+    };
     if prompts.is_empty()
         || prompts
             .iter()
@@ -64,6 +76,8 @@ fn main() -> TokenResult<()> {
     }
     let base = SamplingOptions {
         temperature: 0.8,
+        repetition_penalty,
+        repetition_window: if repetition_penalty > 1.0 { 24 } else { 0 },
         ..SamplingOptions::default()
     };
     let nucleus = SamplingOptions { top_p: 0.9, ..base };
