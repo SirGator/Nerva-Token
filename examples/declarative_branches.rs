@@ -10,10 +10,12 @@ fn measure<T>(run: impl FnOnce() -> TokenResult<T>) -> TokenResult<(T, Duration)
 fn main() -> TokenResult<()> {
     let mut cuda = false;
     let mut scaling = false;
+    let mut ragged = false;
     for argument in std::env::args().skip(1) {
         match argument.as_str() {
             "--cuda" => cuda = true,
             "--scaling" => scaling = true,
+            "--ragged" => ragged = true,
             _ => return Err(format!("unknown benchmark option {argument}").into()),
         }
     }
@@ -42,7 +44,8 @@ fn main() -> TokenResult<()> {
                     layers: 4,
                     degree: 4,
                     steps: 4,
-                    context_length: 64 + (SUFFIX + GENERATED) as u64,
+                    context_length: 64
+                        + (if ragged { 2 * SUFFIX } else { SUFFIX } + GENERATED) as u64,
                     vocabulary_size: VOCAB as u64,
                 },
                 seed,
@@ -58,7 +61,12 @@ fn main() -> TokenResult<()> {
                 for &branches in widths {
                     let suffixes: Vec<Vec<_>> = (0..branches)
                         .map(|branch| {
-                            (0..SUFFIX)
+                            let length = if ragged {
+                                branch % (2 * SUFFIX + 1)
+                            } else {
+                                SUFFIX
+                            };
+                            (0..length)
                                 .map(|i| (branch + i * (5 + branch / VOCAB)) % VOCAB)
                                 .collect()
                         })
@@ -67,8 +75,10 @@ fn main() -> TokenResult<()> {
                         .iter()
                         .map(|suffix| [prefix.as_slice(), suffix.as_slice()].concat())
                         .collect();
-                    let replay_steps = branches * (prefix_len + SUFFIX + GENERATED);
-                    let shared_steps = prefix_len + branches * (SUFFIX + GENERATED);
+                    let continuation_steps =
+                        suffixes.iter().map(Vec::len).sum::<usize>() + branches * GENERATED;
+                    let replay_steps = branches * prefix_len + continuation_steps;
+                    let shared_steps = prefix_len + continuation_steps;
                     let replay = |model: &mut TokenModel| {
                         prompts
                             .iter()

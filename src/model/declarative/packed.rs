@@ -5,7 +5,7 @@ use nerva::{
     framework::mechanism::{ExecutionMode, PlanBudget, PlanSpec, PortRegistry},
     runtime::iterative::{HaltingMode, IterativeExecution},
 };
-use std::{collections::BTreeMap, error::Error};
+use std::error::Error;
 
 impl TokenModel {
     /// Evaluate sequences using packed backbone steps and independent declarative
@@ -76,7 +76,7 @@ impl TokenModel {
         Ok(reports)
     }
 
-    /// Reuse a common prefix and execute equal-length suffixes in packed waves.
+    /// Reuse a common prefix and execute active continuations in packed waves.
     /// Each continuation inherits the prefix graph, noise and context state.
     /// Results are returned in suffix order.
     pub fn greedy_declarative_branches_packed(
@@ -122,51 +122,44 @@ impl TokenModel {
         let prefix_logits = model.readout_logits(&prefix_readout)?;
         let replay = prefix_lane[0].continuous_replay_point()?;
 
-        let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+        let mut results: Vec<_> = suffixes
+            .iter()
+            .map(|suffix| [prefix, suffix.as_slice()].concat())
+            .collect();
+        let mut lanes = Vec::new();
+        let mut active = Vec::new();
         for (index, suffix) in suffixes.iter().enumerate() {
-            groups.entry(suffix.len()).or_default().push(index);
-        }
-        let mut results = vec![Vec::new(); suffixes.len()];
-        for (length, indices) in groups {
-            let mut lanes = indices
-                .iter()
-                .map(|_| template.spawn_from_replay(&replay))
-                .collect::<Result<Vec<_>, _>>()?;
-            let mut sessions: Vec<_> = indices.iter().map(|_| prefix_session.fork()).collect();
-            let mut logits = vec![prefix_logits.clone(); indices.len()];
-            for &index in &indices {
-                results[index] = [prefix, suffixes[index].as_slice()].concat();
+            let steps = suffix
+                .len()
+                .checked_add(count)
+                .ok_or("generation length overflows")?;
+            if steps > 0 {
+                lanes.push(template.spawn_from_replay(&replay)?);
+                active.push((index, steps, prefix_session.fork(), prefix_logits.clone()));
             }
-            let waves = (0..length)
-                .map(Some)
-                .chain(std::iter::repeat_n(None, count));
-            for suffix_position in waves {
-                let tokens: Vec<_> = if let Some(position) = suffix_position {
-                    indices
-                        .iter()
-                        .map(|&index| suffixes[index][position])
-                        .collect()
+        }
+        let mut position = 0;
+        while !active.is_empty() {
+            let tokens = active.iter().map(|(index, _, _, logits)| {
+                if let Some(&token) = suffixes[*index].get(position) {
+                    token
                 } else {
-                    indices
-                        .iter()
-                        .zip(&logits)
-                        .map(|(&index, row)| {
-                            let token = argmax(row);
-                            results[index].push(token);
-                            token
-                        })
-                        .collect()
-                };
-                let features = model.packed_wave(&mut lanes, tokens, backend.as_mut())?;
-                for ((session, logits), row) in sessions
-                    .iter_mut()
-                    .zip(&mut logits)
-                    .zip(features.chunks_exact(model.width))
-                {
-                    let mixed = session
-                        .run(row.to_vec())
-                        .map_err(|error| error.to_string())?;
-                    *logits = model.readout_logits(&mixed)?;
+                    let token = argmax(logits);
+                    results[*index].push(token);
+                    token
+                }
+            });
+            let features = model.packed_wave(&mut lanes, tokens, backend.as_mut())?;
+            position += 1;
+            for (lane, row) in features.chunks_exact(model.width).enumerate().rev() {
+                let (_, steps, session, logits) = &mut active[lane];
+                let mixed = session
+                    .run(row.to_vec())
+                    .map_err(|error| error.to_string())?;
+                *logits = model.readout_logits(&mixed)?;
+                if *steps == position {
+                    active.swap_remove(lane);
+                    lanes.swap_remove(lane);
                 }
             }
         }

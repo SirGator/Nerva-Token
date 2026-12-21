@@ -120,3 +120,25 @@ CUDA-Median bei allen drei Seeds niedriger. Bei 16 Fortsetzungen
 wechselte das schnellere Backend mit dem Seed. Pro Backend lieferten
 alle drei Ausführungspfade in sämtlichen 72 Messwiederholungen dieselben
 Tokens. Die beiden Backend-Läufe wurden nacheinander ausgeführt.
+
+## Gemischte Suffixlängen
+
+```sh
+cargo build --release --locked --features cuda --example declarative_branches
+target/release/examples/declarative_branches --ragged > declarative-branches-ragged-cpu.csv
+target/release/examples/declarative_branches --ragged --cuda > declarative-branches-ragged-cuda.csv
+```
+
+Der aktuelle Pfad verarbeitet alle aktiven Fortsetzungen in einer
+gemeinsamen Welle. Jede kann nach ihrem letzten vorgegebenen Token
+unabhängig in die Generierung wechseln. Fertige Fortsetzungen
+verlassen den Batch samt ihrem Zustand. Der Benchmark verteilt
+Suffixlängen von null bis acht Tokens auf die Fortsetzungen und
+vergleicht alle drei Ausführungspfade auf demselben Backend.
+Bei 16 Fortsetzungen lag die gepaarte mediane Beschleunigung
+gegenüber sequenzieller Präfix-Wiederverwendung auf der CPU bei
+1,10× bis 1,15× und auf CUDA bei 1,71× bis 5,05×. Alle 144
+Messwiederholungen je Backend ergaben identische Ausgaben zwischen
+den drei Pfaden.
+[CPU-Rohdaten](declarative-branches-ragged-cpu.csv)
+[CUDA-Rohdaten](declarative-branches-ragged-cuda.csv)

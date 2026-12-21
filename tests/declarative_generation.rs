@@ -541,7 +541,7 @@ fn branched_generation_matches_replayed_prompts_with_noise_and_memory() -> Token
     let time = model.execution().state().time();
     let noise = model.execution().noise_stream_state();
     let prefix = [0, 3, 5];
-    let suffixes = vec![vec![2, 1], vec![], vec![4], vec![2, 1]];
+    let suffixes = vec![vec![2, 1], vec![], vec![4], vec![2, 1], vec![1, 0, 3, 5]];
     let memory = MultiScaleReadout {
         retentions: vec![0.2, 0.8],
         mix: 0.6,
