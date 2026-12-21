@@ -887,3 +887,67 @@ Kontext fällt damit mit einem gemischten Ergebnis bei
 freier Generierung zusammen.
 Ein vollständiger Wiederholungslauf reproduzierte die Rohdaten bytegenau.
 [Prompts, Fortsetzungen und Einzelmessungen](text-pilot-memory-free-sampling.tsv)
+
+## Gemeinsames Nachtraining mit Mehrskalen-Gedächtnis
+
+`train_text --fit-memory` lädt einen Trainingscheckpoint
+und exportiert ein deklaratives Modell mit dem nachtrainierten
+Readout. Für jeden der drei Zeichen-Checkpoints nach 2.048
+Updates trainieren wir zwei Arme über weitere 256 Updates.
+Beide erhalten dieselben Fenster aus den zwölf ursprünglichen
+Trainingsdokumenten. Der Fenster-Zufallsstrom beginnt für
+beide Arme neu bei Seed 73. Beide Arme trainieren Backbone,
+Embedding und Vokabularprojektion mit den aus dem Checkpoint
+übernommenen Optimizer-Zuständen und Lernraten.
+
+Bei Mischanteil null bleibt die zusätzliche Kontextbahn
+wirkungslos. Der Mehrskalen-Arm verwendet die vorher für
+eingefrorene Modelle auf der Validierung gewählten Anteile
+0,05 (Seed 17) beziehungsweise 0,15 (Seeds 37 und 91).
+Seine beiden Retentionsparameter beginnen bei 0,25 und 0,75
+und werden mit SGD bei Lernrate 0,1 mittrainiert. Die
+Mischanteile bleiben während dieses Vergleichs fest.
+Die sechs Arme liefen parallel.
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  --fit-memory CHECKPOINT EXPORT 256 MIX VALIDATION TRAIN... -- TEST...
+cargo run --release --locked --features checkpoint --example compare_decoding -- \
+  EXPORT --archived-readout --sample-seed=73 PROMPT...
+```
+
+Die vollständigen Dokumente und neun Testprompts bleiben wie
+im vorherigen Versuch. Test und Validierung verwenden
+unabhängige Zustände je Fenster mit höchstens 24 Vorhersagen.
+Jeder Export wird erneut geladen und auf identische
+Dokumentverluste und identische gespeicherte Retentionen
+geprüft. Freie Fortsetzungen verwenden Temperatur 0,8
+und die drei Sampling-Seeds 73, 149 und 223.
+
+| Arm | Validierung | Test | Wiederholte Zeichen-Vierergruppen | Verschiedene bekannte Wörter |
+| --- | ---: | ---: | ---: | ---: |
+| Eingefroren, Backbone | 2,402872 | 2,483342 | 134/4.941 | 133/807 |
+| Eingefroren, Mehrskalen | 2,399524 | 2,479126 | 88/4.941 | 111/783 |
+| Nachtrainiert, Backbone | 2,395672 | 2,506544 | 193/4.941 | 127/767 |
+| Nachtrainiert, Mehrskalen | 2,390867 | 2,500654 | 347/4.941 | 136/793 |
+
+Die Verluste sind Mittelwerte in Nats pro Zeichen über
+drei Modellseeds. Nach dem zusätzlichen Training liegt der
+Mehrskalen-Arm auf dem Test bei allen drei Seeds unter dem
+gleich lange nachtrainierten Backbone. Beide nachtrainierten
+Arme verschlechtern sich gegenüber den eingefrorenen
+Ausgangsmodellen auf dem Test, obwohl sich die mittleren
+Validierungsverluste verbessern. Beim Sampling wiederholt
+der nachtrainierte Mehrskalen-Arm mehr Vierergruppen als
+der nachtrainierte Backbone. Sein Anteil verschiedener
+bekannter Wörter ist geringfügig höher.
+
+Bei Seeds 37 und 91 erreicht die langsamere Retention
+exakt 1. Mit frischem Nullzustand und Eingangsgewicht
+`1 - retention` bleibt dieser Speicher dann null. Nur
+bei Seed 17 bleiben beide Skalen aktiv (0,321 und 0,804).
+Das Protokoll zeigt damit auch, wann die konfigurierte
+Zahl von Skalen von der Zahl tatsächlich genutzter Skalen
+abweicht.
+[Verluste und gelernte Retentionen](text-pilot-fit-memory-loss.tsv) ·
+[Fortsetzungen](text-pilot-fit-memory-generation.tsv)

@@ -1,0 +1,99 @@
+use super::{BATCH, CONTEXT, full_evaluation_windows, normalize, score_windows, training_window};
+use nerva::training::Sgd;
+use nerva_token::{
+    DeclarativeReadout, MultiScaleReadout, SplitMix64, TokenResult, export_declarative_model,
+    load_declarative_model, load_training_file,
+};
+use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::Path};
+
+pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
+        return Err(
+            "usage: train_text --fit-memory CHECKPOINT EXPORT UPDATES MIX VALIDATION TRAIN... -- TEST..."
+                .into(),
+        );
+    };
+    let separator = split
+        .iter()
+        .position(|arg| arg == "--")
+        .ok_or("separate training and test documents with --")?;
+    let (training, tests) = split.split_at(separator);
+    let tests = &tests[1..];
+    if training.is_empty() || tests.is_empty() {
+        return Err("provide training and test documents".into());
+    }
+    let updates: NonZeroUsize = updates.parse()?;
+    let mut memory = MultiScaleReadout {
+        mix: mix.parse()?,
+        retentions: vec![0.25, 0.75],
+    };
+    if !(0.0..=1.0).contains(&memory.mix) {
+        return Err("memory mix must be in [0, 1]".into());
+    }
+    if Path::new(output).exists() {
+        return Err("choose a new path for the inference export".into());
+    }
+    let (mut model, tokenizer) = load_training_file(checkpoint)?;
+    let mut seen = BTreeSet::new();
+    let mut read = |path: &str| -> TokenResult<Vec<usize>> {
+        let text = normalize(&fs::read_to_string(path)?);
+        let tokens = tokenizer.encode(&text)?;
+        if tokens.len() <= CONTEXT || !seen.insert(text) {
+            return Err("provide distinct documents with a full token window".into());
+        }
+        Ok(tokens)
+    };
+    let training = training
+        .iter()
+        .map(|path| read(path))
+        .collect::<TokenResult<Vec<_>>>()?;
+    let evaluation = std::iter::once(validation)
+        .chain(tests)
+        .map(|path| {
+            let tokens = read(path)?;
+            let windows = full_evaluation_windows(&tokens)
+                .map(<[_]>::to_vec)
+                .collect::<Vec<_>>();
+            Ok((path, windows))
+        })
+        .collect::<TokenResult<Vec<_>>>()?;
+    let training_windows: usize = training.iter().map(|tokens| tokens.len() - CONTEXT).sum();
+    let mut rng = SplitMix64::new(73);
+    let tape_budget = NonZeroUsize::new(CONTEXT).expect("positive context");
+    let optimizer = Sgd::new(0.1)?;
+    for update in 1..=updates.get() {
+        let batch: Vec<_> = (0..BATCH)
+            .map(|_| {
+                let position = (rng.next_u64() % training_windows as u64) as usize;
+                training_window(&training, CONTEXT, position)
+                    .expect("sampled training index in range")
+                    .to_vec()
+            })
+            .collect();
+        let report = model.train_batch_with_memory(&batch, &mut memory, optimizer, tape_budget)?;
+        if update == 1 || update % 64 == 0 || update == updates.get() {
+            eprintln!("update={update} train_loss={:.6}", report.loss);
+        }
+    }
+
+    let readout = DeclarativeReadout::MultiScale(memory.clone());
+    export_declarative_model(&mut model, &tokenizer, &readout, output)?;
+    let (mut restored, vocabulary, restored_readout) = load_declarative_model(output)?;
+    if vocabulary != tokenizer || restored_readout != readout {
+        return Err("export changed the tokenizer or trained memory configuration".into());
+    }
+    println!("document\tsplit\tmix\tfast\tslow\tpredictions\tcorrect\tloss");
+    for (index, (path, windows)) in evaluation.iter().enumerate() {
+        let scores = score_windows(&mut model, windows, &readout)?;
+        if score_windows(&mut restored, windows, &restored_readout)? != scores {
+            return Err("export changed the evaluation scores".into());
+        }
+        let split = if index == 0 { "validation" } else { "test" };
+        let (predictions, correct, loss) = scores;
+        println!(
+            "{path:?}\t{split}\t{}\t{}\t{}\t{predictions}\t{correct}\t{loss:.9}",
+            memory.mix, memory.retentions[0], memory.retentions[1]
+        );
+    }
+    Ok(())
+}

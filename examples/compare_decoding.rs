@@ -1,33 +1,43 @@
 use nerva_token::{
     DeclarativeReadout, MultiScaleReadout, SamplingOptions, SplitMix64, TokenResult, greedy,
-    load_exported_model, sample_with_options,
+    load_declarative_model, load_exported_model, sample_with_options,
 };
 use std::collections::BTreeSet;
+
+enum Context {
+    Mix(f32),
+    Archived,
+}
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [path, prompts @ ..] = args.as_slice() else {
         return Err(
-            "usage: compare_decoding MODEL [--memory-mix=WEIGHT [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
+            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout) [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
         );
     };
-    let (memory, prompts) = if let Some((option, remaining)) = prompts.split_first()
-        && let Some(value) = option.strip_prefix("--memory-mix=")
-    {
-        let mix: f32 = value.parse()?;
-        if !(0.0..=1.0).contains(&mix) {
-            return Err("memory mix must be in [0, 1]".into());
+    let mut context = None;
+    let mut remaining = prompts;
+    if let Some((option, rest)) = prompts.split_first() {
+        if let Some(value) = option.strip_prefix("--memory-mix=") {
+            let mix: f32 = value.parse()?;
+            if !(0.0..=1.0).contains(&mix) {
+                return Err("memory mix must be in [0, 1]".into());
+            }
+            context = Some(Context::Mix(mix));
+            remaining = rest;
+        } else if option == "--archived-readout" {
+            context = Some(Context::Archived);
+            remaining = rest;
         }
-        let (seed, remaining) = if let Some((option, rest)) = remaining.split_first()
-            && let Some(value) = option.strip_prefix("--sample-seed=")
-        {
-            (value.parse()?, rest)
-        } else {
-            (73, remaining)
-        };
-        (Some((mix, seed)), remaining)
+    }
+    let (seed, prompts) = if context.is_some()
+        && let Some((option, rest)) = remaining.split_first()
+        && let Some(value) = option.strip_prefix("--sample-seed=")
+    {
+        (value.parse()?, rest)
     } else {
-        (None, prompts)
+        (73, remaining)
     };
     if prompts.is_empty()
         || prompts
@@ -47,22 +57,34 @@ fn main() -> TokenResult<()> {
         ..nucleus
     };
     println!("prompt\tpolicy\trepeated_4grams\ttotal_4grams\tcontinuation");
-    if let Some((mix, seed)) = memory {
-        let (mut model, tokenizer) = load_exported_model(path)?;
+    if let Some(context) = context {
+        let (mut model, tokenizer, readouts) = match context {
+            Context::Mix(mix) => {
+                let (model, tokenizer) = load_exported_model(path)?;
+                let memory = DeclarativeReadout::MultiScale(MultiScaleReadout {
+                    mix,
+                    retentions: vec![0.25, 0.75],
+                });
+                (
+                    model,
+                    tokenizer,
+                    vec![
+                        ("backbone", DeclarativeReadout::Backbone),
+                        ("multiscale", memory),
+                    ],
+                )
+            }
+            Context::Archived => {
+                let (model, tokenizer, readout) = load_declarative_model(path)?;
+                (model, tokenizer, vec![("archived", readout)])
+            }
+        };
         for prompt in prompts {
             let encoded = tokenizer.encode(prompt)?;
-            for (policy, readout) in [
-                ("backbone", DeclarativeReadout::Backbone),
-                (
-                    "multiscale",
-                    DeclarativeReadout::MultiScale(MultiScaleReadout {
-                        mix,
-                        retentions: vec![0.25, 0.75],
-                    }),
-                ),
-            ] {
+            for (policy, readout) in &readouts {
                 let mut rng = SplitMix64::new(seed);
-                let generated = model.sample_declarative(&encoded, 64, readout, base, &mut rng)?;
+                let generated =
+                    model.sample_declarative(&encoded, 64, readout.clone(), base, &mut rng)?;
                 let text = tokenizer.decode(&generated[encoded.len()..])?;
                 let characters: Vec<_> = text.chars().take(64).collect();
                 report(

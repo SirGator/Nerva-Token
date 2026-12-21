@@ -8,6 +8,8 @@ use nerva_token::{
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
 #[path = "train_text/bigram_mix.rs"]
 mod bigram_mix;
+#[path = "train_text/fit_memory.rs"]
+mod fit_memory;
 
 use transformer::Transformer;
 
@@ -207,6 +209,11 @@ fn probe_memory(args: &[String]) -> TokenResult<()> {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let Some((command, parameters)) = args.split_first()
+        && command == "--fit-memory"
+    {
+        return fit_memory::run(parameters);
+    }
     if let Some((command, parameters)) = args.split_first()
         && command == "--probe-memory"
     {
