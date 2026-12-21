@@ -72,8 +72,65 @@ fn training_window(documents: &[Vec<usize>], mut index: usize) -> Option<&[usize
     None
 }
 
+fn full_evaluation_windows(tokens: &[usize]) -> impl Iterator<Item = &[usize]> {
+    (1..tokens.len()).step_by(CONTEXT).map(|start| {
+        let end = (start + CONTEXT).min(tokens.len());
+        &tokens[start - 1..end]
+    })
+}
+
+fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
+    if documents.is_empty() {
+        return Err("evaluation needs at least one test document".into());
+    }
+    let (mut model, tokenizer) = load_exported_model(path)?;
+    println!("document\tscope\tpredictions\tcorrect\tloss");
+    for document in documents {
+        let text = normalize(&fs::read_to_string(document)?);
+        if text.len() <= CONTEXT {
+            return Err("evaluation document requires at least one full context".into());
+        }
+        let tokens = tokenizer.encode(&text)?;
+        for (scope, windows) in [
+            (
+                "prefix",
+                evaluation_windows(&tokens)
+                    .map(|window| window.to_vec())
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "full",
+                full_evaluation_windows(&tokens)
+                    .map(<[_]>::to_vec)
+                    .collect(),
+            ),
+        ] {
+            let mut predictions = 0;
+            let mut correct = 0;
+            let mut loss = 0.0;
+            for batch in windows.chunks(16) {
+                for (report, hits) in model.evaluate_declarative_batch_packed(batch, 0, None)? {
+                    predictions += report.tokens;
+                    correct += hits;
+                    loss += f64::from(report.loss) * report.tokens as f64;
+                }
+            }
+            println!(
+                "{document:?}\t{scope}\t{predictions}\t{correct}\t{:.9}",
+                loss / predictions as f64
+            );
+        }
+    }
+    Ok(())
+}
+
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [command, path, documents @ ..] = args.as_slice()
+        && command == "--evaluate"
+    {
+        return evaluate_export(path, documents);
+    }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
         return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH]".into());
     };
@@ -280,5 +337,15 @@ mod tests {
         assert_eq!(training_window(&documents, 1), Some(&[0; CONTEXT + 1][..]));
         assert_eq!(training_window(&documents, 2), Some(&[1; CONTEXT + 1][..]));
         assert!(training_window(&documents, 3).is_none());
+    }
+
+    #[test]
+    fn full_evaluation_scores_every_transition_once() {
+        let tokens: Vec<_> = (0..2 * CONTEXT + 7).collect();
+        let recovered: Vec<_> = full_evaluation_windows(&tokens)
+            .flat_map(|window| window.windows(2))
+            .collect();
+        assert_eq!(recovered, tokens.windows(2).collect::<Vec<_>>());
+        assert_eq!(full_evaluation_windows(&tokens[..1]).count(), 0);
     }
 }

@@ -185,3 +185,35 @@ Greedy-Ausgaben wiederholen bei beiden Modellen weiterhin kurze
 Folgen. Das Ergebnis gilt für einen Seed, ein Fachgebiet und
 die festgelegten Auswertungsfenster.
 [Messwerte](text-pilot-multi-doc.csv)
+
+## Auswertung ganzer Dokumente
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  --evaluate ./text-multi-doc-17/model.nt ../NERVA/docs/development-field.md \
+  ../NERVA/docs/competitive-recovery.md ../NERVA/docs/contact-budget.md
+```
+
+Der Modus wertet ein gespeichertes Modell ohne Training aus. Die
+Präfixauswertung reproduziert die bisherigen ersten 16 Fenster.
+Die vollständige Auswertung verwendet Fenster mit bis zu 24
+Vorhersagen. Benachbarte Fenster teilen ein Grenzzeichen.
+Dadurch wird jeder Zeichenübergang genau einmal bewertet,
+einschließlich des letzten Teilfensters. Der Zustand wird pro
+Fenster neu initialisiert. Die beiden zusätzlichen Dokumente
+wurden in keinem der beiden Trainingsläufe verwendet.
+
+| Testdokument | Vorhersagen | Ein Trainingsdokument | Fünf Trainingsdokumente |
+| --- | ---: | ---: | ---: |
+| `development-field.md` | 4.711 | 2,9346 | 2,7828 |
+| `competitive-recovery.md` | 7.353 | 2,6568 | 2,6574 |
+| `contact-budget.md` | 2.951 | 2,8452 | 2,6745 |
+| Nach Vorhersagen gewichtet | 15.015 | 2,7810 | 2,7001 |
+
+Die Verluste sind Nats pro Zeichen. Die Verbesserung des
+ursprünglichen Testpräfixes zeigt sich auch auf dem gesamten
+Dokument, fällt dort aber kleiner aus. Auf `competitive-recovery.md`
+bleibt der Verlust praktisch gleich. Die Top-1-Treffer steigen
+insgesamt von 4.104 auf 4.117. Der Vergleich untersucht nur
+die beiden exportierten NERVA-Modelle desselben Seeds.
+[Rohdaten](text-pilot-full-evaluation.tsv)

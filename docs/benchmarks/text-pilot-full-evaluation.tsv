@@ -1,0 +1,13 @@
+training_documents	document	scope	predictions	correct	loss
+1	NERVA/docs/development-field.md	prefix	384	99	2.747955501
+1	NERVA/docs/development-field.md	full	4711	1193	2.934628474
+1	NERVA/docs/competitive-recovery.md	prefix	384	101	2.588553883
+1	NERVA/docs/competitive-recovery.md	full	7353	2130	2.656843461
+1	NERVA/docs/contact-budget.md	prefix	384	92	2.804130912
+1	NERVA/docs/contact-budget.md	full	2951	781	2.845201849
+5	NERVA/docs/development-field.md	prefix	384	106	2.548656732
+5	NERVA/docs/development-field.md	full	4711	1233	2.782755001
+5	NERVA/docs/competitive-recovery.md	prefix	384	103	2.516314842
+5	NERVA/docs/competitive-recovery.md	full	7353	2104	2.657356284
+5	NERVA/docs/contact-budget.md	prefix	384	103	2.533199273
+5	NERVA/docs/contact-budget.md	full	2951	780	2.674489509
