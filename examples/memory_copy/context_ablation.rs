@@ -153,7 +153,9 @@ fn train(
             DeclarativeReadout::Attention { .. } => {
                 return Err("joint comparison uses dense window attention".into());
             }
-            DeclarativeReadout::Cascade(_) | DeclarativeReadout::Parallel { .. } => {
+            DeclarativeReadout::Cascade(_)
+            | DeclarativeReadout::Parallel { .. }
+            | DeclarativeReadout::Conditional { .. } => {
                 return Err("composed context comparison uses a frozen backbone".into());
             }
         }

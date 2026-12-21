@@ -48,6 +48,12 @@ pub enum DeclarativeReadout {
         right: Box<DeclarativeReadout>,
         right_weight: f32,
     },
+    /// Route by the current feature RMS. An inactive branch retains its state.
+    Conditional {
+        min_rms: f32,
+        when_high: Box<DeclarativeReadout>,
+        when_low: Box<DeclarativeReadout>,
+    },
 }
 
 impl From<Option<MultiScaleReadout>> for DeclarativeReadout {
@@ -179,6 +185,7 @@ impl TokenModel {
         let mut context = ContextBuilder {
             model: &model,
             registry: &mut registry,
+            next_stage: 0,
             budget: PlanBudget {
                 calls: 2,
                 node_visits: 3,
@@ -200,6 +207,7 @@ struct ContextBuilder<'m, 'a> {
     model: &'m SequenceModel<'a>,
     registry: &'m mut PortRegistry<'a, Box<dyn Error>>,
     budget: PlanBudget,
+    next_stage: usize,
 }
 
 impl ContextBuilder<'_, '_> {
@@ -228,7 +236,8 @@ impl ContextBuilder<'_, '_> {
         if depth > 64 {
             return Err("declarative context nesting exceeds 64 levels".into());
         }
-        let stage = self.budget.node_visits;
+        let stage = self.next_stage;
+        self.next_stage = stage.checked_add(1).ok_or("too many context stages")?;
         match readout {
             DeclarativeReadout::Cascade(stages) => {
                 for stage in stages {
@@ -244,17 +253,10 @@ impl ContextBuilder<'_, '_> {
                     return Err("parallel right weight must be finite and in [0, 1]".into());
                 }
                 self.charge(1, 1)?;
-                let mut branches = Vec::with_capacity(2);
-                for child in [left, right] {
-                    let mut nodes = Vec::new();
-                    self.append(*child, &mut nodes, depth + 1)?;
-                    if nodes.len() == 1 {
-                        branches.extend(nodes);
-                    } else {
-                        self.charge(0, 1)?;
-                        branches.push(PlanSpec::Sequence(nodes));
-                    }
-                }
+                let branches = vec![
+                    self.branch(*left, depth + 1)?,
+                    self.branch(*right, depth + 1)?,
+                ];
                 let join = format!("context/{stage}/parallel_mix");
                 self.registry.register_join(
                     join.clone(),
@@ -266,6 +268,45 @@ impl ContextBuilder<'_, '_> {
                 )?;
                 chain.push(PlanSpec::Parallel { branches, join });
             }
+            DeclarativeReadout::Conditional {
+                min_rms,
+                when_high,
+                when_low,
+            } => {
+                if !min_rms.is_finite() || min_rms < 0.0 {
+                    return Err("conditional RMS threshold must be finite and non-negative".into());
+                }
+                self.charge(1, 1)?;
+                let common = self.budget;
+                let high = self.branch(*when_high, depth + 1)?;
+                let high_budget = self.budget;
+                self.budget = common;
+                let low = self.branch(*when_low, depth + 1)?;
+                self.budget.calls = self.budget.calls.max(high_budget.calls);
+                self.budget.node_visits = self.budget.node_visits.max(high_budget.node_visits);
+
+                let predicate = format!("context/{stage}/rms");
+                let limit = f64::from(min_rms).powi(2);
+                self.registry.register_predicate(
+                    predicate.clone(),
+                    move |features: &Vec<f32>| {
+                        let mean_square = features
+                            .iter()
+                            .map(|&value| f64::from(value).powi(2))
+                            .sum::<f64>()
+                            / features.len() as f64;
+                        if !mean_square.is_finite() {
+                            return Err("conditional routing needs nonempty finite features".into());
+                        }
+                        Ok(mean_square >= limit)
+                    },
+                )?;
+                chain.push(PlanSpec::Branch {
+                    predicate,
+                    when_true: Box::new(high),
+                    when_false: Box::new(low),
+                });
+            }
             leaf => {
                 if let Some(cost) = append_context(leaf, self.model, self.registry, chain, stage)? {
                     self.charge(cost.calls, cost.node_visits)?;
@@ -273,6 +314,17 @@ impl ContextBuilder<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    fn branch(&mut self, readout: DeclarativeReadout, depth: usize) -> TokenResult<PlanSpec> {
+        let mut nodes = Vec::new();
+        self.append(readout, &mut nodes, depth)?;
+        if nodes.len() == 1 {
+            Ok(nodes.pop().expect("one compiled node"))
+        } else {
+            self.charge(0, 1)?;
+            Ok(PlanSpec::Sequence(nodes))
+        }
     }
 }
 
@@ -291,7 +343,9 @@ fn append_context<'a>(
             return attention::append_attention(options, selection, model, registry, chain, stage);
         }
         DeclarativeReadout::Backbone => return Ok(None),
-        DeclarativeReadout::Cascade(_) | DeclarativeReadout::Parallel { .. } => {
+        DeclarativeReadout::Cascade(_)
+        | DeclarativeReadout::Parallel { .. }
+        | DeclarativeReadout::Conditional { .. } => {
             unreachable!("compound contexts are expanded before leaf registration")
         }
         DeclarativeReadout::MultiScale(options) => {
@@ -390,4 +444,63 @@ fn score_sequence(
             Ok((forward(token)?, 0))
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::TokenConfig;
+
+    #[test]
+    fn conditional_context_advances_only_the_selected_memory() -> TokenResult<()> {
+        let mut token = TokenModel::new(4, TokenConfig::default())?;
+        let (model, _) = token.sequence_parts();
+        let mut registry = PortRegistry::default();
+        let mut chain = Vec::new();
+        let mut context = ContextBuilder {
+            model: &model,
+            registry: &mut registry,
+            budget: PlanBudget {
+                calls: 0,
+                node_visits: 1,
+            },
+            next_stage: 0,
+        };
+        let memory = || {
+            Box::new(DeclarativeReadout::MultiScale(MultiScaleReadout {
+                retentions: vec![0.5],
+                mix: 1.0,
+            }))
+        };
+        context.append(
+            DeclarativeReadout::Conditional {
+                min_rms: 1.0,
+                when_high: memory(),
+                when_low: memory(),
+            },
+            &mut chain,
+            1,
+        )?;
+        let budget = context.budget;
+        let plan = registry.compile_bounded::<Vec<f32>, Vec<f32>>(
+            &PlanSpec::Sequence(chain),
+            ExecutionMode::TokenInference,
+            budget,
+        )?;
+        assert_eq!(plan.calls_per_run(), 3);
+        assert_eq!(plan.node_visits_per_run(), Some(5));
+        let mut session = plan.session().map_err(|error| error.to_string())?;
+        for (drive, expected) in [(2.0, 1.0), (0.25, 0.125), (2.0, 1.5), (0.25, 0.1875)] {
+            let output = session
+                .run(vec![drive; model.width])
+                .map_err(|error| error.to_string())?;
+            assert_eq!(output.as_slice(), vec![expected; model.width]);
+        }
+        assert!(session.run(vec![f32::NAN; model.width]).is_err());
+        let next = session
+            .run(vec![2.0; model.width])
+            .map_err(|error| error.to_string())?;
+        assert_eq!(next.as_slice(), vec![1.75; model.width]);
+        Ok(())
+    }
 }

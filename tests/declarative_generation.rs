@@ -377,3 +377,35 @@ fn parallel_contexts_share_inputs_and_isolate_branch_states() -> TokenResult<()>
     );
     Ok(())
 }
+
+#[test]
+fn conditional_readout_can_select_context_or_backbone() -> TokenResult<()> {
+    use nerva_token::DeclarativeReadout;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let tokens = [0, 3, 5, 2, 1, 0, 4, 3];
+    let memory = DeclarativeReadout::MultiScale(MultiScaleReadout {
+        retentions: vec![0.2, 0.8],
+        mix: 0.6,
+    });
+    let route = |min_rms| DeclarativeReadout::Conditional {
+        min_rms,
+        when_high: Box::new(memory.clone()),
+        when_low: Box::new(DeclarativeReadout::Backbone),
+    };
+    assert_eq!(
+        model.evaluate_declarative_suffix(&tokens, 1, route(0.0))?,
+        model.evaluate_declarative_suffix(&tokens, 1, memory.clone())?
+    );
+    assert_eq!(
+        model.evaluate_declarative_suffix(&tokens, 1, route(f32::MAX))?,
+        model.evaluate_declarative_suffix(&tokens, 1, None)?
+    );
+    assert!(
+        model
+            .evaluate_declarative_suffix(&tokens, 1, route(f32::NAN))
+            .is_err()
+    );
+    Ok(())
+}
