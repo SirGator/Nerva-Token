@@ -3027,9 +3027,11 @@ impl SequenceModel<'_> {
 
     fn head_feature_seed(&self, delta: &[f32]) -> Vec<f32> {
         let mut feature_seeds = vec![0.0_f32; self.width];
-        for (feature, value) in feature_seeds.iter_mut().enumerate() {
-            for (token, derivative) in delta.iter().enumerate() {
-                *value += self.head[token * self.width + feature] * derivative;
+        // The output matrix is stored by vocabulary row. Preserve each
+        // feature's accumulation order while traversing contiguous weights.
+        for (weights, derivative) in self.head.chunks_exact(self.width).zip(delta) {
+            for (value, weight) in feature_seeds.iter_mut().zip(weights) {
+                *value += weight * derivative;
             }
         }
         feature_seeds
