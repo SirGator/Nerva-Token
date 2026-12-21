@@ -129,7 +129,7 @@ impl Mechanism for Readout<'_, '_> {
 }
 
 impl TokenModel {
-    /// Greedy generation through a bounded declarative plan on the CPU.
+    /// Greedy generation through a bounded declarative plan.
     /// Each request starts with independent continuous graph and memory state.
     /// The graph must use continuous dynamics and a built-in halting policy.
     pub fn greedy_declarative(
@@ -164,7 +164,7 @@ impl TokenModel {
         })
     }
 
-    /// Score independent sequences in input order using one validated CPU plan.
+    /// Score independent sequences in input order using one validated plan.
     /// Each sequence starts its graph and memory at the same fresh state and seed
     /// as a single call to `evaluate_declarative_suffix`.
     pub fn evaluate_declarative_batch(
@@ -256,6 +256,12 @@ impl TokenModel {
         run: impl FnOnce(&SequenceModel<'_>, &TokenPlan<'_, '_>) -> TokenResult<T>,
     ) -> TokenResult<T> {
         let graph = ContinuousGraph::new(&self.execution, self.execution.noise_stream_state())?;
+        #[cfg(feature = "cuda")]
+        let graph = if let Some(backend) = &self.cuda {
+            graph.with_cuda_backend(backend.clone())
+        } else {
+            graph
+        };
         let (model, _) = self.sequence_parts();
         let mut registry: PortRegistry<'_, Box<dyn Error>> = PortRegistry::default();
         registry.register_borrowed::<Drive, _>(

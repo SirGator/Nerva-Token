@@ -577,3 +577,51 @@ fn declarative_export_restores_nested_readout_and_frozen_predictions() -> TokenR
     assert!(load_declarative_model(&path).is_err());
     Ok(())
 }
+
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC; run explicitly with --ignored"]
+fn declarative_compact_cuda_archive_matches_native_cuda() -> TokenResult<()> {
+    use nerva_token::{
+        DeclarativeReadout, MultiScaleReadout, export_declarative_model_with_quantized_synapses,
+        greedy_with_memory, load_declarative_model,
+    };
+
+    let files = TestFiles::new()?;
+    let path = files.0.join("declarative-compact-cuda.nt");
+    let tokenizer = Tokenizer::from_text("abcdef");
+    let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams {
+        noise: Some(AdditiveNoise {
+            distribution: NoiseDistribution::Uniform,
+            deviation: 0.02,
+        }),
+        ..ContinuousParams::default()
+    })?;
+    model.quantize_inference()?;
+    let memory = MultiScaleReadout {
+        retentions: vec![0.2, 0.8],
+        mix: 0.6,
+    };
+    let readout = DeclarativeReadout::MultiScale(memory.clone());
+    export_declarative_model_with_quantized_synapses(&mut model, &tokenizer, &readout, &path)?;
+    let (mut native, _, _) = load_declarative_model(&path)?;
+    let (mut declarative, _, readout) = load_declarative_model(&path)?;
+    native.use_cuda_with_compact_synapse_aggregation(0)?;
+    declarative.use_cuda_with_compact_synapse_aggregation(0)?;
+
+    let prompt = tokenizer.encode("abfcedba")?;
+    let report = native.evaluate_memory_suffix(&prompt, memory.clone(), 1)?;
+    let result = declarative.evaluate_declarative_suffix(&prompt, 1, readout.clone())?;
+    assert_eq!(report, result);
+
+    // Reload the native lane at the archive seed before comparing generation.
+    let (mut native, _, _) = load_declarative_model(&path)?;
+    native.use_cuda_with_compact_synapse_aggregation(0)?;
+    let expected = greedy_with_memory(&mut native, &prompt, 4, memory)?;
+    assert_eq!(
+        expected,
+        declarative.greedy_declarative(&prompt, 4, readout)?
+    );
+    Ok(())
+}
