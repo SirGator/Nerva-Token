@@ -31,7 +31,7 @@ mod tokenizer;
 pub use archive::{export_declarative_model, export_declarative_model_with_quantized_synapses, load_declarative_model, export_model, export_model_with_quantized_synapses, load_exported_model, load_training_file, save_training_file};
 pub use attention::{AttentionReadout, DiscardedMassBudget, TokenAttentionSession};
 pub use generation::{
-    SamplingOptions, sample_with_options,
+    SamplingOptions, sample_space_boundary, sample_with_options,
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,
     greedy_with_memory, greedy_with_projected_associative_memory, greedy_with_top_k_attention, sample,
 };

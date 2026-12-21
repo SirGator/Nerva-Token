@@ -162,16 +162,43 @@ impl TokenModel {
         options: SamplingOptions,
         rng: &mut SplitMix64,
     ) -> TokenResult<Vec<usize>> {
+        self.sample_declarative_inner(prompt, count, readout.into(), options, rng, None)
+    }
+
+    pub(crate) fn sample_declarative_inner(
+        &mut self,
+        prompt: &[usize],
+        count: usize,
+        readout: DeclarativeReadout,
+        options: SamplingOptions,
+        rng: &mut SplitMix64,
+        first_mask: Option<&[bool]>,
+    ) -> TokenResult<Vec<usize>> {
         options.validate()?;
         if prompt.is_empty() || prompt.iter().any(|&token| token >= self.vocab_size()) {
             return Err("generation requires a nonempty prompt of vocabulary tokens".into());
         }
-        self.with_declarative_plan(readout.into(), |model, plan| {
+        self.with_declarative_plan(readout, |model, plan| {
             with_logits(model, plan, None, |forward| {
                 let mut tokens = prompt.to_vec();
                 let mut logits = Vec::new();
                 for &token in prompt {
                     logits = forward(token)?;
+                }
+                if count > 0 && let Some(mask) = first_mask {
+                    if mask.len() != logits.len() {
+                        return Err("prompt boundary mask does not match vocabulary".into());
+                    }
+                    for (logit, allowed) in logits.iter_mut().zip(mask) {
+                        if !allowed {
+                            *logit = f32::NEG_INFINITY;
+                        } else if !logit.is_finite() {
+                            return Err("nonfinite score for the constrained prompt boundary".into());
+                        }
+                    }
+                    if !mask.contains(&true) {
+                        return Err("no candidate token for the constrained prompt boundary".into());
+                    }
                 }
                 for _ in 0..count {
                     let recent = &tokens[tokens.len().saturating_sub(options.repetition_window)..];

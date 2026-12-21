@@ -1,8 +1,48 @@
 use nerva::core::continuous::ContinuousParams;
 use nerva_token::{
-    MultiScaleReadout, SamplingOptions, SplitMix64, TokenConfig, TokenModel, TokenResult, greedy,
-    greedy_with_memory,
+    MultiScaleReadout, SamplingOptions, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, greedy,
+    greedy_with_memory, sample_space_boundary,
 };
+
+#[test]
+fn space_boundary_keeps_the_prompt_and_sampling_state_isolated() -> TokenResult<()> {
+    let tokenizer = Tokenizer::train_bpe(" ab", &[" ab ab ab ab"], 3)?;
+    let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let options = SamplingOptions::default();
+    let mut first = SplitMix64::new(73);
+    let mut replay = first.clone();
+    let continuation = sample_space_boundary(&mut model, &tokenizer, "b ", 8, None, options, &mut first)?;
+    assert_eq!(
+        continuation,
+        sample_space_boundary(&mut model, &tokenizer, "b ", 8, None, options, &mut replay)?
+    );
+    assert_eq!(first, replay);
+    assert_eq!(model.execution().state().time().0, 0);
+    let mut merged_space = false;
+    for seed in 0..16 {
+        let mut rng = SplitMix64::new(seed);
+        let suffix = sample_space_boundary(&mut model, &tokenizer, "b ", 1, None, options, &mut rng)?;
+        assert_eq!(tokenizer.encode(&format!(" {suffix}"))?.len(), 1);
+        merged_space |= !suffix.is_empty();
+    }
+    assert!(merged_space);
+
+
+    let plain = Tokenizer::from_text(" ab");
+    let mut model = TokenModel::new(plain.vocab_size(), TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let prompt = plain.encode("b ")?;
+    let mut first = SplitMix64::new(73);
+    let mut replay = first.clone();
+    let regular = model.sample_declarative(&prompt, 8, None, options, &mut first)?;
+    assert_eq!(
+        plain.decode(&regular[prompt.len()..])?,
+        sample_space_boundary(&mut model, &plain, "b ", 8, None, options, &mut replay)?
+    );
+    assert_eq!(first, replay);
+    Ok(())
+}
 
 #[test]
 fn declarative_sampling_replays_without_advancing_model_state() -> TokenResult<()> {

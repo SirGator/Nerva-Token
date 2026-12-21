@@ -1347,3 +1347,45 @@ Die Rangprüfung misst eine Wahl zwischen zwei Wörtern.
 Die freie Generierung bleibt ein deutlich offenerer Test.
 [Bewertete Wortpaare](text-pilot-gutenberg-suffix-probe.tsv) ·
 [Sampling mit gekürztem Prompt](text-pilot-gutenberg-next-word-trimmed.tsv)
+
+### Leerzeichen am Promptende beim Sampling erhalten
+
+`sample_space_boundary` erhält ein abschließendes
+ASCII-Leerzeichen als Teil des Textprompts. Für den ersten
+Sampling-Schritt codiert sie den Prompt ohne dieses Zeichen
+und beschränkt die Auswahl auf Tokens, deren dekodierter
+Text mit einem Leerzeichen beginnt. Das gezogene Token
+wird vollständig an das Modell weitergegeben. In der
+zurückgegebenen Fortsetzung wird das erste Leerzeichen
+ausgelassen, da es bereits im Prompt steht. Die
+Beschränkung gilt nur für den ersten gezogenen Token.
+Zeichenmodelle ohne mehrere passende Tokens und Prompts
+ohne abschließendes Leerzeichen nutzen den bisherigen
+Sampling-Pfad.
+
+```sh
+cargo run --release --locked --features checkpoint --example compare_decoding -- \
+  MODEL --space-boundary --sample-seed=73 'a normalized prompt '
+```
+
+Der Versuch verwendet dieselben 24 Prosaprompts, drei
+Modelle nach 4.096 Updates und drei Sampling-Seeds.
+Je Bedingung werden die ersten 64 dekodierten Zeichen
+nach dem Prompt ausgewertet. Für die Wortstatistik
+zählen vollständige alphabetische Wörter mit inneren
+Apostrophen und der Wortschatz aus dem Prosatraining.
+
+| Behandlung des letzten Leerzeichens | Exakte erste Wörter | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: |
+| Regulär als Teil des Prompts | 0/216 | 1.411/2.458 | 257/13.176 |
+| Vor dem Sampling entfernt | 3/216 | 1.484/2.573 | 276/13.176 |
+| Als Präfix des ersten gezogenen Tokens | 3/216 | 1.377/2.435 | 248/13.176 |
+
+Die Präfixbedingung erreicht drei Treffer auf zwei
+verschiedenen Prompts. Beim Kürzen liegen die drei
+Treffer auf drei Prompts. Die Präfixbedingung ermöglicht
+die Fortsetzung mit unverändertem Texteingang und
+zeigt in dieser Stichprobe die wenigsten Wiederholungen.
+Die Wortformstatistik und Trefferzahl ergeben keinen
+klaren Vorteil gegenüber dem Kürzen.
+[Messwerte pro Prompt und Seed](text-pilot-gutenberg-space-continuations.tsv)

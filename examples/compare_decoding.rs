@@ -1,19 +1,20 @@
 use nerva_token::{
     DeclarativeReadout, MultiScaleReadout, SamplingOptions, SplitMix64, TokenResult, greedy,
-    load_declarative_model, load_exported_model, sample_with_options,
+    load_declarative_model, load_exported_model, sample_space_boundary, sample_with_options,
 };
 use std::collections::BTreeSet;
 
 enum Context {
     Mix(f32),
     Archived,
+    SpaceBoundary,
 }
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [path, prompts @ ..] = args.as_slice() else {
         return Err(
-            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout) [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
+            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --space-boundary) [--sample-seed=N]] PROMPT [PROMPT ...]".into(),
         );
     };
     let mut context = None;
@@ -28,6 +29,9 @@ fn main() -> TokenResult<()> {
             remaining = rest;
         } else if option == "--archived-readout" {
             context = Some(Context::Archived);
+            remaining = rest;
+        } else if option == "--space-boundary" {
+            context = Some(Context::SpaceBoundary);
             remaining = rest;
         }
     }
@@ -73,6 +77,23 @@ fn main() -> TokenResult<()> {
                         ("multiscale", memory),
                     ],
                 )
+            }
+            Context::SpaceBoundary => {
+                let (mut model, tokenizer) = load_exported_model(path)?;
+                for prompt in prompts {
+                    let mut rng = SplitMix64::new(seed);
+                    let text = sample_space_boundary(
+                        &mut model, &tokenizer, prompt, 65, None, base, &mut rng,
+                    )?;
+                    let characters: Vec<_> = text.chars().take(64).collect();
+                    report(
+                        prompt,
+                        "space-boundary",
+                        &characters,
+                        &characters.iter().collect::<String>(),
+                    );
+                }
+                return Ok(());
             }
             Context::Archived => {
                 let (model, tokenizer, readout) = load_declarative_model(path)?;

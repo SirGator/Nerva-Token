@@ -120,6 +120,13 @@ impl Tokenizer {
         self.symbols.get(token).copied()
     }
 
+    pub(crate) fn leading_symbol(&self, mut token: usize) -> Option<char> {
+        while let Some(index) = token.checked_sub(self.symbols.len()) {
+            token = self.merges.get(index)?.0;
+        }
+        self.symbol(token)
+    }
+
     /// Encodes text, rejecting characters outside the vocabulary.
     pub fn encode(&self, text: &str) -> TokenResult<Vec<usize>> {
         let mut tokens: Vec<usize> =

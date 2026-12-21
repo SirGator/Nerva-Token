@@ -172,6 +172,53 @@ pub fn sample(
     Ok(tokens)
 }
 
+/// Sample a text continuation while preserving one trailing ASCII space.
+/// When subword tokens beginning with a space exist, the first draw may
+/// consume the final prompt space as part of a longer token. Its remaining
+/// text is returned as the beginning of the continuation. The draw counts
+/// toward `count`. Other prompts use ordinary declarative sampling.
+pub fn sample_space_boundary(
+    model: &mut TokenModel,
+    tokenizer: &crate::Tokenizer,
+    prompt: &str,
+    count: usize,
+    readout: impl Into<crate::DeclarativeReadout>,
+    options: SamplingOptions,
+    rng: &mut crate::SplitMix64,
+) -> TokenResult<String> {
+    if tokenizer.vocab_size() != model.vocab_size() {
+        return Err("model and tokenizer vocabulary sizes differ".into());
+    }
+    let encoded = tokenizer.encode(prompt)?;
+    if count > 0
+        && let Some(prefix) = prompt.strip_suffix(' ')
+        && !prefix.is_empty()
+    {
+        let mask: Vec<_> = (0..tokenizer.vocab_size())
+            .map(|token| tokenizer.leading_symbol(token) == Some(' '))
+            .collect();
+        if mask.iter().filter(|&&allowed| allowed).count() > 1 {
+            let prefix = tokenizer.encode(prefix)?;
+            let sampled = model.sample_declarative_inner(
+                &prefix,
+                count,
+                readout.into(),
+                options,
+                rng,
+                Some(&mask),
+            )?;
+            let text = tokenizer.decode(&sampled[prefix.len()..])?;
+            return text
+                .strip_prefix(' ')
+                .map(str::to_owned)
+                .ok_or_else(|| "sampled token did not preserve the prompt space".into());
+        }
+    }
+
+    let sampled = model.sample_declarative(&encoded, count, readout, options, rng)?;
+    tokenizer.decode(&sampled[encoded.len()..])
+}
+
 /// Controls for sampling from a fixed autoregressive model.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SamplingOptions {
