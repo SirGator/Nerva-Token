@@ -30,10 +30,11 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 fn main() -> TokenResult<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--search") => return search(None),
-        Some("--associative") => return compare_associative(false),
+        Some("--associative") => return compare_associative(false, false),
+        Some("--projected-associative") => return compare_associative(false, true),
         Some("--associative-profile-cuda") => {
             #[cfg(feature = "cuda")]
-            return compare_associative(true);
+            return compare_associative(true, false);
             #[cfg(not(feature = "cuda"))]
             return Err("--associative-profile-cuda requires the cuda feature".into());
         }
@@ -151,7 +152,7 @@ fn score_with(
 #[derive(Clone)]
 enum CopyReadout {
     Diagonal(MultiScaleReadout),
-    Associative(AssociativeReadout),
+    Associative(AssociativeReadout, NonZeroUsize),
 }
 
 impl CopyReadout {
@@ -169,9 +170,9 @@ impl CopyReadout {
                     sequences, options, optimizer, budget, first,
                 )?;
             }
-            Self::Associative(options) => {
-                model.train_batch_with_associative_memory_on_suffix(
-                    sequences, options, optimizer, budget, first,
+            Self::Associative(options, block) => {
+                model.train_batch_with_projected_associative_memory_on_suffix(
+                    sequences, options, *block, optimizer, budget, first,
                 )?;
             }
         }
@@ -188,9 +189,8 @@ impl CopyReadout {
             Self::Diagonal(options) => {
                 model.evaluate_memory_suffix(sequence, options.clone(), first)
             }
-            Self::Associative(options) => {
-                model.evaluate_associative_memory_suffix(sequence, *options, first)
-            }
+            Self::Associative(options, block) => model
+                .evaluate_projected_associative_memory_suffix(sequence, *options, *block, first),
         }
     }
 
@@ -198,15 +198,25 @@ impl CopyReadout {
     fn session<'a>(&self, model: &'a mut TokenModel) -> TokenResult<TokenMemorySession<'a>> {
         match self {
             Self::Diagonal(options) => model.memory_session(options.clone()),
-            Self::Associative(options) => model.associative_memory_session(*options),
+            Self::Associative(options, block) => {
+                model.projected_associative_memory_session(*options, *block)
+            }
         }
     }
 
     fn resources(&self, width: usize) -> (usize, usize, Option<f32>) {
         match self {
             Self::Diagonal(options) if options.mix == 0.0 => (0, 0, None),
-            Self::Diagonal(options) => (1, width, Some(options.retentions[0])),
-            Self::Associative(options) => (1, width * width, Some(options.retention)),
+            Self::Diagonal(options) => (
+                options.retentions.len(),
+                width * options.retentions.len(),
+                Some(options.retentions[0]),
+            ),
+            Self::Associative(options, block) => (
+                1,
+                width * width.div_ceil(block.get()),
+                Some(options.retention),
+            ),
         }
     }
 }
@@ -218,23 +228,58 @@ fn associative_configs() -> [(&'static str, CopyReadout); 4] {
             retentions: vec![0.9],
         })
     };
-    let associative = |write_rule| {
-        CopyReadout::Associative(AssociativeReadout {
-            mix: 0.35,
-            retention: 0.9,
-            write_rule,
-        })
-    };
     [
         ("baseline", diagonal(0.0)),
         ("diagonal", diagonal(0.35)),
-        ("additive", associative(AssociativeWriteRule::Additive)),
-        ("delta", associative(AssociativeWriteRule::Delta)),
+        (
+            "additive",
+            associative_config(AssociativeWriteRule::Additive, 1),
+        ),
+        ("delta", associative_config(AssociativeWriteRule::Delta, 1)),
     ]
 }
 
-fn compare_associative(profile: bool) -> TokenResult<()> {
-    let configs = associative_configs();
+fn associative_config(write_rule: AssociativeWriteRule, block: usize) -> CopyReadout {
+    CopyReadout::Associative(
+        AssociativeReadout {
+            mix: 0.35,
+            retention: 0.9,
+            write_rule,
+        },
+        NonZeroUsize::new(block).expect("configured block width is nonzero"),
+    )
+}
+
+fn compare_associative(profile: bool, projected: bool) -> TokenResult<()> {
+    let mut configs = associative_configs().to_vec();
+    if projected {
+        configs.extend([
+            (
+                "additive-block-2",
+                associative_config(AssociativeWriteRule::Additive, 2),
+            ),
+            (
+                "additive-block-4",
+                associative_config(AssociativeWriteRule::Additive, 4),
+            ),
+            (
+                "additive-block-8",
+                associative_config(AssociativeWriteRule::Additive, 8),
+            ),
+            (
+                "delta-block-2",
+                associative_config(AssociativeWriteRule::Delta, 2),
+            ),
+            (
+                "delta-block-4",
+                associative_config(AssociativeWriteRule::Delta, 4),
+            ),
+            (
+                "delta-block-8",
+                associative_config(AssociativeWriteRule::Delta, 8),
+            ),
+        ]);
+    }
     if profile {
         println!(
             "delay,seed,variant,backend,train_cpu_ms,inference_tokens,inference_tokens_per_second,p50_token_ns,p95_token_ns,max_logit_delta"
@@ -745,12 +790,9 @@ mod tests {
         assert_eq!(baseline.resources(8), (0, 0, None));
         assert_eq!(diagonal.resources(8), (1, 8, Some(0.9)));
         for rule in [AssociativeWriteRule::Additive, AssociativeWriteRule::Delta] {
-            let readout = CopyReadout::Associative(AssociativeReadout {
-                retention: 0.9,
-                mix: 0.35,
-                write_rule: rule,
-            });
-            assert_eq!(readout.resources(8), (1, 64, Some(0.9)));
+            assert_eq!(associative_config(rule, 1).resources(8), (1, 64, Some(0.9)));
+            assert_eq!(associative_config(rule, 4).resources(8), (1, 16, Some(0.9)));
+            assert_eq!(associative_config(rule, 4).resources(7), (1, 14, Some(0.9)));
         }
     }
 
