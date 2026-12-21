@@ -1547,3 +1547,66 @@ beim Zeichenarchiv. Bei einer Anfrage pro Aufruf ist die
 CPU für beide Archive schneller. Die Ausgabe bezieht
 sich auf Greedy-Decoding und die gewählten Prosaprompts.
 [Messwerte](text-pilot-gutenberg-cuda-generation.tsv)
+
+## INT8-Exporte des kompakten Prosamodells
+
+Die drei kompakten Subword-Archive nach 4.096 Updates
+werden in drei Varianten exportiert. `quantize-synapses`
+quantisiert die Synapsenmagnituden. `quantize` quantisiert
+Embedding und Vokabularprojektion. Die kombinierte
+Variante wendet auf den zweiten Export anschließend
+`quantize-synapses` an. Trainierte Modelle werden beim
+Vergleich nicht weiter optimiert.
+
+```sh
+cargo run --release --locked --features checkpoint -- quantize-synapses MODEL SYNAPSE_EXPORT
+cargo run --release --locked --features checkpoint -- quantize MODEL HEAD_EXPORT
+cargo run --release --locked --features checkpoint -- quantize-synapses HEAD_EXPORT JOINT_EXPORT
+cargo run --release --locked --features checkpoint --example train_text -- \
+  --evaluate-characters EXPORT TEST...
+```
+
+Der Verlust wird auf den beiden vollständigen
+Prosaausschnitten verglichen. Für die Textprüfung werden
+die ersten 64 dekodierten Zeichen der Greedy-Fortsetzungen
+auf zehn festen Prosaprompts für jeden Seed paarweise
+mit dem FP32-Archiv verglichen. Die Messung erfasst
+exakte Gleichheit und gemeinsame Präfixlänge. Die
+Greedy-Laufzeit verwendet die 16 gepaarten
+Dokumentprompts des vorigen CUDA-Benchmarks auf Seed 17
+und den regulären gepackten Backend-Pfad.
+
+| Archivformat | Dateigröße in Bytes | Ersparnis | Nats pro Zeichen | Exakte 64-Zeichen-Präfixe gegenüber FP32 |
+| --- | ---: | ---: | ---: | ---: |
+| FP32 | 2.537.814 | — | 1,979851 | 30/30 |
+| INT8-Synapsen | 2.449.016 | 3,50 % | 1,980634 | 18/30 |
+| INT8-Embedding und -Readout | 2.195.877 | 13,47 % | 1,979868 | 28/30 |
+| Beide INT8-Wege | 2.107.079 | 16,97 % | 1,980650 | 18/30 |
+
+Die Dateigröße ist je Variante bei allen drei Seeds
+gleich. Die Verluste mitteln über drei Seeds und
+31.996 Testzeichen pro Seed. Die Dateigrößen schließen
+Graphstruktur, Vokabular und übrige Archivdaten ein.
+Der Verlust ändert sich in allen Varianten wenig. Die
+Greedy-Abweichungen beginnen bei Synapsen-INT8 im Mittel
+nach 47,3 gemeinsamen Zeichen, gegenüber 61,4 bei
+INT8-Embedding und -Readout. Die Textgleichheit ist ein
+Maß für Inferenzreproduktion. Sie bewertet keine
+semantische Qualität der Fortsetzung.
+
+| Archivformat | CPU Tokens/s bei Packbreite 16 | CUDA Tokens/s bei Packbreite 16 |
+| --- | ---: | ---: |
+| FP32 | 2.385 | 2.431 |
+| INT8-Synapsen | 1.924 | 1.962 |
+| INT8-Embedding und -Readout | 2.343 | 2.387 |
+| Beide INT8-Wege | 1.906 | 1.939 |
+
+CPU und CUDA erzeugen in jedem Archivformat identische
+Tokenfolgen über die drei geprüften Packbreiten. Bei
+Packbreite 16 liegt der Durchsatz des kombinierten
+Exports auf beiden Backends etwa 20 % unter dem FP32-Wert.
+Der Benchmark bewertet die vorhandene gepackte
+Implementierung auf diesem Host.
+[Archivgrößen und Verluste](text-pilot-gutenberg-quant-loss.tsv) ·
+[Greedy-Reproduktion](text-pilot-gutenberg-quant-greedy.tsv) ·
+[CPU- und CUDA-Zeiten](text-pilot-gutenberg-quant-speed.tsv)
