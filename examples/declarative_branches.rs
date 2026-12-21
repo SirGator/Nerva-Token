@@ -8,6 +8,15 @@ fn measure<T>(run: impl FnOnce() -> TokenResult<T>) -> TokenResult<(T, Duration)
 }
 
 fn main() -> TokenResult<()> {
+    let cuda = match std::env::args().nth(1).as_deref() {
+        None => false,
+        Some("--cuda") => true,
+        Some(_) => return Err("expected --cuda or no argument".into()),
+    };
+    #[cfg(not(feature = "cuda"))]
+    if cuda {
+        return Err("--cuda requires the cuda feature".into());
+    }
     const VOCAB: usize = 16;
     const SUFFIX: usize = 4;
     const GENERATED: usize = 8;
@@ -32,6 +41,10 @@ fn main() -> TokenResult<()> {
                 seed,
             )?
             .into_model();
+            #[cfg(feature = "cuda")]
+            if cuda {
+                model.use_cuda(0)?;
+            }
             let edges = model.execution().edges().len();
             for prefix_len in [4, 64] {
                 let prefix: Vec<_> = (0..prefix_len).map(|i| (i * 3 + 1) % VOCAB).collect();

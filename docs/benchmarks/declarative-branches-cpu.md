@@ -33,3 +33,30 @@ Bei 64 Präfix-Tokens und 16 Fortsetzungen sinkt die Zahl der
 Token-Übergänge von 1.216 auf 256. Bei vier Präfix-Tokens und derselben
 Verzweigung sinkt sie von 256 auf 196. Die Messung erfasst weder
 GPU-Ausführung noch Speicherverbrauch oder Modellqualität.
+
+## CUDA-Vergleich
+
+```sh
+cargo run --release --locked --features cuda --example declarative_branches -- --cuda > declarative-branches-cuda.csv
+```
+
+Der zweite Lauf verwendet dieselben Modellkonfigurationen, Prompts,
+Seeds und Messregeln auf einer GeForce RTX 3060 mit dem regulären
+CUDA-Backend. In allen 144 Messpaaren stimmen die erzeugten Tokens
+zwischen Einzelausführung und gemeinsamem Präfix auf der GPU überein.
+Die Device-Übereinstimmung der erzeugten Tokens wurde nicht ausgewertet.
+[CUDA-Rohdaten](declarative-branches-cuda.csv)
+
+| Neuronen | Präfix-Tokens | 1 Fortsetzung | 4 Fortsetzungen | 16 Fortsetzungen |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 4 | 0,98× | 1,23× | 1,28× |
+| 32 | 64 | 1,00× | 2,75× | 4,86× |
+| 256 | 4 | 1,00× | 1,25× | 1,33× |
+| 256 | 64 | 1,01× | 2,83× | 4,82× |
+
+Der Vergleich der Medianzeiten aus beiden Messläufen zeigt für den
+gemeinsamen Präfix in allen zwölf Konfigurationen niedrigere CPU-Zeiten.
+Bei 32 Neuronen lag das Verhältnis GPU zu CPU bei 8,7 bis 8,9. Bei 256
+Neuronen lag es bei 2,1 bis 2,2. Die Pfade führen die Fortsetzungen
+nacheinander aus. Der Messbereich belegt keinen Vorteil durch
+gleichzeitige GPU-Ausführung mehrerer Fortsetzungen.
