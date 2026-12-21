@@ -1797,12 +1797,10 @@ Gedächtnis blieb auf Buch 16 rund 0,00166 Nats
 pro Token hinter dem Ausgangscheckpoint. Der
 Ausgangscheckpoint erzielte wieder auf allen drei
 Dokumenten den niedrigsten Verlust. Die
-Verluste der zwei nachtrainierten Speicherarme
-lagen mit festem Backbone näher am
-Ausgangscheckpoint als die jeweiligen
-Nachtrainingsergebnisse mit gemeinsam
-trainiertem Backbone, soweit dieselbe Speicherart
-in beiden Proben enthalten war.
+Verluste beim Nachtraining des Mehrskalen-
+Gedächtnisses lagen mit festem Backbone näher
+am Ausgangscheckpoint als mit gemeinsam
+trainiertem Backbone.
 
 Die Grenzprobe ergab bei beiden Speicherarmen
 einen kleinen Verlustvorteil bei 256 gegenüber
@@ -1813,3 +1811,26 @@ pro Token. Die Auswertung mit abgeschaltetem
 Readout ergab ab 16 Tokens dieselben Verluste
 bis 2.048.
 [Verluste, Grenzwerte und Modellprüfsummen](text-pilot-gutenberg-expanded-small-frozen-readouts-8320.tsv)
+
+## Vergleichbare Inferenzmessung auf den drei Exporten
+
+`--profile-cuda-generate MODEL TEST --sliding-prompts`
+wählt aus den überlappenden 12-Token-Fenstern
+16 verschiedene Prompts mit demselben ersten
+Token. Die Protokollausgabe enthält für jeden
+Prompt sowohl seine Token-IDs als auch den
+decodierten Text. So lässt sich zwischen
+verschiedenen Modellarchiven prüfen, dass
+dieselben Eingaben verwendet wurden.
+
+Die Messung verwendet die Exporte aus Small bei
+Update 4.096, Medium bei Update 512 und Large
+bei Update 1.024. Sie misst mit einer, vier
+und 16 Spuren jeweils 512 neu erzeugte
+Greedy-Tokens auf CPU und CUDA. Die fünf
+Messläufe je Konfiguration vergleichen die
+Tokenfolgen mit einer seriellen CPU-Referenz.
+Während des Profilprozesses erfasst die
+Messung dessen GPU-Speicherbelegung einmal
+pro Sekunde. Der größte erfasste Wert ist
+eine Stichprobe der Prozessbelegung.

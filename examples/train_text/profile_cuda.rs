@@ -87,15 +87,20 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     const PROMPT_TOKENS: usize = 12;
     const NEW_TOKENS: usize = 32;
 
-    let (path, document, expanded) = match args {
-        [path, document] => (path, document, false),
-        [path, document, flag] if flag == "--expanded-synapses" => (path, document, true),
-        _ => {
-            return Err(
-                "usage: train_text --profile-cuda-generate MODEL TEST [--expanded-synapses]".into(),
-            );
-        }
+    let [path, document, flags @ ..] = args else {
+        return Err(
+            "usage: train_text --profile-cuda-generate MODEL TEST [--expanded-synapses] [--sliding-prompts]".into(),
+        );
     };
+    let mut expanded = false;
+    let mut sliding = false;
+    for flag in flags {
+        match flag.as_str() {
+            "--expanded-synapses" => expanded = true,
+            "--sliding-prompts" => sliding = true,
+            _ => return Err(format!("unknown generation profile option {flag}").into()),
+        }
+    }
     let load = |path: &str| {
         if expanded {
             load_exported_model_with_expanded_synapses(path)
@@ -110,7 +115,8 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     let text = normalize(&fs::read_to_string(document)?);
     let tokens = tokenizer.encode(&text)?;
     let mut groups = BTreeMap::<usize, Vec<Vec<usize>>>::new();
-    for prompt in tokens.as_chunks::<PROMPT_TOKENS>().0 {
+    let stride = if sliding { 1 } else { PROMPT_TOKENS };
+    for prompt in tokens.windows(PROMPT_TOKENS).step_by(stride) {
         let group = groups.entry(prompt[0]).or_default();
         if group.len() < REQUESTS && !group.iter().any(|suffix| suffix == &prompt[1..]) {
             group.push(prompt[1..].to_vec());
@@ -121,6 +127,10 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
         .find(|(_, suffixes)| suffixes.len() == REQUESTS)
         .ok_or("document needs 16 distinct prompts sharing their first token")?;
     let prefix = [first];
+    for suffix in &suffixes {
+        let prompt: Vec<_> = prefix.iter().chain(suffix).copied().collect();
+        eprintln!("profile_prompt={prompt:?} text={:?}", tokenizer.decode(&prompt)?);
+    }
     let expected_length = PROMPT_TOKENS + NEW_TOKENS;
     let run = |model: &mut TokenModel, lanes: usize| -> TokenResult<Vec<Vec<usize>>> {
         let mut results = Vec::with_capacity(suffixes.len());
