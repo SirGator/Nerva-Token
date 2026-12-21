@@ -1,0 +1,7 @@
+variant,parameters,context_bytes,validation_loss,validation_accuracy,pareto,test_loss,test_accuracy
+baseline,202,0,1.139102,0.225000,true,1.129201,0.256667
+short,203,32,1.139988,0.233333,false,,
+long,203,32,1.137674,0.241667,true,1.128994,0.256667
+dual,204,64,1.138053,0.237500,false,,
+dual-low-mix,204,64,1.138523,0.233333,false,,
+dual-high-mix,204,64,1.130804,0.237500,true,1.125854,0.280000
