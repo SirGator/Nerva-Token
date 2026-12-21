@@ -1113,3 +1113,38 @@ dass der geringere Testverlust noch keine
 zuverlässige freie Generierung belegt.
 
 [Fortsetzungen für Seed 37 und 91](text-pilot-gutenberg-expanded-small-replication-generation.tsv)
+
+## Medium nach 512 Updates auf dem erweiterten Korpus
+
+Der CUDA-Lauf mit Seed 17 und 5.001.712
+trainierbaren Koeffizienten erreichte 262.144
+Trainingsübergänge und bestand die Prüfung des
+neu geladenen Exports. Der Korpuswechsel
+erhielt den bereits trainierten Tokenizer,
+die Testdokumente, die Trainingsbudgetierung
+und die NERVA-Lernraten.
+
+| Korpus und Modell | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: |
+| Neun Bücher, NERVA Medium | 6,653695 | 6,638318 |
+| 26 Bücher, NERVA Medium | 6,551871 | 6,524676 |
+| 26 Bücher, Transformer mit Lernrate 0,003 | 8,681957 | 8,064085 |
+| 26 Bücher, Bigramm | 6,021248 | 6,101106 |
+
+Der erweiterte Korpus senkt in diesem Seed den
+Medium-Testverlust. Die Referenz mit Lernrate
+0,003 bleibt deutlich dahinter. Ihre
+Validierungsvorschau liegt nach dem Training bei
+8,165774, vor dem Training bei 8,361244. Eine
+zweite Referenz mit 0,0003 wurde bei unverändertem
+Seed und Budget gestartet, um die konkurrierende
+Architektur mit kalibrierter Lernrate zu vergleichen.
+
+Bei 72 Fortsetzungen blieb die Zahl exakter
+Erstworttreffer bei null. Die wiederholten
+Zeichen-Vierergruppen stiegen gegenüber dem
+kleineren Korpus von 65 auf 84. Der niedrigere
+Testverlust belegt damit noch keine Verbesserung
+der freien Generierung.
+
+[Generierte Fortsetzungen von Medium auf dem erweiterten Korpus](text-pilot-gutenberg-expanded-medium-update-512-generation.tsv)
