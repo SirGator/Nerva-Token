@@ -1,6 +1,6 @@
 use super::{full_evaluation_windows, normalize};
 use nerva_token::{TokenModel, TokenResult, load_exported_model};
-use std::{fs, time::Instant};
+use std::{collections::BTreeMap, fs, time::Instant};
 
 const WINDOW_COUNT: usize = 64;
 const TRIALS: usize = 5;
@@ -73,6 +73,105 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
                 timings[TRIALS - 1] * 1_000.0,
                 loss_deltas[index],
                 correct_deltas[index]
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Profile generation from distinct document prompts that share their first token.
+pub(super) fn generate(args: &[String]) -> TokenResult<()> {
+    const REQUESTS: usize = 16;
+    const PROMPT_TOKENS: usize = 12;
+    const NEW_TOKENS: usize = 32;
+
+    let [path, document] = args else {
+        return Err("usage: train_text --profile-cuda-generate MODEL TEST".into());
+    };
+    let (mut cpu, tokenizer) = load_exported_model(path)?;
+    let (mut gpu, _) = load_exported_model(path)?;
+    gpu.use_cuda(0)?;
+    let text = normalize(&fs::read_to_string(document)?);
+    let tokens = tokenizer.encode(&text)?;
+    let mut groups = BTreeMap::<usize, Vec<Vec<usize>>>::new();
+    for prompt in tokens.as_chunks::<PROMPT_TOKENS>().0 {
+        let group = groups.entry(prompt[0]).or_default();
+        if group.len() < REQUESTS && !group.iter().any(|suffix| suffix == &prompt[1..]) {
+            group.push(prompt[1..].to_vec());
+        }
+    }
+    let (first, suffixes) = groups
+        .into_iter()
+        .find(|(_, suffixes)| suffixes.len() == REQUESTS)
+        .ok_or("document needs 16 distinct prompts sharing their first token")?;
+    let prefix = [first];
+    let expected_length = PROMPT_TOKENS + NEW_TOKENS;
+    let run = |model: &mut TokenModel, lanes: usize| -> TokenResult<Vec<Vec<usize>>> {
+        let mut results = Vec::with_capacity(suffixes.len());
+        for batch in suffixes.chunks(lanes) {
+            results.extend(
+                model.greedy_declarative_branches_packed(&prefix, batch, NEW_TOKENS, None)?,
+            );
+        }
+        if results.len() != suffixes.len()
+            || results.iter().zip(&suffixes).any(|(result, suffix)| {
+                result.len() != expected_length
+                    || result[0] != first
+                    || result[1..PROMPT_TOKENS] != *suffix
+            })
+        {
+            return Err("generation did not return every prompt and its full continuation".into());
+        }
+        Ok(results)
+    };
+    let mut backends = [("cpu", &mut cpu), ("cuda", &mut gpu)];
+    let reference = run(backends[0].1, 1)?;
+    let generated = REQUESTS * NEW_TOKENS;
+    println!(
+        "lanes\tbackend\trequests\tprompt_tokens\tgenerated_tokens\tmedian_ms\ttokens_per_second\tmin_ms\tmax_ms\tmax_different_tokens\tmax_different_requests"
+    );
+    for lanes in [1, 4, REQUESTS] {
+        let mut times = [[0.0; 2]; TRIALS];
+        let mut token_deltas = [0; 2];
+        let mut request_deltas = [0; 2];
+        for (_, model) in &mut backends {
+            run(model, lanes)?;
+        }
+        for (trial, elapsed) in times.iter_mut().enumerate() {
+            for offset in 0..backends.len() {
+                let index = (trial + offset) % backends.len();
+                let start = Instant::now();
+                let actual = run(backends[index].1, lanes)?;
+                elapsed[index] = start.elapsed().as_secs_f64();
+                request_deltas[index] = request_deltas[index].max(
+                    actual
+                        .iter()
+                        .zip(&reference)
+                        .filter(|(left, right)| left != right)
+                        .count(),
+                );
+                token_deltas[index] = token_deltas[index].max(
+                    actual
+                        .iter()
+                        .flatten()
+                        .zip(reference.iter().flatten())
+                        .filter(|(left, right)| left != right)
+                        .count(),
+                );
+            }
+        }
+        for (index, (backend, _)) in backends.iter().enumerate() {
+            let mut timings = times.map(|trial| trial[index]);
+            timings.sort_by(f64::total_cmp);
+            let elapsed = timings[TRIALS / 2];
+            println!(
+                "{lanes}\t{backend}\t{REQUESTS}\t{PROMPT_TOKENS}\t{generated}\t{:.3}\t{:.2}\t{:.3}\t{:.3}\t{}\t{}",
+                elapsed * 1_000.0,
+                generated as f64 / elapsed,
+                timings[0] * 1_000.0,
+                timings[TRIALS - 1] * 1_000.0,
+                token_deltas[index],
+                request_deltas[index]
             );
         }
     }

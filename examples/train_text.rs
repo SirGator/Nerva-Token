@@ -287,10 +287,14 @@ fn probe_memory(args: &[String]) -> TokenResult<()> {
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let Some((command, parameters)) = args.split_first()
-        && command == "--profile-cuda"
+        && matches!(command.as_str(), "--profile-cuda" | "--profile-cuda-generate")
     {
         #[cfg(feature = "cuda")]
-        return profile_cuda::run(parameters);
+        return if command == "--profile-cuda-generate" {
+            profile_cuda::generate(parameters)
+        } else {
+            profile_cuda::run(parameters)
+        };
         #[cfg(not(feature = "cuda"))]
         {
             let _ = parameters;

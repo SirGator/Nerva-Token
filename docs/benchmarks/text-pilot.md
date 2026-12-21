@@ -1504,3 +1504,46 @@ dem Median der fünf Zeitmessungen. Die Werte stammen aus
 seriell ausgeführten Messreihen auf dem genannten Host
 mit Rust 1.100.1 und CUDA 13.5.
 [Messwerte](text-pilot-gutenberg-cuda.tsv)
+
+### Freie Greedy-Generierung auf CPU und CUDA
+
+`--profile-cuda-generate MODEL TEST` verwendet dieselben
+Archive und den Host aus der CUDA-Auswertung. Der
+Testausschnitt wird in nicht überlappende 12-Token-Prompts
+zerlegt. Für jedes Archiv werden die ersten 16
+verschiedenen Prompts mit demselben ersten Token ausgewählt.
+Wenn mehrere Anfangstokens diese Bedingung erfüllen,
+entscheidet die niedrigste Token-ID. Jeder Aufruf teilt
+das erste Token seiner Prompts und erzeugt danach
+unabhängige Fortsetzungen mit 32 neuen Tokens je Prompt.
+
+Die Bewertung zählt nur die 512 neu erzeugten Tokens
+für den Durchsatz. Die Zeit umfasst auch die Verarbeitung
+der Prompts und die Sessions. CPU und CUDA werden bei
+Packbreite 1, 4 und 16 nach einem Aufwärmlauf je fünfmal
+in wechselnder Reihenfolge gemessen. Die Ausgabe aller
+Fortsetzungen wird mit der CPU-Referenz bei Packbreite
+eins verglichen. Die Testprompts des Zeichen- und
+Subword-Archivs unterscheiden sich durch die Tokenisierung.
+
+```sh
+cargo run --release --locked --features checkpoint,cuda --example train_text -- \
+  --profile-cuda-generate MODEL TEST
+```
+
+| Archiv | Packbreite | CPU Tokens/s | CUDA Tokens/s |
+| --- | ---: | ---: | ---: |
+| Subword | 1 | 2.323 | 2.125 |
+| Subword | 4 | 2.379 | 2.363 |
+| Subword | 16 | 2.397 | 2.447 |
+| Zeichen | 1 | 1.050 | 1.003 |
+| Zeichen | 4 | 1.075 | 1.077 |
+| Zeichen | 16 | 1.081 | 1.088 |
+
+Die CPU- und CUDA-Fortsetzungen sind für alle Packbreiten
+tokenidentisch. Bei Packbreite 16 liegt der CUDA-Median
+rund 2,1 % über der CPU beim Subword-Archiv und 0,7 %
+beim Zeichenarchiv. Bei einer Anfrage pro Aufruf ist die
+CPU für beide Archive schneller. Die Ausgabe bezieht
+sich auf Greedy-Decoding und die gewählten Prosaprompts.
+[Messwerte](text-pilot-gutenberg-cuda-generation.tsv)
