@@ -128,7 +128,8 @@ impl TokenModel {
     }
 
     /// Starts a fresh causal session with a discarded softmax mass budget.
-    /// Attention uses the host KV window even when the backbone uses CUDA.
+    /// CUDA can keep bounded windows on the device. Larger windows
+    /// use the host KV cache.
     pub fn mass_attention_session(
         &mut self,
         options: AttentionReadout,
@@ -157,7 +158,9 @@ impl TokenModel {
                 AttentionSelection::Count(keys) => {
                     keys.get() <= nerva::compute::cuda::CudaAttentionWindow::MAX_TOP_K
                 }
-                AttentionSelection::Mass(_) => false,
+                AttentionSelection::Mass(_) => {
+                    options.window.get() <= nerva::compute::cuda::CudaAttentionWindow::MAX_MASS_WINDOW
+                }
             }
         {
             self.cuda_backend()
@@ -251,7 +254,8 @@ impl TokenAttentionSession<'_> {
                 .as_mut()
                 .map(|device| match self.selection {
                     AttentionSelection::Count(keys) => device.attend_top_k(query, keys),
-                    _ => device.attend(query),
+                    AttentionSelection::Mass(budget) => device.attend_with_mass_budget(query, budget),
+                    AttentionSelection::Dense => device.attend(query),
                 })
                 .transpose()?;
             #[cfg(not(feature = "cuda"))]

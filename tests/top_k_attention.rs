@@ -164,18 +164,26 @@ fn cuda_backbone_matches_cpu_with_count_and_mass_selection() -> TokenResult<()> 
         }
     }
     let budget = nerva_token::DiscardedMassBudget::new(0.35).unwrap();
-    let mut host = cpu.mass_attention_session(options, budget)?;
-    let mut hybrid = cuda.mass_attention_session(options, budget)?;
-    for token in [1, 2, 3, 5, 6, 0, 1, 7] {
-        let expected = host.forward(token)?;
-        let observed = hybrid.forward(token)?;
-        for (lhs, rhs) in expected.logits.iter().zip(&observed.logits) {
-            assert!(
-                (lhs - rhs).abs() < 1e-5,
-                "mass budget CPU {lhs}, CUDA {rhs}"
-            );
+    for options in [
+        options,
+        AttentionReadout {
+            window: NonZeroUsize::new(513).unwrap(),
+            ..options
+        },
+    ] {
+        let mut host = cpu.mass_attention_session(options, budget)?;
+        let mut hybrid = cuda.mass_attention_session(options, budget)?;
+        for token in [1, 2, 3, 5, 6, 0, 1, 7] {
+            let expected = host.forward(token)?;
+            let observed = hybrid.forward(token)?;
+            for (lhs, rhs) in expected.logits.iter().zip(&observed.logits) {
+                assert!(
+                    (lhs - rhs).abs() < 1e-5,
+                    "mass budget CPU {lhs}, CUDA {rhs}"
+                );
+            }
+            assert_eq!(host.cached_tokens(), hybrid.cached_tokens());
         }
-        assert_eq!(host.cached_tokens(), hybrid.cached_tokens());
     }
     Ok(())
 }
