@@ -1651,3 +1651,90 @@ auf CUDA um 24,0 %. Die Amplitudentabelle wächst von
 36.568 auf 125.376 Bytes. Das INT8-Archiv auf der
 Festplatte bleibt bei 2.107.079 Bytes.
 [Durchsatz, Speicher und Tokenabgleich](text-pilot-gutenberg-quant-runtime.tsv)
+
+## Kompaktes Subword-Modell nach 8.192 Updates
+
+Der kompakte Prosapilot wird für die Seeds 17, 37 und 91
+aus den 4.096-Update-Checkpoints fortgesetzt. Jede Fortsetzung
+verwendet 4.096 weitere Updates mit je 96 Zielvorhersagen und
+einem Kontextfenster von 24 Tokens. Die Transformer-Referenz
+wird aus ihrer Initialisierung über die ganze Folge von 8.192
+Updates auf denselben Fenstern trainiert. Beide Modelle
+verwenden dieselben drei Trainingsbücher, das getrennte
+Validierungsbuch und die zwei unveränderten Testausschnitte.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  target/release/examples/train_text "$CORPUS/pg11.txt" "$CORPUS/pg514.txt" "$CORPUS/pg55.txt" \
+    "$CORPUS/bpe128-matched-8192-$seed" 8192 \
+    "--resume-from=$CORPUS/bpe128-matched-4096-$seed/training.nt" \
+    --transformer "--seed=$seed" --backbone-lr=0.001 --bpe-merges=128 --neurons=1306 \
+    "--train-extra=$CORPUS/pg12.txt" "--train-extra=$CORPUS/pg76.txt" \
+    "--test-extra=$CORPUS/pg16.txt" > "$CORPUS/bpe128-matched-8192-$seed.log"
+done
+python3 docs/benchmarks/tools/prose_update_budget.py \
+  "$CORPUS" target/release/examples/compare_decoding docs/benchmarks
+```
+
+Der Bericht prüft die Korpusprüfsummen, die Validierung
+nach dem Wiederanlauf und die Zahl ausgewerteter
+Zielvorhersagen. Der Zeichentest umfasst 31.996 Zielzeichen
+je Seed. Die Stichprobe für freie Generierung wiederholt
+die zehn bisherigen 24-Zeichen-Prompts mit drei Modellseeds
+und drei Sampling-Seeds bei Temperatur 0,8. Die Wortprüfung
+verwendet zusätzlich die 24 separaten 48-Zeichen-Prompts
+mit abschließendem Leerzeichen. Beide Budgets werden mit
+demselben Decoder erneut ausgewertet. Die Laufzeitdaten
+enthalten bei NERVA jeweils das fortgesetzte Segment und
+beim Transformer den gesamten Lauf bis zum jeweiligen
+Updatebudget. Die realen Läufe je Budget liefen parallel.
+
+Die freien Fortsetzungen wurden an bereits verwendeten,
+zurückgehaltenen Prompts gemessen. Die Wortformstatistik
+erfasst keine Kohärenz. Auch eine plausible Fortsetzung
+kann bei der exakten Wortprüfung als Abweichung zählen.
+Die Parameterzahl und die Zahl der vorhergesagten
+Trainingstokens sind vergleichbar. Die Rechenzeit wurde
+gemessen und war keine feste Budgetgrenze.
+
+| Updates | NERVA-Test | Transformer-Test | Bigramm-Test | NERVA-Validierung | Transformer-Validierung |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4.096 | 1,9799 | 1,9984 | 1,8981 | 3,8425 | 3,8006 |
+| 8.192 | 1,9589 | 1,9819 | 1,8981 | 3,7977 | 3,8070 |
+
+Der Testverlust ist in Nats pro Zeichen angegeben, der
+Validierungsverlust in Nats pro Token. Die Tabelle
+mittelt pro Budget über drei Seeds. NERVA verbessert den
+Testverlust bei allen drei Seeds. Der Transformer
+verbessert seinen Testverlust ebenfalls. Das Bigramm
+erreicht weiterhin den niedrigsten Testverlust. Der
+niedrigste mittlere NERVA-Validierungswert im neuen
+Segment liegt bei 6.656 Updates (3,7245). Dieser
+Zwischenstand wurde nur auf der Validierung ausgewertet.
+
+NERVA hat 145.969 Koeffizienten, der Transformer
+146.095. Das zusätzliche NERVA-Training von 4.096 bis
+8.192 Updates beansprucht im Mittel 198,5 Sekunden
+gemessene Trainingszeit. Die komplette
+Transformer-Referenz bis 8.192 benötigt 96,3 Sekunden.
+Damit gilt der Vergleich bei gleicher Update- und
+Vorhersagezahl. Die Modellpfade haben unterschiedliche
+Rechenkosten.
+
+| Updates | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen | Exakte erste Buchwörter |
+| ---: | ---: | ---: | ---: |
+| 4.096 | 660/1.093 | 120/5.490 | 0/216 |
+| 8.192 | 699/1.072 | 151/5.490 | 0/216 |
+
+Die Fortsetzungen enthalten häufiger verschiedene
+bekannte Wortformen und zugleich mehr wiederholte
+Zeichenfolgen. Die Stichprobe liefert weiterhin
+keinen Nachweis für zuverlässige freie Fortsetzungen.
+
+[Testverluste](text-pilot-gutenberg-8192-loss.tsv) ·
+[Validierungsverlauf](text-pilot-gutenberg-8192-trajectory.tsv) ·
+[Validierungswerte und Trainingszeiten](text-pilot-gutenberg-8192-validation.tsv) ·
+[Freie Fortsetzungen](text-pilot-gutenberg-8192-generation.tsv) ·
+[Erstwortprüfung](text-pilot-gutenberg-8192-next-word.tsv) ·
+[Prüfsummen der Logs und Modellarchive](text-pilot-gutenberg-8192-artifacts.tsv)
