@@ -134,7 +134,39 @@ impl Transformer {
         ))
     }
 
+    /// Generate within a capped rolling context using the same causal
+    /// forward path as training. Ties use the smaller token id.
+    #[allow(dead_code, reason = "decoding is used by the text pilot, not every benchmark")]
+    pub fn greedy(&self, prompt: &[usize], count: usize, context: usize) -> TokenResult<Vec<usize>> {
+        if context == 0 || prompt.is_empty() || prompt.iter().any(|&token| token >= self.vocabulary) {
+            return Err("greedy decoding requires a nonempty in-vocabulary prompt and context".into());
+        }
+        let mut output = prompt.to_vec();
+        let mut logits = Vec::new();
+        for _ in 0..count {
+            let mut input = output[output.len().saturating_sub(context)..].to_vec();
+            // The final placeholder supplies an unused target for the final logit row.
+            input.push(0);
+            self.sequence_impl(&input, None, 0, Some(&mut logits))?;
+            let next = (0..logits.len())
+                .max_by(|&a, &b| logits[a].total_cmp(&logits[b]).then_with(|| b.cmp(&a)))
+                .ok_or("missing transformer logits")?;
+            output.push(next);
+        }
+        Ok(output)
+    }
+
     fn sequence(&self, tokens: &[usize], gradient: Option<&mut [f32]>, tail_start: usize) -> TokenResult<(f64, f64)> {
+        self.sequence_impl(tokens, gradient, tail_start, None)
+    }
+
+    fn sequence_impl(
+        &self,
+        tokens: &[usize],
+        gradient: Option<&mut [f32]>,
+        tail_start: usize,
+        mut last_logits: Option<&mut Vec<f32>>,
+    ) -> TokenResult<(f64, f64)> {
         let d = self.width;
         let feed_forward = self.feed_forward;
         let w = self.weights.values();
@@ -175,6 +207,10 @@ impl Transformer {
             .enumerate()
         {
             add(row, &w[l.bias.clone()]);
+            if position + 2 == tokens.len() && let Some(last) = last_logits.as_deref_mut() {
+                last.clear();
+                last.extend_from_slice(row);
+            }
             let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
             let logit = row[target];
             for v in row.iter_mut() {
@@ -338,6 +374,19 @@ fn add(values: &mut [f32], delta: &[f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transformer_greedy_respects_rolling_context() -> TokenResult<()> {
+        let model = Transformer::new(4, 8, 4, 7)?;
+        let prompt = [0, 1, 2];
+        let generated = model.greedy(&prompt, 5, 2)?;
+        assert_eq!(&generated[..prompt.len()], &prompt);
+        assert_eq!(generated.len(), 8);
+        assert_eq!(&generated[3..], &model.greedy(&prompt[1..], 5, 2)?[2..]);
+        assert!(model.greedy(&[4], 1, 2).is_err());
+        assert!(model.greedy(&prompt, 1, 0).is_err());
+        Ok(())
+    }
 
     #[test]
     fn transformer_gradient_matches_finite_differences() -> TokenResult<()> {

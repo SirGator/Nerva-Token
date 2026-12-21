@@ -81,3 +81,40 @@ Die Zahlen gelten für diese Implementierungen, das gewählte
 Trainingsbudget und die drei fachlich verwandten Dokumente.
 Freie Textqualität wurde zwischen den Modellen nicht bewertet.
 [Einzelmessungen](text-pilot-paired.csv)
+
+## Längerer gepaarter Lauf und freie Fortsetzungen
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  ../NERVA/docs/spatial-tissue.md ../NERVA/docs/tissue-stability.md \
+  ../NERVA/docs/development-field.md ./text-long-pair-17 1024 \
+  --transformer --seed=17
+```
+
+Der Lauf verlängert das gepaarte Training mit Seed 17 auf 1.024
+Updates und 98.304 Vorhersagen je Modell. Alle 256 Updates wird
+das Validierungsfenster ausgewertet. Das Testdokument wird erst
+nach dem letzten Update ausgewertet. Für die freien Beispieltexte
+verwenden beide Modelle dieselben beiden zurückgehaltenen Prompts
+und Greedy-Decoding. Der Transformer verwendet dabei ein rollendes
+Fenster von 24 Zeichen. NERVA führt seinen rekurrenten Zustand
+weiter. Die Beispiele messen keine allgemeine Textqualität.
+
+| Updates | NERVA-Validierung | Transformer-Validierung |
+| ---: | ---: | ---: |
+| 256 | 2,8760 | 2,6550 |
+| 512 | 2,7225 | 2,6572 |
+| 768 | 2,6171 | 2,6503 |
+| 1.024 | 2,4759 | 2,5779 |
+
+Nach 1.024 Updates liegt NERVA auf der Validierung vorn. Auf dem
+separaten Testdokument liegt der Transformer mit 2,6506 weiterhin
+vor NERVA mit 2,7480. Die Bigramm-Referenz erreicht 2,5552.
+Der CPU-Aufwand der Updates beträgt 92,434 s für NERVA und
+10,436 s für den Transformer. Der Vergleich nutzt einen Seed.
+
+Beim Prompt `local resour` beginnt NERVA mit `e the the the`
+und der Transformer mit `e t t t`. Der zweite Prompt löst
+dieselben Wiederholungsmuster aus. Beide Modelle scheitern in
+diesen freien Greedy-Proben an zusammenhängendem Text.
+[Messwerte](text-pilot-long-pair.csv)

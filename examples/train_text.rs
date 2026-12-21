@@ -173,6 +173,15 @@ fn main() -> TokenResult<()> {
             transformer.train(&batch)?;
             transformer_time += start.elapsed();
         }
+        if update % 256 == 0
+            && let Some(transformer) = &reference
+        {
+            println!(
+                "validation_update={update} nerva={:.6} transformer={:.6}",
+                evaluation(&mut model, &validation_tokens)?,
+                transformer.evaluate(&validation_windows)?.0
+            );
+        }
         if update == 1 || update % 8 == 0 || update == updates.get() {
             println!("update={update} train_loss={:.6}", report.loss);
         }
@@ -219,6 +228,16 @@ fn main() -> TokenResult<()> {
         else {
             continue;
         };
+        if let Some(transformer) = &reference {
+            let nerva = inference.greedy_declarative(prompt_tokens, 64, None)?;
+            let baseline = transformer.greedy(prompt_tokens, 64, CONTEXT)?;
+            println!(
+                "greedy_prompt={:?} nerva={:?} transformer={:?}",
+                vocabulary.decode(prompt_tokens)?,
+                vocabulary.decode(&nerva[prompt_tokens.len()..])?,
+                vocabulary.decode(&baseline[prompt_tokens.len()..])?
+            );
+        }
         let generated = sample(&mut inference, prompt_tokens, 64, 0.8)?;
         println!(
             "prompt={:?} continuation={:?}",
