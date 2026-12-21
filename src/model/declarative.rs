@@ -67,6 +67,14 @@ pub enum DeclarativeReadout {
         when_high: Box<DeclarativeReadout>,
         when_low: Box<DeclarativeReadout>,
     },
+    /// Blend both branch outputs with sigmoid((RMS - center) / width).
+    /// Both branch states advance at every token.
+    SoftGate {
+        rms_center: f32,
+        rms_width: f32,
+        when_high: Box<DeclarativeReadout>,
+        when_low: Box<DeclarativeReadout>,
+    },
 }
 
 impl From<Option<MultiScaleReadout>> for DeclarativeReadout {
@@ -355,24 +363,59 @@ impl ContextBuilder<'_, '_> {
 
                 let predicate = format!("context/{stage}/rms");
                 let limit = f64::from(min_rms).powi(2);
-                self.registry.register_predicate(
-                    predicate.clone(),
-                    move |features: &Vec<f32>| {
-                        let mean_square = features
-                            .iter()
-                            .map(|&value| f64::from(value).powi(2))
-                            .sum::<f64>()
-                            / features.len() as f64;
-                        if !mean_square.is_finite() {
-                            return Err("conditional routing needs nonempty finite features".into());
-                        }
-                        Ok(mean_square >= limit)
-                    },
-                )?;
+                self.registry
+                    .register_predicate(predicate.clone(), move |features: &Vec<f32>| {
+                        Ok(feature_mean_square(features)? >= limit)
+                    })?;
                 chain.push(PlanSpec::Branch {
                     predicate,
                     when_true: Box::new(high),
                     when_false: Box::new(low),
+                });
+            }
+            DeclarativeReadout::SoftGate {
+                rms_center,
+                rms_width,
+                when_high,
+                when_low,
+            } => {
+                if !rms_center.is_finite() || rms_center < 0.0 {
+                    return Err("soft gate RMS center must be finite and non-negative".into());
+                }
+                if !rms_width.is_finite() || rms_width <= 0.0 {
+                    return Err("soft gate RMS width must be finite and positive".into());
+                }
+                // The inner fork saves the pair of branch outputs. The outer
+                // fork supplies the original features to compute the gate.
+                self.charge(2, 3)?;
+                let low = self.branch(*when_low, depth + 1)?;
+                let high = self.branch(*when_high, depth + 1)?;
+                let pair = format!("context/{stage}/gate_pair");
+                self.registry
+                    .register_join(pair.clone(), |low: &Vec<f32>, high: &Vec<f32>| {
+                        Ok((low.clone(), high.clone()))
+                    })?;
+                let blend = format!("context/{stage}/gate_blend");
+                self.registry.register_join(
+                    blend.clone(),
+                    move |features: &Vec<f32>, (low, high): &(Vec<f32>, Vec<f32>)| {
+                        let rms = feature_mean_square(features)?.sqrt();
+                        let score = (rms - f64::from(rms_center)) / f64::from(rms_width);
+                        let weight = (1.0 / (1.0 + (-score).exp())) as f32;
+                        let mut output = low.clone();
+                        mix_associative_features(&mut output, high, weight);
+                        Ok(output)
+                    },
+                )?;
+                chain.push(PlanSpec::Parallel {
+                    branches: vec![
+                        PlanSpec::Sequence(vec![]),
+                        PlanSpec::Parallel {
+                            branches: vec![low, high],
+                            join: pair,
+                        },
+                    ],
+                    join: blend,
                 });
             }
             leaf => {
@@ -396,6 +439,18 @@ impl ContextBuilder<'_, '_> {
     }
 }
 
+fn feature_mean_square(features: &[f32]) -> TokenResult<f64> {
+    let mean_square = features
+        .iter()
+        .map(|&value| f64::from(value).powi(2))
+        .sum::<f64>()
+        / features.len() as f64;
+    if !mean_square.is_finite() {
+        return Err("RMS routing needs nonempty finite features".into());
+    }
+    Ok(mean_square)
+}
+
 fn append_context<'a>(
     readout: DeclarativeReadout,
     model: &SequenceModel<'a>,
@@ -413,7 +468,8 @@ fn append_context<'a>(
         DeclarativeReadout::Backbone => return Ok(None),
         DeclarativeReadout::Cascade(_)
         | DeclarativeReadout::Parallel { .. }
-        | DeclarativeReadout::Conditional { .. } => {
+        | DeclarativeReadout::Conditional { .. }
+        | DeclarativeReadout::SoftGate { .. } => {
             unreachable!("compound contexts are expanded before leaf registration")
         }
         DeclarativeReadout::MultiScale(options) => {
@@ -584,6 +640,66 @@ mod tests {
             .run(vec![2.0; model.width])
             .map_err(|error| error.to_string())?;
         assert_eq!(next.as_slice(), vec![1.75; model.width]);
+        Ok(())
+    }
+
+    #[test]
+    fn soft_gate_blends_both_updated_memory_branches() -> TokenResult<()> {
+        let mut token = TokenModel::new(4, TokenConfig::default())?;
+        let (model, _) = token.sequence_parts();
+        let mut registry = PortRegistry::default();
+        let mut chain = Vec::new();
+        let mut context = ContextBuilder {
+            model: &model,
+            registry: &mut registry,
+            budget: PlanBudget {
+                calls: 0,
+                node_visits: 1,
+            },
+            next_stage: 0,
+        };
+        let memory = |retention| {
+            Box::new(DeclarativeReadout::MultiScale(MultiScaleReadout {
+                retentions: vec![retention],
+                mix: 1.0,
+            }))
+        };
+        context.append(
+            DeclarativeReadout::SoftGate {
+                rms_center: 1.0,
+                rms_width: 0.5,
+                when_high: memory(0.75),
+                when_low: memory(0.25),
+            },
+            &mut chain,
+            1,
+        )?;
+        let budget = context.budget;
+        let plan = registry.compile_bounded::<Vec<f32>, Vec<f32>>(
+            &PlanSpec::Sequence(chain),
+            ExecutionMode::TokenInference,
+            budget,
+        )?;
+        let mut session = plan.session().map_err(|error| error.to_string())?;
+        let (first, stats) = session
+            .run_profiled(vec![1.0; model.width])
+            .map_err(|error| error.to_string())?;
+        assert_eq!(first.as_slice(), vec![0.5; model.width]);
+        assert_eq!(stats.calls, 6);
+        assert_eq!(stats.node_visits, 10);
+        assert!(stats.decisions.is_empty());
+        let next = session
+            .run(vec![2.0; model.width])
+            .map_err(|error| error.to_string())?;
+        let expected = 1.6875_f32 - 1.0 / (1.0 + (-2.0_f32).exp());
+        assert!(next.iter().all(|&value| (value - expected).abs() < 1e-6));
+        session.reset().map_err(|error| error.to_string())?;
+        assert_eq!(
+            session
+                .run(vec![1.0; model.width])
+                .map_err(|error| error.to_string())?,
+            first
+        );
         Ok(())
     }
 }

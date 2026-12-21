@@ -156,7 +156,8 @@ fn train(
             }
             DeclarativeReadout::Cascade(_)
             | DeclarativeReadout::Parallel { .. }
-            | DeclarativeReadout::Conditional { .. } => {
+            | DeclarativeReadout::Conditional { .. }
+            | DeclarativeReadout::SoftGate { .. } => {
                 return Err("composed context comparison uses a frozen backbone".into());
             }
         }

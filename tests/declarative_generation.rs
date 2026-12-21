@@ -446,3 +446,35 @@ fn profiled_declarative_batch_counts_prefix_and_unused_branch_budget() -> TokenR
     }
     Ok(())
 }
+
+#[test]
+fn soft_gate_supports_nested_contexts_and_checks_width() -> TokenResult<()> {
+    use nerva_token::DeclarativeReadout;
+
+    let mut model = TokenModel::new(6, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let tokens = [0, 3, 5, 2, 1, 0, 4, 3];
+    let memory = DeclarativeReadout::MultiScale(MultiScaleReadout {
+        retentions: vec![0.2, 0.8],
+        mix: 0.6,
+    });
+    let nested = DeclarativeReadout::Cascade(vec![memory.clone(), memory]);
+    let gate = |rms_width| DeclarativeReadout::SoftGate {
+        rms_center: 0.5,
+        rms_width,
+        when_high: Box::new(nested.clone()),
+        when_low: Box::new(nested.clone()),
+    };
+    assert_eq!(
+        model.evaluate_declarative_suffix(&tokens, 1, gate(0.1))?,
+        model.evaluate_declarative_suffix(&tokens, 1, nested.clone())?
+    );
+    for width in [0.0, -0.1, f32::INFINITY, f32::NAN] {
+        assert!(
+            model
+                .evaluate_declarative_suffix(&tokens, 1, gate(width))
+                .is_err()
+        );
+    }
+    Ok(())
+}
