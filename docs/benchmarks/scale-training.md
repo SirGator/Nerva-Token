@@ -1720,3 +1720,39 @@ hält die Testziele bei Historien bis 2.048 Tokens
 fest. Diese Läufe verwenden denselben NERVA-Kern
 und bleiben von der laufenden Größenreihe
 getrennt.
+
+## Ergebnis der Small-Readout-Folgeprobe
+
+Alle drei Läufe schlossen die 128 zusätzlichen
+Updates ab. Die Prüfungen der geladenen Exporte
+ergaben dieselben Testwerte wie vor dem Export.
+
+| Small-Variante | Validierung | Buch 55 | Buch 16 |
+| --- | ---: | ---: | ---: |
+| Ausgangscheckpoint bei Update 8.320 | 5,556467 | 5,434315 | 5,506953 |
+| Nachtraining mit Mischanteil null | 5,635927 | 5,507658 | 5,594245 |
+| Nachtraining mit Mehrskalen-Gedächtnis | 5,627297 | 5,496892 | 5,585461 |
+| Nachtraining mit Fenster-Attention | 5,625089 | 5,492861 | 5,582486 |
+
+Gegenüber der Nullmix-Kontrolle verbesserten
+beide Readouts die beiden Testverluste. Der
+Ausgangscheckpoint erreichte weiterhin in allen
+drei Spalten den geringsten Verlust. Die langsame
+Retention des Mehrskalen-Gedächtnisses sank von
+0,99 auf 0,97226226.
+
+In der gepaarten Grenzprobe senkte Attention den
+Verlust bei Erweiterung der Historie von 16 auf
+256 Tokens um 0,00916 und 0,01279 Nats pro
+Token. Mehrskalen-Gedächtnis senkte ihn um 0,00067
+und 0,00114. Bis 2.048 Tokens änderten sich die
+Werte gegenüber 256 Tokens um höchstens
+0,000012. Die Auswertung derselben drei Archive
+mit abgeschaltetem Readout ergab ab 16 Tokens
+bis 2.048 unveränderte Verluste je Modell und
+Testbuch. Damit war weiter zurückliegender
+Kontext innerhalb des 256er-Fensters in den
+Speicherarmen messbar. Das gemeinsame Nachtraining
+lieferte keinen besseren Endcheckpoint als den
+vorhandenen Small-Export.
+[Verluste, Grenzwerte und Modellprüfsummen](text-pilot-gutenberg-expanded-small-readouts-8320.tsv)
