@@ -1547,3 +1547,28 @@ zum selben finalen Transformer-Archiv wie ein
 durchgehender Lauf mit vier Updates. Die automatische
 Speicherung am Trainingsende und die Ablehnung eines
 Intervalls ohne Zielpfad wurden ebenfalls geprüft.
+
+## Modellgestützte Bewertung der Medium-Fortsetzungen
+
+Ein Codex-Durchgang bewertete die 24 Medium-Paare
+mit demselben A/B-Verfahren und derselben Skala von
+0 bis 2 wie Small. Die Modellzuordnung wurde erst
+nach Erfassung der Bewertung aufgelöst. Einzelne
+Ausgaben waren aus der vorangegangenen Arbeit bekannt.
+Ein unabhängiger menschlicher Vergleich steht aus.
+
+| Merkmal | NERVA, Mittelwert | Transformer, Mittelwert | Vorteil NERVA | Vorteil Transformer | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,958 | 0,042 | 22 | 0 | 2 |
+| Zusammenhang | 0,292 | 0,000 | 7 | 0 | 17 |
+
+NERVA erzeugte häufiger verständliche Teilsätze,
+wiederholte aber über verschiedene Prompts hinweg
+dieselbe Satzformel. Die Transformer-Ausgaben
+verfielen in dieser Greedy-Stichprobe häufig in
+Wort- oder Zeichenfolgen aus wenigen wiederholten
+Tokens. Die höchste Bewertung von 2 wurde für kein
+Merkmal vergeben. Die Beurteilung gilt für Seed 17
+und diese Decoding-Einstellung. Die beiden
+Medium-Replikationen laufen weiterhin.
+[Ausgefüllter Medium-Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-512-review.tsv)
