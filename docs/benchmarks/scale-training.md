@@ -773,3 +773,23 @@ separat auszuweisen. Beide Exporte können
 anschließend mit und ohne Zustandsreset je
 256 Zielübergänge auf denselben Testdokumenten
 ausgewertet werden.
+
+## Small nach 3.072 Updates auf dem erweiterten Korpus
+
+Der überprüfte Export erreichte auf den beiden
+Testbüchern 5,645822 und 5,737150 Nats pro
+Token. Bei Update 1.536 lagen die Werte bei
+5,872622 und 5,841682. Die Validierungsvorschau
+liegt bei 5,800773 für NERVA und 5,881544 für
+den gleichzeitig trainierten Transformer.
+
+Auf denselben 72 generierten Fortsetzungen
+sank die Zahl exakter Erstworttreffer von eins
+auf null. Die wiederholten Zeichen-Vierergruppen
+stiegen von 76 auf 84. Die weitere Verbesserung
+des Testverlusts zeigt sich in diesen beiden
+Generierungsmaßen nicht. Die Auswertung nutzt
+den Export aus der Validierung bei Update
+3.072. Der Vergleich bis Update 4.096 läuft weiter.
+
+[Generierte Fortsetzungen bei Update 3.072](text-pilot-gutenberg-expanded-small-update-3072-generation.tsv)
