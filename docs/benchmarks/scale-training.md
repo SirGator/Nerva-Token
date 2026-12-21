@@ -485,3 +485,20 @@ Prompts als Buch und Zieloffset sowie die generierten
 Fortsetzungsausschnitte.
 
 [Einzelmessungen und Fortsetzungen](text-pilot-gutenberg-large-generation.tsv)
+
+## Überschneidungen zwischen Datensplits
+
+Die Prüfung vergleicht die vollständigen Buchtexte
+nach derselben Normalisierung wie für das Training,
+vor Auswahl der Validierungs- und Testausschnitte.
+In den 29 dokumentierten Buchpaaren über verschiedene
+Splits findet sie keine identische Folge von 16
+aufeinanderfolgenden normalisierten Wörtern. Die
+Prüfung erfasst exakte Wortfolgen und liefert
+keine Aussage über umformulierte Passagen.
+
+```sh
+python3 examples/train_text/audit_gutenberg_splits.py "$CORPUS" --scale
+```
+
+[Prüfergebnis je Buchpaar](text-pilot-gutenberg-scale-split-overlap.tsv)

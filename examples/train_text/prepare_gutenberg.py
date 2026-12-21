@@ -21,17 +21,21 @@ def normalize(text):
     )
 
 
+def normalized_body(raw, book):
+    lines = raw.decode("utf-8-sig").splitlines()
+    starts = [i for i, line in enumerate(lines) if line.startswith("*** START OF THE PROJECT GUTENBERG EBOOK")]
+    ends = [i for i, line in enumerate(lines) if line.startswith("*** END OF THE PROJECT GUTENBERG EBOOK")]
+    if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
+        raise ValueError(f"Missing or ambiguous book markers in pg{book}.raw")
+    return normalize("\n".join(lines[starts[0] + 1:ends[0]]))
+
+
 def prepare(source, destination, books=BOOKS):
     destination.mkdir(parents=True, exist_ok=True)
     print("ebook\tsplit\traw_sha256\ttext_sha256\toffset\tcharacters")
     for book, split in books:
         raw = (source / f"pg{book}.raw").read_bytes()
-        lines = raw.decode("utf-8-sig").splitlines()
-        starts = [i for i, line in enumerate(lines) if line.startswith("*** START OF THE PROJECT GUTENBERG EBOOK")]
-        ends = [i for i, line in enumerate(lines) if line.startswith("*** END OF THE PROJECT GUTENBERG EBOOK")]
-        if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
-            raise ValueError(f"Missing or ambiguous book markers in pg{book}.raw")
-        text = normalize("\n".join(lines[starts[0] + 1:ends[0]]))
+        text = normalized_body(raw, book)
         offset = 0
         if split != "train":
             offset = text.index(" ", len(text) // 4) + 1
