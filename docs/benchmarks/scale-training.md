@@ -1873,3 +1873,32 @@ Profilkonfiguration prüft, dass exakt eine
 Vokabularprojektion pro erzeugtem Token
 anfällt. Die Komponentenmessung läuft
 getrennt vom unveränderten Durchsatzprofil.
+
+## Parallele Vokabularprojektion für Large
+
+Die gepackte Greedy-Generierung verarbeitet die
+aktiven Spuren gemeinsam. Pro Spur bleibt die
+Reihenfolge der Skalarprodukte und die
+Gleichstandsregel erhalten. Für große FP32-
+Ausgabeköpfe und mindestens vier aktive Spuren
+verteilt der CPU-Teil die Projektion auf bis zu
+vier Worker. Die Änderung gilt auch bei
+CUDA-Backbone-Ausführung, da die Ausgabeprojektion
+im profilierten Pfad auf dem Host liegt.
+
+| Large, 16 Spuren | Gesamt vorher | Gesamt parallel | Vokabularprojektion vorher | Vokabularprojektion parallel |
+| --- | ---: | ---: | ---: | ---: |
+| CPU-Backbone | 4.884 ms | 2.746 ms | 3.139 ms | 843 ms |
+| CUDA-Backbone | 5.023 ms | 2.716 ms | 3.182 ms | 854 ms |
+
+Beide Messreihen verwendeten identische 16 Prompts
+und erzeugten je 512 Tokens pro Batch. Der
+Durchsatz stieg von rund 105 auf 186 Tokens pro
+Sekunde beim CPU-Backbone und von rund 102 auf
+189 beim CUDA-Backbone. Alle gemessenen
+Fortsetzungen stimmten tokenidentisch mit der
+seriellen CPU-Referenz überein. Je Konfiguration
+wurden fünf Durchläufe unter paralleler
+Trainingslast gemessen. Mit
+`--component-times --lanes=16` lässt sich diese
+Konfiguration gezielt wiederholen.

@@ -89,18 +89,28 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
 
     let [path, document, flags @ ..] = args else {
         return Err(
-            "usage: train_text --profile-cuda-generate MODEL TEST [--expanded-synapses] [--sliding-prompts] [--component-times]".into(),
+            "usage: train_text --profile-cuda-generate MODEL TEST [--expanded-synapses] [--sliding-prompts] [--component-times] [--lanes=N]".into(),
         );
     };
     let mut expanded = false;
     let mut sliding = false;
     let mut component_times = false;
+    let mut lanes_override = None;
     for flag in flags {
         match flag.as_str() {
             "--expanded-synapses" => expanded = true,
             "--sliding-prompts" => sliding = true,
             "--component-times" => component_times = true,
-            _ => return Err(format!("unknown generation profile option {flag}").into()),
+            _ => {
+                let value = flag.strip_prefix("--lanes=")
+                    .ok_or_else(|| format!("unknown generation profile option {flag}"))?;
+                let lanes = value.parse::<usize>()?;
+                if !(1..=REQUESTS).contains(&lanes) {
+                    return Err("lane count must be between one and the number of requests".into());
+                }
+                lanes_override = Some(lanes);
+            }
+
         }
     }
     let load = |path: &str| {
@@ -176,7 +186,9 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     println!(
         "lanes\tbackend\trequests\tprompt_tokens\tgenerated_tokens\tmedian_ms\ttokens_per_second\tmin_ms\tmax_ms\tmax_different_tokens\tmax_different_requests\tamplitude_bytes"
     );
-    for lanes in [1, 4, REQUESTS] {
+    let default_lanes = [1, 4, REQUESTS];
+    let lane_counts = lanes_override.as_ref().map_or(default_lanes.as_slice(), std::slice::from_ref);
+    for &lanes in lane_counts {
         let mut times = [[0.0; 2]; TRIALS];
         let mut components = [[[0.0; 2]; 2]; TRIALS];
         let mut token_deltas = [0; 2];

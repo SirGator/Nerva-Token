@@ -5,7 +5,11 @@ use nerva::{
     framework::mechanism::{ExecutionMode, PlanBudget, PlanSpec, PortRegistry},
     runtime::iterative::{HaltingMode, InferenceReport, IterativeExecution},
 };
-use std::{error::Error, time::{Duration, Instant}};
+use std::{
+    error::Error,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 /// Work observed during packed generation, including the shared prefix.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -194,10 +198,10 @@ impl TokenModel {
         let prefix_readout = prefix_session
             .run(features)
             .map_err(|error| error.to_string())?;
-        let prefix_logits = if count > 0 && suffixes.iter().any(Vec::is_empty) {
-            model.profiled_readout_logits(&prefix_readout, profile.as_deref_mut())?
+        let prefix_token = if count > 0 && suffixes.iter().any(Vec::is_empty) {
+            model.profiled_readout_tokens(&[prefix_readout], profile.as_deref_mut())?[0]
         } else {
-            Vec::new()
+            0
         };
         let replay = prefix_lane[0].continuous_replay_point()?;
 
@@ -214,34 +218,40 @@ impl TokenModel {
                 .ok_or("generation length overflows")?;
             if steps > 0 {
                 lanes.push(template.spawn_from_replay(&replay)?);
-                active.push((index, steps, prefix_session.fork(), prefix_logits.clone()));
+                active.push((index, steps, prefix_session.fork(), prefix_token));
             }
         }
         let mut position = 0;
         while !active.is_empty() {
-            let tokens = active.iter().map(|(index, _, _, logits)| {
+            let tokens = active.iter().map(|(index, _, _, next)| {
                 if let Some(&token) = suffixes[*index].get(position) {
                     token
                 } else {
-                    let token = argmax(logits);
-                    results[*index].push(token);
-                    token
+                    results[*index].push(*next);
+                    *next
                 }
             });
             let features =
                 model.packed_wave(&mut lanes, tokens, backend.as_mut(), profile.as_deref_mut())?;
             position += 1;
-            for (lane, row) in features.chunks_exact(model.width).enumerate().rev() {
-                let (index, steps, session, logits) = &mut active[lane];
-                let mixed = session
-                    .run(row.to_vec())
-                    .map_err(|error| error.to_string())?;
-                if *steps == position {
+            let mut candidates = Vec::new();
+            let mut readouts = Vec::new();
+            for (lane, row) in features.chunks_exact(model.width).enumerate() {
+                let (index, steps, session, _) = &mut active[lane];
+                let mixed = session.run(row.to_vec()).map_err(|error| error.to_string())?;
+                if *steps != position && position >= suffixes[*index].len() {
+                    candidates.push(lane);
+                    readouts.push(mixed);
+                }
+            }
+            let tokens = model.profiled_readout_tokens(&readouts, profile.as_deref_mut())?;
+            for (lane, token) in candidates.into_iter().zip(tokens) {
+                active[lane].3 = token;
+            }
+            for lane in (0..active.len()).rev() {
+                if active[lane].1 == position {
                     active.swap_remove(lane);
                     lanes.swap_remove(lane);
-                } else if position >= suffixes[*index].len() {
-                    // The next token is generated. Forced prompt tokens need only recurrent state.
-                    *logits = model.profiled_readout_logits(&mixed, profile.as_deref_mut())?;
                 }
             }
         }
@@ -287,19 +297,53 @@ fn packed_context<'a>(
 }
 
 impl SequenceModel<'_> {
-    fn profiled_readout_logits(
+    fn profiled_readout_tokens(
         &self,
-        features: &[f32],
+        rows: &[Rc<Vec<f32>>],
         profile: Option<&mut PackedGenerationProfile>,
-    ) -> TokenResult<Vec<f32>> {
-        let Some(profile) = profile else {
-            return self.readout_logits(features);
+    ) -> TokenResult<Vec<usize>> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let start = profile.as_ref().map(|_| Instant::now());
+        let tokens = if self.quantized.is_some() || rows.len() == 1 {
+            rows.iter()
+                .map(|row| self.readout_logits(row).map(|logits| argmax(&logits)))
+                .collect::<TokenResult<_>>()?
+        } else {
+            let features: Vec<&[f32]> = rows.iter().map(|row| row.as_slice()).collect();
+            let head = self.head;
+            let bias = self.head_bias;
+            let width = self.width;
+            let workers = if head.len() >= 4_000_000 && rows.len() >= 4 {
+                std::thread::available_parallelism().map_or(1, |count| count.get().min(4))
+            } else {
+                1
+            };
+            if workers == 1 {
+                greedy_head_rows(head, bias, width, &features)
+            } else {
+                std::thread::scope(|scope| {
+                    let lanes_per_worker = features.len().div_ceil(workers);
+                    let jobs: Vec<_> = features
+                        .chunks(lanes_per_worker)
+                        .map(|lanes| scope.spawn(move || greedy_head_rows(head, bias, width, lanes)))
+                        .collect();
+                    let mut tokens = Vec::with_capacity(features.len());
+                    for job in jobs {
+                        tokens.extend(
+                            job.join().map_err(|_| "vocabulary projection worker panicked")?,
+                        );
+                    }
+                    Ok::<_, Box<dyn Error>>(tokens)
+                })?
+            }
         };
-        let start = Instant::now();
-        let logits = self.readout_logits(features)?;
-        profile.output_projections += 1;
-        profile.output_projection_time += start.elapsed();
-        Ok(logits)
+        if let (Some(profile), Some(start)) = (profile, start) {
+            profile.output_projections += rows.len();
+            profile.output_projection_time += start.elapsed();
+        }
+        Ok(tokens)
     }
 
     fn packed_wave(
@@ -362,10 +406,42 @@ impl SequenceModel<'_> {
     }
 }
 
+/// Visit each vocabulary row once per lane group, keeping the scalar
+/// dot-product order and first-token tie rule for every continuation.
+fn greedy_head_rows(head: &[f32], bias: &[f32], width: usize, rows: &[&[f32]]) -> Vec<usize> {
+    let mut best = vec![(0, 0.0); rows.len()];
+    for (token, (weights, &bias)) in head.chunks_exact(width).zip(bias).enumerate() {
+        for (features, winner) in rows.iter().zip(&mut best) {
+            let score = bias + weights.iter().zip(features.iter())
+                .map(|(weight, feature)| weight * feature)
+                .sum::<f32>();
+            if token == 0 || score > winner.1 {
+                *winner = (token, score);
+            }
+        }
+    }
+    best.into_iter().map(|(token, _)| token).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use nerva::runtime::iterative::HaltReason;
+
+    #[test]
+    fn batched_head_matches_scalar_argmax_for_ties_and_nonfinite_scores() {
+        let head = [1.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+        let bias = [0.0, 0.0, 0.0];
+        let rows: &[&[f32]] = &[&[1.0, 0.0], &[0.0, 1.0], &[f32::NAN, 1.0]];
+        let expected: Vec<_> = rows.iter().map(|features| {
+            let logits: Vec<_> = head.chunks_exact(2).zip(&bias).map(|(weights, &bias)| {
+                bias + weights.iter().zip(features.iter()).map(|(w, x)| w * x).sum::<f32>()
+            }).collect();
+            argmax(&logits)
+        }).collect();
+        assert_eq!(greedy_head_rows(&head, &bias, 2, rows), expected);
+        assert_eq!(expected, [0, 2, 0]);
+    }
 
     #[test]
     fn generation_profile_counts_mixed_halting_depths() {
