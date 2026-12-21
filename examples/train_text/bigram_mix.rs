@@ -108,28 +108,60 @@ fn mixed_draw(
     total: usize,
     mix: f64,
     draw: Option<f64>,
+    allowed: Option<&[bool]>,
 ) -> usize {
-    let peak = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    // At the pure neural endpoint the excluded logits cannot contribute to the peak.
+    let normalization_mask = if mix == 1.0 { allowed } else { None };
+    let used = |index: usize| normalization_mask.is_none_or(|mask| mask[index]);
+    let peak = logits
+        .iter()
+        .copied()
+        .enumerate()
+        .filter_map(|(index, logit)| used(index).then_some(logit))
+        .fold(f32::NEG_INFINITY, f32::max);
     let weights: Vec<_> = logits
         .iter()
-        .map(|&logit| (f64::from(logit) - f64::from(peak)).exp())
+        .enumerate()
+        .map(|(index, &logit)| {
+            if used(index) {
+                (f64::from(logit) - f64::from(peak)).exp()
+            } else {
+                0.0
+            }
+        })
         .collect();
     let mass = weights.iter().sum::<f64>();
-    let probabilities = weights.iter().zip(counts).map(|(&weight, &count)| {
-        mix * (weight / mass) + (1.0 - mix) * (count as f64 / total as f64)
-    });
-    if let Some(mut threshold) = draw {
-        for (index, probability) in probabilities.enumerate() {
+    let probabilities = weights
+        .iter()
+        .zip(counts)
+        .enumerate()
+        .filter(|(index, _)| allowed.is_none_or(|mask| mask[*index]))
+        .map(|(index, (&weight, &count))| {
+            (
+                index,
+                mix * (weight / mass) + (1.0 - mix) * (count as f64 / total as f64),
+            )
+        });
+    if let Some(draw) = draw {
+        let mut threshold = draw
+            * allowed.map_or(1.0, |_| {
+                probabilities
+                    .clone()
+                    .map(|(_, probability)| probability)
+                    .sum()
+            });
+        let mut last = 0;
+        for (index, probability) in probabilities {
+            last = index;
             threshold -= probability;
             if threshold < 0.0 {
                 return index;
             }
         }
         // Rounding can leave a residual below one ulp.
-        return logits.len() - 1;
+        return last;
     }
     probabilities
-        .enumerate()
         .max_by(|a, b| a.1.total_cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
         .expect("nonempty vocabulary")
         .0
@@ -139,11 +171,24 @@ fn mixed_draw(
 /// involved in selecting the weight.
 pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     let [archive, weight, split @ ..] = args else {
-        return Err("usage: train_text --generate-mix MODEL WEIGHT TRAIN... -- PROMPT...".into());
+        return Err("usage: train_text --generate-mix MODEL WEIGHT [--sample-seed=N] [--space-boundary] TRAIN... -- PROMPT...".into());
     };
     let weight: f64 = weight.parse()?;
     if !(0.0..=1.0).contains(&weight) {
         return Err("NERVA weight must be in [0, 1]".into());
+    }
+    let mut sample_seed = 73;
+    let mut space_boundary = false;
+    let mut split = split;
+    while let Some((option, remaining)) = split.split_first() {
+        if let Some(value) = option.strip_prefix("--sample-seed=") {
+            sample_seed = value.parse()?;
+        } else if option == "--space-boundary" {
+            space_boundary = true;
+        } else {
+            break;
+        }
+        split = remaining;
     }
     let separator = split
         .iter()
@@ -172,15 +217,27 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
     println!(
         "prompt\tpolicy\tnerva_weight\trepeated_4grams\ttotal_4grams\tknown_complete_words\tcomplete_words\tcontinuation"
     );
+    let allowed = if space_boundary {
+        let mask = (0..tokenizer.vocab_size())
+            .map(|token| tokenizer.decode(&[token]).map(|text| text.starts_with(' ')))
+            .collect::<TokenResult<Vec<_>>>()?;
+        (mask.iter().filter(|&&token| token).count() > 1).then_some(mask)
+    } else {
+        None
+    };
     for prompt in prompts {
-        let tokens = tokenizer.encode(prompt)?;
+        let prefix = allowed
+            .as_ref()
+            .and_then(|_| prompt.strip_suffix(' '))
+            .filter(|prefix| !prefix.is_empty());
+        let tokens = tokenizer.encode(prefix.unwrap_or(prompt))?;
         if tokens.is_empty() {
             return Err("prompt must not be empty".into());
         }
         for policy in ["greedy", "sample"] {
             for mix in [0.0, weight, 1.0] {
                 model.reset_state()?;
-                let mut rng = SplitMix64::new(73);
+                let mut rng = SplitMix64::new(sample_seed);
                 let mut logits = Vec::new();
                 let mut last = 0;
                 for &token in &tokens {
@@ -188,16 +245,28 @@ pub(super) fn generate(args: &[String]) -> TokenResult<()> {
                     last = token;
                 }
                 let mut generated = Vec::with_capacity(128);
-                for _ in 0..128 {
+                for index in 0..128 {
                     let draw = (policy == "sample").then(|| f64::from(rng.next_f32()));
-                    last = mixed_draw(&logits, &counts[last], totals[last], mix, draw);
+                    let mask = if index == 0 {
+                        prefix.and(allowed.as_deref())
+                    } else {
+                        None
+                    };
+                    last = mixed_draw(&logits, &counts[last], totals[last], mix, draw, mask);
                     generated.push(last);
                     logits = model.forward(last)?.logits;
                 }
                 let windows = generated.windows(4);
                 let total = windows.len();
                 let repeat = total - windows.collect::<BTreeSet<_>>().len();
-                let text = tokenizer.decode(&generated)?;
+                let decoded = tokenizer.decode(&generated)?;
+                let text = if prefix.is_some() {
+                    decoded
+                        .strip_prefix(' ')
+                        .ok_or("missed the mixed prompt space")?
+                } else {
+                    decoded.as_str()
+                };
                 let words: Vec<_> = text.split(|c: char| !c.is_ascii_alphabetic()).collect();
                 let complete = words
                     .get(1..words.len().saturating_sub(1))
@@ -224,10 +293,30 @@ mod tests {
     fn mixed_decoding_uses_the_same_probability_endpoints() {
         let logits = [3.0, 0.0];
         let counts = [1, 100];
-        assert_eq!(mixed_draw(&logits, &counts, 101, 0.0, None), 1);
-        assert_eq!(mixed_draw(&logits, &counts, 101, 1.0, None), 0);
-        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.1)), 0);
-        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.9)), 1);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 0.0, None, None), 1);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 1.0, None, None), 0);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.1), None), 0);
+        assert_eq!(mixed_draw(&logits, &counts, 101, 0.5, Some(0.9), None), 1);
+    }
+
+    #[test]
+    fn first_draw_conditions_mixed_probability_on_allowed_tokens() {
+        let mask = [false, true, true];
+        let counts = [1000, 1, 3];
+        let logits = [3., 1., 0.];
+        assert_eq!(
+            mixed_draw(&logits, &counts, 1004, 0., Some(0.2), Some(&mask)),
+            1
+        );
+        assert_eq!(
+            mixed_draw(&logits, &counts, 1004, 0., Some(0.3), Some(&mask)),
+            2
+        );
+        assert_eq!(mixed_draw(&logits, &counts, 1004, 1., None, Some(&mask)), 1);
+        assert_eq!(
+            mixed_draw(&[1000., 1., 0.], &counts, 1004, 1., Some(0.5), Some(&mask)),
+            1
+        );
     }
 
     #[test]
