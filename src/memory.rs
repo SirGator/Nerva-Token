@@ -1,6 +1,8 @@
 //! Causal multiscale context for the Token readout.
 
-use crate::{SequenceReport, TokenModel, TokenResult, TokenStep, model::cross_entropy};
+use crate::{
+    SequenceReport, TokenModel, TokenResult, TokenStep, generation::argmax, model::cross_entropy,
+};
 use nerva::framework::mechanism::{Mechanism, MemoryState, MultiScaleMemory};
 use std::num::NonZeroUsize;
 
@@ -42,8 +44,7 @@ pub(crate) fn mix_features(features: &mut [f32], bank: &MemoryState, mix: f32, s
 /// model exclusively, so its training configuration cannot change mid-run.
 pub struct TokenMemorySession<'a> {
     model: &'a mut TokenModel,
-    memory: MultiScaleMemory,
-    state: MemoryState,
+    context: Option<(MultiScaleMemory, MemoryState)>,
     mix: f32,
 }
 
@@ -54,12 +55,16 @@ impl TokenModel {
         options: MultiScaleReadout,
     ) -> TokenResult<TokenMemorySession<'_>> {
         let memory = options.build(self.config().readout_width)?;
-        let state = memory.initial_state()?;
+        let context = if options.mix == 0.0 {
+            None
+        } else {
+            let state = memory.initial_state()?;
+            Some((memory, state))
+        };
         self.reset_state()?;
         Ok(TokenMemorySession {
             model: self,
-            memory,
-            state,
+            context,
             mix: options.mix,
         })
     }
@@ -70,26 +75,47 @@ impl TokenModel {
         tokens: &[usize],
         options: MultiScaleReadout,
     ) -> TokenResult<SequenceReport> {
+        Ok(self.evaluate_memory_suffix(tokens, options, 0)?.0)
+    }
+
+    /// Score the specified suffix after warming up the backbone and context.
+    /// Returns the loss report and the number of correct greedy predictions.
+    pub fn evaluate_memory_suffix(
+        &mut self,
+        tokens: &[usize],
+        options: MultiScaleReadout,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<(SequenceReport, usize)> {
         if tokens.len() < 2 {
             return Err("a sequence needs at least two tokens".into());
         }
         if let Some(&token) = tokens.iter().find(|&&token| token >= self.vocab_size()) {
             return Err(format!("token {token} is outside the vocabulary").into());
         }
+        if first_supervised_prediction >= tokens.len() - 1 {
+            return Err("the sequence must contain a supervised prediction".into());
+        }
         let mut session = self.memory_session(options)?;
         let mut loss = 0.0;
         let mut spikes = 0;
-        for pair in tokens.windows(2) {
+        let mut correct = 0;
+        for (index, pair) in tokens.windows(2).enumerate() {
             let step = session.forward(pair[0])?;
-            loss += cross_entropy(&step.logits, pair[1]);
             spikes += step.spikes;
+            if index >= first_supervised_prediction {
+                loss += cross_entropy(&step.logits, pair[1]);
+                correct += usize::from(argmax(&step.logits) == pair[1]);
+            }
         }
-        let predictions = tokens.len() - 1;
-        Ok(SequenceReport {
-            tokens: predictions,
-            loss: loss / predictions as f32,
-            spikes,
-        })
+        let predictions = tokens.len() - 1 - first_supervised_prediction;
+        Ok((
+            SequenceReport {
+                tokens: predictions,
+                loss: loss / predictions as f32,
+                spikes,
+            },
+            correct,
+        ))
     }
 }
 
@@ -98,31 +124,35 @@ impl TokenMemorySession<'_> {
     /// context and pass them through the existing vocabulary projection.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
         let mut step = self.model.forward(token)?;
-        if self.mix == 0.0 {
+        let Some((memory, state)) = &mut self.context else {
             return Ok(step);
-        }
+        };
 
-        let (output, next) = self.memory.transition(&step.features, &self.state)?;
+        let (output, next) = memory.transition(&step.features, state)?;
         mix_features(
             &mut step.features,
             &output,
             self.mix,
-            self.memory.retentions().len(),
+            memory.retentions().len(),
         );
         step.logits = self.model.project_readout_features(&step.features)?;
-        self.state = next;
+        *state = next;
         Ok(step)
     }
 
     /// Return the backbone and context to their initial dynamical values.
     pub fn reset(&mut self) -> TokenResult<()> {
         self.model.reset_state()?;
-        self.state = self.memory.initial_state()?;
+        if let Some((memory, state)) = &mut self.context {
+            *state = memory.initial_state()?;
+        }
         Ok(())
     }
 
     /// Scalar values in the session's context, independent of sequence length.
     pub fn stored_values(&self) -> usize {
-        self.state.as_ref().len()
+        self.context
+            .as_ref()
+            .map_or(0, |(_, state)| state.as_ref().len())
     }
 }

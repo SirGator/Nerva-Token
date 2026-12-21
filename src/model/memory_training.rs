@@ -2,6 +2,13 @@ use super::*;
 use crate::{MultiScaleReadout, memory::mix_features};
 use nerva::framework::mechanism::{ExecutionMode, Mechanism, MultiScaleGradients, RecurrentTape};
 
+#[derive(Clone, Copy)]
+struct MemoryTraining {
+    step_limit: NonZeroUsize,
+    supervision_start: usize,
+    joint: bool,
+}
+
 impl TokenModel {
     /// Train the vocabulary projection and the shared memory retentions on
     /// next-token loss. The embedding, backbone and topology are frozen.
@@ -13,7 +20,16 @@ impl TokenModel {
         retention_optimizer: Sgd,
         step_limit: NonZeroUsize,
     ) -> TokenResult<SequenceReport> {
-        self.train_memory_batch(sequences, options, retention_optimizer, step_limit, false)
+        self.train_memory_batch(
+            sequences,
+            options,
+            retention_optimizer,
+            MemoryTraining {
+                step_limit,
+                supervision_start: 0,
+                joint: false,
+            },
+        )
     }
 
     /// Train the continuous backbone, embeddings, vocabulary projection and
@@ -26,10 +42,38 @@ impl TokenModel {
         retention_optimizer: Sgd,
         step_limit: NonZeroUsize,
     ) -> TokenResult<SequenceReport> {
+        self.train_batch_with_memory_on_suffix(
+            sequences,
+            options,
+            retention_optimizer,
+            step_limit,
+            0,
+        )
+    }
+
+    /// Score only a suffix, while retaining the prefix for forward state
+    /// and backward credit assignment through both recurrent systems.
+    pub fn train_batch_with_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut MultiScaleReadout,
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
         if self.execution.continuous_params().is_none() {
             return Err("joint memory training requires a continuous backbone".into());
         }
-        self.train_memory_batch(sequences, options, retention_optimizer, step_limit, true)
+        self.train_memory_batch(
+            sequences,
+            options,
+            retention_optimizer,
+            MemoryTraining {
+                step_limit,
+                supervision_start: first_supervised_prediction,
+                joint: true,
+            },
+        )
     }
 
     fn train_memory_batch(
@@ -37,9 +81,13 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         options: &mut MultiScaleReadout,
         retention_optimizer: Sgd,
-        step_limit: NonZeroUsize,
-        joint: bool,
+        training: MemoryTraining,
     ) -> TokenResult<SequenceReport> {
+        let MemoryTraining {
+            step_limit,
+            supervision_start,
+            joint,
+        } = training;
         if self.inference || self.quantized.is_some() {
             return Err("memory readout training requires a trainable unquantized model".into());
         }
@@ -48,6 +96,9 @@ impl TokenModel {
         }
         for sequence in sequences {
             self.validate_sequence(sequence)?;
+            if supervision_start >= sequence.len() - 1 {
+                return Err("each sequence must contain a supervised prediction".into());
+            }
             if sequence.len() - 1 > step_limit.get() {
                 return Err("memory training sequence exceeds the tape budget".into());
             }
@@ -116,6 +167,21 @@ impl TokenModel {
             let mut direct_seeds = Vec::new();
             for (index, (step, &target)) in steps.iter().zip(&sequence[1..]).enumerate() {
                 let (model, execution) = self.sequence_parts();
+                if index < supervision_start {
+                    batch.count_unscored(
+                        &mut report,
+                        step.spikes,
+                        step.steps as usize,
+                        execution.edges().rows(),
+                    );
+                    if joint {
+                        direct_seeds.push(vec![0.0; model.width]);
+                    }
+                    if tape.is_some() && (joint || retention_optimizer.is_some()) {
+                        cotangents.push(vec![0.0; model.width * scales]);
+                    }
+                    continue;
+                }
                 let mut readout = step.clone();
                 if let Some(tape) = &tape {
                     mix_features(
@@ -407,6 +473,38 @@ mod tests {
         assert_eq!(model.execution.edges().synapse_ids(), ids);
         let final_loss = model.evaluate_with_memory(&sequences[0], options)?.loss;
         assert!(final_loss < initial_loss);
+        Ok(())
+    }
+
+    #[test]
+    fn disabled_memory_suffix_matches_the_existing_suffix_trainer() -> TokenResult<()> {
+        let mut baseline = TokenModel::new(8, TokenConfig::default())?;
+        baseline.use_continuous_backbone(ContinuousParams::default())?;
+        let mut contextual = TokenModel::from_checkpoint(&baseline.training_checkpoint()?)?;
+        let sequences = [vec![1, 2, 1, 3, 5]];
+        let mut options = MultiScaleReadout {
+            mix: 0.0,
+            retentions: vec![0.25],
+        };
+        let report = baseline.train_batch_supervised_suffix(&sequences, 2)?;
+        let observed = contextual.train_batch_with_memory_on_suffix(
+            &sequences,
+            &mut options,
+            Sgd::new(0.1)?,
+            NonZeroUsize::new(4).unwrap(),
+            2,
+        )?;
+        assert_eq!(report.tokens, 2);
+        assert_eq!(report, observed);
+        assert_eq!(contextual.host_values(), baseline.host_values());
+        assert_eq!(contextual.execution.network(), baseline.execution.network());
+        assert_eq!(
+            contextual.execution.continuous_params(),
+            baseline.execution.continuous_params()
+        );
+        let (evaluation, correct) = contextual.evaluate_memory_suffix(&sequences[0], options, 2)?;
+        assert_eq!(evaluation.tokens, 2);
+        assert!(correct <= evaluation.tokens);
         Ok(())
     }
 }

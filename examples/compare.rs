@@ -6,12 +6,13 @@ mod transformer;
 use std::{num::NonZeroUsize, time::{Duration, Instant}};
 
 use nerva::{core::continuous::ContinuousParams, runtime::iterative::HaltingConfig, training::LocalOja};
-use nerva_token::{AttentionReadout, ModelSize, SplitMix64, TokenConfig, TokenModel, TokenResult, TokenStep};
+use nerva_token::{AttentionReadout, ModelSize, TokenConfig, TokenModel, TokenResult, TokenStep};
 use transformer::Transformer;
 
-const VOCABULARY: usize = 4;
-const COPY_WIDTH: usize = 4;
-const SPLIT_SEED: u64 = 20261220;
+#[path = "compare/copy_data.rs"]
+mod copy_data;
+use copy_data::{COPY_WIDTH, SPLIT_SEED, VOCABULARY, shuffled_copy_sequences};
+
 const SEEDS: [u64; 3] = [7, 19, 41];
 const EVALUATIONS: usize = 10;
 
@@ -20,24 +21,7 @@ fn data() -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
 }
 
 fn delayed_copy_data(delay: usize) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
-    let samples = 3_usize.pow(COPY_WIDTH as u32);
-    let mut sequences = Vec::with_capacity(samples);
-    for mut id in 0..samples {
-        let payload = std::array::from_fn::<_, COPY_WIDTH, _>(|_| {
-            let symbol = id % 3;
-            id /= 3;
-            symbol
-        });
-        let mut sequence = payload.to_vec();
-        sequence.extend(std::iter::repeat_n(3, delay + 1));
-        sequence.extend(payload);
-        sequences.push(sequence);
-    }
-    let mut rng = SplitMix64::new(SPLIT_SEED);
-    for index in (1..sequences.len()).rev() {
-        let swap = (rng.next_u64() % (index as u64 + 1)) as usize;
-        sequences.swap(index, swap);
-    }
+    let mut sequences = shuffled_copy_sequences(delay);
     let test = sequences.split_off(60);
     (sequences, test)
 }

@@ -109,7 +109,7 @@ fn warm_up(model: &mut TokenModel, prompt: &[usize]) -> TokenResult<Vec<f32>> {
 }
 
 /// Index of the largest score; ties go to the lowest index.
-fn argmax(logits: &[f32]) -> usize {
+pub(crate) fn argmax(logits: &[f32]) -> usize {
     let mut best = 0;
     for (index, value) in logits.iter().enumerate().skip(1) {
         if *value > logits[best] {
