@@ -927,7 +927,7 @@ und die drei Sampling-Seeds 73, 149 und 223.
 | Arm | Validierung | Test | Wiederholte Zeichen-Vierergruppen | Verschiedene bekannte Wörter |
 | --- | ---: | ---: | ---: | ---: |
 | Eingefroren, Backbone | 2,402872 | 2,483342 | 134/4.941 | 133/807 |
-| Eingefroren, Mehrskalen | 2,399524 | 2,479126 | 88/4.941 | 111/783 |
+| Eingefroren, Mehrskalen | 2,399521 | 2,479126 | 88/4.941 | 111/783 |
 | Nachtrainiert, Backbone | 2,395672 | 2,506544 | 193/4.941 | 127/767 |
 | Nachtrainiert, Mehrskalen | 2,390867 | 2,500654 | 347/4.941 | 136/793 |
 
