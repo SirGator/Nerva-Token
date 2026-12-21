@@ -436,3 +436,19 @@ Das Updateziel ist 512. Hinzu kommen
 Beim Fortsetzen übernimmt der Trainer die Lernraten
 aus dem Archiv. Die Initialisierungsoption entfällt.
 Der Trainer prüft den Tokenizer gegen das Archiv.
+
+| Head-Lernrate | Vollständiger Validierungsverlust bei Update 32 |
+| --- | ---: |
+| 0,002 | 9,881253120 |
+| 0,0002 | 8,344814274 |
+
+Mit der kleineren Head-Lernrate sank der
+Validierungsverlust gegenüber dem eigenen Start
+von 8,626161032 auf 8,344814274 Nats pro Token.
+Bei identischem Updatebudget liegt er damit
+1,536438846 Nats unter dem Lauf mit 0,002.
+Der Befund betrifft Seed 17 und 8.192
+Trainingsziele je Arm. Er stützt die Wahl der
+kleineren Head-Lernrate für eine längere
+Fortsetzung. Sprachqualität und Stabilität
+jenseits dieses Messpunkts bleiben zu prüfen.
