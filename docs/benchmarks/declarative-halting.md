@@ -103,3 +103,30 @@ in Zieltoken umzusetzen. Die Ablation bleibt unter der Zufallsreferenz.
 Der Befund zur Halteregel gilt für diesen positionsgestützten
 Abruf bei den getesteten Längen. Eine Generalisierung auf unbekannte
 Abrufabstände wurde nicht geprüft.
+
+## Freie Generierung auf dem Testsplit
+
+Die drei obigen Aufrufe liefern jetzt zusätzlich `generated_exact`
+und `generated_correct`. Nach Auswahl der Halteregel endet der
+Prompt direkt nach dem letzten Trennzeichen. Der Greedy-Decoder
+erzeugt vier Nutzsymbole, wobei jeder Schritt die vorherige
+Modellausgabe verwendet. `generated_exact` zählt vollständig
+korrekte Folgen und `generated_correct` zählt korrekte Positionen.
+Die bisherigen Verluste und Treffer aus Teacher Forcing werden
+unverändert zusätzlich gemeldet. Die ausgewiesene Laufzeit bezieht
+sich weiterhin auf die gepackte Auswertung mit Teacher Forcing.
+
+Die Zahlen sind für beide getesteten Verzögerungen gleich und
+summieren je Verzögerung über die drei Seeds und 15 Testfolgen.
+
+| Readout | Exakte Folgen fest | Exakte Folgen adaptiv | Korrekte Positionen fest | Korrekte Positionen adaptiv |
+| --- | ---: | ---: | ---: | ---: |
+| Mehrskalig | 0/45 | 0/45 | 63/180 | 63/180 |
+| Top-1 ohne Positionshinweis | 0/45 | 0/45 | 70/180 | 70/180 |
+| Top-1 mit Positionshinweis | 41/45 | 45/45 | 174/180 | 180/180 |
+
+Die vollständigen Folgen zeigen, dass positionsweise Treffer bei
+den Kontrollvarianten keine erfolgreiche Kopie ergeben.
+[Mehrskalige Rohdaten](halting-copy-generated-multiscale.csv)
+[Top-1 ohne Hinweis](halting-copy-generated-attention.csv)
+[Top-1 mit Hinweis](halting-copy-generated-attention-prior.csv)

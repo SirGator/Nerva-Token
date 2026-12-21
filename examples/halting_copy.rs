@@ -48,9 +48,46 @@ fn score(
     })
 }
 
-fn print_score(delay: usize, seed: u64, split: &str, policy: &str, result: Score) {
+#[derive(Clone, Copy)]
+struct GeneratedScore {
+    exact: usize,
+    correct: usize,
+}
+
+fn generate(
+    model: &mut TokenModel,
+    sequences: &[Vec<usize>],
+    start: usize,
+    readout: &DeclarativeReadout,
+) -> TokenResult<GeneratedScore> {
+    let mut result = GeneratedScore {
+        exact: 0,
+        correct: 0,
+    };
+    for sequence in sequences {
+        let (prompt, expected) = sequence.split_at(start + 1);
+        let tokens = model.greedy_declarative(prompt, expected.len(), readout.clone())?;
+        let actual = &tokens[prompt.len()..];
+        result.exact += usize::from(actual == expected);
+        result.correct += actual.iter().zip(expected).filter(|(a, b)| a == b).count();
+    }
+    Ok(result)
+}
+
+fn print_score(
+    delay: usize,
+    seed: u64,
+    split: &str,
+    policy: &str,
+    result: Score,
+    generated: Option<GeneratedScore>,
+) {
+    let (exact, correct) = generated.map_or_else(
+        || (String::new(), String::new()),
+        |score| (score.exact.to_string(), score.correct.to_string()),
+    );
     println!(
-        "{delay},{seed},{split},{policy},{},{},{},{}",
+        "{delay},{seed},{split},{policy},{},{},{},{},{exact},{correct}",
         result.loss, result.correct, result.tokens, result.micros,
     );
 }
@@ -73,7 +110,9 @@ fn main() -> TokenResult<()> {
             HaltingConfig::convergence(1, MAX_STEPS, tolerance),
         )
     }));
-    println!("delay,seed,split,policy,loss,correct,tokens,micros");
+    println!(
+        "delay,seed,split,policy,loss,correct,tokens,micros,generated_exact,generated_correct"
+    );
     for delay in [4, 16] {
         let data = shuffled_copy_sequences(delay);
         let start = COPY_WIDTH + delay;
@@ -145,7 +184,7 @@ fn main() -> TokenResult<()> {
                 )?;
                 totals.0 += report.loss;
                 totals.1 += report.correct;
-                print_score(delay, seed, "validation", name, report);
+                print_score(delay, seed, "validation", name, report, None);
             }
             models.push((seed, model, readout));
         }
@@ -168,7 +207,8 @@ fn main() -> TokenResult<()> {
                     &readout,
                     *policy,
                 )?;
-                print_score(delay, seed, "test", name, report);
+                let generated = generate(&mut model, &data[VALIDATION_END..], start, &readout)?;
+                print_score(delay, seed, "test", name, report, Some(generated));
             }
         }
     }
