@@ -1140,3 +1140,60 @@ ausgewählten Prosatexte, die verwendete Zeichenarchitektur
 und die festen Sampling-Einstellungen.
 [Verluste je Buch](text-pilot-gutenberg-resume-loss.tsv) ·
 [Prompts und Fortsetzungen](text-pilot-gutenberg-resume-generation.tsv)
+
+### 128 Subword-Regeln auf dem Prosakorpus
+
+Der Prosapilot wird mit `--bpe-merges=128` bei 2.048
+Updates, gleichem Backbone und denselben drei Seeds
+wiederholt. Die Regeln werden ausschließlich aus den
+861.851 Zeichen des Trainingssplits gelernt. Das
+Vokabular wächst von 47 auf 175 Einträge und das
+Trainingskorpus enthält nach der Segmentierung 457.397
+Tokens. Bei gleicher Fensterlänge in Tokens sieht das
+Subword-Modell damit längere Textabschnitte. Die Zahl der
+NERVA-Koeffizienten steigt von 146.014 auf 342.878. Die
+jeweils angepassten Transformer haben 145.967 bzw.
+342.959 Parameter. Damit bleiben Anzahl der Updates
+und Vorhersagen je Update gleich, während Parameterzahl
+und die Zahl der Zeichen pro Trainingsfenster variieren.
+
+Der neue Aufruf `--evaluate-characters MODEL TEST...`
+gibt den vollständigen Dokumentverlust in Nats pro
+Token und pro vorhergesagtem Zeichen aus. Bei der
+Umrechnung zählen die Zeichen des ersten Tokens
+nicht, da es nur als Eingabe dient. Für beide Tests
+und beide Tokenisierungen besteht dieses Token aus
+genau einem Zeichen. Die Bedingungen bewerten somit
+dieselben 31.996 Zeichen. Die Referenzverluste werden
+mit derselben Formel aus den Testprotokollen umgerechnet.
+
+Die freie Generierung verwendet dieselben zehn Prompts
+und Sampling-Seeds wie der Zeichentest. Je Fortsetzung
+zählen wir die ersten 64 dekodierten Zeichen, mit
+Zeichen-Vierergruppen und gemeinsamem Prosa-Wortschatz.
+
+| Tokenisierung | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: |
+| Zeichen | 2,2451 | 2,3955 | 2,3283 |
+| 128 Subword-Regeln | 2,0502 | 2,1811 | 1,8981 |
+
+Die Verluste sind Nats pro Zeichen im Mittel über drei
+Modellseeds. NERVA verbessert sich durch den Wechsel bei
+jedem Seed. Die Bigramm-Referenz verbessert sich stärker
+und erreicht mit dieser Segmentierung den kleinsten
+Verlust. Die erneute Auswertung beider Archive von Seed 17
+mit `--evaluate-characters` reproduziert Zeichenanzahl und
+umgerechneten Verlust der jeweiligen Trainingsläufe.
+
+| Tokenisierung | Verschiedene bekannte Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: |
+| Zeichen | 361/1.123 | 313/5.490 |
+| 128 Subword-Regeln | 680/1.092 | 174/5.490 |
+
+Beide Generierungskennzahlen verbessern sich bei allen
+drei Modellseeds. Der Anteil verschiedener bekannter Wörter
+steigt von 32,1 % auf 62,3 %. Wortschatztreffer messen
+die Form einzelner Wörter. Ob die Fortsetzungen über
+längere Abschnitte semantisch zusammenhängen, bleibt offen.
+[Verluste je Buch](text-pilot-gutenberg-bpe128-loss.tsv) ·
+[Prompts und Fortsetzungen](text-pilot-gutenberg-bpe128-generation.tsv)
