@@ -415,3 +415,24 @@ der vollständige Validierungssplit bei Update 32.
 Der gemessene Startverlust von 8,631206 Nats pro
 Token stimmt auf sechs Nachkommastellen mit dem
 ursprünglichen Large-Start überein.
+
+## Medium mit dem Trainingsbudget von Small
+
+Der Medium-Fortsetzungslauf lädt
+`medium-scaled-head-17/training.nt` nach Update 16.
+Er verwendet dieselben 512 Updates mit je 512
+Zielübergängen wie der bestehende Small-Vergleich.
+Das ergibt pro Modell und Referenz 262.144
+Trainingsziele einschließlich der vor dem
+Wiedereinstieg verarbeiteten Ziele. Für Medium
+wird die Transformer-Referenz ab Update 1 mit
+denselben Fenstern trainiert.
+
+Für den Aufruf aus dem Abschnitt zur Breitenkalibrierung
+bleiben die Dokumente und Auswertungsfenster gleich.
+Das Updateziel ist 512. Hinzu kommen
+`--resume-from="$CORPUS/medium-scaled-head-17/training.nt"`,
+`--best-validation-every=64` und `--no-preview`.
+Beim Fortsetzen übernimmt der Trainer die Lernraten
+aus dem Archiv. Die Initialisierungsoption entfällt.
+Der Trainer prüft den Tokenizer gegen das Archiv.
