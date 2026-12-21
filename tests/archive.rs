@@ -448,3 +448,102 @@ fn compact_synapse_archive_matches_dense_cuda_inference() -> TokenResult<()> {
     assert_eq!(storage, compact.execution().edges().amplitude_storage_bytes());
     Ok(())
 }
+
+#[test]
+fn declarative_export_restores_nested_readout_and_frozen_predictions() -> TokenResult<()> {
+    use nerva_token::{
+        AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
+        DeclarativeReadout, DiscardedMassBudget, MultiScaleReadout, WindowAttentionSelection,
+        export_declarative_model, load_declarative_model,
+    };
+    use std::num::NonZeroUsize;
+
+    let files = TestFiles::new()?;
+    let path = files.0.join("declarative.nt");
+    let tokenizer = Tokenizer::from_text("abcdef");
+    let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams {
+        noise: Some(AdditiveNoise {
+            distribution: NoiseDistribution::Uniform,
+            deviation: 0.02,
+        }),
+        ..ContinuousParams::default()
+    })?;
+    model.initialize_attention_relative_bias(vec![0.1, -0.02])?;
+    let readout = DeclarativeReadout::Cascade(vec![
+        DeclarativeReadout::Conditional {
+            min_rms: 0.2,
+            when_high: Box::new(DeclarativeReadout::Attention {
+                options: AttentionReadout {
+                    window: NonZeroUsize::new(3).unwrap(),
+                    mix: 0.4,
+                    rotary_base: Some(10_000.0),
+                },
+                selection: WindowAttentionSelection::Mass(DiscardedMassBudget::new(0.25).unwrap()),
+            }),
+            when_low: Box::new(DeclarativeReadout::Backbone),
+        },
+        DeclarativeReadout::SoftGate {
+            rms_center: 0.7,
+            rms_width: 0.15,
+            when_high: Box::new(DeclarativeReadout::MultiScale(MultiScaleReadout {
+                retentions: vec![0.3, 0.85],
+                mix: 0.5,
+            })),
+            when_low: Box::new(DeclarativeReadout::Parallel {
+                left: Box::new(DeclarativeReadout::Backbone),
+                right: Box::new(DeclarativeReadout::Associative {
+                    options: AssociativeReadout {
+                        retention: 0.8,
+                        mix: 0.5,
+                        write_rule: AssociativeWriteRule::Delta,
+                    },
+                    key_projection: AssociativeKeyProjection::BlockAffine(
+                        NonZeroUsize::new(3).unwrap(),
+                    ),
+                }),
+                right_weight: 0.6,
+            }),
+        },
+    ]);
+    let tokens = tokenizer.encode("abfcedba")?;
+    for quantized in [false, true] {
+        if quantized {
+            model.quantize_inference()?;
+        }
+        model.forward(tokens[0])?;
+        let expected = model.evaluate_declarative_suffix(&tokens, 1, readout.clone())?;
+        let prediction = model.greedy_declarative(&tokens, 4, readout.clone())?;
+        export_declarative_model(&mut model, &tokenizer, &readout, &path)?;
+        assert!(load_exported_model(&path).is_err());
+        let (mut restored, vocabulary, restored_readout) = load_declarative_model(&path)?;
+        assert_eq!(vocabulary.encode("abcdef")?, tokenizer.encode("abcdef")?);
+        assert_eq!(restored_readout, readout);
+        assert_eq!(
+            expected,
+            restored.evaluate_declarative_suffix(&tokens, 1, restored_readout.clone())?
+        );
+        assert_eq!(
+            prediction,
+            restored.greedy_declarative(&tokens, 4, restored_readout)?
+        );
+        assert!(restored.train_sequence(&tokens).is_err());
+    }
+
+    let original = fs::read(&path)?;
+    let invalid = DeclarativeReadout::SoftGate {
+        rms_center: 0.7,
+        rms_width: 0.0,
+        when_high: Box::new(DeclarativeReadout::Backbone),
+        when_low: Box::new(DeclarativeReadout::Backbone),
+    };
+    assert!(export_declarative_model(&mut model, &tokenizer, &invalid, &path).is_err());
+    assert_eq!(fs::read(&path)?, original);
+    let mut trailing = original.clone();
+    trailing.push(0);
+    fs::write(&path, trailing)?;
+    assert!(load_declarative_model(&path).is_err());
+    fs::write(&path, &original[..original.len() - 1])?;
+    assert!(load_declarative_model(&path).is_err());
+    Ok(())
+}

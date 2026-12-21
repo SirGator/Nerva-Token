@@ -1,5 +1,7 @@
 //! Versioned Token archives written at sequence or batch boundaries.
 
+mod context;
+
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
@@ -10,7 +12,7 @@ use std::{
 use nerva::compute::tensor::quantization::QuantizedSynapses;
 
 use crate::{
-    ReadoutNormalization, TokenModel, TokenResult, TokenTrainingCheckpoint, Tokenizer, model::QuantizedTokenWeights,
+    DeclarativeReadout, ReadoutNormalization, TokenModel, TokenResult, TokenTrainingCheckpoint, Tokenizer, model::QuantizedTokenWeights,
 };
 
 const MAGIC: &[u8; 8] = b"NERVATOK";
@@ -23,6 +25,7 @@ const MEMORY_VERSION: u16 = 6;
 const ATTENTION_VERSION: u16 = 7;
 const DISTANCE_BIAS_VERSION: u16 = 8;
 const SYNAPSE_INT8_VERSION: u16 = 9;
+const DECLARATIVE_VERSION: u16 = 10;
 const TRAINING: u8 = 1;
 const INFERENCE: u8 = 2;
 const INT8_INFERENCE: u8 = 3;
@@ -45,7 +48,7 @@ pub fn save_training_file(
     tokenizer: &Tokenizer,
     path: impl AsRef<Path>,
 ) -> TokenResult<()> {
-    save(model, tokenizer, path.as_ref(), TRAINING, None)
+    save(model, tokenizer, path.as_ref(), TRAINING, None, None)
 }
 
 /// Exports an inference model with fixed weights and its ordered vocabulary.
@@ -54,7 +57,7 @@ pub fn export_model(
     tokenizer: &Tokenizer,
     path: impl AsRef<Path>,
 ) -> TokenResult<()> {
-    save(model, tokenizer, path.as_ref(), INFERENCE, None)
+    save(model, tokenizer, path.as_ref(), INFERENCE, None, None)
 }
 
 /// Exports a fixed model with INT8 synapse magnitudes and per-target scales.
@@ -65,17 +68,37 @@ pub fn export_model_with_quantized_synapses(
     path: impl AsRef<Path>,
 ) -> TokenResult<()> {
     let weights = QuantizedSynapses::from_network(model.execution().network())?;
-    save(model, tokenizer, path.as_ref(), INFERENCE, Some(weights))
+    save(model, tokenizer, path.as_ref(), INFERENCE, Some(weights), None)
 }
 
 /// Loads a training archive and its vocabulary, with fresh sequence activity.
 pub fn load_training_file(path: impl AsRef<Path>) -> TokenResult<(TokenModel, Tokenizer)> {
-    load(path.as_ref(), TRAINING)
+    load(path.as_ref(), TRAINING, false).map(|(model, tokenizer, _)| (model, tokenizer))
 }
 
 /// Loads an inference export on the reference CPU backend.
 pub fn load_exported_model(path: impl AsRef<Path>) -> TokenResult<(TokenModel, Tokenizer)> {
-    load(path.as_ref(), INFERENCE)
+    load(path.as_ref(), INFERENCE, false).map(|(model, tokenizer, _)| (model, tokenizer))
+}
+
+/// Export an inference model together with its validated declarative readout.
+pub fn export_declarative_model(
+    model: &mut TokenModel,
+    tokenizer: &Tokenizer,
+    readout: &DeclarativeReadout,
+    path: impl AsRef<Path>,
+) -> TokenResult<()> {
+    let operations = context::encode(readout)?;
+    model.validate_declarative_readout(readout.clone())?;
+    save(model, tokenizer, path.as_ref(), INFERENCE, None, Some(operations))
+}
+
+/// Load an inference model and the declarative readout stored in its archive.
+pub fn load_declarative_model(
+    path: impl AsRef<Path>,
+) -> TokenResult<(TokenModel, Tokenizer, DeclarativeReadout)> {
+    let (model, tokenizer, readout) = load(path.as_ref(), INFERENCE, true)?;
+    Ok((model, tokenizer, readout.ok_or("missing declarative readout")?))
 }
 
 fn save(
@@ -84,6 +107,7 @@ fn save(
     path: &Path,
     kind: u8,
     synapses: Option<QuantizedSynapses>,
+    operations: Option<Vec<context::Operation>>,
 ) -> TokenResult<()> {
     if model.vocab_size() != tokenizer.vocab_size() {
         return Err("model and tokenizer vocabulary sizes differ".into());
@@ -109,7 +133,9 @@ fn save(
         let memory_offsets = archive.model.memory_offsets.clone();
         let attention_scales = archive.model.attention_scales.clone();
         let relative_bias = archive.model.attention_relative_bias.clone();
-        let version = if synapses.is_some() {
+        let version = if operations.is_some() {
+            DECLARATIVE_VERSION
+        } else if synapses.is_some() {
             SYNAPSE_INT8_VERSION
         } else if !relative_bias.is_empty() {
             DISTANCE_BIAS_VERSION
@@ -142,7 +168,7 @@ fn save(
             writer.write_all(&[kind])?;
             postcard::to_io(&archive, &mut writer)?;
         }
-        if matches!(version, ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION) {
+        if matches!(version, ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
             postcard::to_io(
                 &(halting, normalization, &gate_channels, &bias_offsets, &memory_offsets, &attention_scales),
                 &mut writer,
@@ -161,18 +187,25 @@ fn save(
         } else if let Some(halting) = halting {
             postcard::to_io(&halting, &mut writer)?;
         }
-        if matches!(version, DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION) {
+        if matches!(version, DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
             postcard::to_io(&relative_bias, &mut writer)?;
         }
         if let Some(synapses) = &synapses {
             postcard::to_io(synapses, &mut writer)?;
+        }
+        if let Some(operations) = &operations {
+            postcard::to_io(operations, &mut writer)?;
         }
         writer.flush()?;
         Ok(())
     })
 }
 
-fn load(path: &Path, expected_kind: u8) -> TokenResult<(TokenModel, Tokenizer)> {
+fn load(
+    path: &Path,
+    expected_kind: u8,
+    declarative: bool,
+) -> TokenResult<(TokenModel, Tokenizer, Option<DeclarativeReadout>)> {
     let mut reader = BufReader::new(File::open(path)?);
     let mut header = [0; 11];
     reader.read_exact(&mut header)?;
@@ -180,8 +213,11 @@ fn load(path: &Path, expected_kind: u8) -> TokenResult<(TokenModel, Tokenizer)> 
         return Err("unrecognized NERVA Token archive".into());
     }
     let version = u16::from_le_bytes([header[8], header[9]]);
-    if !matches!(version, FIXED_VERSION | HALTING_VERSION | READOUT_VERSION | GATE_VERSION | BIAS_VERSION | MEMORY_VERSION | ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION) {
+    if !matches!(version, FIXED_VERSION | HALTING_VERSION | READOUT_VERSION | GATE_VERSION | BIAS_VERSION | MEMORY_VERSION | ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
         return Err(format!("unsupported NERVA Token archive version {version}").into());
+    }
+    if declarative != (version == DECLARATIVE_VERSION) {
+        return Err("NERVA Token archive requires the matching declarative or base loader".into());
     }
     let kind = header[10];
     if version == SYNAPSE_INT8_VERSION && kind == TRAINING {
@@ -200,7 +236,7 @@ fn load(path: &Path, expected_kind: u8) -> TokenResult<(TokenModel, Tokenizer)> 
         let (base, (reader, _)): (Archive, _) = postcard::from_io((reader, &mut scratch))?;
         (base, None, reader)
     };
-    if matches!(version, ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION) {
+    if matches!(version, ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
         let ((halting, normalization, gate_channels, bias_offsets, memory_offsets, attention_scales), (remaining, _)) =
             postcard::from_io((reader, &mut scratch))?;
         archive.model.halting = halting;
@@ -210,7 +246,7 @@ fn load(path: &Path, expected_kind: u8) -> TokenResult<(TokenModel, Tokenizer)> 
         archive.model.memory_offsets = memory_offsets;
         archive.model.attention_scales = attention_scales;
         reader = remaining;
-        if matches!(version, DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION) {
+        if matches!(version, DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION) {
             let (bias, (remaining, _)) = postcard::from_io((reader, &mut scratch))?;
             archive.model.attention_relative_bias = bias;
             reader = remaining;
@@ -271,6 +307,13 @@ fn load(path: &Path, expected_kind: u8) -> TokenResult<(TokenModel, Tokenizer)> 
     } else {
         None
     };
+    let readout = if declarative {
+        let (operations, (remaining, _)) = postcard::from_io((reader, &mut scratch))?;
+        reader = remaining;
+        Some(context::decode(operations)?)
+    } else {
+        None
+    };
     if !reader.fill_buf()?.is_empty() {
         return Err("unexpected bytes after NERVA Token archive".into());
     }
@@ -282,10 +325,13 @@ fn load(path: &Path, expected_kind: u8) -> TokenResult<(TokenModel, Tokenizer)> 
     if tokenizer.vocab_size() != model.vocab_size() {
         return Err("archive vocabulary does not match model dimensions".into());
     }
+    if let Some(readout) = &readout {
+        model.validate_declarative_readout(readout.clone())?;
+    }
     if expected_kind == INFERENCE {
         model.enter_inference();
     }
-    Ok((model, tokenizer))
+    Ok((model, tokenizer, readout))
 }
 
 /// Publishes a fully written file with a single rename in the same directory.

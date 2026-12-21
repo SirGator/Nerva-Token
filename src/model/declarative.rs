@@ -242,6 +242,14 @@ impl TokenModel {
         })
     }
 
+    /// Validate the readout against this model's ports and inference policy.
+    pub fn validate_declarative_readout(
+        &mut self,
+        readout: impl Into<DeclarativeReadout>,
+    ) -> TokenResult<()> {
+        self.with_declarative_plan(readout.into(), |_, _| Ok(()))
+    }
+
     fn with_declarative_plan<T>(
         &mut self,
         readout: DeclarativeReadout,
