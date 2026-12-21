@@ -34,7 +34,7 @@ pub use generation::{
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,
     greedy_with_memory, greedy_with_projected_associative_memory, greedy_with_top_k_attention, sample,
 };
-pub use memory::{AssociativeReadout, AssociativeWriteRule, MultiScaleReadout, TokenMemorySession};
+pub use memory::{AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, MultiScaleReadout, TokenMemorySession};
 pub use model::{QuantizationReport, ReadoutNormalization, SequenceReport, SizedTokenModel, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint};
 pub use rng::SplitMix64;
 pub use scaling::{BackboneCost, Measurement, ModelSize};

@@ -1,21 +1,21 @@
 use super::*;
 use crate::{
-    AssociativeReadout, MultiScaleReadout,
+    AssociativeKeyProjection, AssociativeReadout, MultiScaleReadout,
     memory::{ProjectedAssociation, associative_input, mix_associative_features, mix_features},
 };
 use nerva::framework::mechanism::{
-    AssociativeGradients, BlockMean, CompressionError, ExecutionMode, LinearAssociativeMemory,
-    Mechanism, MultiScaleGradients, MultiScaleMemory, RecurrentTape,
+    AssociativeGradients, CompressionError, ExecutionMode, LinearAssociativeMemory, Mechanism,
+    MultiScaleGradients, MultiScaleMemory, RecurrentTape,
 };
 
 enum MemoryReadout<'a> {
     MultiScale(&'a mut MultiScaleReadout),
-    Associative(&'a mut AssociativeReadout, NonZeroUsize),
+    Associative(&'a mut AssociativeReadout, AssociativeKeyProjection),
 }
 
 enum TrainingMemory {
     MultiScale(MultiScaleMemory),
-    Associative(LinearAssociativeMemory, NonZeroUsize),
+    Associative(LinearAssociativeMemory, AssociativeKeyProjection),
 }
 
 enum TrainingTape<'a> {
@@ -23,7 +23,7 @@ enum TrainingTape<'a> {
     Associative(
         &'a [ProjectedAssociation],
         RecurrentTape<'a, LinearAssociativeMemory, ProjectedAssociation>,
-        NonZeroUsize,
+        AssociativeKeyProjection,
     ),
 }
 
@@ -31,7 +31,7 @@ fn add_associative_seed(
     direct: &mut [f32],
     projection: &ProjectedAssociation,
     gradient: &AssociativeGradients,
-    key_block: NonZeroUsize,
+    key_projection: AssociativeKeyProjection,
 ) -> Result<(), CompressionError> {
     let write = gradient
         .write
@@ -54,13 +54,13 @@ fn add_associative_seed(
                 (f64::from(query) + f64::from(key) - f64::from(unit) * dot) / projection.norm
             }
         });
-    if key_block == NonZeroUsize::MIN {
+    if key_projection.is_identity() {
         for ((direct, key_seed), &value) in direct.iter_mut().zip(normalized).zip(&write.value) {
             *direct += (key_seed + f64::from(value)) as f32;
         }
     } else {
         let compact: Vec<_> = normalized.map(|seed| seed as f32).collect();
-        let expanded = BlockMean(key_block).backward(direct.len(), &compact)?;
+        let expanded = key_projection.backward(direct.len(), &compact)?;
         for ((direct, key_seed), &value) in direct.iter_mut().zip(expanded).zip(&write.value) {
             *direct += key_seed + value;
         }
@@ -162,19 +162,19 @@ impl TokenModel {
         )
     }
 
-    /// Train the vocabulary projection and retention using block-mean keys.
+    /// Train the vocabulary projection and retention using projected keys.
     pub fn train_readout_with_projected_associative_memory_on_suffix(
         &mut self,
         sequences: &[Vec<usize>],
         options: &mut AssociativeReadout,
-        key_block: NonZeroUsize,
+        key_projection: impl Into<AssociativeKeyProjection>,
         retention_optimizer: Sgd,
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
     ) -> TokenResult<SequenceReport> {
         self.train_memory_batch(
             sequences,
-            MemoryReadout::Associative(options, key_block),
+            MemoryReadout::Associative(options, key_projection.into()),
             retention_optimizer,
             MemoryTraining {
                 step_limit,
@@ -204,13 +204,13 @@ impl TokenModel {
         )
     }
 
-    /// Train the continuous backbone through block-mean key and query
+    /// Train the continuous backbone through key and query
     /// projections and the recurrent associative state.
     pub fn train_batch_with_projected_associative_memory_on_suffix(
         &mut self,
         sequences: &[Vec<usize>],
         options: &mut AssociativeReadout,
-        key_block: NonZeroUsize,
+        key_projection: impl Into<AssociativeKeyProjection>,
         retention_optimizer: Sgd,
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
@@ -220,7 +220,7 @@ impl TokenModel {
         }
         self.train_memory_batch(
             sequences,
-            MemoryReadout::Associative(options, key_block),
+            MemoryReadout::Associative(options, key_projection.into()),
             retention_optimizer,
             MemoryTraining {
                 step_limit,
@@ -264,10 +264,10 @@ impl TokenModel {
                 TrainingMemory::MultiScale(options.build(width)?),
                 options.mix,
             ),
-            MemoryReadout::Associative(options, key_block) => (
+            MemoryReadout::Associative(options, key_projection) => (
                 TrainingMemory::Associative(
-                    options.build_with_key_block(width, *key_block)?,
-                    *key_block,
+                    options.build_with_projection(width, *key_projection)?,
+                    *key_projection,
                 ),
                 options.mix,
             ),
@@ -337,10 +337,10 @@ impl TokenModel {
                             step_limit.get(),
                         )?)
                     }
-                    TrainingMemory::Associative(memory, key_block) => {
+                    TrainingMemory::Associative(memory, key_projection) => {
                         associative_inputs = features
                             .iter()
-                            .map(|features| associative_input(features, *key_block))
+                            .map(|features| associative_input(features, *key_projection))
                             .collect::<Result<Vec<_>, _>>()?;
                         TrainingTape::Associative(
                             &associative_inputs,
@@ -351,7 +351,7 @@ impl TokenModel {
                                 ExecutionMode::Research,
                                 step_limit.get(),
                             )?,
-                            *key_block,
+                            *key_projection,
                         )
                     }
                 })
@@ -434,14 +434,14 @@ impl TokenModel {
                             }
                         }));
                     }
-                    TrainingTape::Associative(inputs, tape, key_block) => {
+                    TrainingTape::Associative(inputs, tape, key_projection) => {
                         let terminal = vec![0.0; tape.final_state().as_ref().len()];
                         let gradients = tape.backward(&cotangents, &terminal)?;
                         // Inputs and gradients share the forward step order.
                         for (direct, (input, gradient)) in
                             direct_seeds.iter_mut().zip(inputs.iter().zip(&gradients))
                         {
-                            add_associative_seed(direct, input, gradient, key_block)?;
+                            add_associative_seed(direct, input, gradient, key_projection)?;
                         }
                         associative_gradients.extend(gradients.into_iter().map(|gradient| {
                             AssociativeGradients {
@@ -487,7 +487,7 @@ impl TokenModel {
                             optimizer.update_multi_scale_memory(memory, &retention_gradients)?,
                         )
                     }
-                    TrainingMemory::Associative(memory, key_block) => {
+                    TrainingMemory::Associative(memory, key_projection) => {
                         for step in &mut associative_gradients {
                             if let Some(write) = &mut step.write {
                                 write.retention *= inverse_tokens;
@@ -495,7 +495,7 @@ impl TokenModel {
                         }
                         TrainingMemory::Associative(
                             optimizer.update_associative_memory(memory, &associative_gradients)?,
-                            *key_block,
+                            *key_projection,
                         )
                     }
                 })
@@ -563,9 +563,14 @@ mod tests {
                 .map(|(&x, &y)| f64::from(x) * f64::from(y))
                 .sum::<f64>()
         };
-        for block in [1, 2, 4] {
-            let block = NonZeroUsize::new(block).unwrap();
-            let key_width = features.len().div_ceil(block.get());
+        for projection in [
+            AssociativeKeyProjection::BlockMean(NonZeroUsize::MIN),
+            AssociativeKeyProjection::BlockMean(NonZeroUsize::new(2).unwrap()),
+            AssociativeKeyProjection::BlockMean(NonZeroUsize::new(4).unwrap()),
+            AssociativeKeyProjection::BlockAffine(NonZeroUsize::new(2).unwrap()),
+            AssociativeKeyProjection::BlockAffine(NonZeroUsize::new(4).unwrap()),
+        ] {
+            let key_width = projection.encoded_width(features.len());
             let gradient = AssociativeGradients {
                 query: [0.4, -0.1, 0.8][..key_width].to_vec(),
                 previous_state: vec![],
@@ -578,13 +583,13 @@ mod tests {
             let mut analytic = [0.0; 3];
             add_associative_seed(
                 &mut analytic,
-                &associative_input(&features, block).unwrap(),
+                &associative_input(&features, projection).unwrap(),
                 &gradient,
-                block,
+                projection,
             )
             .unwrap();
             let objective = |features: &[f32]| {
-                let input = associative_input(features, block).unwrap().input;
+                let input = associative_input(features, projection).unwrap().input;
                 let association = input.write.unwrap();
                 let write = gradient.write.as_ref().unwrap();
                 dot(&input.query, &gradient.query)

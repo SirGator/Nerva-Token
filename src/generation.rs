@@ -86,18 +86,18 @@ pub fn greedy_with_associative_memory(
     greedy_from_prompt(prompt, count, |token| session.forward(token))
 }
 
-/// Greedy generation with block-mean keys and an associative context.
+/// Greedy generation with projected keys and an associative context.
 pub fn greedy_with_projected_associative_memory(
     model: &mut TokenModel,
     prompt: &[usize],
     count: usize,
     options: crate::AssociativeReadout,
-    key_block: std::num::NonZeroUsize,
+    key_projection: impl Into<crate::AssociativeKeyProjection>,
 ) -> TokenResult<Vec<usize>> {
     if prompt.is_empty() {
         return Err("generation needs at least one prompt token".into());
     }
-    let mut session = model.projected_associative_memory_session(options, key_block)?;
+    let mut session = model.projected_associative_memory_session(options, key_projection)?;
     greedy_from_prompt(prompt, count, |token| session.forward(token))
 }
 

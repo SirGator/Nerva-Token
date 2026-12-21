@@ -4,7 +4,7 @@ use crate::{
     SequenceReport, TokenModel, TokenResult, TokenStep, generation::argmax, model::cross_entropy,
 };
 use nerva::framework::mechanism::{
-    AssociativeInput, AssociativeState, BlockMean, CompressionError, KeyValueRow,
+    AssociativeInput, AssociativeState, BlockAffine, BlockMean, CompressionError, KeyValueRow,
     LinearAssociativeMemory, Mechanism, MemoryState, MultiScaleMemory,
 };
 
@@ -42,18 +42,51 @@ pub struct AssociativeReadout {
     pub write_rule: AssociativeWriteRule,
 }
 
+/// Projection applied to associative keys and queries before normalization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssociativeKeyProjection {
+    BlockMean(NonZeroUsize),
+    BlockAffine(NonZeroUsize),
+}
+
+impl From<NonZeroUsize> for AssociativeKeyProjection {
+    fn from(block: NonZeroUsize) -> Self {
+        Self::BlockMean(block)
+    }
+}
+
+impl AssociativeKeyProjection {
+    pub fn encoded_width(self, width: usize) -> usize {
+        match self {
+            Self::BlockMean(block) => width.div_ceil(block.get()),
+            Self::BlockAffine(block) => BlockAffine(block).encoded_width(width),
+        }
+    }
+
+    pub(crate) fn is_identity(self) -> bool {
+        matches!(self, Self::BlockMean(block) | Self::BlockAffine(block) if block == NonZeroUsize::MIN)
+    }
+
+    pub(crate) fn backward(self, width: usize, seed: &[f32]) -> Result<Vec<f32>, CompressionError> {
+        match self {
+            Self::BlockMean(block) => BlockMean(block).backward(width, seed),
+            Self::BlockAffine(block) => BlockAffine(block).backward(width, seed),
+        }
+    }
+}
+
 impl AssociativeReadout {
-    pub(crate) fn build_with_key_block(
+    pub(crate) fn build_with_projection(
         self,
         width: usize,
-        key_block: NonZeroUsize,
+        key_projection: AssociativeKeyProjection,
     ) -> TokenResult<LinearAssociativeMemory> {
         if !(0.0..=1.0).contains(&self.mix) {
             return Err("memory readout mix must be finite and in [0, 1]".into());
         }
         let width =
             NonZeroUsize::new(width).ok_or("memory readout requires a nonzero feature width")?;
-        let key_width = NonZeroUsize::new(width.get().div_ceil(key_block.get()))
+        let key_width = NonZeroUsize::new(key_projection.encoded_width(width.get()))
             .expect("nonzero input width gives at least one key block");
         Ok(
             LinearAssociativeMemory::new(key_width, width, self.retention)?
@@ -89,14 +122,23 @@ impl std::borrow::Borrow<AssociativeInput> for ProjectedAssociation {
 
 pub(crate) fn associative_input(
     features: &[f32],
-    key_block: NonZeroUsize,
+    key_projection: AssociativeKeyProjection,
 ) -> Result<ProjectedAssociation, CompressionError> {
-    let compressed;
-    let key_features = if key_block == NonZeroUsize::MIN {
+    let mean;
+    let affine;
+    let key_features = if key_projection.is_identity() {
         features
     } else {
-        (compressed, ()) = BlockMean(key_block).transition(features, &())?;
-        compressed.means()
+        match key_projection {
+            AssociativeKeyProjection::BlockMean(block) => {
+                (mean, ()) = BlockMean(block).transition(features, &())?;
+                mean.means()
+            }
+            AssociativeKeyProjection::BlockAffine(block) => {
+                (affine, ()) = BlockAffine(block).transition(features, &())?;
+                affine.coefficients()
+            }
+        }
     };
     let norm = key_features
         .iter()
@@ -136,7 +178,7 @@ enum MemoryContext {
     Associative {
         memory: LinearAssociativeMemory,
         state: AssociativeState,
-        key_block: NonZeroUsize,
+        key_projection: AssociativeKeyProjection,
     },
 }
 
@@ -178,14 +220,15 @@ impl TokenModel {
         self.projected_associative_memory_session(options, NonZeroUsize::MIN)
     }
 
-    /// Starts an associative session using block means before key and
+    /// Starts an associative session using a block projection before key and
     /// query normalization. Value vectors keep their original width.
     pub fn projected_associative_memory_session(
         &mut self,
         options: AssociativeReadout,
-        key_block: NonZeroUsize,
+        key_projection: impl Into<AssociativeKeyProjection>,
     ) -> TokenResult<TokenMemorySession<'_>> {
-        let memory = options.build_with_key_block(self.config().readout_width, key_block)?;
+        let key_projection = key_projection.into();
+        let memory = options.build_with_projection(self.config().readout_width, key_projection)?;
         let context = if options.mix == 0.0 {
             None
         } else {
@@ -193,7 +236,7 @@ impl TokenModel {
             Some(MemoryContext::Associative {
                 memory,
                 state,
-                key_block,
+                key_projection,
             })
         };
         self.reset_state()?;
@@ -238,16 +281,16 @@ impl TokenModel {
             .score_suffix(tokens, first_supervised_prediction)
     }
 
-    /// Score a target suffix using block-mean keys and a fresh session.
+    /// Score a target suffix using projected keys and a fresh session.
     pub fn evaluate_projected_associative_memory_suffix(
         &mut self,
         tokens: &[usize],
         options: AssociativeReadout,
-        key_block: NonZeroUsize,
+        key_projection: impl Into<AssociativeKeyProjection>,
         first_supervised_prediction: usize,
     ) -> TokenResult<(SequenceReport, usize)> {
         self.validate_memory_suffix(tokens, first_supervised_prediction)?;
-        self.projected_associative_memory_session(options, key_block)?
+        self.projected_associative_memory_session(options, key_projection)?
             .score_suffix(tokens, first_supervised_prediction)
     }
 
@@ -317,9 +360,9 @@ impl TokenMemorySession<'_> {
             Some(MemoryContext::Associative {
                 memory,
                 state,
-                key_block,
+                key_projection,
             }) => {
-                let projection = associative_input(&step.features, *key_block)?;
+                let projection = associative_input(&step.features, *key_projection)?;
                 let (context, next) = memory.transition(&projection.input, state)?;
                 mix_associative_features(&mut step.features, &context, self.mix);
                 step.logits = self.model.project_readout_features(&step.features)?;

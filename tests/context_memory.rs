@@ -232,7 +232,9 @@ fn disabled_associative_readout_matches_the_backbone() -> TokenResult<()> {
 #[test]
 fn associative_suffix_training_matches_streaming_and_preserves_topology() -> TokenResult<()> {
     use nerva::training::Sgd;
-    use nerva_token::{AssociativeReadout, AssociativeWriteRule, ModelSize};
+    use nerva_token::{
+        AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, ModelSize,
+    };
 
     let size = ModelSize {
         neurons: 24,
@@ -248,13 +250,18 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
     let tokens = vec![1, 2, 1, 3, 1, 2];
     let sequences = [tokens.clone()];
     let limit = NonZeroUsize::new(tokens.len() - 1).unwrap();
-    for (rule, block) in [
-        (AssociativeWriteRule::Additive, 1),
-        (AssociativeWriteRule::Delta, 1),
-        (AssociativeWriteRule::Additive, 4),
-        (AssociativeWriteRule::Delta, 4),
+    let four = NonZeroUsize::new(4).unwrap();
+    let identity = AssociativeKeyProjection::BlockMean(NonZeroUsize::MIN);
+    let mean = AssociativeKeyProjection::BlockMean(four);
+    let affine = AssociativeKeyProjection::BlockAffine(four);
+    for (rule, projection) in [
+        (AssociativeWriteRule::Additive, identity),
+        (AssociativeWriteRule::Delta, identity),
+        (AssociativeWriteRule::Additive, mean),
+        (AssociativeWriteRule::Delta, mean),
+        (AssociativeWriteRule::Additive, affine),
+        (AssociativeWriteRule::Delta, affine),
     ] {
-        let block = NonZeroUsize::new(block).unwrap();
         let options = AssociativeReadout {
             retention: 0.6,
             mix: 0.5,
@@ -264,15 +271,22 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
         let mut joint = TokenModel::from_checkpoint(&initial)?;
         let weights = readout.execution().edges().amplitudes().to_vec();
         let ids = readout.execution().edges().synapse_ids().to_vec();
-        let (before, _) =
-            readout.evaluate_projected_associative_memory_suffix(&tokens, options, block, 2)?;
+        let width = readout.config().readout_width;
+        assert_eq!(
+            readout
+                .projected_associative_memory_session(options, projection)?
+                .stored_values(),
+            width * projection.encoded_width(width),
+        );
+        let (before, _) = readout
+            .evaluate_projected_associative_memory_suffix(&tokens, options, projection, 2)?;
         let optimizer = Sgd::new(0.1)?;
         let mut readout_options = options;
         let mut joint_options = options;
         let frozen = readout.train_readout_with_projected_associative_memory_on_suffix(
             &sequences,
             &mut readout_options,
-            block,
+            projection,
             optimizer,
             limit,
             2,
@@ -280,7 +294,7 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
         let trained = joint.train_batch_with_projected_associative_memory_on_suffix(
             &sequences,
             &mut joint_options,
-            block,
+            projection,
             optimizer,
             limit,
             2,
@@ -298,7 +312,7 @@ fn associative_suffix_training_matches_streaming_and_preserves_topology() -> Tok
         let (after, _) = readout.evaluate_projected_associative_memory_suffix(
             &tokens,
             readout_options,
-            block,
+            projection,
             2,
         )?;
         assert!(after.loss < before.loss);
