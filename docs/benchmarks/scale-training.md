@@ -1498,3 +1498,32 @@ Auf einem Ausschnitt aus dem gehaltenen Testbuch 55
 bewerteten beide Backends dieselben 260 Zielübergänge
 und 997 Zeichen. Der Verlust betrug 6,750265650 Nats
 pro Token auf der CPU und 6,750265657 mit CUDA.
+
+## Large-Textstichprobe bei Update 1.024
+
+Die 24 Testprompts wurden wie in der früheren
+Large-Probe mit den drei Sampling-Seeds 73, 151
+und 233 ausgewertet. Für jeden Prompt, Seed und
+Zieloffset stimmt die Zuordnung mit der früheren
+Messung überein. Verglichen werden die ersten
+64 Zeichen von 72 Fortsetzungen je Checkpoint.
+
+| NERVA Large, Head-Lernrate 0,0002 | Exakte Erstwörter | Bekannte vollständige Wörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: |
+| Update 128 | 0 / 72 | 445 / 698 | 80 / 4.392 |
+| Update 1.024 | 1 / 72 | 525 / 711 | 76 / 4.392 |
+
+Bekannte Wörter sind im Trainingskorpus belegt.
+Der spätere Export verwendet in dieser Stichprobe
+mehr davon. Einzelne Fortsetzungen enthalten weiterhin
+starke Wortentstellungen und syntaktische Brüche.
+Die Stichprobe ist ein Vergleich zwischen
+NERVA-Checkpoints. Für die kalibrierte Transformer-
+Referenz auf diesem Korpus liegen Testverluste vor.
+
+Die vollständige Auswertung des Large-Exports auf
+Validierung und beiden Testbüchern bestätigte für
+CPU und CUDA dieselben 4.217, 3.961 und 4.096
+Vorhersagen. Die größte Abweichung im Verlust
+betrug 0,000000119 Nats pro Token.
+[Alle 72 Large-Fortsetzungen bei Update 1.024](text-pilot-gutenberg-large-update-1024-generation.tsv)
