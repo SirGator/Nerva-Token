@@ -1,4 +1,4 @@
-"""Reproduce the 4096-to-8192 update comparison on the Gutenberg prose pilot."""
+"""Compare adjacent update budgets on the pinned Gutenberg prose pilot."""
 
 import argparse
 import ast
@@ -43,13 +43,13 @@ def write_table(path, fields, rows):
         writer.writerows(rows)
 
 
-def losses(corpus, prior, texts):
+def losses(corpus, prior, texts, budgets):
     rows = []
     validation = []
     timeline = []
     for seed in SEEDS:
         previous = None
-        for updates in (4096, 8192):
+        for updates in budgets:
             stem = f"bpe128-matched-{updates}-{seed}"
             log = (corpus / f"{stem}.log").read_text()
             check("synapses_embedding_head=145969 " in log and
@@ -59,11 +59,12 @@ def losses(corpus, prior, texts):
             valid = metric(log, "validation_after")
             validation.append((updates, seed, valid, metric(log, "transformer_validation_after"),
                                metric(log, "train_seconds"), metric(log, "transformer_train_seconds")))
+            lower = int(metric(log, "resumed_after_update"))
             if previous is not None:
-                check(metric(log, "resumed_after_update") == "4096" and
-                      metric(log, "validation_before") == previous, f"{stem}: checkpoint mismatch")
+                check(lower == budgets[0] and metric(log, "validation_before") == previous,
+                      f"{stem}: checkpoint mismatch")
             points = VALIDATION.findall(log)
-            lower = 2048 if updates == 4096 else 4096
+            check(0 < lower < updates and lower % 256 == 0, f"{stem}: invalid starting update")
             check([int(point[0]) for point in points] == list(range(lower + 256, updates + 1, 256))
                   and points[-1][1:] == (valid, metric(log, "transformer_validation_after")),
                   f"{stem}: incomplete validation trajectory")
@@ -127,7 +128,12 @@ def main():
     parser.add_argument("corpus", type=Path)
     parser.add_argument("decoder", type=Path)
     parser.add_argument("reports", type=Path)
+    parser.add_argument("--budgets", nargs=2, type=int, default=(4096, 8192),
+                        metavar=("BASE", "EXTENDED"))
     args = parser.parse_args()
+    budgets = args.budgets
+    if not 0 < budgets[0] < budgets[1] or any(value % 256 for value in budgets):
+        parser.error("budgets must be increasing positive multiples of 256")
     reports = args.reports
     prior_path = reports / "text-pilot-gutenberg-matched-resume-loss.tsv"
     with prior_path.open() as stream:
@@ -141,7 +147,7 @@ def main():
             check(hashlib.sha256(raw).hexdigest() == record["text_sha256"], f"{book}: wrong corpus")
             corpus_text[book] = raw.decode("utf-8")
     texts = {book: corpus_text[book] for book in BOOKS}
-    loss_rows, validation_rows, timeline = losses(args.corpus, prior, texts)
+    loss_rows, validation_rows, timeline = losses(args.corpus, prior, texts, budgets)
     training = [corpus_text[book] for book in ("pg11", "pg12", "pg76")]
     validation = corpus_text["pg514"]
     lexicon = {word for text in training for word in re.findall("[a-z]+", text)}
@@ -164,7 +170,7 @@ def main():
                   all(prompt not in document for document in [*training, validation]),
                   "next-word prompt overlaps or repeats")
             next_words[prompt] = (book[2:], start, WORD.match(text, start)[0])
-    tasks = [(updates, seed, sample) for updates in (4096, 8192)
+    tasks = [(updates, seed, sample) for updates in budgets
              for seed in SEEDS for sample in SAMPLE_SEEDS]
     with ThreadPoolExecutor(max_workers=5) as pool:
         batches = list(pool.map(
@@ -173,9 +179,9 @@ def main():
         ))
     generation = [row for rows, _ in batches for row in rows]
     matches = [row for _, rows in batches for row in rows]
-    prefix = "text-pilot-gutenberg-8192"
+    prefix = f"text-pilot-gutenberg-{budgets[-1]}"
     artifacts = []
-    for updates in (4096, 8192):
+    for updates in budgets:
         for seed in SEEDS:
             stem = f"bpe128-matched-{updates}-{seed}"
             for relative in (f"{stem}.log", f"{stem}/model.nt", f"{stem}/training.nt"):
@@ -197,7 +203,7 @@ def main():
                  "known_words complete_words distinct_known_words continuation").split(), generation)
     write_table(reports / f"{prefix}-next-word.tsv",
                 "updates model_seed sample_seed ebook target_offset exact_match".split(), matches)
-    for updates in (4096, 8192):
+    for updates in budgets:
         metrics = Counter()
         for row in generation:
             if row[0] == updates:

@@ -2667,3 +2667,104 @@ Der Vergleich gilt für 24 Präfixübergänge und 256 Zusatzupdates
 aus diesen Checkpoints.
 
 [Test- und Validierungsverluste, Retentionen und Zeiten](text-pilot-gutenberg-readout-prefix.tsv)
+
+### Fortsetzung auf 10.240 Updates
+
+Der kompakte Prosapilot wird aus denselben drei
+8.192-Update-Checkpoints über weitere 2.048 Updates
+fortgesetzt. Pro Update bleiben 96 Zielvorhersagen
+und ein Kontextfenster von 24 Tokens erhalten.
+Die Zielpositionen werden für die Transformer-Referenz
+und für NERVA aus derselben Ziehung ermittelt. Die
+Transformer-Referenz wird bis 10.240 vollständig
+neu trainiert. Beide Modelle verwenden die bisherigen
+Trainings-, Validierungs- und Testbücher.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text --example compare_decoding
+for seed in 17 37 91; do
+  target/release/examples/train_text "$CORPUS/pg11.txt" "$CORPUS/pg514.txt" "$CORPUS/pg55.txt" \
+    "$CORPUS/bpe128-matched-10240-$seed" 10240 \
+    "--resume-from=$CORPUS/bpe128-matched-8192-$seed/training.nt" \
+    --transformer "--seed=$seed" --backbone-lr=0.001 --bpe-merges=128 --neurons=1306 \
+    "--train-extra=$CORPUS/pg12.txt" "--train-extra=$CORPUS/pg76.txt" \
+    "--test-extra=$CORPUS/pg16.txt" > "$CORPUS/bpe128-matched-10240-$seed.log"
+done
+python3 docs/benchmarks/tools/prose_update_budget.py \
+  "$CORPUS" target/release/examples/compare_decoding docs/benchmarks --budgets 8192 10240
+```
+
+Die Auswertung prüft den Wiedereinstieg anhand des
+Validierungswerts und die unveränderten Testziele
+anhand der archivierten Zielzahl und des Bigrammverlusts.
+Für beide Budgets bleiben die zehn 24-Zeichen-Prompts,
+die 24 Wortprüfungen und die drei Sampling-Seeds
+des bisherigen Updatevergleichs gleich.
+
+Für reine NERVA-Läufe kann `--test-extra` auch ohne
+`--transformer` verwendet werden. Die Ausgabe enthält
+dann den vollständigen Dokumentverlust für NERVA und
+das Bigramm. Der Vergleich oben verwendet weiterhin
+die Transformer-Referenz.
+
+| Updates | NERVA-Test | Transformer-Test | Bigramm-Test | NERVA-Validierung | Transformer-Validierung |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8.192 | 1,95891 | 1,98194 | 1,89809 | 3,79765 | 3,80702 |
+| 10.240 | 1,95651 | 1,97272 | 1,89809 | 3,86648 | 3,75995 |
+
+Die Testwerte sind Nats pro Zeichen, die Validierungswerte
+Nats pro Token. Die Mittelwerte verwenden drei Seeds.
+Bei NERVA sinkt der mittlere Testverlust um 0,00240 Nats
+pro Zeichen. Der Testverlust steigt bei Seed 17. Der
+terminale Validierungsverlust steigt in allen drei Seeds.
+Bei 9.472 Updates liegt die Validierung im Mittel
+bei 3,73307 Nats pro Token. Der Zwischenstand wurde
+während des Trainings gemessen und liegt nicht als
+separates Modellarchiv vor. Das neue NERVA-Segment
+benötigt im Mittel 100,6 Sekunden CPU-Trainingszeit.
+Beim Transformer dauert der vollständige Lauf
+120,7 Sekunden.
+
+Die Zahl wiederholter Zeichen-Vierergruppen in den
+freien Fortsetzungen sinkt von 151 auf 140 (je 5.490
+Vierergruppen). Die Summe verschiedener bekannter
+Wörter pro Fortsetzung sinkt von 699 auf 670.
+Beide Checkpoints erzielen in dieser Stichprobe
+0/216 exakte Erstworttreffer. Die Messwerte belegen
+keine Verbesserung zusammenhängender freier Texte.
+
+[Testverluste](text-pilot-gutenberg-10240-loss.tsv) ·
+[Validierungsverlauf](text-pilot-gutenberg-10240-trajectory.tsv) ·
+[CPU-Zeiten](text-pilot-gutenberg-10240-validation.tsv) ·
+[Freie Fortsetzungen](text-pilot-gutenberg-10240-generation.tsv) ·
+[Erstwortprobe](text-pilot-gutenberg-10240-next-word.tsv) ·
+[Archivprüfsummen](text-pilot-gutenberg-10240-artifacts.tsv)
+
+#### Mischung mit einem Bigramm
+
+Die gleiche Subword-Tokenisierung wird für das Bigramm
+und die NERVA-Verteilung verwendet. Für jeden Seed und
+jedes Budget wählt das Validierungsbuch den NERVA-Anteil
+aus 0, 0,25, 0,5, 0,75 und 1. Das Bigramm zählt nur
+Übergänge aus den drei Trainingsbüchern. Auf den
+Testbüchern werden beide Einzelmodelle und die
+gewählte Mischung verglichen. Die Endpunkte werden
+mit den Verlusten der Hauptauswertung abgeglichen.
+
+```sh
+python3 docs/benchmarks/tools/prose_update_mixture.py \
+  "$CORPUS" target/release/examples/train_text docs/benchmarks
+```
+
+Bei 8.192 Updates wählt die Validierung NERVA-Anteile
+von 0,5, 0,25 und 0,5 für die Seeds 17, 37 und 91.
+Nach 10.240 Updates beträgt der gewählte Anteil bei
+allen drei Seeds 0,5. Der gemittelte Testverlust der
+Mischung beträgt 1,86207 beziehungsweise 1,86193
+Nats pro Zeichen. Bei beiden Budgets liegt die Mischung
+unter dem Bigramm (1,89809). Die zusätzlichen 2.048
+Updates verändern das Resultat der Mischung nur
+geringfügig. Diese Probe bewertet Vorhersageverluste
+und lässt die freie Generierung mit der Mischung offen.
+
+[Validierungsraster und Testverluste](text-pilot-gutenberg-10240-mixture.tsv)
