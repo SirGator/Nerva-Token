@@ -614,3 +614,48 @@ Der Versuch vergleicht zwei fachlich eng verwandte Korpora
 bei festem Rechenbudget.
 [Testverluste je Dokument](text-pilot-expanded-loss.tsv) ·
 [Fortsetzungen und Einzelmessungen](text-pilot-expanded-generation.tsv)
+
+## Doppelte Updatezahl auf dem Zwölf-Dokumente-Korpus
+
+Der vorherige Lauf wird mit 2.048 statt 1.024 Updates
+pro Seed neu trainiert. Für die Reproduktion dieselben
+Trainingsargumente mit der neuen Updatezahl und einem
+eigenen Ausgabeverzeichnis verwenden. Bei vier Fenstern
+mit je 24 Vorhersagen steigen die Trainingsvorhersagen
+pro Modell von 98.304 auf 196.608. NERVA und Transformer
+erhalten weiterhin dieselben Batches innerhalb eines Laufs.
+Die drei neuen Läufe wurden parallel ausgeführt.
+
+NERVA hat 146.014 Modellkoeffizienten, der Transformer
+145.967 Parameter. Die protokollierten Trainings- und
+Validierungswerte bis Update 1.024 stimmen je Seed exakt
+mit den Ausgangsläufen überein.
+
+Die Auswertung benutzt erneut die vollständigen drei
+Testdokumente sowie die neun festen Prompts mit Temperatur
+0,8. Der Wortschatz für die Fortsetzungsstatistik stammt
+unverändert aus den fünf ursprünglichen Trainingsdokumenten.
+
+| Updates | NERVA-Test | Transformer-Test | Bigramm-Test | NERVA-Validierung |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.024 | 2,5323 | 2,6348 | 2,5326 | 2,4674 |
+| 2.048 | 2,4833 | 2,6022 | 2,5326 | 2,4249 |
+
+Mittelwerte in Nats pro Zeichen über drei Seeds.
+Bei 2.048 Updates erreicht NERVA auf dem vollständigen Test
+für jeden Seed einen niedrigeren Verlust als beide Referenzen.
+
+| Updates | Verschiedene bekannte Wörter | Wiederholte Vierergruppen |
+| ---: | ---: | ---: |
+| 1.024 | 46/183 | 109/1.647 |
+| 2.048 | 65/272 | 31/1.647 |
+
+Die Stichprobe enthält mehr vollständige Wörter und weniger
+wiederholte Vierergruppen. Der Anteil verschiedener bekannter
+Wörter sinkt leicht von 25,1 % auf 23,9 %. Die Fortsetzungen
+enthalten weiterhin Wortfragmente und Zahlensequenzen.
+Die Messung verwendet dieselben englischen Fachdokumente
+und einen Sampling-Lauf pro Modell und Prompt.
+[Testverluste](text-pilot-update-budget-loss.tsv) ·
+[Validierungsverlauf](text-pilot-update-budget-validation.tsv) ·
+[Fortsetzungen](text-pilot-update-budget-generation.tsv)
