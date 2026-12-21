@@ -1304,3 +1304,46 @@ Gewinn bei exakten freien nächsten Wörtern einher.
 [Verluste](text-pilot-gutenberg-matched-resume-loss.tsv) ·
 [Fortsetzungen](text-pilot-gutenberg-matched-resume-generation.tsv) ·
 [Offsets und Worttreffer](text-pilot-gutenberg-next-word.tsv)
+
+### Wortbewertung an der Subword-Grenze
+
+`--score-suffixes MODEL CASES.tsv` liest pro Zeile einen
+normalisierten Prompt, einen Tabulator und einen Suffix.
+Der Pilot tokenisiert beide Teile getrennt, spielt den
+Prompt in einen frischen Modellzustand ein und bewertet
+nur die Suffix-Tokens. Ausgegeben werden Tokenanzahlen,
+Suffix-Zeichen und Nats pro Suffix-Zeichen.
+
+Auf den 24 Prompts der nächsten-Wort-Prüfung vergleichen
+wir das Buchwort mit genau einer Alternative aus dem
+Prosatraining. Die Alternative hat dieselbe Zeichenlänge
+und dieselbe Tokenanzahl in beiden geprüften
+Leerzeichenvarianten. Unter diesen Kandidaten wird der
+mit dem kleinsten Abstand in der Trainingshäufigkeit
+gewählt. Gleichstände entscheidet die alphabetische
+Reihenfolge. Gezählt werden alphabetische Wörter mit
+optionalen inneren Apostrophen. Fünf Buchwörter fehlen im
+Trainingswortschatz. Bei fünf der 24 Paare ist die
+Trainingshäufigkeit exakt gleich.
+
+| Position des letzten Leerzeichens | Buchwort gewinnt | Verlust Buchwort | Verlust Alternative | Exaktes erstes Wort beim Sampling |
+| --- | ---: | ---: | ---: | ---: |
+| Im Prompt | 39/72 | 3,1866 | 3,2861 | 0/216 |
+| Vor dem Suffixwort | 43/72 | 2,4387 | 2,6206 | 3/216 |
+
+Die Gewinne zählen kleinere Suffixverluste bei den
+drei 4.096-Update-Archiven, jeweils über dieselben 24
+Buchwörter. Die Verluste mitteln pro Kandidat und
+vergleichen innerhalb jeder Zeile gleich lange Suffixe.
+Die Nats-pro-Zeichen-Werte zwischen den beiden Zeilen
+haben verschiedene Nenner, da im zweiten Fall das
+führende Leerzeichen mitbewertet wird. Beim freien
+Sampling wird das letzte Leerzeichen aus dem Prompt
+entfernt und führender Leerraum in der Fortsetzung bei
+der Worterkennung übergangen. Beide Bedingungen verwenden
+Temperatur 0,8 und die Sampling-Seeds 73, 149 und 223.
+Die drei Treffer liegen auf unterschiedlichen Prompts.
+Die Rangprüfung misst eine Wahl zwischen zwei Wörtern.
+Die freie Generierung bleibt ein deutlich offenerer Test.
+[Bewertete Wortpaare](text-pilot-gutenberg-suffix-probe.tsv) ·
+[Sampling mit gekürztem Prompt](text-pilot-gutenberg-next-word-trimmed.tsv)

@@ -174,6 +174,40 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
     Ok(())
 }
 
+fn score_suffixes(path: &str, cases: &str) -> TokenResult<()> {
+    let (mut model, tokenizer) = load_exported_model(path)?;
+    let source = fs::read_to_string(cases)?;
+    println!("case\tprompt_tokens\tsuffix_tokens\tsuffix_characters\tnats_per_character");
+    for (index, line) in source.lines().enumerate() {
+        let mut fields = line.split('\t');
+        let (Some(prompt), Some(suffix), None) = (fields.next(), fields.next(), fields.next()) else {
+            return Err(format!(
+                "line {} must contain a prompt and suffix separated by a tab",
+                index + 1
+            ).into());
+        };
+        let mut tokens = tokenizer.encode(prompt)?;
+        let prompt_tokens = tokens.len();
+        let target = tokenizer.encode(suffix)?;
+        if prompt_tokens == 0 || target.is_empty() {
+            return Err(format!(
+                "line {} requires nonempty prompt and suffix tokens",
+                index + 1
+            ).into());
+        }
+        let suffix_tokens = target.len();
+        tokens.extend(target);
+        let (report, _) = model.evaluate_declarative_suffix(&tokens, prompt_tokens - 1, None)?;
+        if report.tokens != suffix_tokens {
+            return Err("scored token count does not match the suffix".into());
+        }
+        let characters = suffix.chars().count();
+        let loss = f64::from(report.loss) * report.tokens as f64 / characters as f64;
+        println!("{}\t{prompt_tokens}\t{suffix_tokens}\t{characters}\t{loss:.9}", index + 1);
+    }
+    Ok(())
+}
+
 fn probe_memory(args: &[String]) -> TokenResult<()> {
     let [path, validation, tests @ ..] = args else {
         return Err("usage: train_text --probe-memory MODEL VALIDATION TEST [TEST ...]".into());
@@ -233,6 +267,11 @@ fn probe_memory(args: &[String]) -> TokenResult<()> {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [command, path, cases] = args.as_slice()
+        && command == "--score-suffixes"
+    {
+        return score_suffixes(path, cases);
+    }
     if let [command, path, documents @ ..] = args.as_slice()
         && command == "--evaluate-characters"
     {
