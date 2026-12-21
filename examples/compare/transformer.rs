@@ -396,11 +396,23 @@ impl Transformer {
     }
 }
 
+// Keep each block of output weights hot while visiting the input rows.
+const LINEAR_OUTPUT_BLOCK: usize = 32;
+
 fn linear(input: &[f32], weights: &[f32], width: usize) -> Vec<f32> {
-    let mut output = Vec::with_capacity(input.len() / width * (weights.len() / width));
-    for row in input.chunks_exact(width) {
-        for weight in weights.chunks_exact(width) {
-            output.push(row.iter().zip(weight).map(|(x, w)| x * w).sum());
+    let output_width = weights.len() / width;
+    let mut output = vec![0.0; input.len() / width * output_width];
+    for (block, weights) in weights.chunks(width * LINEAR_OUTPUT_BLOCK).enumerate() {
+        let start = block * LINEAR_OUTPUT_BLOCK;
+        let end = start + weights.len() / width;
+        for (row, output_row) in input.chunks_exact(width).zip(output.chunks_exact_mut(output_width))
+        {
+            for (value, weight) in output_row[start..end]
+                .iter_mut()
+                .zip(weights.chunks_exact(width))
+            {
+                *value = row.iter().zip(weight).map(|(x, w)| x * w).sum();
+            }
         }
     }
     output
@@ -415,23 +427,32 @@ fn linear_backward(
 ) -> Vec<f32> {
     let mut input_seed = vec![0.0; input.len()];
     let output_width = weights.len() / width;
-    for ((row, row_seed), input_gradient) in input
-        .chunks_exact(width)
-        .zip(seed.chunks_exact(output_width))
-        .zip(input_seed.chunks_exact_mut(width))
+    let block_width = width * LINEAR_OUTPUT_BLOCK;
+    for (block, (weights, gradient)) in weights
+        .chunks(block_width)
+        .zip(gradient.chunks_mut(block_width))
+        .enumerate()
     {
-        for ((weight, dw), &delta) in weights
+        let start = block * LINEAR_OUTPUT_BLOCK;
+        let end = start + weights.len() / width;
+        for ((row, row_seed), input_gradient) in input
             .chunks_exact(width)
-            .zip(gradient.chunks_exact_mut(width))
-            .zip(row_seed)
+            .zip(seed.chunks_exact(output_width))
+            .zip(input_seed.chunks_exact_mut(width))
         {
-            for ((dx, dw), (&x, &w)) in input_gradient
-                .iter_mut()
-                .zip(dw)
-                .zip(row.iter().zip(weight))
+            for ((weight, dw), &delta) in weights
+                .chunks_exact(width)
+                .zip(gradient.chunks_exact_mut(width))
+                .zip(&row_seed[start..end])
             {
-                *dx += delta * w;
-                *dw += delta * x;
+                for ((dx, dw), (&x, &w)) in input_gradient
+                    .iter_mut()
+                    .zip(dw)
+                    .zip(row.iter().zip(weight))
+                {
+                    *dx += delta * w;
+                    *dw += delta * x;
+                }
             }
         }
     }
@@ -464,7 +485,7 @@ mod tests {
 
     #[test]
     fn transformer_gradient_matches_finite_differences() -> TokenResult<()> {
-        let mut model = Transformer::new(4, 8, 4, 7)?;
+        let mut model = Transformer::new(4, 8, LINEAR_OUTPUT_BLOCK + 3, 7)?;
         let tokens = [0, 1, 0, 2, 3, 0, 1, 0, 2];
         let mut gradient = vec![0.0; model.layout.bias.end];
         model.sequence(&tokens, Some(&mut gradient), 0)?;

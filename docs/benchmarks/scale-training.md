@@ -1298,3 +1298,30 @@ In beiden Modellen treten auffällige Wiederholungen und
 inhaltliche Brüche auf. Eine verblindete Bewertung der
 Verständlichkeit und des Zusammenhangs steht aus.
 [Alle 48 Fortsetzungen und Kennzahlen](text-pilot-gutenberg-expanded-small-update-4096-paired-greedy.tsv)
+
+## CPU-Projektionen beim Referenztraining
+
+Vorwärts- und Rückwärtsrechnung verwenden Blöcke von
+32 Ausgabekanälen, damit mehrere Eingabezeilen dieselben
+Gewichte und Gewichtsgradienten im Cache wiederverwenden.
+Die Summationsreihenfolge je Ausgabewert sowie je
+Eingabe- und Gewichtsgradient bleibt erhalten.
+
+Die lokale Messung auf einem Ryzen 9 7900X verwendet
+die drei Referenzformen, Vokabular 4.096, Seed 17 und
+eine Sequenz mit 256 Zielübergängen pro Update. Für
+Update `u` ab null lautet Token `i` im Messbatch
+`(193 * i + 5 + u) % 4096`.
+
+| CPU-Referenz | Median vorher | Median mit Blöcken |
+| --- | ---: | ---: |
+| Small | 0,107 s | 0,110 s |
+| Medium | 0,754 s | 0,687 s |
+| Large | 4,771 s | 3,301 s |
+
+Je Modell wurden drei gepaarte Updates gemessen. In
+jedem Vergleich waren Trainingsverlust, resultierende
+Parameter und beide AdamW-Momentvektoren exakt gleich.
+Der größte Zeitgewinn zeigte sich bei Large. Die kleine
+Messreihe bezieht sich auf synthetische Batches und
+liefert keine Laufzeitmessung der vollständigen Korpusläufe.
