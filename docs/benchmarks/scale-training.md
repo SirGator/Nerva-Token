@@ -793,3 +793,34 @@ den Export aus der Validierung bei Update
 3.072. Der Vergleich bis Update 4.096 läuft weiter.
 
 [Generierte Fortsetzungen bei Update 3.072](text-pilot-gutenberg-expanded-small-update-3072-generation.tsv)
+
+## Medium nach 512 Updates
+
+Das Training auf dem Korpus mit neun
+Trainingsbüchern endete nach 262.144
+Zielübergängen. Der Trainingslauf lud den
+finalen Export erneut und prüfte den
+Tokenizer und den Testverlust.
+
+| Modell | Testbuch 55 | Testbuch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 6,653695 | 6,638318 |
+| Transformer | 7,719602 | 7,676799 |
+| Bigramm | 6,797657 | 6,840410 |
+
+Medium erzielt in diesem Seed geringere
+Testverluste als beide Referenzen. Die
+vollständige Validierung liegt bei 6,709061.
+Auf 72 generierten Fortsetzungen bleiben die
+exakten Erstworttreffer bei null. Gegenüber
+Update 128 sinken die wiederholten Zeichen-
+Vierergruppen von 86 auf 65 je 4.392.
+
+Ein zweiter Medium-Lauf auf den 26 Trainingsbüchern
+verwendet denselben BPE-Tokenizer, Seed 17, dieselbe
+Breitenkalibrierung, 512 Updates mit je 512
+Zielübergängen, dieselben Lernraten und eine passend
+trainierte Transformer-Referenz. Der gemessene
+Startverlust stimmt mit dem ersten Lauf überein.
+
+[Generierte Fortsetzungen bei Update 512](text-pilot-gutenberg-medium-update-512-generation.tsv)
