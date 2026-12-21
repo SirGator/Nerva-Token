@@ -1295,8 +1295,9 @@ Die Verluste sind Nats pro Token. Die Wiederholungszahlen
 beziehen sich auf die ersten 64 Zeichen jeder Fortsetzung.
 NERVA wiederholt in dieser Probe weniger Zeichenfolgen.
 In beiden Modellen treten auffällige Wiederholungen und
-inhaltliche Brüche auf. Eine verblindete Bewertung der
-Verständlichkeit und des Zusammenhangs steht aus.
+inhaltliche Brüche auf. Die anschließende Bewertung
+der Verständlichkeit und des Zusammenhangs ist unten
+dokumentiert.
 [Alle 48 Fortsetzungen und Kennzahlen](text-pilot-gutenberg-expanded-small-update-4096-paired-greedy.tsv)
 
 ## CPU-Projektionen beim Referenztraining
@@ -1325,3 +1326,26 @@ Parameter und beide AdamW-Momentvektoren exakt gleich.
 Der größte Zeitgewinn zeigte sich bei Large. Die kleine
 Messreihe bezieht sich auf synthetische Batches und
 liefert keine Laufzeitmessung der vollständigen Korpusläufe.
+
+## Modellgestützte Bewertung der Small-Fortsetzungen
+
+Ein Codex-Durchgang bewertete die 24 gepaarten
+Fortsetzungen mit dem A/B-Bogen und der festgelegten
+Skala von 0 bis 2. Die Seitenzuordnung wurde erst
+nach Erfassung der Bewertungen aufgelöst. Einzelne
+Ausgaben waren aus der vorangegangenen Arbeit bekannt.
+Die Bewertungen sind eine qualitative Stichprobe
+durch eine einzige Instanz. Ein unabhängiger
+menschlicher Vergleich steht aus.
+
+| Merkmal | NERVA, Mittelwert | Transformer, Mittelwert | Vorteil NERVA | Vorteil Transformer | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,375 | 0,333 | 6 | 5 | 13 |
+| Zusammenhang | 0,292 | 0,125 | 6 | 2 | 16 |
+
+Die stärkste Bewertung von 2 wurde in keinem Fall
+vergeben. Bei beiden Modellen führten Wiederholungen,
+Wortentstellungen und Brüche zu niedrigen Bewertungen.
+Einige Fortsetzungen knüpften kurz an den Prompt an,
+bevor sie in wiederholte Fragmente übergingen.
+[Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-small-update-4096-review.tsv)
