@@ -3,11 +3,22 @@
 use std::num::NonZeroUsize;
 
 use nerva::compute::tensor::{
-    attention::{Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow, TopKAttention},
+    attention::{
+        Attention, AttentionGradients, AttentionMask, AttentionRow, KeyValueWindow, TopKAttention,
+    },
     positions::Rotary,
 };
 
 use crate::{TokenModel, TokenResult, TokenStep};
+
+pub use nerva::compute::tensor::attention::DiscardedMassBudget;
+
+#[derive(Clone, Copy)]
+enum AttentionSelection {
+    Dense,
+    Count(NonZeroUsize),
+    Mass(DiscardedMassBudget),
+}
 
 /// Settings for a causal attention residual on the readout.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,7 +91,7 @@ pub struct TokenAttentionSession<'a> {
     options: AttentionReadout,
     window: KeyValueWindow,
     row: AttentionRow,
-    top_k: Option<NonZeroUsize>,
+    selection: AttentionSelection,
     #[cfg(feature = "cuda")]
     device_window: Option<nerva::compute::cuda::CudaAttentionWindow>,
     position: usize,
@@ -93,25 +104,38 @@ impl TokenModel {
         &mut self,
         options: AttentionReadout,
     ) -> TokenResult<TokenAttentionSession<'_>> {
-        self.attention_session_selected(options, None)
+        self.attention_session_selected(options, AttentionSelection::Dense)
     }
 
-    /// Starts a causal Top-k session. Top-1 can use a CUDA KV window.
-    /// Larger active selections currently use the host KV window.
+    /// Starts a causal Top-k session. Small selections can use a CUDA KV window.
     pub fn top_k_attention_session(
         &mut self,
         options: AttentionReadout,
         keys: NonZeroUsize,
     ) -> TokenResult<TokenAttentionSession<'_>> {
-        self.attention_session_selected(options, Some(keys))
+        let selection = if keys < options.window {
+            AttentionSelection::Count(keys)
+        } else {
+            AttentionSelection::Dense
+        };
+        self.attention_session_selected(options, selection)
+    }
+
+    /// Starts a fresh causal session with a discarded softmax mass budget.
+    /// Attention uses the host KV window even when the backbone uses CUDA.
+    pub fn mass_attention_session(
+        &mut self,
+        options: AttentionReadout,
+        budget: DiscardedMassBudget,
+    ) -> TokenResult<TokenAttentionSession<'_>> {
+        self.attention_session_selected(options, AttentionSelection::Mass(budget))
     }
 
     fn attention_session_selected(
         &mut self,
         options: AttentionReadout,
-        top_k: Option<NonZeroUsize>,
+        selection: AttentionSelection,
     ) -> TokenResult<TokenAttentionSession<'_>> {
-        let top_k = top_k.filter(|keys| *keys < options.window);
         let width = self.config().readout_width;
         options.validate(width)?;
         let rotary = if options.mix != 0.0 && options.window.get() > 1 {
@@ -122,9 +146,13 @@ impl TokenModel {
         #[cfg(feature = "cuda")]
         let device_window = if options.mix != 0.0
             && options.window.get() > 1
-            && top_k.is_none_or(|keys| {
-                keys.get() <= nerva::compute::cuda::CudaAttentionWindow::MAX_TOP_K
-            })
+            && match selection {
+                AttentionSelection::Dense => true,
+                AttentionSelection::Count(keys) => {
+                    keys.get() <= nerva::compute::cuda::CudaAttentionWindow::MAX_TOP_K
+                }
+                AttentionSelection::Mass(_) => false,
+            }
         {
             self.cuda_backend()
                 .map(|cuda| {
@@ -146,7 +174,7 @@ impl TokenModel {
             options,
             window,
             row: AttentionRow::default(),
-            top_k,
+            selection,
             #[cfg(feature = "cuda")]
             device_window,
             position: 0,
@@ -215,9 +243,9 @@ impl TokenAttentionSession<'_> {
             let device_output = self
                 .device_window
                 .as_mut()
-                .map(|device| match self.top_k {
-                    Some(keys) => device.attend_top_k(query, keys),
-                    None => device.attend(query),
+                .map(|device| match self.selection {
+                    AttentionSelection::Count(keys) => device.attend_top_k(query, keys),
+                    _ => device.attend(query),
                 })
                 .transpose()?;
             #[cfg(not(feature = "cuda"))]
@@ -226,16 +254,17 @@ impl TokenAttentionSession<'_> {
                 output
             } else {
                 let segments = self.window.segments();
-                if let Some(keys) = self.top_k {
-                    self.row.forward_top_k(
-                        query, segments.keys, segments.values, width,
-                        &self.model.attention_relative_bias, keys,
-                    )?
-                } else {
-                    self.row.forward(
-                        query, segments.keys, segments.values, width,
-                        &self.model.attention_relative_bias,
-                    )?
+                let bias = &self.model.attention_relative_bias;
+                match self.selection {
+                    AttentionSelection::Dense => {
+                        self.row.forward(query, segments.keys, segments.values, width, bias)?
+                    }
+                    AttentionSelection::Count(keys) => self.row.forward_top_k(
+                        query, segments.keys, segments.values, width, bias, keys,
+                    )?,
+                    AttentionSelection::Mass(budget) => self.row.forward_with_mass_budget(
+                        query, segments.keys, segments.values, width, bias, budget,
+                    )?,
                 }
             };
             for (feature, &context) in step.features.iter_mut().zip(context) {

@@ -29,8 +29,11 @@ mod tokenizer;
 
 #[cfg(feature = "checkpoint")]
 pub use archive::{export_model, export_model_with_quantized_synapses, load_exported_model, load_training_file, save_training_file};
-pub use attention::{AttentionReadout, TokenAttentionSession};
-pub use generation::{greedy, greedy_with_attention, greedy_with_memory, greedy_with_top_k_attention, sample};
+pub use attention::{AttentionReadout, DiscardedMassBudget, TokenAttentionSession};
+pub use generation::{
+    greedy, greedy_with_attention, greedy_with_mass_attention, greedy_with_memory,
+    greedy_with_top_k_attention, sample,
+};
 pub use memory::{MultiScaleReadout, TokenMemorySession};
 pub use model::{QuantizationReport, ReadoutNormalization, SequenceReport, SizedTokenModel, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint};
 pub use rng::SplitMix64;

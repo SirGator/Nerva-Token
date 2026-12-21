@@ -137,7 +137,7 @@ fn full_top_k_training_replays_dense_attention() -> TokenResult<()> {
 #[cfg(feature = "cuda")]
 #[test]
 #[ignore = "requires NVIDIA GPU and NVRTC"]
-fn cuda_top_k_matches_cpu_streaming_after_wrap() -> TokenResult<()> {
+fn cuda_backbone_matches_cpu_with_count_and_mass_selection() -> TokenResult<()> {
     use nerva::core::continuous::ContinuousParams;
 
     let mut cpu = TokenModel::new(8, TokenConfig::default())?;
@@ -163,5 +163,100 @@ fn cuda_top_k_matches_cpu_streaming_after_wrap() -> TokenResult<()> {
             assert_eq!(host.cached_tokens(), device.cached_tokens());
         }
     }
+    let budget = nerva_token::DiscardedMassBudget::new(0.35).unwrap();
+    let mut host = cpu.mass_attention_session(options, budget)?;
+    let mut hybrid = cuda.mass_attention_session(options, budget)?;
+    for token in [1, 2, 3, 5, 6, 0, 1, 7] {
+        let expected = host.forward(token)?;
+        let observed = hybrid.forward(token)?;
+        for (lhs, rhs) in expected.logits.iter().zip(&observed.logits) {
+            assert!(
+                (lhs - rhs).abs() < 1e-5,
+                "mass budget CPU {lhs}, CUDA {rhs}"
+            );
+        }
+        assert_eq!(host.cached_tokens(), hybrid.cached_tokens());
+    }
+    Ok(())
+}
+
+#[test]
+fn mass_attention_session_matches_tape_and_resets_after_wrap() -> TokenResult<()> {
+    use nerva::compute::tensor::{attention::MassAttention, positions::Rotary};
+    use nerva::core::continuous::ContinuousParams;
+    use nerva_token::{DiscardedMassBudget, greedy_with_mass_attention};
+
+    let mut baseline = TokenModel::new(8, TokenConfig::default())?;
+    baseline.use_continuous_backbone(ContinuousParams::default())?;
+    let bias = [0.0, -0.5, 0.4];
+    baseline.initialize_attention_relative_bias(bias.to_vec())?;
+    let mut model = TokenModel::from_checkpoint(&baseline.training_checkpoint()?)?;
+    let topology = model.execution().network().clone();
+    let options = AttentionReadout {
+        window: NonZeroUsize::new(3).unwrap(),
+        mix: 0.4,
+        rotary_base: Some(100.0),
+    };
+    let budget = DiscardedMassBudget::new(0.35).unwrap();
+    let tokens = [1, 2, 3, 5, 6, 0, 1, 7];
+    let mut session = model.mass_attention_session(options, budget)?;
+    let mut keys = Vec::new();
+    let mut values = Vec::new();
+    let mut first_pass = Vec::new();
+    for (position, token) in tokens.into_iter().enumerate() {
+        let features = baseline.forward(token)?.features;
+        let width = features.len();
+        let query = Rotary::new(width, 100.0)?.forward(&features, position)?;
+        keys.extend_from_slice(&query);
+        values.extend_from_slice(&features);
+        let visible = (position + 1).min(options.window.get());
+        let start = keys.len() - visible * width;
+        let expected = Attention::forward_with_mass_budget(
+            &query,
+            &keys[start..],
+            &values[start..],
+            width,
+            width,
+            MassAttention {
+                mask: AttentionMask::Causal {
+                    query_offset: visible - 1,
+                },
+                relative_bias: &bias,
+                budget,
+            },
+        )?;
+        let observed = session.forward(token)?;
+        if position == 0 {
+            assert_eq!(observed.features, features);
+        } else {
+            for ((&direct, &context), feature) in features
+                .iter()
+                .zip(expected.output())
+                .zip(&observed.features)
+            {
+                assert_eq!(
+                    *feature,
+                    (1.0 - options.mix) * direct + options.mix * context
+                );
+            }
+        }
+        assert_eq!(session.cached_tokens(), visible);
+        first_pass.push(observed);
+    }
+    drop(session);
+    let mut replay = model.mass_attention_session(options, budget)?;
+    assert_eq!(replay.cached_tokens(), 0);
+    for (token, expected) in tokens.into_iter().zip(first_pass) {
+        assert_eq!(replay.forward(token)?, expected);
+    }
+    drop(replay);
+    let generated = greedy_with_mass_attention(&mut model, &tokens[..2], 4, options, budget)?;
+    assert_eq!(generated.len(), 6);
+    assert_eq!(&generated[..2], &tokens[..2]);
+    assert_eq!(
+        greedy_with_mass_attention(&mut model, &tokens[..2], 4, options, budget)?,
+        generated
+    );
+    assert_eq!(model.execution().network(), &topology);
     Ok(())
 }

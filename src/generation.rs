@@ -43,6 +43,21 @@ pub fn greedy_with_top_k_attention(
     greedy_from_prompt(prompt, count, |token| session.forward(token))
 }
 
+/// Greedy generation with a causal, query-dependent key budget.
+pub fn greedy_with_mass_attention(
+    model: &mut TokenModel,
+    prompt: &[usize],
+    count: usize,
+    options: crate::AttentionReadout,
+    budget: crate::DiscardedMassBudget,
+) -> TokenResult<Vec<usize>> {
+    if prompt.is_empty() {
+        return Err("generation needs at least one prompt token".into());
+    }
+    let mut session = model.mass_attention_session(options, budget)?;
+    greedy_from_prompt(prompt, count, |token| session.forward(token))
+}
+
 /// Greedy generation with a session-local multiscale readout.
 pub fn greedy_with_memory(
     model: &mut TokenModel,
