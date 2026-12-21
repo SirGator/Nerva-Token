@@ -152,6 +152,47 @@ fn score_windows(
     Ok((predictions, correct, loss / predictions as f64))
 }
 
+struct BestValidation {
+    every: NonZeroUsize,
+    windows: Vec<Vec<usize>>,
+    best: Option<(usize, f64)>,
+}
+
+impl BestValidation {
+    fn observe(
+        &mut self,
+        model: &mut TokenModel,
+        tokenizer: &Tokenizer,
+        output: &std::path::Path,
+        update: usize,
+    ) -> TokenResult<()> {
+        let (_, _, loss) = score_windows(model, &self.windows, &DeclarativeReadout::Backbone)?;
+        if !loss.is_finite() {
+            return Err("nonfinite full validation loss".into());
+        }
+        println!("full_validation_update={update} loss={loss:.9}");
+        if self.best.is_some_and(|(_, best_loss)| loss >= best_loss) {
+            return Ok(());
+        }
+
+        let candidate = output.join(format!("validation-{update}"));
+        let pending = output.join(format!(".validation-{update}.pending"));
+        fs::create_dir(&pending)?;
+        save_training_file(model, tokenizer, pending.join("training.nt"))?;
+        export_model(model, tokenizer, pending.join("model.nt"))?;
+        let (mut inference, vocabulary) = load_exported_model(pending.join("model.nt"))?;
+        let (_, _, restored_loss) =
+            score_windows(&mut inference, &self.windows, &DeclarativeReadout::Backbone)?;
+        if vocabulary != *tokenizer || restored_loss != loss {
+            return Err("validation checkpoint export changed tokenizer or loss".into());
+        }
+        fs::rename(&pending, &candidate)?;
+        self.best = Some((update, loss));
+        println!("validation_candidate={candidate:?}");
+        Ok(())
+    }
+}
+
 fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
     if documents.is_empty() {
         return Err("evaluation needs at least one test document".into());
@@ -405,7 +446,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--train-context=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--bpe-merges=N] [--train-memory]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -419,6 +460,7 @@ fn main() -> TokenResult<()> {
     let mut reference_from = None;
     let mut resume_from = None;
     let mut extra_tests = Vec::new();
+    let mut best_validation_every = None;
     let mut training_paths = vec![train.as_str()];
     for option in options {
         if let Some(value) = option.strip_prefix("--seed=") {
@@ -440,6 +482,8 @@ fn main() -> TokenResult<()> {
             compare = true;
         } else if let Some(path) = option.strip_prefix("--resume-from=") {
             resume_from = Some(path);
+        } else if let Some(interval) = option.strip_prefix("--best-validation-every=") {
+            best_validation_every = Some(interval.parse::<NonZeroUsize>()?);
         } else if let Some(path) = option.strip_prefix("--test-extra=") {
             extra_tests.push(path);
         } else if option == "--train-memory" {
@@ -458,6 +502,9 @@ fn main() -> TokenResult<()> {
     }
     if prefix_ablation.is_some() && (resume_from.is_none() || compare) {
         return Err("--prefix-ablation requires --resume-from and runs without a Transformer".into());
+    }
+    if best_validation_every.is_some() && reference_from.is_some() {
+        return Err("--best-validation-every requires NERVA training".into());
     }
     let prediction_budget = CONTEXT * BATCH;
     if training_context == 0 || !prediction_budget.is_multiple_of(training_context) {
@@ -609,6 +656,16 @@ fn main() -> TokenResult<()> {
             evaluation(&mut model, &validation_tokens)?
         );
     }
+    let mut best_validation = best_validation_every.map(|every| BestValidation {
+        every,
+        windows: full_evaluation_windows(&validation_tokens)
+            .map(<[_]>::to_vec)
+            .collect(),
+        best: None,
+    });
+    if let Some(selection) = &mut best_validation {
+        selection.observe(&mut model, &tokenizer, &output, completed_updates)?;
+    }
     let vocabulary = tokenizer.vocab_size();
     let seed = seed.unwrap_or(17);
     let width = 128;
@@ -669,6 +726,11 @@ fn main() -> TokenResult<()> {
             if update == completed_updates + 1 || update % 8 == 0 || update == updates.get() {
                 println!("update={update} train_loss={:.6}", report.loss);
             }
+            if let Some(selection) = &mut best_validation
+                && (update.is_multiple_of(selection.every.get()) || update == updates.get())
+            {
+                selection.observe(&mut model, &tokenizer, &output, update)?;
+            }
         }
         if let Some(transformer) = &mut reference {
             let start = Instant::now();
@@ -686,6 +748,9 @@ fn main() -> TokenResult<()> {
                 transformer.evaluate(&validation_windows)?.0
             );
         }
+    }
+    if let Some((update, loss)) = best_validation.and_then(|selection| selection.best) {
+        println!("best_validation_update={update} loss={loss:.9}");
     }
     if train_memory {
         let offsets = model.execution().continuous_memory_offsets();
@@ -817,6 +882,41 @@ mod tests {
         let cold_pairs = window[CONTEXT - cold..].windows(2).collect::<Vec<_>>();
         assert_eq!(warm_pairs.len(), CONTEXT);
         assert_eq!(warm_pairs, cold_pairs);
+    }
+
+    #[test]
+    fn best_validation_publishes_a_checkpoint_pair_and_retains_the_earliest_tie() -> TokenResult<()> {
+        let directory = std::env::temp_dir().join(format!(
+            "nerva-train-text-validation-test-{}",
+            std::process::id()
+        ));
+        fs::create_dir(&directory)?;
+        let result: TokenResult<()> = (|| {
+            let tokenizer = Tokenizer::from_text("abc ");
+            let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;
+            model.use_continuous_backbone(nerva::core::continuous::ContinuousParams::default())?;
+            let tokens = tokenizer.encode(&"abc ".repeat(8))?;
+            let mut selected = BestValidation {
+                every: NonZeroUsize::MIN,
+                windows: full_evaluation_windows(&tokens).map(<[_]>::to_vec).collect(),
+                best: None,
+            };
+            selected.observe(&mut model, &tokenizer, &directory, 0)?;
+            selected.observe(&mut model, &tokenizer, &directory, 1)?;
+            assert_eq!(selected.best.unwrap().0, 0);
+            let archived = directory.join("validation-0");
+            let (restored, vocabulary) = load_training_file(archived.join("training.nt"))?;
+            assert_eq!(restored.training_checkpoint()?.backbone_updates(), 0);
+            assert_eq!(vocabulary, tokenizer);
+            assert!(archived.join("model.nt").is_file());
+            assert!(!directory.join("validation-1").exists());
+            assert!(!directory.join(".validation-0.pending").exists());
+            Ok(())
+        })();
+        let cleanup = fs::remove_dir_all(directory);
+        result?;
+        cleanup?;
+        Ok(())
     }
 
     #[test]
