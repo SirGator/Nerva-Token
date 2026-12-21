@@ -10,6 +10,9 @@ use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Ins
 mod bigram_mix;
 #[path = "train_text/fit_memory.rs"]
 mod fit_memory;
+#[cfg(feature = "cuda")]
+#[path = "train_text/profile_cuda.rs"]
+mod profile_cuda;
 
 use transformer::Transformer;
 
@@ -283,6 +286,17 @@ fn probe_memory(args: &[String]) -> TokenResult<()> {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let Some((command, parameters)) = args.split_first()
+        && command == "--profile-cuda"
+    {
+        #[cfg(feature = "cuda")]
+        return profile_cuda::run(parameters);
+        #[cfg(not(feature = "cuda"))]
+        {
+            let _ = parameters;
+            return Err("--profile-cuda requires the cuda feature".into());
+        }
+    }
     if let [command, path, cases] = args.as_slice()
         && command == "--score-suffixes"
     {

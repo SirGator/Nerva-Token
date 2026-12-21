@@ -1449,3 +1449,58 @@ erste Worttreffer ändern sich kaum.
 [Test bei 48 Vorhersagen](text-pilot-gutenberg-context-eval48.tsv) ·
 [Fortsetzungen](text-pilot-gutenberg-context-generation.tsv) ·
 [Erstworttreffer](text-pilot-gutenberg-context-next-word.tsv)
+
+## CPU- und CUDA-Inferenz auf trainierter Prosa
+
+`--profile-cuda` lädt dasselbe trainierte Modell einmal auf
+der CPU und einmal mit CUDA-Backend. Der Benchmark bewertet
+die ersten 64 Testfenster mit höchstens 24 Vorhersagen je
+Fenster. Er verwendet den gepackten NERVA-Ausführungspfad
+mit 1, 4, 16 und 64 Fenstern pro Aufruf. Pro Backend und
+Packbreite erfolgt ein Aufwärmlauf, anschließend werden fünf
+Messläufe mit wechselnder Reihenfolge ausgeführt. Die
+Medianzeit umfasst das Erzeugen der Sessions, Ausführung
+und Auswertung der Logits. Das Laden des Modells liegt
+außerhalb der Zeitmessung.
+
+```sh
+cargo run --release --locked --features checkpoint,cuda --example train_text -- \
+  --profile-cuda MODEL TEST
+```
+
+Der Versuch verwendet die Zeichen- und kompakten
+Subword-Archive für Seed 17 nach 4.096 Updates und jeweils
+die ersten Fenster des ersten Prosatestbuchs. CPU ist
+ein AMD Ryzen 9 7900X, GPU eine NVIDIA GeForce RTX 3060
+mit 12 GiB und Treiberversion 620.85.02. Beide Archive
+haben rund 146.000 Koeffizienten. Die Tokenisierungen
+ergeben unterschiedliche Inhalte bei gleicher Zahl
+bewerteter Tokens pro Modell.
+
+Die CPU mit Packbreite eins dient als numerische Referenz
+für alle Pfade. Das Programm prüft identische
+Vorhersagezahlen und vergleicht den Verlust je Fenster.
+Die gemessene Laufzeit betrifft vorgegebenen Kontext und
+die Verarbeitung unabhängiger Fenster.
+
+| Archive | Packbreite | CPU Tokens/s | CUDA Tokens/s |
+| --- | ---: | ---: | ---: |
+| Subword | 1 | 3.198 | 2.921 |
+| Subword | 4 | 3.235 | 3.198 |
+| Subword | 16 | 3.243 | 3.322 |
+| Subword | 64 | 3.221 | 3.312 |
+| Zeichen | 1 | 1.473 | 1.426 |
+| Zeichen | 4 | 1.451 | 1.480 |
+| Zeichen | 16 | 1.470 | 1.506 |
+| Zeichen | 64 | 1.434 | 1.456 |
+
+Bei Packbreite 16 liegt der CUDA-Durchsatz in beiden
+Archiven rund 2,4 % über der jeweiligen CPU-Messung.
+Bei Packbreite eins ist die CPU schneller. Bei allen
+Packbreiten stimmen Trefferzahlen überein. Die größte
+absolute Verlustabweichung eines Fensters beträgt
+0,000000954. Das TSV enthält Minimum und Maximum neben
+dem Median der fünf Zeitmessungen. Die Werte stammen aus
+seriell ausgeführten Messreihen auf dem genannten Host
+mit Rust 1.100.1 und CUDA 13.5.
+[Messwerte](text-pilot-gutenberg-cuda.tsv)
