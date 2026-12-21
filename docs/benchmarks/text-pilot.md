@@ -317,3 +317,41 @@ Dokumente. Die CPU-Updatezeit für NERVA steigt von 92,6 auf
 kurze Folgen. Der Versuch umfasst einen Seed und prüft
 längere Trainingsfenster bei gleicher kurzer Auswertung.
 [Rohdaten](text-pilot-training-context.tsv)
+
+## Mischung mit der Bigramm-Referenz
+
+```sh
+cargo run --release --locked --features checkpoint --example train_text -- \
+  --mix-bigram ./text-multi-doc-17/model.nt ../NERVA/docs/tissue-stability.md \
+  ../NERVA/docs/spatial-tissue.md ../NERVA/docs/aesm.md \
+  ../NERVA/docs/neuromodulation.md ../NERVA/docs/adaptive-sensory-tissue.md \
+  ../NERVA/docs/retinal-field.md -- ../NERVA/docs/development-field.md \
+  ../NERVA/docs/competitive-recovery.md ../NERVA/docs/contact-budget.md
+```
+
+Der Versuch mischt Vorhersagewahrscheinlichkeiten beider
+Komponenten. Für jeden exportierten NERVA-Seed wählt er den
+NERVA-Anteil aus 0, 0,25, 0,5, 0,75 und 1 anhand des Verlusts
+auf dem vollständigen Validierungsdokument. Auf dem Test werden
+nur das gewählte Gewicht und die beiden Einzelkomponenten
+ausgewertet. Der Sequenzzustand wird wie im bisherigen
+Volltest nach höchstens 24 Vorhersagen neu gestartet.
+Modellgewichte und Bigramm-Zählungen bleiben während der
+Auswertung fest. Die Mischung wird logarithmisch stabil
+ausgewertet.
+
+| Seed | Bigramm | Gewählte Mischung | NERVA |
+| ---: | ---: | ---: | ---: |
+| 17 | 2,5561 | 2,4724 | 2,7001 |
+| 37 | 2,5561 | 2,4664 | 2,6547 |
+| 91 | 2,5561 | 2,4728 | 2,7021 |
+
+Die Validierung wählt bei allen drei Seeds einen NERVA-Anteil
+von 0,5. Auf 15.015 Testvorhersagen je Seed erreicht die
+Mischung im Mittel 2,4705 Nats pro Zeichen und liegt auf jedem
+der drei Dokumente unter beiden Einzelkomponenten. Das zeigt,
+dass die NERVA-Verteilung nützliche Information über das
+Bigramm hinaus beiträgt. Der Befund gilt für Vorhersagen mit
+vorgegebenem Kontext. Freie Generierung wurde in diesem
+Versuch nicht bewertet.
+[Rohdaten](text-pilot-bigram-mix.tsv)

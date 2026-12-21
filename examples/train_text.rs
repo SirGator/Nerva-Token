@@ -6,6 +6,9 @@ use nerva_token::{
     sample, save_training_file,
 };
 use std::{collections::BTreeSet, fs, num::NonZeroUsize, path::PathBuf, time::Instant};
+#[path = "train_text/bigram_mix.rs"]
+mod bigram_mix;
+
 use transformer::Transformer;
 
 const CONTEXT: usize = 24;
@@ -58,17 +61,22 @@ fn bigram_loss_for_pairs<'a>(
     pairs: impl Iterator<Item = &'a [usize]>,
     vocabulary: usize,
 ) -> f64 {
+    let (counts, totals) = bigram_counts(training, vocabulary);
+    let (loss, transitions) = pairs.fold((0.0, 0_usize), |(loss, transitions), pair| {
+        let term = (totals[pair[0]] as f64 / counts[pair[0]][pair[1]] as f64).ln();
+        (loss + term, transitions + 1)
+    });
+    loss / transitions as f64
+}
+
+fn bigram_counts(training: &[Vec<usize>], vocabulary: usize) -> (Vec<Vec<usize>>, Vec<usize>) {
     let mut counts = vec![vec![1_usize; vocabulary]; vocabulary];
     let mut totals = vec![vocabulary; vocabulary];
     for pair in training.iter().flat_map(|document| document.windows(2)) {
         counts[pair[0]][pair[1]] += 1;
         totals[pair[0]] += 1;
     }
-    let (loss, transitions) = pairs.fold((0.0, 0_usize), |(loss, transitions), pair| {
-        let term = (totals[pair[0]] as f64 / counts[pair[0]][pair[1]] as f64).ln();
-        (loss + term, transitions + 1)
-    });
-    loss / transitions as f64
+    (counts, totals)
 }
 
 fn training_window(documents: &[Vec<usize>], context: usize, mut index: usize) -> Option<&[usize]> {
@@ -141,6 +149,12 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args
+        .first()
+        .is_some_and(|command| command == "--mix-bigram")
+    {
+        return bigram_mix::run(&args[1..]);
+    }
     if let [command, path, documents @ ..] = args.as_slice()
         && command == "--evaluate"
     {
