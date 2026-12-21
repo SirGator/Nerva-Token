@@ -17,6 +17,7 @@ pub(super) enum Study {
     Cascade,
     Parallel,
     Routed,
+    Gates,
 }
 
 type Candidate = (&'static str, DeclarativeReadout, usize);
@@ -165,7 +166,7 @@ fn train(
     Ok(start.elapsed().as_secs_f64() * 1_000.0)
 }
 
-fn calibrate_rms(model: &mut TokenModel, training: &[Vec<usize>]) -> TokenResult<f32> {
+fn calibrate_rms(model: &mut TokenModel, training: &[Vec<usize>]) -> TokenResult<(f32, f32)> {
     let mut rms = Vec::new();
     for sequence in training {
         model.reset_state()?;
@@ -180,16 +181,24 @@ fn calibrate_rms(model: &mut TokenModel, training: &[Vec<usize>]) -> TokenResult
     }
     rms.sort_by(f64::total_cmp);
     let median = (rms[rms.len() / 2] + rms[(rms.len() - 1) / 2]) * 0.5;
-    Ok(median as f32)
+    let width = (0.5 * (rms[rms.len() * 3 / 4] - rms[rms.len() / 4])) as f32;
+    Ok((median as f32, width.max(f32::EPSILON)))
 }
 
 pub(super) fn run(study: Study) -> TokenResult<()> {
     let joint = study == Study::Joint;
     let common = "delay,seed,variant,updates,model_parameters,context_state_floats,split,targets,loss,accuracy,training_ms,inference_median_ms";
-    if study == Study::Routed {
-        println!(
+    let profiled = matches!(study, Study::Routed | Study::Gates);
+    let include_soft = study == Study::Gates;
+    if profiled {
+        let header = format!(
             "{common},rms_threshold,calibration_ms,executed_tokens,callbacks,node_visits,high,low"
         );
+        if include_soft {
+            println!("{header},soft_width");
+        } else {
+            println!("{header}");
+        }
     } else {
         println!("{common}");
     }
@@ -229,22 +238,47 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
             if matches!(study, Study::Cascade | Study::Parallel) {
                 candidates.extend(composed_readouts(width, study == Study::Parallel));
             }
-            let calibration = if study == Study::Routed {
+            let calibration = if profiled {
                 let start = Instant::now();
-                let threshold = calibrate_rms(&mut model, training)?;
+                let (threshold, width) = calibrate_rms(&mut model, training)?;
                 let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
                 // Keep the backbone and the always-on version as controls.
                 candidates.truncate(2);
+                let memory = candidates[1].1.clone();
+                let state_floats = candidates[1].2;
                 candidates.push((
                     "routed-state-space",
                     DeclarativeReadout::Conditional {
                         min_rms: threshold,
-                        when_high: Box::new(candidates[1].1.clone()),
+                        when_high: Box::new(memory.clone()),
                         when_low: Box::new(DeclarativeReadout::Backbone),
                     },
-                    candidates[1].2,
+                    state_floats,
                 ));
-                Some((threshold, elapsed))
+                if include_soft {
+                    candidates.extend([
+                        (
+                            "soft-state-space",
+                            DeclarativeReadout::SoftGate {
+                                rms_center: threshold,
+                                rms_width: width,
+                                when_high: Box::new(memory.clone()),
+                                when_low: Box::new(DeclarativeReadout::Backbone),
+                            },
+                            state_floats,
+                        ),
+                        (
+                            "fixed-mix-state-space",
+                            DeclarativeReadout::Parallel {
+                                left: Box::new(DeclarativeReadout::Backbone),
+                                right: Box::new(memory),
+                                right_weight: 0.5,
+                            },
+                            state_floats,
+                        ),
+                    ]);
+                }
+                Some((threshold, width, elapsed))
             } else {
                 None
             };
@@ -293,7 +327,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                     durations.sort_by(f64::total_cmp);
                     let (loss, accuracy, targets) = reference;
                     let inference_ms = durations[2];
-                    let extra = if let Some((threshold, calibration_ms)) = calibration {
+                    let extra = if let Some((threshold, width, calibration_ms)) = calibration {
                         let profiles = model.evaluate_declarative_batch_profiled(
                             sequences,
                             first,
@@ -320,9 +354,14 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                         if variant == "routed-state-space" && high + low != executed {
                             return Err("routed variant must make one decision per token".into());
                         }
-                        format!(
+                        let statistics = format!(
                             ",{threshold:.9},{calibration_ms:.3},{executed},{calls},{visits},{high},{low}"
-                        )
+                        );
+                        if include_soft {
+                            format!("{statistics},{width:.9}")
+                        } else {
+                            statistics
+                        }
                     } else {
                         String::new()
                     };

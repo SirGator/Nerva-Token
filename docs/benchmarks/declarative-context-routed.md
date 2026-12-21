@@ -50,3 +50,48 @@ einen geringeren Testverlust. Callback-Zahlen erfassen keine
 Rechenarbeit innerhalb registrierter Funktionen.
 
 [Rohdaten](declarative-context-routed.csv)
+
+## Weiches Gate und feste Mischung
+
+```bash
+cargo run --release --locked --example memory_copy -- --declarative-context-gates
+```
+
+Der Folgeversuch ergänzt die drei Referenzpfade um zwei
+Mischungen mit ständig aktualisiertem State-Space-Speicher.
+Beim weichen Gate ist das Zentrum derselbe Trainingsmedian
+wie für die harte Schwelle. Die Sigmoid-Breite entspricht
+dem halben Interquartilsabstand der Trainings-RMS-Werte
+mit `f32::EPSILON` als Untergrenze. Die feste Mischung
+verwendet ein Gewicht von 0,5. Beide Varianten interpolieren
+zwischen Backbone-Ausgabe und der bestehenden
+State-Space-Ausgabe mit Mischfaktor 0,35. Die Parameter-
+und Zustandsspeicherbudgets sind für alle Varianten mit
+Speicher gleich.
+
+| Verzögerung | Variante | Testverlust | Testtreffer | Callbacks pro Token | CPU ms pro Testsplit |
+| ---: | :--- | ---: | ---: | ---: | ---: |
+| 0 | Immer aktiv | 1,123572 | 26,33 % | 4,000 | 0,555 |
+| 0 | Hart | 1,127295 | 26,33 % | 4,007 | 0,546 |
+| 0 | Weich | 1,125954 | 26,33 % | 6,000 | 0,572 |
+| 0 | Fest | 1,125681 | 26,33 % | 5,000 | 0,558 |
+| 16 | Immer aktiv | 1,125505 | 26,33 % | 4,000 | 1,634 |
+| 16 | Hart | 1,129430 | 25,67 % | 3,594 | 1,592 |
+| 16 | Weich | 1,128621 | 26,00 % | 6,000 | 1,683 |
+| 16 | Fest | 1,127149 | 25,67 % | 5,000 | 1,654 |
+| 64 | Immer aktiv | 1,124986 | 26,33 % | 4,000 | 4,912 |
+| 64 | Hart | 1,129489 | 25,67 % | 3,429 | 4,742 |
+| 64 | Weich | 1,128720 | 26,00 % | 6,000 | 5,049 |
+| 64 | Fest | 1,126895 | 26,00 % | 5,000 | 4,944 |
+
+Die 90 Qualitätszeilen der bisherigen Referenzen wurden
+reproduziert. Das weiche Gate erzielte in allen drei
+Verzögerungsgruppen einen kleineren mittleren Verlust als
+die harte Route. Seine Trefferquote lag gleichauf oder leicht
+darüber. Die feste Mischung erzielte durchgehend einen kleineren
+Verlust und geringere CPU-Zeiten als das weiche Gate. Der
+ständig aktive Speicher blieb beim Testverlust vorn. Die
+Aussage betrifft die gewählten, nachträglich eingesetzten
+Gate-Konfigurationen. Gate-Parameter wurden nicht trainiert.
+
+[Rohdaten des Gate-Vergleichs](declarative-context-gates.csv)
