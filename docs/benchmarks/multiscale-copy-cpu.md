@@ -37,5 +37,7 @@ Die aktive Speicherintegration erreichte in diesem Lauf einen um
 etwa 1,4 bis 2,4 Prozent niedrigeren Inferenzdurchsatz. Aus der
 Trainingszeit in fester Reihenfolge lässt sich kein belastbarer
 Geschwindigkeitsvorteil ableiten. Wiederholungen mit randomisierter
-Messreihenfolge, CUDA-Messungen und der gesamte Speicherbedarf
+Messreihenfolge und der gesamte Speicherbedarf
 bleiben offen.
+
+Das [gepaarte CPU- und CUDA-Profil](multiscale-copy-cuda.md) vergleicht dieselben trainierten Replikate.
