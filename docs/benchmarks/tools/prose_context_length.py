@@ -24,8 +24,13 @@ CONTEXTS = (24, 48, 96, 192)
 
 
 def evaluate(binary, corpus, case):
-    arm, seed, context = case
+    arm, seed, _ = case
     archive, options = identity(corpus, (arm, seed))
+    return evaluate_archive(binary, corpus, case, archive, options)
+
+
+def evaluate_archive(binary, corpus, case, archive, options):
+    _, _, context = case
     books = [corpus / f"{book}.txt" for book in DOCUMENTS]
     output = subprocess.check_output(
         [binary, "--evaluate-characters", archive, *options, f"--context={context}", *books],

@@ -2578,3 +2578,92 @@ Resets belegt unter diesen Versuchsbedingungen keinen
 Gewinn bei den gemessenen Eigenschaften freier Texte.
 
 [Einzelmessungen und Fortsetzungspräfixe](text-pilot-gutenberg-prompt-length.tsv)
+
+### Präfixtraining mit Attention und Delta-Gedächtnis
+
+Die Readout-Fits unterstützen `--prefix-ablation=warm|cold`.
+Für beide Arme werden pro Update dieselben vier Fenster mit
+je 48 Übergängen gezogen. Der kalte Arm startet am ersten
+bewerteten Übergang. Der warme Arm verarbeitet davor 24
+weitere Übergänge und erhält Gradienten durch das Präfix.
+Beide berechnen den Verlust auf denselben 96 Zieltokens.
+Die Attention bleibt auf 24 Readout-Zustände begrenzt.
+Weil der warme Arm mehr Übergänge verarbeitet, sind die
+vergleichbaren Budgets hier Updates und Vorhersageziele.
+
+Der Versuch startet für Attention und projiziertes
+Delta-Gedächtnis bei den drei vorhandenen 8.192-Update-
+Checkpoints. Je Mechanismus, Arm und Seed folgen 256
+Updates bei Mischanteil 0,15. Die Fit-Arme verwenden
+dieselbe Fensterziehung mit Seed 73. Die Implementierung
+prüft die Zahl der bewerteten Vorhersagen nach jedem
+Update und prüft beim Export die Übereinstimmung von
+Tokenizer, Readout und Auswertungswerten.
+
+```sh
+cargo build --release --locked --features checkpoint --example train_text
+FITS="$CORPUS/readout-prefix"
+mkdir -p "$FITS"
+for readout in attention associative; do
+  for arm in cold warm; do
+    for seed in 17 37 91; do
+      dest="$FITS/$readout-$arm-$seed"
+      target/release/examples/train_text "--fit-$readout" \
+        "$CORPUS/bpe128-matched-8192-$seed/training.nt" "$dest.nt" 256 0.15 \
+        "$CORPUS/pg514.txt" "--prefix-ablation=$arm" \
+        "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" -- \
+        "$CORPUS/pg55.txt" "$CORPUS/pg16.txt" > "$dest.tsv" 2> "$dest.log"
+    done
+  done
+done
+python3 docs/benchmarks/tools/prose_readout_prefix.py \
+  "$CORPUS" "$FITS" target/release/examples/train_text docs/benchmarks
+```
+
+Die Auswertung prüft die Buchprüfsummen, die Fit-Konfiguration
+und die erwartete Zielzahl. Sie misst den Verlust bei 24, 48
+und 192 Zielvorhersagen zwischen Zustandsresets. Trainingszeiten
+stammen aus maximal vier gleichzeitig laufenden CPU-Fits.
+
+Die freie Generation verwendet dieselben 24 Testpositionen,
+Promptlängen, Modellseeds und Sampling-Seeds wie die
+[vorausgehende Längenprobe](#freie-fortsetzungen-mit-längerem-buchprompt).
+
+```sh
+cargo build --release --locked --features checkpoint --bin nerva-token
+python3 docs/benchmarks/tools/prose_prompt_length.py \
+  "$CORPUS" target/release/nerva-token docs/benchmarks --fits "$FITS"
+```
+
+| Readout und Fit-Arm | Erstwort 48 | Erstwort 192 | Wiederholte Vierergruppen 48 | Wiederholte Vierergruppen 192 |
+| --- | ---: | ---: | ---: | ---: |
+| Attention, kalt | 2/216 | 2/216 | 315/13.176 | 322/13.176 |
+| Attention, warm | 1/216 | 1/216 | 282/13.176 | 277/13.176 |
+| Delta-Gedächtnis, kalt | 4/216 | 4/216 | 299/13.176 | 315/13.176 |
+| Delta-Gedächtnis, warm | 1/216 | 1/216 | 339/13.176 | 338/13.176 |
+
+Mit warmem Präfix enthält die Stichprobe bei Attention
+weniger wiederholte Vierergruppen. Beim Delta-Gedächtnis
+enthält sie mehr. Die seltenen Erstworttreffer ermöglichen
+keine belastbare Rangfolge der sprachlichen Qualität.
+
+[Einzelmessungen und Fortsetzungspräfixe](text-pilot-gutenberg-readout-prefix-generation.tsv)
+
+| Readout und Fit-Arm | Validierung 192 | Test 24 | Test 48 | Test 192 | Trainingszeit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Attention, kalt | 2,036903 | 1,949645 | 1,945177 | 1,941772 | 34,8 s |
+| Attention, warm | 2,044966 | 1,954576 | 1,949585 | 1,945839 | 61,5 s |
+| Delta-Gedächtnis, kalt | 2,050349 | 1,954846 | 1,953291 | 1,952084 | 37,2 s |
+| Delta-Gedächtnis, warm | 2,051764 | 1,956018 | 1,954336 | 1,953062 | 66,8 s |
+
+Die Verluste sind Nats pro Zeichen und über Seeds und Bücher
+innerhalb jeder Aufteilung gemittelt. Die gemessene Trainingszeit
+steigt durch das Präfix um rund 77 bis 80 Prozent. Der mittlere
+Testverlust des warmen Arms ist bei allen drei Reset-Abständen
+für beide Readouts höher. Bei Attention gilt das auch für jeden
+einzelnen Seed im Mittel der beiden Testbücher. Beim
+Delta-Gedächtnis profitiert Seed 91 bei allen drei Reset-Abständen.
+Der Vergleich gilt für 24 Präfixübergänge und 256 Zusatzupdates
+aus diesen Checkpoints.
+
+[Test- und Validierungsverluste, Retentionen und Zeiten](text-pilot-gutenberg-readout-prefix.tsv)

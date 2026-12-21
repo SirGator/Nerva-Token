@@ -10,6 +10,7 @@ from pathlib import Path
 
 from prose_long_generation import corpus_for, metrics
 from prose_memory_readout import identity
+from prose_readout_prefix import ARMS as FIT_ARMS
 from prose_update_budget import SAMPLE_SEEDS, SEEDS, WORD, check, write_table
 from prose_word_context import read_cases
 
@@ -33,9 +34,12 @@ def prompts_for(books, cases):
     return prompts
 
 
-def sample(binary, corpus, prompts, lexicon, run):
+def sample(binary, corpus, prompts, lexicon, run, fits=None):
     arm, seed, sample_seed = run
-    model, options = identity(corpus, run)
+    if fits is None:
+        model, options = identity(corpus, run)
+    else:
+        model, options = fits / f"{arm}-{seed}.nt", ("--archived-readout",)
     raw = subprocess.check_output(
         [binary, "generate-stream", model, "96", *options,
          f"--sample-seed={sample_seed}", "--temperature=0.8"],
@@ -60,28 +64,35 @@ def main():
     parser.add_argument("corpus", type=Path)
     parser.add_argument("nerva_token", type=Path)
     parser.add_argument("reports", type=Path)
+    parser.add_argument("--fits", type=Path, help="directory with warm/cold readout fit archives")
     args = parser.parse_args()
+    if args.fits is None:
+        arms = ARMS
+        report = "text-pilot-gutenberg-prompt-length.tsv"
+    else:
+        arms = FIT_ARMS
+        report = "text-pilot-gutenberg-readout-prefix-generation.tsv"
     books = corpus_for(args.corpus, args.reports)
     cases = read_cases(args.corpus, args.reports)
     prompts = prompts_for(books, cases)
     lexicon = {word for split, text in books.values() if split == "train"
                for word in re.findall("[a-z]+", text)}
-    runs = list(product(ARMS, SEEDS, SAMPLE_SEEDS))
+    runs = list(product(arms, SEEDS, SAMPLE_SEEDS))
     with ThreadPoolExecutor(max_workers=5) as pool:
         rows = [row for batch in pool.map(
-            lambda run: sample(args.nerva_token, args.corpus, prompts, lexicon, run), runs
+            lambda run: sample(args.nerva_token, args.corpus, prompts, lexicon, run, args.fits), runs
         ) for row in batch]
-    write_table(args.reports / "text-pilot-gutenberg-prompt-length.tsv",
+    write_table(args.reports / report,
                 ("arm seed sample_seed ebook target_offset prompt_characters target_word "
                  "first_word exact_match repeated_4grams total_4grams max_4gram_count "
                  "complete_words known_words unique_known_words continuation_prefix").split(), rows)
-    for arm, length in product(ARMS, LENGTHS):
+    for arm, length in product(arms, LENGTHS):
         group = [row for row in rows if row[0] == arm and row[5] == length]
         hits = sum(row[8] for row in group)
         repeated = sum(row[9] for row in group)
         total = sum(row[10] for row in group)
         print(arm, length, f"exact={hits}/{len(group)}", f"repeats={repeated}/{total}")
-    for arm in ARMS:
+    for arm in arms:
         short, long = ([row for row in rows if row[0] == arm and row[5] == length]
                        for length in LENGTHS)
         identical = 0
