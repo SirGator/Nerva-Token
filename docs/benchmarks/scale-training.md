@@ -5585,6 +5585,23 @@ das gerade neu berechnete Segment einer Sequenz. Hinzu kommen
 unter anderem Zellzustände, Gradienten und Optimizer. Der
 erste CUDA-Funktionstest mit Segmentlänge zwölf verwendet
 je 512 Zielübergänge und zwei kurze Diagnoseabschnitte aus dem
-Validierungstext. Die Ergebnisse unter
-`modern-reference-100m-preflight-0fi6cbsi` prüfen den
-Trainings- und Exportpfad dieser Modellgröße.
+Validierungstext. Der Lauf unter
+`modern-reference-100m-preflight-0fi6cbsi` bestätigte
+99.998.768 NERVA-Koeffizienten und 99.994.968 Referenzparameter.
+
+| Kennzahl | NERVA | SwiGLU-Referenz |
+| --- | ---: | ---: |
+| Trainingsziele | 512 | 512 |
+| Zeit für das Update | 98,828 s | 2,644 s |
+| Validierungsverlust zu Beginn | 30,854821 | 8,325198 |
+| Validierungsverlust nach dem Update | 30,490354 | 8,325010 |
+
+Der Trainer belegte maximal 7,56 GiB residenten Hostspeicher.
+Er schrieb beide Trainingsarchive sowie den NERVA-Export und
+prüfte den Verlust nach erneutem Laden des Inferenzexports.
+Die Updatezeit zeigt den Laufzeitunterschied bei der
+segmentweisen Neuberechnung. Der hohe NERVA-Startverlust
+motiviert die eingereihte Kontrolle mit der bestehenden
+Option `--head-init-reference-width=119`. Die Kontrolle
+verwendet denselben Seed und dieselben Fenster. Die langen
+Qualitätsvergleiche bei 100 Mio. Parametern stehen aus.
