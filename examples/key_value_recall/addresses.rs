@@ -132,6 +132,7 @@ pub(super) fn run(
     validation: &[Vec<usize>],
     test: &[Vec<usize>],
     reverse: &[Vec<usize>],
+    write_rule: AssociativeWriteRule,
 ) -> TokenResult<()> {
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
     let validation_rows = TRAIN_DELAYS.map(|delay| delayed_rows(validation, delay));
@@ -183,7 +184,7 @@ pub(super) fn run(
                 options: AssociativeReadout {
                     retention: 0.995,
                     mix: 0.5,
-                    write_rule: AssociativeWriteRule::Delta,
+                    write_rule,
                 },
                 addresses: AssociativeAddresses::Linear {
                     query: separate.then(|| identity.clone()),

@@ -1011,3 +1011,24 @@ Qualitätsgewinn bei freier Textgenerierung.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study exact-write --binary target/release/examples/memory_copy
 ```
+
+### Normalisierte Schreibregel bei gelernter Adressierung
+
+Die explizite Einheitsvektorprobe zeigte, dass NormalizedDelta
+gezieltes Überschreiben ermöglicht. Der nächste Funktionsversuch
+verwendet den bestehenden 32-Neuronen-Aufbau mit festen, gemeinsamen
+und getrennt gelernten Projektionen. Je Seed ändern sich zwischen
+den beiden Läufen ausschließlich die Schreibregel und die daraus
+folgende Optimierungsdynamik. Bewertet werden die Einzelabfrage,
+kontrastive Abfragepaare und ein Austausch des früher geschriebenen
+Werts bei identischer Abfrage. Die Testdaten enthalten die
+umgekehrte Schreibreihenfolge und 64 zusätzliche Fülltokens.
+Damit lässt sich prüfen, ob der Vorteil bei expliziten Schlüsseln
+auch bei gelernten Adressen auftritt.
+
+```sh
+cargo build --offline --locked --release --example key_value_recall
+target/release/examples/key_value_recall --learned-addresses > delta.csv
+target/release/examples/key_value_recall --learned-addresses-normalized > normalized-delta.csv
+python3 docs/benchmarks/tools/address_write_rule_report.py delta.csv normalized-delta.csv
+```

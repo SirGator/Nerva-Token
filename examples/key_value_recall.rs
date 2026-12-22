@@ -123,6 +123,7 @@ fn explicit_reference(
     let name = match rule {
         AssociativeWriteRule::Additive => "explicit-additive",
         AssociativeWriteRule::Delta => "explicit-delta",
+        AssociativeWriteRule::NormalizedDelta => "explicit-normalized-delta",
     };
     for (split, sequences) in splits {
         let mut hits = Vec::with_capacity(sequences.len());
@@ -157,12 +158,19 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let projected_mode =
         match std::env::args().nth(1).as_deref() {
-            Some("--learned-addresses") => return addresses::run(&train, &validation, &test, &reverse),
+            Some("--learned-addresses") => {
+                return addresses::run(&train, &validation, &test, &reverse, AssociativeWriteRule::Delta);
+            }
+            Some("--learned-addresses-normalized") => {
+                return addresses::run(
+                    &train, &validation, &test, &reverse, AssociativeWriteRule::NormalizedDelta,
+                );
+            }
             Some("--projected") => Some(projected::Mode::Width),
             Some("--projected-overwrite") => Some(projected::Mode::Overwrite),
             Some("--projected-repeat") => Some(projected::Mode::RepeatedOverwrite),
             Some(_) => return Err(
-                "expected --projected, --projected-overwrite, --projected-repeat, --learned-addresses or no argument"
+                "expected --projected, --projected-overwrite, --projected-repeat, --learned-addresses, --learned-addresses-normalized or no argument"
                     .into(),
             ),
             None => None,
