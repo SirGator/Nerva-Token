@@ -3137,3 +3137,33 @@ der jeweiligen Einzelgenerierung überein. Bei einem
 geladenen Medium-Gedächtnisarchiv stimmten die erste
 Ausgabe und ihre Wiederholung nach `:reset` mit
 der direkten Greedy-Generierung überein.
+
+### Medium mit adaptiver und fester langsamer Retention
+
+Alle drei Arme verarbeiteten dieselben zusätzlichen
+65.536 Trainingsübergänge. Der adaptive Lauf mit
+späterer Projektion reproduzierte das frühere
+Medium-Archiv und beide Historientabellen bytegenau.
+Die Trainingszeit sank in dieser Wiederholung unter
+Hintergrundlast von 457,023 s auf 267,797 s.
+
+| Langsame Retention | Validierung | Buch 55 | Buch 16 | Historie 16 → 2.048, Buch 55 | Historie 16 → 2.048, Buch 16 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Adaptiv, Endwert 0,7017424 | 5,834281 | 5,673231 | 5,758895 | +0,000025 | −0,000014 |
+| Fest bei 0,99 | 5,830407 | 5,670761 | 5,757575 | +0,010899 | −0,006173 |
+| Fest bei 0,999 | 5,830665 | 5,670486 | 5,757253 | +0,014476 | −0,002982 |
+
+Die feste Retention von 0,99 erreichte den niedrigsten
+Validierungsverlust. Die Zeilen für die Historienänderung
+geben den Verlust bei 2.048 abzüglich des Verlusts bei
+16 Historientokens auf denselben 64 Zielen pro Buch an.
+Mit fester Retention änderte längere Historie den Verlust
+stärker. Der Effekt war auf Buch 55 ungünstig und auf
+Buch 16 günstig. Beide festen Varianten verbesserten
+die vollständigen Testverluste gegenüber dem adaptiven
+Arm. Der Richtungseffekt auf der Historienstichprobe
+zeigt, dass länger wirksamer Zustand sowohl nützliche
+als auch störende Information erhalten kann.
+Die Versuchsreihe verwendet einen Trainingsseed.
+
+[36 Historienmessungen mit Readout-Kontrollen](text-pilot-gutenberg-expanded-medium-fixed-retention-2048-horizons.tsv)
