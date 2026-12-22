@@ -3046,3 +3046,39 @@ python3 docs/benchmarks/tools/prose_context_swaps.py \
   "$CORPUS" target/release/examples/train_text "$OUTPUT" \
   --associative-fits "$AFTER_WRITE_FITS" "$BEFORE_WRITE_FITS"
 ```
+
+### Längere Präfixtausche mit 16 unveränderten jüngsten Tokens
+
+Dieselben zwölf Archive bewerten auf PG55 und PG16 je
+60 fest ausgerichtete Zielfenster zu 16 Tokens. Die Fenster
+beginnen an denselben Positionen für 64, 256 und 1.024
+Verlaufsschritte. Jeder Verlauf enthält zusätzlich den
+unmittelbaren Vorhersagetoken. Die Kontrollvariante ersetzt
+den älteren Verlauf durch einen gleich langen, disjunkten
+Ausschnitt aus demselben Buch. Die jüngsten 16 Eingabetokens
+und die Zielsequenz bleiben pro Paar identisch.
+
+Bei 1.024 Verlaufsschritten ergeben sich diese Margen
+`Verlust vertauscht − Verlust tatsächlich` in Nats pro
+Zieltoken.
+
+| Regel und Reihenfolge | Seed 17 | Seed 37 | Seed 91 |
+| --- | ---: | ---: | ---: |
+| Delta, nach Schreiben | −0,000158 | −0,000163 | −0,000064 |
+| Delta, vor Schreiben | −0,000286 | −0,000351 | −0,000163 |
+| NormalizedDelta, nach Schreiben | ≈0 | ≈0 | ≈0 |
+| NormalizedDelta, vor Schreiben | −0,000382 | −0,000835 | −0,000656 |
+
+Die Margen bei 64 und 1.024 Schritten unterscheiden sich über
+alle Archive um höchstens 0,000006 Nats pro Zieltoken. In
+dieser Stichprobe verbessert der ältere Originaltext bei festem
+16-Token-Ende die Vorhersage nicht. Die kleinen negativen Margen
+beschreiben die gemessenen Fenster zweier Bücher. Sie belegen
+keinen allgemeinen Schaden durch längeren Kontext.
+[72 Ergebnisse nach Buch, Seed und Verlaufsgröße](text-pilot-associative-long-history-swaps.tsv)
+
+```sh
+python3 docs/benchmarks/tools/associative_history_swaps.py \
+  target/release/examples/train_text "$CORPUS" \
+  "$AFTER_WRITE_FITS" "$BEFORE_WRITE_FITS" "$NEW_OUTPUT"
+```
