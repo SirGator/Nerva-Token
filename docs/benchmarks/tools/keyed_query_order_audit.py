@@ -42,7 +42,7 @@ def audit(source):
 
 
 
-def audit_session_update(source, rewrite_gap=0, *, rewrite_gaps=None, filler="repeat", query_marker=False, reset_backbone=False, memory_only=False):
+def audit_session_update(source, rewrite_gap=0, *, rewrite_gaps=None, filler="repeat", query_marker=False, reset_backbone=False, memory_only=False, train_rewrites=False):
     delays = (rewrite_gap,) if rewrite_gaps is None else rewrite_gaps
     expected = {(seed, arm, split, gap, delay, write)
                 for seed, arm, (split, gap), delay, write in product(SEEDS, ARMS, SPLITS, delays, ("same", "changed"))}
@@ -62,6 +62,8 @@ def audit_session_update(source, rewrite_gap=0, *, rewrite_gaps=None, filler="re
                 raise ValueError(f"unexpected backbone reset for {seed}/{arm}/{split}/{gap}")
             if row.get("memory_only", "false") != str(memory_only and arm == "keyed").lower():
                 raise ValueError(f"unexpected memory-only readout for {seed}/{arm}/{split}/{gap}")
+            if row.get("train_rewrites", "false") != str(train_rewrites).lower():
+                raise ValueError(f"unexpected rewrite training for {seed}/{arm}/{split}/{gap}")
             delay = int(row.get("rewrite_gap", "0"))
             if delay not in delays:
                 raise ValueError(f"unexpected delay after rewrite for {seed}/{arm}/{split}/{gap}")
@@ -97,17 +99,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("--binary", type=Path, help="run the experiment before auditing it")
-    parser.add_argument("--study", choices=("query-orders", "session-update", "delayed-session-update", "retention-curve", "varied-retention", "marked-retention", "reset-backbone", "memory-only"), default="query-orders")
+    parser.add_argument("--study", choices=("query-orders", "session-update", "delayed-session-update", "retention-curve", "varied-retention", "marked-retention", "reset-backbone", "memory-only", "trained-rewrites"), default="query-orders")
     args = parser.parse_args()
     def validate(source):
         if args.study == "query-orders":
             return audit(source)
-        if args.study in ("retention-curve", "varied-retention", "marked-retention", "reset-backbone", "memory-only"):
+        if args.study in ("retention-curve", "varied-retention", "marked-retention", "reset-backbone", "memory-only", "trained-rewrites"):
             filler = "repeat" if args.study == "retention-curve" else "varied"
             return audit_session_update(source, rewrite_gaps=(0, 64, 256, 1024), filler=filler,
-                                        query_marker=args.study in ("marked-retention", "reset-backbone", "memory-only"),
+                                        query_marker=args.study in ("marked-retention", "reset-backbone", "memory-only", "trained-rewrites"),
                                         reset_backbone=args.study == "reset-backbone",
-                                        memory_only=args.study == "memory-only")
+                                        memory_only=args.study == "memory-only",
+                                        train_rewrites=args.study == "trained-rewrites")
         return audit_session_update(source, rewrite_gap=256 if args.study == "delayed-session-update" else 0)
 
     if args.binary:

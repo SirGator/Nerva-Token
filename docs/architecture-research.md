@@ -886,3 +886,34 @@ Abfragemischung bleibt zu untersuchen.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study memory-only --binary target/release/examples/memory_copy
 ```
+
+### Training auf dem Abruf nach dem Umschreiben
+
+Eine Trainingsvariante gibt den ersten Abruf samt korrekter Antwort
+als Präfix vor, schreibt anschließend denselben oder einen anderen
+Wert und fragt ihn nach vier oder 16 wechselnden Tokens ab. Der
+Verlust umfasst je Sequenz den zweiten Wert und das Endtoken. Alle
+Arme behalten 192 Updates und 18.432 bewertete Zielübergänge pro Seed.
+Die längeren Eingabesequenzen erhöhen den Rechenaufwand gegenüber
+dem Training ohne Umschreiben.
+
+| Schlüsseladressiertes Modell | Erster Abruf | Neuer Wert beim zweiten Abruf | Alter Wert beim zweiten Abruf | Ganze Sitzung korrekt |
+| --- | ---: | ---: | ---: | ---: |
+| Bisheriges Training | 317 | 403 | 16 | 292 |
+| Training auf zweitem Abruf | 240 | 432 | 0 | 195 |
+
+Jede Zahl stammt aus 432 Fällen mit 1.024 Fülltokens vor dem
+ersten Abruf und 1.024 wechselnden Zwischentokens nach dem
+Umschreiben. Der zweite Abruf erreichte auch bei den anderen
+getesteten Abständen 432 von 432. Die vollständige Sitzung
+verschlechterte sich. Beim Training wurde die korrekte erste
+Antwort vorgegeben, während das Modell sie bei der Auswertung
+selbst erzeugte. Der Versuch motiviert einen Vergleich mit einer
+Mischung aus Erstabruf- und Umschreibtraining bei gleichem
+Zieltokenbudget.
+[480 geprüfte Messzeilen](benchmarks/keyed-trained-rewrites.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study trained-rewrites --binary target/release/examples/memory_copy
+```

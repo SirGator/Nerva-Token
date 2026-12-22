@@ -63,6 +63,13 @@ impl Case {
     }
 }
 
+fn varied_tokens(seed: u64) -> impl Iterator<Item = usize> {
+    let mut random = SplitMix64::new(seed);
+    // Values and FILL are neutral to both address roles and the write mask.
+    let alphabet = [0, 1, 2, 3, FILL];
+    std::iter::from_fn(move || Some(alphabet[(random.next_u64() % alphabet.len() as u64) as usize]))
+}
+
 fn shuffled<T>(rows: &mut [T], seed: u64) {
     let mut random = SplitMix64::new(seed);
     for index in (1..rows.len()).rev() {
@@ -228,6 +235,7 @@ pub(super) enum Study {
         query_marker: bool,
         reset_backbone: bool,
         memory_only: bool,
+        train_rewrites: bool,
     },
 }
 
@@ -270,11 +278,8 @@ impl UpdateScore {
         session.forward(ENTRY + key * VALUES + new)?;
         let stored = session.keyed_context_values().map(<[f32]>::to_vec);
         if let Some(seed) = probe.filler_seed {
-            let mut rng = SplitMix64::new(seed);
-            // Value tokens and FILL are neutral to both address roles and the write mask.
-            let alphabet = [0, 1, 2, 3, FILL];
-            for _ in 0..probe.gap {
-                session.forward(alphabet[(rng.next_u64() % alphabet.len() as u64) as usize])?;
+            for token in varied_tokens(seed).take(probe.gap) {
+                session.forward(token)?;
             }
         } else {
             for _ in 0..probe.gap {
@@ -331,7 +336,13 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
         context_length: (KEYS + TEST_GAPS[2] + MAX_GENERATED + 3) as u64,
         vocabulary_size: VOCABULARY as u64,
     };
-    let limit = NonZeroUsize::new(KEYS + TRAIN_GAPS[1] + 4).unwrap();
+    let train_rewrites = matches!(study, Study::SessionUpdate { train_rewrites: true, .. });
+    let maximum_gap = TRAIN_GAPS[1];
+    let limit = NonZeroUsize::new(if train_rewrites {
+        KEYS + 2 * maximum_gap + 9
+    } else {
+        KEYS + maximum_gap + 4
+    }).unwrap();
     let options = AssociativeReadout {
         mix: 0.75,
         retention: 1.0,
@@ -343,7 +354,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
     };
     if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,memory_only,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,memory_only,train_rewrites,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -419,7 +430,15 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                         train[(step / TRAIN_GAPS.len() * CASES_PER_BATCH + index) % train.len()];
                     for key in 0..KEYS {
                         let mut sequence = case.prompt(key, gap, 0);
-                        sequence.extend([case.value(key), STOP]);
+                        let previous_value = case.value(key);
+                        sequence.extend([previous_value, STOP]);
+                        if train_rewrites {
+                            let replace = (step / TRAIN_GAPS.len() + index + key) % 2;
+                            let value = (previous_value + replace) % VALUES;
+                            sequence.push(ENTRY + key * VALUES + value);
+                            sequence.extend(varied_tokens(741_093 + (step * CASES_PER_BATCH + index) as u64).take(gap));
+                            sequence.extend([MARKER, QUERY + key, value, STOP]);
+                        }
                         sequences.push(sequence);
                     }
                 }
@@ -455,7 +474,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker, reset_backbone, memory_only } = study {
+                    if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker, reset_backbone, memory_only, .. } = study {
                         let memory_only = memory_only && matches!(readout, Readout::Keyed(_));
                         let filler = if varied_filler { "varied" } else { "repeat" };
                         for &rewrite_gap in rewrite_gaps {
@@ -478,7 +497,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                                     )?;
                                 }
                                 println!(
-                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{memory_only},{label},{},{},{},{},{},{}",
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{memory_only},{train_rewrites},{label},{},{},{},{},{},{}",
                                     rows.len(),
                                     score.before_exact,
                                     score.after_exact,

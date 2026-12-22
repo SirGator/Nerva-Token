@@ -58,6 +58,8 @@ class QueryOrderAuditTests(unittest.TestCase):
                 audit_session_update(results, rewrite_gaps=delays, reset_backbone=True)
             with self.assertRaisesRegex(ValueError, "unexpected memory-only readout"):
                 audit_session_update(results, rewrite_gaps=delays, memory_only=True)
+            with self.assertRaisesRegex(ValueError, "unexpected rewrite training"):
+                audit_session_update(results, rewrite_gaps=delays, train_rewrites=True)
             results.write_text("".join(combined[:-1]))
             with self.assertRaisesRegex(ValueError, "missing 1 result"):
                 audit_session_update(results, rewrite_gaps=delays)
