@@ -59,6 +59,20 @@ def audit(log, run, transformer, updates):
     if any(row["nerva_predictions"] != row["transformer_predictions"]
            or row["nerva_start"] != row["transformer_start"] for row in paired):
         raise ValueError(f"{run}: paired training budgets differ")
+    initial_update = paired[0]["nerva_start"]
+    previous_update = initial_update
+    predictions_per_update = None
+    for row in paired:
+        update = row["paired_update_budget"]
+        predictions = row["nerva_predictions"]
+        if row["nerva_start"] != initial_update or update <= previous_update:
+            raise ValueError(f"{run}: inconsistent paired update sequence")
+        elapsed_updates = update - initial_update
+        rate, remainder = divmod(predictions, elapsed_updates)
+        if rate <= 0 or remainder or (predictions_per_update is not None and rate != predictions_per_update):
+            raise ValueError(f"{run}: inconsistent paired predictions per update")
+        predictions_per_update = rate
+        previous_update = update
     for key in ("validation_after", "test_after", "transformer_validation_after", "transformer_test_after"):
         value = report["metrics"].get(key)
         if value is None or value < 0 or value == float("inf") or value != value:
@@ -68,6 +82,8 @@ def audit(log, run, transformer, updates):
         raise ValueError(f"{run}: incomplete terminal archives")
     del report["updates"]
     return report | {"status": "verified", "run": str(run), "log": str(log), "expected_updates": updates,
+                     "predictions_per_update": predictions_per_update,
+                     "paired_training_predictions_per_model": paired[-1]["nerva_predictions"],
                      "artifacts": {str(archive): archive.stat().st_size for archive in archives}}
 
 

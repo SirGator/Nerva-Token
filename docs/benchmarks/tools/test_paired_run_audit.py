@@ -25,7 +25,18 @@ class PairedRunAuditTests(unittest.TestCase):
                 audit(log, run, reference, 4)
             for path in (run / "model.nt", run / "training.nt", reference):
                 path.write_bytes(b"archive")
-            self.assertEqual(audit(log, run, reference, 4)["status"], "verified")
+            report = audit(log, run, reference, 4)
+            self.assertEqual(report["status"], "verified")
+            self.assertEqual(report["predictions_per_update"], 8)
+            self.assertEqual(report["paired_training_predictions_per_model"], 32)
+            earlier = ("paired_update_budget=2 nerva_start=0 transformer_start=0 "
+                       "nerva_predictions=12 transformer_predictions=12\n")
+            log.write_text(earlier + text)
+            with self.assertRaisesRegex(ValueError, "predictions per update"):
+                audit(log, run, reference, 4)
+            log.write_text(text.replace("predictions=32", "predictions=0"))
+            with self.assertRaisesRegex(ValueError, "predictions per update"):
+                audit(log, run, reference, 4)
             log.write_text(text.replace("transformer_predictions=32", "transformer_predictions=24"))
             with self.assertRaisesRegex(ValueError, "training budgets differ"):
                 audit(log, run, reference, 4)
