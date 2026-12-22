@@ -1915,8 +1915,8 @@ Trainingsübergängen pro Modell. Der finale
 NERVA-Export und sein Trainingsarchiv stimmten
 bytegenau mit dem Validierungscheckpoint aus
 Update 512 überein. Das Transformer-Archiv wurde
-ebenfalls gespeichert. Seed 91 trainiert als
-dritter Lauf derselben Reihe.
+ebenfalls gespeichert. Der dritte Lauf mit Seed 91
+ist unten dokumentiert.
 
 | Modell, Seed 37 | Buch 55 | Buch 16 | Exakte Erstwörter | Wiederholte Zeichen-Vierergruppen |
 | --- | ---: | ---: | ---: | ---: |
@@ -2021,3 +2021,29 @@ Der hier ausgewertete Erstlauf speicherte keinen
 Transformer-Checkpoint. Gepaarte Generierungen für das
 ausgewählte Paar und Wiederholungen mit weiteren Seeds stehen
 aus.
+
+## Medium-Replikation mit Seed 91
+
+Der dritte Medium-Lauf erreichte den vorab festgelegten
+Endpunkt bei 512 Updates und 262.144 Trainingsübergängen
+pro Modell. NERVA-Export und Trainingsarchiv stimmen
+bytegenau mit dem anhand der Validierung ausgewählten
+Checkpoint bei Update 512 überein. Das Transformer-Archiv
+und alle 24 gepaarten Greedy-Ausgaben wurden geprüft.
+
+| Modell, Seed 91 | Buch 55 | Buch 16 | Exakte Erstwörter | Wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Medium | 6,484097 | 6,497241 | 0 / 24 | 78 / 1.464 |
+| Transformer | 6,618754 | 6,616212 | 0 / 24 | 787 / 1.464 |
+| Bigramm | 6,021248 | 6,101106 | – | – |
+
+Bei diesem Budget lag NERVA für alle drei Trainingsseeds
+auf beiden Testbüchern vor der kalibrierten Transformer-
+Referenz. Das Bigramm erzielte auf beiden Büchern den
+niedrigsten Verlust. Die Greedy-Fortsetzungen von NERVA
+enthielten in allen drei Seeds weniger wiederholte
+Zeichen-Vierergruppen als der Transformer. Aus diesen
+Kennzahlen allein folgt keine Aussage zur Verständlichkeit.
+Die Sampling-Auswertung der Replikationen läuft separat.
+
+[Fortsetzungen für Medium mit Seed 91](text-pilot-gutenberg-expanded-medium-update-512-seed91-paired-greedy.tsv)
