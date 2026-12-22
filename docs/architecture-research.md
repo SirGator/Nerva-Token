@@ -1032,3 +1032,18 @@ target/release/examples/key_value_recall --learned-addresses > delta.csv
 target/release/examples/key_value_recall --learned-addresses-normalized > normalized-delta.csv
 python3 docs/benchmarks/tools/address_write_rule_report.py delta.csv normalized-delta.csv
 ```
+
+Bei getrennt gelernten Projektionen und 64 Fülltokens
+steigerte NormalizedDelta die Zahl korrekter Einzelabfragen
+von 343 auf 580 von 720 in der trainierten Reihenfolge.
+Korrekte Abfragepaare stiegen von 80 auf 443 von 744, korrekte
+Schreibpaare von 52 auf 132 von 192. Bei umgekehrter
+Schreibreihenfolge fielen korrekte Einzelabfragen von 338 auf
+311 und korrekte Schreibpaare von 50 auf 8. Alle drei Seeds
+gewannen in der trainierten Reihenfolge. Die Seeds 37 und 91
+verloren beim Wechsel der Reihenfolge besonders deutlich.
+Mit festen oder gemeinsam gelernten Projektionen sank die
+Genauigkeit bei beiden Reihenfolgen. Der Delta-Kontrolllauf
+reproduzierte alle historischen Messwerte bis auf die Laufzeit.
+[Normalisierte Rohdaten](benchmarks/learned-address-normalized-delta.csv) ·
+[Gepaarte Auswertung](benchmarks/learned-address-write-rules.tsv)
