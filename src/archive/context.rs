@@ -21,6 +21,7 @@ pub(super) enum Operation {
     GatedAssociative(f32, f32, u8, bool, NonZeroUsize, AssociativeWriteGate),
     AddressedAssociative(f32, f32, u8, Addresses, Option<AssociativeWriteGate>),
     AssociativeReadBeforeWrite(f32, f32, u8, bool, NonZeroUsize),
+    AddressedAssociativeReadBeforeWrite(f32, f32, u8, Addresses, Option<AssociativeWriteGate>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -129,7 +130,8 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                     readout.gate.clone(),
                 )
             }
-            DeclarativeReadout::AddressedAssociative(readout) => {
+            DeclarativeReadout::AddressedAssociative(readout)
+            | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => {
                 let addresses = match &readout.addresses {
                     AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block)) => {
                         Addresses::BlockMean(*block)
@@ -141,7 +143,12 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                         Addresses::Linear(key.into(), query.as_ref().map(Projection::from))
                     }
                 };
-                Operation::AddressedAssociative(
+                let operation = if matches!(context, DeclarativeReadout::AddressedAssociativeReadBeforeWrite(_)) {
+                    Operation::AddressedAssociativeReadBeforeWrite
+                } else {
+                    Operation::AddressedAssociative
+                };
+                operation(
                     readout.options.retention,
                     readout.options.mix,
                     encode_write_rule(readout.options.write_rule),
@@ -300,7 +307,13 @@ fn read_node(
                     gate,
                 })
             }
-            Operation::AddressedAssociative(retention, mix, rule, addresses, gate) => {
+            operation @ (Operation::AddressedAssociative(..)
+            | Operation::AddressedAssociativeReadBeforeWrite(..)) => {
+                let (retention, mix, rule, addresses, gate, before) = match operation {
+                    Operation::AddressedAssociative(r, m, w, a, g) => (r, m, w, a, g, false),
+                    Operation::AddressedAssociativeReadBeforeWrite(r, m, w, a, g) => (r, m, w, a, g, true),
+                    _ => unreachable!(),
+                };
                 let addresses = match addresses {
                     Addresses::BlockMean(block) => {
                         AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block))
@@ -313,7 +326,7 @@ fn read_node(
                         query: query.map(Projection::decode).transpose()?,
                     },
                 };
-                Readout::AddressedAssociative(AddressedAssociativeReadout {
+                let readout = AddressedAssociativeReadout {
                     options: AssociativeReadout {
                         retention,
                         mix,
@@ -321,7 +334,12 @@ fn read_node(
                     },
                     addresses,
                     gate,
-                })
+                };
+                if before {
+                    Readout::AddressedAssociativeReadBeforeWrite(readout)
+                } else {
+                    Readout::AddressedAssociative(readout)
+                }
             }
         },
     )

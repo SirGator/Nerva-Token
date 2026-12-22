@@ -5,6 +5,7 @@ import ast
 import csv
 import json
 import math
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -45,6 +46,7 @@ def main():
     parser.add_argument("--prefix-tokens", type=int)
     parser.add_argument("--sample-prefix-tokens", type=int)
     parser.add_argument("--rule", choices=RULES)
+    parser.add_argument("--address-rate", type=float)
     args = parser.parse_args()
     if args.updates <= 0:
         parser.error("--updates must be positive")
@@ -52,6 +54,8 @@ def main():
         parser.error("--fixed-retention must be finite and in [0, 1]")
     if any(value is not None and value <= 0 for value in (args.prefix_tokens, args.sample_prefix_tokens)):
         parser.error("prefix lengths must be positive")
+    if args.address_rate is not None and (not math.isfinite(args.address_rate) or args.address_rate < 0):
+        parser.error("--address-rate must be finite and nonnegative")
     args.output.mkdir()
     fixed_bits = None if args.fixed_retention is None else struct.pack("f", args.fixed_retention)
     with (args.output / "summary.csv").open("w", newline="") as stream:
@@ -68,16 +72,24 @@ def main():
                     ("prefix-tokens", args.prefix_tokens),
                     ("sample-prefix-tokens", args.sample_prefix_tokens),
                 ) if value is not None]
+                fit_flags = (["--freeze-backbone"] if args.address_rate is None
+                             else [f"--address-rate={args.address_rate}"])
                 command = [str(args.binary.resolve()), "--fit-associative",
                            str(args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt"),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
-                           str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, "--freeze-backbone",
+                           str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, *fit_flags,
                            "--prefix-ablation=warm", *prefix_flags, "--train-context=48", "--eval-context=96",
                            "--predictions-per-update=96", *[str(args.corpus / name) for name in TRAIN],
                            "--", *[str(args.corpus / name) for name in TEST]]
                 output.with_suffix(".command.json").write_text(json.dumps(command, indent=2) + "\n")
                 with output.with_suffix(".tsv").open("w") as rows, output.with_suffix(".log").open("w") as log:
                     subprocess.run(command, stdout=rows, stderr=log, check=True)
+                if args.address_rate is not None:
+                    counts = re.search(r"address_key_coefficients_changed=(\d+) address_query_coefficients_changed=(\d+)",
+                                       output.with_suffix(".log").read_text())
+                    if counts is None or any((int(changed) > 0) != (args.address_rate > 0)
+                                             for changed in counts.groups()):
+                        raise ValueError(f"{output}: address changes do not match requested training")
                 scores = score_rows(output.with_suffix(".tsv"))
                 if fixed_bits is not None and any(struct.pack("f", values[3]) != fixed_bits for values in scores.values()):
                     raise ValueError(f"{output}: exported retention differs from fixed retention")

@@ -71,6 +71,7 @@ pub enum DeclarativeReadout {
     },
     GatedAssociative(GatedAssociativeReadout),
     AddressedAssociative(AddressedAssociativeReadout),
+    AddressedAssociativeReadBeforeWrite(AddressedAssociativeReadout),
     Attention {
         options: AttentionReadout,
         selection: WindowAttentionSelection,
@@ -749,7 +750,8 @@ fn append_context<'a>(
         associative @ (DeclarativeReadout::Associative { .. }
         | DeclarativeReadout::AssociativeReadBeforeWrite { .. }
         | DeclarativeReadout::GatedAssociative(_)
-        | DeclarativeReadout::AddressedAssociative(_)) => {
+        | DeclarativeReadout::AddressedAssociative(_)
+        | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(_)) => {
             let (options, addresses, gate, read_order) = match associative {
                 DeclarativeReadout::Associative {
                     options,
@@ -766,6 +768,9 @@ fn append_context<'a>(
                 ),
                 DeclarativeReadout::AddressedAssociative(readout) => {
                     (readout.options, readout.addresses, readout.gate, AssociativeReadOrder::AfterWrite)
+                }
+                DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => {
+                    (readout.options, readout.addresses, readout.gate, AssociativeReadOrder::BeforeWrite)
                 }
                 _ => unreachable!("only associative readouts reach this arm"),
             };

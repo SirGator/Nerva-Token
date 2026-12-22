@@ -15,7 +15,7 @@ use std::borrow::Cow;
 
 enum AddressTraining<'a> {
     Block(AssociativeKeyProjection, AssociativeReadOrder),
-    Addressed(&'a mut AssociativeAddresses, Option<Sgd>),
+    Addressed(&'a mut AssociativeAddresses, Option<Sgd>, AssociativeReadOrder),
     Ordered(&'a OrderedRecallAddresses),
     Keyed(&'a KeyedRecallAddresses),
 }
@@ -42,7 +42,7 @@ impl AddressTraining<'_> {
                 TrainingAddresses::Projected(Cow::Owned(AssociativeAddresses::Block(*projection))),
                 None,
             ),
-            Self::Addressed(addresses, rate) => (
+            Self::Addressed(addresses, rate, _) => (
                 TrainingAddresses::Projected(Cow::Borrowed(addresses)),
                 *rate,
             ),
@@ -501,10 +501,27 @@ impl TokenModel {
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
     ) -> TokenResult<SequenceReport> {
+        self.train_batch_with_addressed_associative_memory_with_order_on_suffix(
+            sequences, readout, (rates, AssociativeReadOrder::AfterWrite),
+            step_limit, first_supervised_prediction,
+        )
+    }
+
+    /// Train independent address maps using the selected matrix read order.
+    pub fn train_batch_with_addressed_associative_memory_with_order_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        readout: &mut AddressedAssociativeReadout,
+        settings: (AssociativeTrainingRates, AssociativeReadOrder),
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
+        let (rates, read_order) = settings;
         self.train_addressed_memory(
             sequences,
             readout,
             rates,
+            read_order,
             MemoryTraining {
                 step_limit,
                 supervision_start: first_supervised_prediction,
@@ -530,6 +547,7 @@ impl TokenModel {
             sequences,
             readout,
             rates,
+            AssociativeReadOrder::AfterWrite,
             MemoryTraining {
                 step_limit,
                 supervision_start: first_supervised_prediction,
@@ -605,6 +623,7 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         readout: &mut AddressedAssociativeReadout,
         rates: AssociativeTrainingRates,
+        read_order: AssociativeReadOrder,
         training: MemoryTraining<'_>,
     ) -> TokenResult<SequenceReport> {
         if self.execution.continuous_params().is_none() {
@@ -621,7 +640,7 @@ impl TokenModel {
             sequences,
             MemoryReadout::Associative(
                 &mut readout.options,
-                AddressTraining::Addressed(&mut readout.addresses, rates.addresses),
+                AddressTraining::Addressed(&mut readout.addresses, rates.addresses, read_order),
                 readout.gate.as_mut().map(|gate| (gate, rates.gate)),
             ),
             rates.retention,
@@ -668,7 +687,7 @@ impl TokenModel {
             MemoryReadout::Associative(options, address, _) => {
                 let (addresses, rate) = address.addresses();
                 let read_order = match address {
-                    AddressTraining::Block(_, read_order) => *read_order,
+                    AddressTraining::Block(_, read_order) | AddressTraining::Addressed(_, _, read_order) => *read_order,
                     _ => AssociativeReadOrder::AfterWrite,
                 };
                 let memory = GatedAssociativeMemory((match &addresses {
@@ -1115,7 +1134,7 @@ impl TokenModel {
                 if let Some(TrainingMemory::Associative(next)) = next {
                     options.retention = next.0.retention();
                 }
-                if let (AddressTraining::Addressed(address, _), Some(next)) =
+                if let (AddressTraining::Addressed(address, _, _), Some(next)) =
                     (address, next_addresses)
                 {
                     *address = next;
