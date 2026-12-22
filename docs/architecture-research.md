@@ -917,3 +917,32 @@ Zieltokenbudget.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study trained-rewrites --binary target/release/examples/memory_copy
 ```
+
+### Gemischtes Training auf Erstabruf und Umschreiben
+
+Je 96 Updates überwachen den Erstabruf beziehungsweise den Abruf
+nach dem Umschreiben. Beide Aufgaben sehen dieselben Fallbatches
+bei beiden Trainingsabständen. Der Audit prüft 9.216 bewertete
+Zieltokens je Aufgabe und 18.432 insgesamt. Die Zahl verarbeiteter
+Präfixtokens unterscheidet sich zwischen den Trainingsvarianten.
+
+| Training | Erster Abruf | Neuer Wert beim zweiten Abruf | Ganze Sitzung korrekt |
+| --- | ---: | ---: | ---: |
+| Erstabruf | 317 | 403 | 292 |
+| Zweiter Abruf | 240 | 432 | 195 |
+| Gemischt | 266 | 432 | 261 |
+
+Gezählt wird unter 432 Fällen mit 1.024 Fülltokens vor dem ersten
+Abruf und 1.024 wechselnden Zwischentokens nach dem Umschreiben
+beim schlüsseladressierten Modell. Das gemischte Training behielt
+die volle Trefferzahl beim zweiten Abruf und verbesserte die
+vollständige Sitzung gegenüber ausschließlichem Training auf
+dem zweiten Abruf. Bei allen vier getesteten Abständen waren
+261 Sitzungen vollständig korrekt. Die Erstabruf-Referenz
+erreichte beim längsten Abstand 292 vollständige Sitzungen.
+[480 geprüfte Messzeilen](benchmarks/keyed-mixed-training.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study mixed-training --binary target/release/examples/memory_copy
+```

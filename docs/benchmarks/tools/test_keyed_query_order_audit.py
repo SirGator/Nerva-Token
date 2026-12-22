@@ -60,6 +60,16 @@ class QueryOrderAuditTests(unittest.TestCase):
                 audit_session_update(results, rewrite_gaps=delays, memory_only=True)
             with self.assertRaisesRegex(ValueError, "unexpected rewrite training"):
                 audit_session_update(results, rewrite_gaps=delays, train_rewrites=True)
+            mixed = [combined[0].rstrip() + ",train_rewrites,rewrite_targets\n"] + [
+                line.rstrip() + ",true,9216\n" for line in combined[1:]
+            ]
+            results.write_text("".join(mixed))
+            self.assertEqual(audit_session_update(results, rewrite_gaps=delays, mixed_training=True),
+                             curve)
+            mixed[-1] = mixed[-1].replace(",9216", ",9217")
+            results.write_text("".join(mixed))
+            with self.assertRaisesRegex(ValueError, "unexpected rewrite target budget"):
+                audit_session_update(results, rewrite_gaps=delays, mixed_training=True)
             results.write_text("".join(combined[:-1]))
             with self.assertRaisesRegex(ValueError, "missing 1 result"):
                 audit_session_update(results, rewrite_gaps=delays)

@@ -226,6 +226,13 @@ impl Score {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Training {
+    FirstRead,
+    Rewrite,
+    Mixed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Study {
     Standard,
     QueryOrders,
@@ -235,7 +242,7 @@ pub(super) enum Study {
         query_marker: bool,
         reset_backbone: bool,
         memory_only: bool,
-        train_rewrites: bool,
+        training: Training,
     },
 }
 
@@ -336,7 +343,11 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
         context_length: (KEYS + TEST_GAPS[2] + MAX_GENERATED + 3) as u64,
         vocabulary_size: VOCABULARY as u64,
     };
-    let train_rewrites = matches!(study, Study::SessionUpdate { train_rewrites: true, .. });
+    let training = match study {
+        Study::SessionUpdate { training, .. } => training,
+        _ => Training::FirstRead,
+    };
+    let train_rewrites = training != Training::FirstRead;
     let maximum_gap = TRAIN_GAPS[1];
     let limit = NonZeroUsize::new(if train_rewrites {
         KEYS + 2 * maximum_gap + 9
@@ -354,7 +365,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
     };
     if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,memory_only,train_rewrites,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,memory_only,train_rewrites,rewrite_targets,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -421,19 +432,27 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
             let mut model = TokenModel::from_checkpoint(&initial)?;
             let state = readout.session(&mut model)?.stored_values();
             let mut targets = 0;
+            let mut rewrite_targets = 0;
             let start = Instant::now();
             for step in 0..UPDATES {
                 let gap = TRAIN_GAPS[step % TRAIN_GAPS.len()];
+                let round = step / TRAIN_GAPS.len();
+                // Both types see the same case batch at both gaps in mixed mode.
+                let (rewrite, batch) = match training {
+                    Training::FirstRead => (false, round),
+                    Training::Rewrite => (true, round),
+                    Training::Mixed => (round % 2 == 1, round / 2),
+                };
                 let mut sequences = Vec::with_capacity(CASES_PER_BATCH * KEYS);
                 for index in 0..CASES_PER_BATCH {
                     let case =
-                        train[(step / TRAIN_GAPS.len() * CASES_PER_BATCH + index) % train.len()];
+                        train[(batch * CASES_PER_BATCH + index) % train.len()];
                     for key in 0..KEYS {
                         let mut sequence = case.prompt(key, gap, 0);
                         let previous_value = case.value(key);
                         sequence.extend([previous_value, STOP]);
-                        if train_rewrites {
-                            let replace = (step / TRAIN_GAPS.len() + index + key) % 2;
+                        if rewrite {
+                            let replace = (batch + index + key) % 2;
                             let value = (previous_value + replace) % VALUES;
                             sequence.push(ENTRY + key * VALUES + value);
                             sequence.extend(varied_tokens(741_093 + (step * CASES_PER_BATCH + index) as u64).take(gap));
@@ -464,6 +483,9 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                         )?,
                 };
                 targets += report.tokens;
+                if rewrite {
+                    rewrite_targets += report.tokens;
+                }
             }
             let elapsed = start.elapsed().as_secs_f64();
             if targets != UPDATES * CASES_PER_BATCH * KEYS * 2 {
@@ -497,7 +519,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                                     )?;
                                 }
                                 println!(
-                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{memory_only},{train_rewrites},{label},{},{},{},{},{},{}",
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{memory_only},{train_rewrites},{rewrite_targets},{label},{},{},{},{},{},{}",
                                     rows.len(),
                                     score.before_exact,
                                     score.after_exact,
