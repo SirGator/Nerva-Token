@@ -3903,3 +3903,26 @@ kurzen Auszug änderte sich der Abstand von
 und von 0,079174 auf 0,050806 in Buch 16.
 Diese Resultate betreffen denselben Trainingsseed
 und weitere Abschnitte derselben Testbücher.
+
+### Large-Zwischenstand bei 458.752 Trainingsübergängen
+
+Die gepaarten Archive von Seed 17 bei Update
+1.792 wurden ohne weiteres Training auf den
+festen Testdateien ausgewertet.
+
+| Modell | Buch 55, 1.536 | Buch 55, 1.792 | Buch 16, 1.536 | Buch 16, 1.792 |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Large | 6,531470 | 6,470410 | 6,484826 | 6,446120 |
+| Transformer | 6,166420 | 6,151365 | 6,145131 | 6,132779 |
+| Bigramm | 6,021248 | 6,021248 | 6,101106 | 6,101106 |
+
+Beide trainierten Modelle verbesserten sich auf
+beiden Testdateien. NERVA verringerte den Abstand
+zum Transformer in beiden Büchern. Die Reihenfolge
+blieb erhalten. Bei Sampling-Seed 73 traf keines
+der Modelle das erwartete Erstwort in den 24
+Prompts. NERVA wiederholte 28 von 1.464 Zeichen-
+Vierergruppen, der Transformer 22. Die Ausgaben
+wurden für diesen Messpunkt nicht blind bewertet.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1792-seed17-paired-sampling.tsv)
