@@ -180,7 +180,7 @@ pub(super) fn probe_depth(args: &[String]) -> TokenResult<()> {
     if model.vocab_size() < 2 {
         return Err("confidence margin requires at least two vocabulary tokens".into());
     }
-    println!("document\tposition\tshallow_margin\tshallow_loss\tfull_loss\tfollowup_tokens\tfollowup_loss_delta");
+    println!("document\tposition\tshallow_margin\tshallow_loss\tfull_loss\tfollowup_tokens\tfollowup_loss_delta\tinput_token");
     for path in documents {
         let tokens = tokenizer.encode(&fs::read_to_string(path)?)?;
         let tokens = tokens.get(..=count).ok_or("document has insufficient targets")?;
@@ -191,23 +191,80 @@ pub(super) fn probe_depth(args: &[String]) -> TokenResult<()> {
                     (f32::NEG_INFINITY, f32::NEG_INFINITY),
                     |(top, second), value| if value > top { (value, top) } else { (top, second.max(value)) },
                 );
-                let loss = |logits: &[f32], target: usize| {
-                    let top = f64::from(logits.iter().copied().fold(f32::NEG_INFINITY, f32::max));
-                    let sum: f64 = logits.iter().map(|&value| (f64::from(value) - top).exp()).sum();
-                    top + sum.ln() - f64::from(logits[target])
-                };
                 let target = window[position + 1];
                 let delta: f64 = short_tail.iter().zip(full_tail).enumerate().map(|(index, (short, full))| {
                     let target = window[position + index + 2];
-                    loss(&short.logits, target) - loss(&full.logits, target)
+                    next_loss(&short.logits, target) - next_loss(&full.logits, target)
                 }).sum();
-                println!("{path:?}\t{}\t{:.9}\t{:.9}\t{:.9}\t{}\t{delta:.9}",
-                         start + position, top - second, loss(&shallow.logits, target),
-                         loss(&full.logits, target), full_tail.len());
+                println!("{path:?}\t{}\t{:.9}\t{:.9}\t{:.9}\t{}\t{delta:.9}\t{}",
+                         start + position, top - second, next_loss(&shallow.logits, target),
+                         next_loss(&full.logits, target), full_tail.len(), window[position]);
                 Ok(())
             })?;
             start += window.len() - 1;
         }
+    }
+    Ok(())
+}
+
+fn next_loss(logits: &[f32], target: usize) -> f64 {
+    let top = f64::from(logits.iter().copied().fold(f32::NEG_INFINITY, f32::max));
+    let sum: f64 = logits.iter().map(|&value| (f64::from(value) - top).exp()).sum();
+    top + sum.ln() - f64::from(logits[target])
+}
+
+fn load_token_mask(ids: &str, vocabulary: usize) -> TokenResult<Vec<bool>> {
+    let mut mask = vec![false; vocabulary];
+    for id in ids.split_whitespace() {
+        let index = id.parse::<usize>()?;
+        let enabled = mask.get_mut(index).ok_or("halt token ID exceeds vocabulary")?;
+        if std::mem::replace(enabled, true) {
+            return Err("duplicate halt token ID".into());
+        }
+    }
+    Ok(mask)
+}
+
+pub(super) fn score_token_policy(args: &[String]) -> TokenResult<()> {
+    let [path, context, count, ids, documents @ ..] = args else {
+        return Err("usage: train_text --score-token-halting MODEL CONTEXT TARGETS TOKEN_IDS DOCUMENT...".into());
+    };
+    if documents.is_empty() {
+        return Err("at least one document is required".into());
+    }
+    let context = context.parse::<NonZeroUsize>()?;
+    let count = count.parse::<NonZeroUsize>()?.get();
+    let (mut model, tokenizer, _) = EvaluationReadout::Plain.load_on_device(path, None)?;
+    let early = load_token_mask(&fs::read_to_string(ids)?, model.vocab_size())?;
+    let limit = model.config().steps;
+    if limit < 2 {
+        return Err("token halting requires at least two steps".into());
+    }
+    let full = HaltingConfig::fixed(limit);
+    let short = HaltingConfig::budget(1, limit, 0);
+    println!("document\ttargets\titerations\tearly\tloss");
+    for path in documents {
+        let tokens = tokenizer.encode(&fs::read_to_string(path)?)?;
+        let tokens = tokens.get(..=count).ok_or("document has insufficient targets")?;
+        let mut steps = 0;
+        let mut stopped = 0;
+        let mut loss = 0.0;
+        for window in windows_with_context(tokens, context) {
+            model.reset_state()?;
+            for pair in window.windows(2) {
+                let halt = early[pair[0]];
+                model.use_halting(if halt { short } else { full })?;
+                let step = model.forward(pair[0])?;
+                let expected = if halt { 1 } else { limit };
+                if step.steps != expected {
+                    return Err("runtime did not honor the selected token depth".into());
+                }
+                steps += u64::from(step.steps);
+                stopped += usize::from(halt);
+                loss += next_loss(&step.logits, pair[1]);
+            }
+        }
+        println!("{path:?}\t{count}\t{steps}\t{stopped}\t{:.9}", loss / count as f64);
     }
     Ok(())
 }
@@ -297,6 +354,14 @@ mod tests {
             Ok(())
         })?;
         assert_eq!(model.execution().config().halting, short);
+        Ok(())
+    }
+
+    #[test]
+    fn token_halting_mask_rejects_duplicate_and_unknown_ids() -> TokenResult<()> {
+        assert_eq!(load_token_mask("1 3", 4)?, [false, true, false, true]);
+        assert!(load_token_mask("4", 4).is_err());
+        assert!(load_token_mask("1 1", 4).is_err());
         Ok(())
     }
 

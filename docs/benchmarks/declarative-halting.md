@@ -479,3 +479,36 @@ sind darin nicht enthalten.
 python3 docs/benchmarks/tools/halting_depth_probe.py \
   target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT" --followup 8
 ```
+
+### Frühe Stopps anhand der Eingabetoken-ID
+
+Die Auswahl verwendet PG514. Eine Eingabetoken-ID wird für
+Tiefe eins freigegeben, wenn mindestens acht vollständige
+Folgeproben vorliegen und der mittlere Verlustanstieg am
+Eingriff plus acht Folgetokens höchstens null ist. Die
+gewählte Liste wird je Modell fixiert. Der anschließende
+Test auf PG55 und PG16 lässt den tatsächlich verkürzten
+Zustand weiterlaufen. Die Entscheidung verwendet ausschließlich
+die Eingabetoken-ID und benötigt keine zusätzliche Projektion.
+
+| Wechselndes Nachtraining | Frühe Stopps auf 2.048 Testtokens | Mittlere Testverluständerung |
+| --- | ---: | ---: |
+| Seed 17 | 36 | +0,004391 |
+| Seed 37 | 0 | 0 |
+| Seed 91 | 36 | +0,003095 |
+
+In Seed 17 und 91 wurde dieselbe Token-ID 10 gewählt.
+Für Seed 37 und für alle drei mit voller Tiefe trainierten
+Modelle blieb die Liste leer. In den beiden Seeds mit
+frühen Stopps sanken die internen Schritte um je 0,88 %,
+über alle drei wechselnd trainierten Modelle um 0,59 %.
+Der Pilot zeigt, dass eine sehr kleine Eingabetokenliste
+frühe Stopps mit geringem Verlustanstieg ermöglichen kann.
+Die Quote blieb gering und ein Laufzeitgewinn wurde
+hier nicht gemessen.
+[Gemessene Schritte und Verluste](text-pilot-token-halting-policy.tsv)
+
+```sh
+python3 docs/benchmarks/tools/token_halting_policy.py \
+  target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT"
+```
