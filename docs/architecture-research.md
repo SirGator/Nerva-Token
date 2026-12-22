@@ -1135,3 +1135,32 @@ Der Runner schreibt die validierten Schlüsselstatistiken je
 Seed, Projektionsart und Schreibreihenfolge in `geometry.tsv`.
 Im Delta-Kontrolllauf reproduzierte die ergänzte Diagnose
 sämtliche Abrufmetriken über 63 Versuchsbedingungen.
+
+| Getrennt gelernte Projektionen, ungesehene Reihenfolgen | Absoluter Schlüssel-Kosinus, Spanne über Seeds | Abstand desselben Schlüssels, Maximum der Seed-Mittel |
+| --- | ---: | ---: |
+| Delta | 0,372–0,560 | 0,000002091 |
+| NormalizedDelta | 0,699–0,998 | 0,000000934 |
+| NormalizedDelta, wechselndes Training | 0,669–0,952 | 0,000000918 |
+
+Pro Seed und Trainingsvariante umfasst diese Gruppe 1.440
+Schlüsselpaare innerhalb einer Sequenz und 960 Vergleiche
+mit der kanonischen Reihenfolge. Es gab keine Nullschlüssel.
+Bei den Werttoken-Schreibvorgängen blieb der jeweilige
+Schlüssel bei geänderter Reihenfolge nahezu gleich.
+NormalizedDelta erhöhte dagegen die Überlappung
+verschiedener Schlüssel in allen drei Seeds. Wechselndes
+Training verringerte diese Überlappung in jedem Seed,
+während sie über der Delta-Referenz blieb. Die Messung
+macht Überlappung zu einem konkreten Kandidaten für die
+Interferenz. Sie isoliert deren Ursache noch nicht.
+Alle drei Diagnoseläufe reproduzierten alle bisherigen
+Abrufmetriken über je 63 Versuchsbedingungen.
+[Schlüsselgeometrie](benchmarks/learned-address-key-geometry.tsv)
+
+Der Lean-Satz zur Reihenfolgedifferenz liefert für zwei
+feste Schreibvorgänge bei Retention 1 die exakte Differenz
+je Speicherkoeffizient als Produkt aus Schlüsselüberlappung
+und einem Ausdruck in den ursprünglichen Schreibkorrekturen.
+Das Modell im Versuch hat weitere Schreibvorgänge und eine
+Retention von 0,995.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/aa4e0bc)
