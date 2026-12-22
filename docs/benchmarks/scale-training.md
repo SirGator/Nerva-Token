@@ -5498,6 +5498,30 @@ bei Update 4.096. Sie nimmt keine Trainingsupdates vor.
 Die Auswertungsmanifeste liegen unter
 `modern-reference-heldout-kx95xy6j`.
 
+##### Small-Endpunkt mit Seed 17
+
+Beide Modelle erreichten Update 4.096 mit je 2.097.152
+Trainingsübergängen. Der Validierungsverlust lag bei 5,799283
+für NERVA und 5,694105 für die SwiGLU-Referenz. Die Auswertung
+lud beide Endarchive, führte null Trainingsupdates aus und
+prüfte alle Zielübergänge der beiden längeren Buchabschnitte.
+
+| Testabschnitt | Ziele | NERVA | SwiGLU-Referenz | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 5,578898 | 5,507878 | 5,991682 |
+| Buch 16, nach dem Auszug | 43.403 | 5,711735 | 5,578771 | 6,082428 |
+
+Die Referenz erreichte auf beiden Abschnitten den niedrigeren
+Verlust. Beim Sampling mit Seed 73 trafen beide Modelle auf
+keinem der 24 Prompts das im Buch folgende Erstwort. In den
+ersten 64 Zeichen je Fortsetzung wiederholte NERVA 28 von
+1.464 Zeichen-Vierergruppen, die Referenz 38. Innerhalb des
+jeweiligen Modells trat keine Fünfwortfolge in mehreren
+Fortsetzungen auf. Diese Metriken erfassen Worttreffer und
+Wiederholungen. Die Replikation mit Trainingsseed 37 läuft.
+Rohwerte und Samples liegen in `small-seed17.verified.json`
+und `paired-4096-seed17-sampled.tsv` bei den jeweiligen Läufen.
+
 #### Laufzeitmessung der CUDA-Projektionen
 
 Der Vergleich verwendet je 32 Transformer-Updates ab identischen
@@ -5605,3 +5629,12 @@ motiviert die eingereihte Kontrolle mit der bestehenden
 Option `--head-init-reference-width=119`. Die Kontrolle
 verwendet denselben Seed und dieselben Fenster. Die langen
 Qualitätsvergleiche bei 100 Mio. Parametern stehen aus.
+
+Mit dieser breitenabhängigen Initialisierung sank der
+NERVA-Validierungsverlust vor dem Training auf 8,707820
+und nach dem ersten Update auf 8,682544. Die Referenz
+erreichte unverändert 8,325010 nach dem Update. Beide Arme
+sahen je 512 Trainingsziele. Der Vergleich variiert nur die
+Initialisierung des NERVA-Ausgabekopfs und zeigt ihre Wirkung
+auf den Startverlust. Die Fortsetzung aus beiden gespeicherten
+Trainingsarchiven prüft als Nächstes Update zwei.
