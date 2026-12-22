@@ -4476,3 +4476,25 @@ Zustandsdifferenz in reeller Arithmetik. Die kleine
 Änderung der oberen Schranke belegt keinen zusätzlichen
 Kontextnutzen. Dafür bleibt die gepaarte Auswertung
 nach Abschluss des Reset-Arms maßgeblich.
+
+### Vergleich auf einzelnen Historienfenstern
+
+Mit `--per-boundary` gibt die CUDA-Historienmessung
+den Loss und den nullbasierten Index des ersten Zieltokens
+für jedes Fenster aus. Damit lassen sich gleiche Zielpositionen
+auch einzeln vergleichen. Auf den disjunkten Buchresten
+wurden für Medium bei Update 4.096 alle 73 Fenster mit je
+acht Zielübergängen geprüft.
+
+| Abschnitt | Fenster | Mit 16 statt 0 Tokens verbessert | Verschlechtert | Zwischen 16 und 2.048 verändert |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 32 | 26 | 6 | 0 |
+| Buch 16, nach dem Auszug | 41 | 26 | 15 | 0 |
+
+Die identischen Mittelwerte ab 16 Historientokens kommen
+auf diesen Fenstern nicht durch die gegenseitige Aufhebung
+verschiedener Fensterverluste zustande. Die ausgegebenen
+Loss-Werte jedes einzelnen Fensters stimmen bei 16, 256
+und 2.048 Tokens überein. Das Ergebnis gilt für den
+Medium-Checkpoint und die acht Zielübergänge pro Fenster.
+Die Large-Gegenprobe läuft mit derselben Zielauswahl.
