@@ -2294,3 +2294,37 @@ das erste 257-Token-Fenster aus dem vorbereiteten
 Buch 11. Der Trainingsverlust blieb bei 5,693399906
 Nats pro Token. Die beiden Messserien liefen unter
 Hintergrundlast nacheinander.
+
+### Durchsatz nach Batchgröße
+
+Die Messung verwendet den Stand mit paralleler
+Vokabularprojektion und dieselben Medium- und Large-
+Archive wie der Zweifenstervergleich. Das erste
+Update lädt für jeden Versuch das jeweilige Archiv
+bei Update 512 und verwendet die ersten zwei, vier
+oder acht disjunkten 257-Token-Fenster aus dem
+vorbereiteten Buch 11. Die CPU-Arbeiterzahl
+entspricht jeweils der Fensterzahl. Gemessen
+wurden drei alternierende Paare pro Batchgröße
+unter laufender Hintergrundlast.
+
+| Modell | Fenster | CPU Median | CUDA Median | CPU Vorhersagen/s | CUDA Vorhersagen/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium | 2 | 1,552 s | 2,984 s | 330 | 172 |
+| Medium | 4 | 1,810 s | 5,194 s | 566 | 197 |
+| Medium | 8 | 2,282 s | 10,121 s | 898 | 202 |
+| Large | 2 | 6,919 s | 10,696 s | 74 | 48 |
+| Large | 4 | 8,327 s | 17,928 s | 123 | 57 |
+
+Bei Medium brachte die Verdopplung von vier auf
+acht Fenster auf CUDA nur rund 3 % mehr Durchsatz.
+Die CPU gewann dabei rund 59 %. Auch bei Large
+vergrößerte sich der Abstand, obwohl der
+CUDA-Durchsatz stieg. Keine der gemessenen
+Batchgrößen machte den CUDA-Trainingspfad
+schneller als den CPU-Pfad. Die maximale
+Verlustdifferenz je gepaarter Konfiguration
+lag unter 0,000001 Nats pro Token. Die
+vergrößerten Batches dienen hier zur
+Durchsatzmessung und wurden nicht als
+Trainingsbudget für den Modellvergleich verwendet.
