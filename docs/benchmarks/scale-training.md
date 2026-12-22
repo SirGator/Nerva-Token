@@ -3882,3 +3882,24 @@ Fortsetzung liegen getrennt im lokalen
 Messverzeichnis `medium-cuda-8192-91.r1jo5khh`.
 Die gepaarte Endpunktauswertung bei Update 8.192
 ist vor dem Start festgelegt.
+
+### Medium auf den zusätzlichen Buchabschnitten
+
+Medium mit Seed 91 bei Update 3.072 bewertete beide
+zusätzlichen Abschnitte vollständig. Die folgenden
+Verluste gelten für 77.364 bislang separat ausgewertete
+Tokenübergänge jenseits der bisherigen Testauszüge.
+
+| Abschnitt | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 5,542032 | 5,623485 | 5,991682 |
+| Buch 16, nach dem Auszug | 43.403 | 5,658382 | 5,709188 | 6,082428 |
+
+NERVA erzielte auch in diesen Abschnitten bei
+Kontext 256 den niedrigeren Verlust als der
+parametergleiche Transformer. Gegenüber dem
+kurzen Auszug änderte sich der Abstand von
+0,056135 auf 0,081453 Nats pro Token in Buch 55
+und von 0,079174 auf 0,050806 in Buch 16.
+Diese Resultate betreffen denselben Trainingsseed
+und weitere Abschnitte derselben Testbücher.
