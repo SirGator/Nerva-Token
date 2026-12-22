@@ -860,3 +860,29 @@ Informationen entfernen, die dort für andere Aufgaben nützlich sind.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study reset-backbone --binary target/release/examples/memory_copy
 ```
+
+### Abfrage mit ausschließlich gespeicherten Kontextmerkmalen
+
+Die schlüsseladressierte Variante verwendet nur für die zweite
+Antwort eine Kontextmischung von 1,0 statt der trainierten 0,75.
+Der rekurrente Zustand läuft weiter und die übrigen Abfragen
+verwenden die ursprüngliche Mischung. Die drei Vergleichsarme
+reproduzierten ihre bisherigen Messzeilen.
+
+Bei 1.024 Fülltokens vor dem ersten Abruf lieferte die Variante
+den neuen Wert über alle vier Abstände jeweils 396 von 432 Mal
+korrekt. In 25 Fällen begann die Ausgabe mit dem alten Wert.
+Vollständig korrekt waren jeweils 280 Sitzungen. Bei der trainierten
+Mischung mit Marker waren es nach 1.024 wechselnden Zwischentokens
+403 korrekte Abrufe, 16 Ausgaben des alten Werts und 292 vollständige
+Sitzungen. Der unveränderte Schreibwert ergab mit beiden Mischungen
+jeweils 308 vollständige Sitzungen. In dieser Probe verschwindet
+die beobachtete Abstandsabhängigkeit bei Mischung 1,0, während
+die Trefferzahl sinkt. Eine gemeinsam mit dem Modell trainierte
+Abfragemischung bleibt zu untersuchen.
+[480 geprüfte Messzeilen](benchmarks/keyed-memory-only.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study memory-only --binary target/release/examples/memory_copy
+```

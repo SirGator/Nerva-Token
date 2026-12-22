@@ -227,6 +227,7 @@ pub(super) enum Study {
         varied_filler: bool,
         query_marker: bool,
         reset_backbone: bool,
+        memory_only: bool,
     },
 }
 
@@ -236,6 +237,7 @@ struct RewriteProbe {
     filler_seed: Option<u64>,
     query_marker: bool,
     reset_backbone: bool,
+    memory_only: bool,
 }
 
 #[derive(Default)]
@@ -291,7 +293,12 @@ impl UpdateScore {
                 return Err("non-writing prefix changed the keyed association matrix at unit retention".into());
             }
         }
-        let output = answer(&mut session, &[QUERY + key])?;
+        let output = if probe.memory_only {
+            let mut output = session.greedy_until_with_context_mix(&[QUERY + key], MAX_GENERATED, STOP, 1.0)?;
+            output.split_off(1)
+        } else {
+            answer(&mut session, &[QUERY + key])?
+        };
         let after = output == [new, STOP];
         let mut preserved = true;
         for other in (0..KEYS).filter(|&other| other != key) {
@@ -336,7 +343,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
     };
     if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,memory_only,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -448,7 +455,8 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker, reset_backbone } = study {
+                    if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker, reset_backbone, memory_only } = study {
+                        let memory_only = memory_only && matches!(readout, Readout::Keyed(_));
                         let filler = if varied_filler { "varied" } else { "repeat" };
                         for &rewrite_gap in rewrite_gaps {
                             for (label, replace) in [("same", false), ("changed", true)] {
@@ -465,11 +473,12 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                                             filler_seed: varied_filler.then_some(93_071 + index as u64),
                                             query_marker,
                                             reset_backbone,
+                                            memory_only,
                                         },
                                     )?;
                                 }
                                 println!(
-                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{label},{},{},{},{},{},{}",
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{memory_only},{label},{},{},{},{},{},{}",
                                     rows.len(),
                                     score.before_exact,
                                     score.after_exact,

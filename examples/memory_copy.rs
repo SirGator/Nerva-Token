@@ -58,6 +58,7 @@ fn main() -> TokenResult<()> {
                 varied_filler: false,
                 query_marker: false,
                 reset_backbone: false,
+                memory_only: false,
             });
         }
         Some("--keyed-overwrite-delayed-session-update") => {
@@ -66,6 +67,7 @@ fn main() -> TokenResult<()> {
                 varied_filler: false,
                 query_marker: false,
                 reset_backbone: false,
+                memory_only: false,
             });
         }
         Some("--keyed-overwrite-retention-curve") => {
@@ -74,6 +76,7 @@ fn main() -> TokenResult<()> {
                 varied_filler: false,
                 query_marker: false,
                 reset_backbone: false,
+                memory_only: false,
             });
         }
         Some("--keyed-overwrite-varied-retention") => {
@@ -82,6 +85,7 @@ fn main() -> TokenResult<()> {
                 varied_filler: true,
                 query_marker: false,
                 reset_backbone: false,
+                memory_only: false,
             });
         }
         Some("--keyed-overwrite-marked-retention") => {
@@ -90,6 +94,7 @@ fn main() -> TokenResult<()> {
                 varied_filler: true,
                 query_marker: true,
                 reset_backbone: false,
+                memory_only: false,
             });
         }
         Some("--keyed-overwrite-reset-backbone") => {
@@ -98,6 +103,16 @@ fn main() -> TokenResult<()> {
                 varied_filler: true,
                 query_marker: true,
                 reset_backbone: true,
+                memory_only: false,
+            });
+        }
+        Some("--keyed-overwrite-memory-only") => {
+            return keyed_overwrite::run(keyed_overwrite::Study::SessionUpdate {
+                rewrite_gaps: &[0, 64, 256, 1024],
+                varied_filler: true,
+                query_marker: true,
+                reset_backbone: false,
+                memory_only: true,
             });
         }
         Some("--declarative-context-ablation") => {

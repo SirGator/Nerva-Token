@@ -686,6 +686,24 @@ impl TokenMemorySession<'_> {
         })
     }
 
+    /// Generate one bounded continuation with a temporary context mixture.
+    /// The original mixture is restored even if the request fails.
+    pub fn greedy_until_with_context_mix(
+        &mut self,
+        prompt: &[usize],
+        count: usize,
+        stop: usize,
+        mix: f32,
+    ) -> TokenResult<Vec<usize>> {
+        if !(0.0..=1.0).contains(&mix) {
+            return Err("memory readout mix must be finite and in [0, 1]".into());
+        }
+        let previous = std::mem::replace(&mut self.mix, mix);
+        let result = self.greedy_until(prompt, count, stop);
+        self.mix = previous;
+        result
+    }
+
     /// Process one token, then interpolate its features with the updated
     /// context and pass them through the existing vocabulary projection.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
@@ -859,6 +877,12 @@ mod tests {
             session.forward(token)?;
             assert_eq!(session.keyed_context_values(), Some(written.as_slice()));
         }
+        let original_mix = session.mix;
+        session.greedy_until_with_context_mix(&[1], 0, 3, 1.0)?;
+        assert_eq!(session.mix, original_mix);
+        assert!(session.greedy_until_with_context_mix(&[1], 0, 4, 1.0).is_err());
+        assert_eq!(session.mix, original_mix);
+        assert!(session.greedy_until_with_context_mix(&[1], 0, 3, f32::NAN).is_err());
         session.reset_backbone()?;
         assert_eq!(session.keyed_context_values(), Some(written.as_slice()));
         session.reset()?;
