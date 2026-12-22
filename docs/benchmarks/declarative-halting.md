@@ -1203,3 +1203,12 @@ python3 docs/benchmarks/tools/pruning_history.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
   "seed17=$FULL_17,$PRUNED_17" "seed37=$FULL_37,$PRUNED_37"
 ```
+
+Der Vergleichsreport prüft die Zielpositionen erneut und
+gewichtet die Verlustdifferenzen nach der Zahl tatsächlich
+bewerteter Tokens pro Fenster. Zusätzlich zählt er die Fenster,
+in denen der tatsächliche Präfix weniger Verlust verursacht.
+
+```sh
+python3 docs/benchmarks/tools/pruning_history_report.py "$HISTORY_OUTPUT" seed17 seed37
+```
