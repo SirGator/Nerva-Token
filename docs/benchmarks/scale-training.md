@@ -5959,3 +5959,26 @@ Konfigurationen bei gleichem Zieltokenbudget. Die Messung unter
 paralleler GPU-Nutzung ersetzt keinen isolierten Laufzeitvergleich.
 Die Befehlsmanifeste, Logs und Auditberichte liegen im
 Messordner `large-modern-transformer-cuda-2l1mh8sh`.
+
+#### Ressourcenstichprobe während des 100-Mio.-Laufs mit Seed 37
+
+Der laufende NERVA-Prozess wurde zwischen den protokollierten
+Updates 608 und 616 zwanzigmal im Abstand von etwa einer Sekunde
+abgefragt. Im Median beanspruchte er 99,82 % eines CPU-Kerns und
+5,86 GiB residenten Hostspeicher. Die beobachtete Spitze lag bei
+7,70 GiB. Seine gemeldete CUDA-Speicherbelegung blieb bei 788 MiB.
+Auf dem gesamten Gerät waren 5.160 von 12.288 MiB belegt.
+Die geräteweite GPU-Auslastung betrug im Median 0 % und erreichte
+in der Stichprobe höchstens 45 %. Diese Abfragen erfassen kurze
+CUDA-Phasen nur stichprobenartig. Sie sind keine Kernel-Zeitmessung
+und erlauben keine Zuordnung der geräteweiten Auslastung zum
+einzelnen Prozess. Die geringe Belegung durch den NERVA-Prozess
+spricht gegen fehlenden VRAM als Erklärung für die beobachtete
+Updatezeit in diesem Abschnitt. Der Anteil einzelner Hostphasen
+muss über ein phasenbezogenes Profil bestimmt werden.
+[Messwerte](xl-seed37-live-resource-sample.tsv)
+
+```sh
+python3 docs/benchmarks/tools/cuda_process_probe.py \
+  "$PID" "$NEW_SAMPLE_TSV" --gpu 0 --samples 20
+```
