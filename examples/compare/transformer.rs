@@ -191,15 +191,46 @@ impl Transformer {
     pub fn evaluate_with_tail(
         &self, data: &[Vec<usize>], tail_start: usize,
     ) -> TokenResult<(f64, f64)> {
+        let workers = std::env::var("NERVA_TRANSFORMER_EVAL_THREADS")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(1);
+        self.evaluate_with_workers(data, tail_start, workers)
+    }
+
+    fn evaluate_with_workers(
+        &self, data: &[Vec<usize>], tail_start: usize, workers: usize,
+    ) -> TokenResult<(f64, f64)> {
+        let workers = workers.clamp(1, data.len().max(1));
+        let evaluate = |sequence: &Vec<usize>| self.sequence(sequence, None, tail_start);
         let mut loss = 0.0;
         let mut copy_loss = 0.0;
-        let mut tokens = 0;
-        for sequence in data {
-            let (total, suffix) = self.sequence(sequence, None, tail_start)?;
+        let mut add_loss = |(total, suffix)| {
             loss += total;
             copy_loss += suffix;
-            tokens += sequence.len() - 1;
+        };
+        if workers == 1 {
+            for sequence in data {
+                add_loss(evaluate(sequence)?);
+            }
+        } else {
+            // Sum in document order exactly as in the serial path.
+            std::thread::scope(|scope| -> TokenResult<()> {
+                let tasks: Vec<_> = data.chunks(data.len().div_ceil(workers))
+                    .map(|chunk| scope.spawn(move || {
+                        chunk.iter().map(|sequence| evaluate(sequence).map_err(|error| error.to_string()))
+                            .collect::<Result<Vec<_>, _>>()
+                    }))
+                    .collect();
+                for task in tasks {
+                    for row in task.join().map_err(|_| "Transformer evaluation worker panicked")?? {
+                        add_loss(row);
+                    }
+                }
+                Ok(())
+            })?;
         }
+        let tokens: usize = data.iter().map(|sequence| sequence.len() - 1).sum();
         Ok((
             loss / tokens as f64,
             copy_loss / (tokens - data.len() * tail_start) as f64,
@@ -495,6 +526,17 @@ fn add(values: &mut [f32], delta: &[f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transformer_parallel_evaluation_preserves_document_order() -> TokenResult<()> {
+        let model = Transformer::new(4, 8, 4, 7)?;
+        let windows = vec![vec![0, 1, 2, 0], vec![2, 1, 0], vec![3, 0, 2, 1, 1]];
+        assert_eq!(
+            model.evaluate_with_workers(&windows, 1, 1)?,
+            model.evaluate_with_workers(&windows, 1, 2)?,
+        );
+        Ok(())
+    }
 
     #[test]
     fn transformer_greedy_respects_rolling_context() -> TokenResult<()> {
