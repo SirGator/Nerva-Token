@@ -4322,3 +4322,24 @@ den ausgegebenen Loss auf neun Nachkommastellen nicht.
 Der Befund umfasst die gewählten Zielpositionen und
 denselben Medium-Seed. Large wird auf diesen Abschnitten
 ebenfalls mit festgehaltenen Zielpositionen ausgewertet.
+
+### Medium-Fortsetzung mit weitergereichtem Zustand
+
+Der Small-Vergleich mit weitergereichtem Zustand wird
+am Medium-Checkpoint aus Seed 91 und Update 4.096
+wiederholt. Beide Arme verarbeiten dieselben Fenster:
+zwei 1.024-Token-Abschnitte pro Update, 128 weitere
+Updates und insgesamt 262.144 zusätzliche Zielübergänge
+je Arm. Die Auswertung verwendet Kontext 256.
+
+Der erste Arm übernimmt den Zustand über 256-Token-
+Abschnittsgrenzen und begrenzt BPTT auf den jeweiligen
+Abschnitt. Der Kontrollarm setzt an denselben Grenzen
+den Zustand zurück. Initialarchiv, Seed, Fensterziehung,
+Korpus und Lernraten sind gleich. Das Startprotokoll des
+ersten Arms bestätigt Update 4.096 und CUDA. Der
+Kontrollarm startet anschließend mit demselben Build.
+Die geplante Historienauswertung bei Update 4.224
+prüft dieselben Testpositionen mit 0, 16, 256 und
+2.048 Historientokens. Die Befehle und Logs liegen unter
+`medium-document-state-4096-to-4224.9mwj_6wo`.
