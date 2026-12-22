@@ -2297,6 +2297,18 @@ Hintergrundlast nacheinander.
 
 ### Durchsatz nach Batchgröße
 
+Der Batchvergleich ist als Trainer-Kommando verfügbar.
+Die Ausgabe enthält pro Messpaar Laufzeit, Durchsatz
+und Verlust. Jeder Versuch lädt das unveränderte
+Archiv, bevor die gemessene Trainingsoperation beginnt.
+
+```sh
+cargo run --release --example train_text --features checkpoint,cuda -- \
+  --profile-cuda-train "$MEDIUM_TRAINING_CHECKPOINT" "$PG11" 2 4 8
+cargo run --release --example train_text --features checkpoint,cuda -- \
+  --profile-cuda-train "$LARGE_TRAINING_CHECKPOINT" "$PG11" 2 4
+```
+
 Die Messung verwendet den Stand mit paralleler
 Vokabularprojektion und dieselben Medium- und Large-
 Archive wie der Zweifenstervergleich. Das erste

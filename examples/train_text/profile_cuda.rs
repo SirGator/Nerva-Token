@@ -1,8 +1,9 @@
 use super::{full_evaluation_windows, normalize};
 use nerva_token::{
     TokenModel, TokenResult, load_exported_model, load_exported_model_with_expanded_synapses,
+    load_training_file,
 };
-use std::{collections::BTreeMap, fs, time::Instant};
+use std::{collections::BTreeMap, fs, num::NonZeroUsize, time::Instant};
 
 const WINDOW_COUNT: usize = 64;
 const TRIALS: usize = 5;
@@ -76,6 +77,61 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
                 loss_deltas[index],
                 correct_deltas[index]
             );
+        }
+    }
+    Ok(())
+}
+
+/// Time identical independent CPU and CUDA training updates from one archive.
+pub(super) fn train(args: &[String]) -> TokenResult<()> {
+    const CONTEXT: usize = 256;
+    const TRIALS: usize = 3;
+
+    let [path, document, lanes @ ..] = args else {
+        return Err("usage: train_text --profile-cuda-train CHECKPOINT TRAIN [LANES ...]".into());
+    };
+    let default_lanes = [NonZeroUsize::new(2).unwrap(), NonZeroUsize::new(4).unwrap()];
+    let requested = lanes.iter().map(|value| value.parse::<NonZeroUsize>())
+        .collect::<Result<Vec<_>, _>>()?;
+    let batches = if requested.is_empty() { &default_lanes[..] } else { &requested };
+
+    let (_, tokenizer) = load_training_file(path)?;
+    let tokens = tokenizer.encode(&normalize(&fs::read_to_string(document)?))?;
+    let windows: Vec<_> = tokens.chunks_exact(CONTEXT + 1)
+        .take(batches.iter().map(|lanes| lanes.get()).max().unwrap())
+        .map(<[_]>::to_vec)
+        .collect();
+    if batches.iter().any(|lanes| lanes.get() > windows.len()) {
+        return Err("training document needs one complete window per profiling lane".into());
+    }
+
+    println!("lanes\ttrial\tbackend\tpredictions\tseconds\tpredictions_per_second\tloss");
+    for &lanes in batches {
+        let expected = lanes.get() * CONTEXT;
+        for trial in 0..TRIALS {
+            let mut losses = [0.0_f32; 2];
+            for index in 0..2 {
+                let backend = (trial + index) % 2;
+                let (mut model, _) = load_training_file(path)?;
+                if backend == 1 {
+                    model.use_cuda(0)?;
+                }
+                let start = Instant::now();
+                let report = model.train_batch_through_sequence_parallel(
+                    &windows[..lanes.get()], lanes, None, None,
+                )?;
+                let seconds = start.elapsed().as_secs_f64();
+                if report.tokens != expected || !report.loss.is_finite() {
+                    return Err("training benchmark did not score every target with finite loss".into());
+                }
+                losses[backend] = report.loss;
+                let name = ["cpu", "cuda"][backend];
+                println!("{lanes}\t{trial}\t{name}\t{expected}\t{seconds:.6}\t{:.2}\t{:.9}",
+                         expected as f64 / seconds, report.loss);
+            }
+            if (losses[0] - losses[1]).abs() > 0.00002 {
+                return Err("CPU/CUDA training losses differ".into());
+            }
         }
     }
     Ok(())
