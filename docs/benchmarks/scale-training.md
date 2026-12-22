@@ -3975,3 +3975,25 @@ Zeitanteil enthalten. Der Produktionspfad
 überträgt weiterhin die Logits. Die isolierten
 Messdateien liegen unter
 `large-evaluation-components.RsI7lHyC`.
+
+### Trainingsprofil der gemeinsamen Quellgates
+
+Der A/B-Test für NERVA `ba70498` verwendete das
+Large-Trainingsarchiv bei Update 1.536. Pro Build
+und Backend wurden drei unabhängige Updates mit
+demselben Fenster aus 256 Trainingsübergängen
+gemessen. Angegeben ist der Median unter
+Hintergrundlast.
+
+| Build | CPU-Sekunden pro Update | CUDA-Sekunden pro Update | CUDA-Ziele/s |
+| --- | ---: | ---: | ---: |
+| Gateberechnung je Kante | 6,505 | 4,253 | 60,19 |
+| Basisgate je Quellneuron | 6,341 | 3,829 | 66,85 |
+
+Die Trainingsverluste beider Builds stimmten
+für das jeweilige Backend exakt überein. Ein
+separater CLI-Lauf mit der tatsächlichen
+Fensterfolge von Update 1.537 erzeugte nach
+Wiederaufnahme in beiden Builds byteidentische
+Modell- und Trainingsarchive. Die Ergebnisse
+liegen lokal unter `large-routing-training.wvt5pnun`.
