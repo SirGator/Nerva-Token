@@ -1,6 +1,6 @@
 //! Autoregressive generation over a trained model.
 
-use crate::{model::TokenModel, TokenResult};
+use crate::{TokenResult, model::TokenModel};
 
 /// Continues `prompt` with the highest-scoring token, `count` times.
 ///
@@ -112,28 +112,52 @@ fn greedy_from_prompt(
 pub(crate) fn greedy_from_logits(
     prompt: &[usize],
     count: usize,
+    forward: impl FnMut(usize) -> TokenResult<Vec<f32>>,
+) -> TokenResult<Vec<usize>> {
+    greedy_from_logits_until(prompt, count, None, forward)
+}
+
+pub(crate) fn greedy_from_logits_until(
+    prompt: &[usize],
+    count: usize,
+    stop: Option<usize>,
     mut forward: impl FnMut(usize) -> TokenResult<Vec<f32>>,
 ) -> TokenResult<Vec<usize>> {
-    let (&last, prefix) = prompt.split_last().ok_or("generation needs at least one prompt token")?;
+    let (&last, prefix) = prompt
+        .split_last()
+        .ok_or("generation needs at least one prompt token")?;
     for &token in prefix {
         forward(token)?;
     }
     let mut tokens = prompt.to_vec();
     let logits = forward(last)?;
-    extend_greedy(&mut tokens, logits, count, forward)?;
+    extend_greedy_until(&mut tokens, logits, count, stop, forward)?;
     Ok(tokens)
 }
 
 pub(crate) fn extend_greedy(
     tokens: &mut Vec<usize>,
+    logits: Vec<f32>,
+    count: usize,
+    forward: impl FnMut(usize) -> TokenResult<Vec<f32>>,
+) -> TokenResult<()> {
+    extend_greedy_until(tokens, logits, count, None, forward)
+}
+
+fn extend_greedy_until(
+    tokens: &mut Vec<usize>,
     mut logits: Vec<f32>,
     count: usize,
+    stop: Option<usize>,
     mut forward: impl FnMut(usize) -> TokenResult<Vec<f32>>,
 ) -> TokenResult<()> {
     for _ in 0..count {
         let next = argmax(&logits);
         tokens.push(next);
         logits = forward(next)?;
+        if stop == Some(next) {
+            break;
+        }
     }
     Ok(())
 }
@@ -295,7 +319,12 @@ pub fn sample_with_options(
     Ok(tokens)
 }
 
-pub(crate) fn nucleus_draw(logits: &[f32], recent: &[usize], options: SamplingOptions, draw: f32) -> usize {
+pub(crate) fn nucleus_draw(
+    logits: &[f32],
+    recent: &[usize],
+    options: SamplingOptions,
+    draw: f32,
+) -> usize {
     let factor = f64::from(options.repetition_penalty);
     let mut ranked: Vec<_> = logits
         .iter()
@@ -364,7 +393,25 @@ pub(crate) fn argmax(logits: &[f32]) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{SamplingOptions, argmax, nucleus_draw};
+    use super::{SamplingOptions, argmax, greedy_from_logits_until, nucleus_draw};
+
+    #[test]
+    fn greedy_stop_is_consumed_and_the_limit_bounds_an_unfinished_sequence() {
+        let mut consumed = Vec::new();
+        let generated = greedy_from_logits_until(&[0], 5, Some(2), |token| {
+            consumed.push(token);
+            Ok(if token == 0 {
+                vec![0.0, 1.0, 0.0]
+            } else {
+                vec![0.0, 0.0, 1.0]
+            })
+        })
+        .unwrap();
+        assert_eq!(generated, [0, 1, 2]);
+        assert_eq!(consumed, generated);
+        let limited = greedy_from_logits_until(&[0], 2, Some(1), |_| Ok(vec![1.0, 0.0])).unwrap();
+        assert_eq!(limited, [0, 0, 0]);
+    }
 
     #[test]
     fn ties_go_to_the_lowest_index() {

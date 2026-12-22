@@ -64,7 +64,7 @@ pub(super) fn score_with(
             .find(|other| other[prompt_len] != target[0])
             .ok_or("each split needs a donor with a different first target")?;
         let mut swapped = sequence[..=prompt_len].to_vec();
-        swapped[..COPY_WIDTH].copy_from_slice(&donor[..COPY_WIDTH]);
+        swapped[..target.len()].copy_from_slice(&donor[..target.len()]);
         let output = generate(model, &sequence[..prompt_len])?;
         let counterfactual = generate(model, &swapped[..prompt_len])?;
         result.exact += usize::from(output[prompt_len..] == *target);

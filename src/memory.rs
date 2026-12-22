@@ -624,6 +624,22 @@ impl TokenMemorySession<'_> {
         })
     }
 
+    /// Generate at most `count` tokens and stop upon emitting the stop token.
+    /// The returned tokens and the session both include that token.
+    pub fn greedy_until(
+        &mut self,
+        prompt: &[usize],
+        count: usize,
+        stop: usize,
+    ) -> TokenResult<Vec<usize>> {
+        if stop >= self.model.vocab_size() {
+            return Err("stop token must belong to the vocabulary".into());
+        }
+        crate::generation::greedy_from_logits_until(prompt, count, Some(stop), |token| {
+            Ok(self.forward(token)?.logits)
+        })
+    }
+
     /// Process one token, then interpolate its features with the updated
     /// context and pass them through the existing vocabulary projection.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {

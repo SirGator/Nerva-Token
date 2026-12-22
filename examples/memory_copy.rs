@@ -11,6 +11,8 @@ mod selective_writes;
 mod masked_writes;
 #[path = "memory_copy/ordered_recall.rs"]
 mod ordered_recall;
+#[path = "memory_copy/variable_recall.rs"]
+mod variable_recall;
 
 use copy_data::{COPY_WIDTH, VOCABULARY, shuffled_copy_sequences};
 use nerva::{
@@ -45,6 +47,7 @@ fn main() -> TokenResult<()> {
         Some("--selective-writes") => return selective_writes::run(),
         Some("--masked-writes") => return masked_writes::run(),
         Some("--ordered-recall") => return ordered_recall::run(),
+        Some("--variable-recall") => return variable_recall::run(),
         Some("--declarative-context-ablation") => {
             return context_ablation::run(context_ablation::Study::Frozen);
         }

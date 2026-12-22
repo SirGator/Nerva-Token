@@ -451,15 +451,58 @@ sind weitere Experimente. Ein zweiter CPU-Lauf auf dem Ryzen 9
 cargo run --offline --locked --release --example memory_copy -- --ordered-recall
 ```
 
+### Variable Abruflänge und gelerntes Endtoken
+
+Die Session kann eine Fortsetzung beim ersten erzeugten
+Endtoken abschließen. Für die Längenprobe gilt in allen Fällen
+dieselbe Obergrenze von neun neuen Tokens. Das Modell erhält
+weiterhin einen sichtbaren Abrufmarker. Danach sagt es die
+Nutzlast und ein zusätzliches Endtoken voraus. Das Training
+wechselt zwischen Längen vier und sechs sowie Fülllängen null
+und 16. Die ersten drei Nutzlasttokens bestimmen eine gemeinsame
+Split-Gruppe für alle Längen. Daten mit demselben Dreierpräfix
+kommen damit nur in einem der drei Splits vor.
+
+Je Modellseed trainieren der Backbone, die feste Abfrage und
+die fortlaufende Abfrage je 31.104 Zieltokens in 144 Updates.
+Beide Speicherarme verwenden sieben Plätze mit insgesamt 56
+temporären FP32-Werten. Seeds 7, 29 und 71 werden getrennt
+initialisiert. Die Testmatrix umfasst Längen drei bis sieben
+und Verzögerungen von 16, 64 oder 1.024 Fülltokens. Null und 16
+sind die Validierungsverzögerungen bei den trainierten Längen.
+
+| Testlänge | Im Training | Exakte Kopien bei vorgegebener Länge | Exakte Kopien mit gelerntem Ende | Ende an der richtigen Position |
+| ---: | --- | ---: | ---: | ---: |
+| 3 | Nein | 19/24 | 6/24 | 8/24 |
+| 4 | Ja | 43/72 | 16/72 | 26/72 |
+| 5 | Nein | 27/72 | 8/72 | 22/72 |
+| 6 | Ja | 21/72 | 9/72 | 20/72 |
+| 7 | Nein | 19/72 | 6/72 | 11/72 |
+
+Die Tabelle zeigt die fortlaufende Abfrage bei 1.024 Fülltokens.
+Die aggregierten Werte der Tabelle sind bei allen drei geprüften
+Testverzögerungen gleich. Backbone und feste Abfrage erreichten
+für alle fünf Testlängen null exakte Kopien. Die fortlaufende
+Abfrage überträgt den Abruf auf kürzere und längere Nutzlasten.
+Das gelernte Endtoken reduzierte die Zahl vollständiger, frei
+abgeschlossener Folgen deutlich. Die Messung gilt für den
+sichtbaren Marker und die bekannte Schreibmaske. Sie liefert
+einen getrennten Test für Speicherabruf und Stoppfehler.
+[Alle Messwerte und Präfixtauschkontrollen](benchmarks/variable-associative-copy.csv)
+
+```sh
+cargo run --offline --locked --release --example memory_copy -- --variable-recall
+```
+
 ## Folgemeilensteine
 
 Modellfamilie, Datenbudgets, Ressourcenrechnung und Freigaben bis
 zur Milliardenstufe stehen im [Skalierungsplan](scaling-roadmap.md).
 
-1. **P1.** Die fortlaufende Adressierung auf variable Nutzlastlängen
-   und mehrere gelernte Abrufentscheidungen übertragen. Danach
-   prüfen, wie gut gelernte Auswahl des Schreibzeitpunkts und des
-   nächsten Speicherplatzes Marker und feste Adressfolge ersetzen.
+1. **P1.** Bei variablen Nutzlasten die Stoppentscheidung vom Inhalt
+   der gelesenen Werte entkoppeln. Danach prüfen, wie gut gelernte
+   Schreib- und Abrufentscheidungen Marker und feste Adressfolge
+   ersetzen.
 2. **P2.** Feste Tiefe als Qualitäts- und Kostenkontrolle. Bedingtes
    Routing und Halten unter harten Budgets anhand tatsächlich
    ausgeführter Operationen prüfen. Auf Medium-Buchtext erhöhte
