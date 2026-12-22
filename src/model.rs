@@ -2467,6 +2467,7 @@ impl TokenModel {
 
     fn sequence_parts(&mut self) -> (SequenceModel<'_>, &mut IterativeExecution) {
         let model = SequenceModel {
+            train_routing: self.config.train_routing,
             width: self.config.readout_width,
             embedding_dim: self.config.embedding_dim,
             vocab_size: self.vocab_size,
@@ -2740,6 +2741,7 @@ impl TokenModel {
 
 /// Immutable host parameters shared by independent sequence executions.
 struct SequenceModel<'a> {
+    train_routing: bool,
     width: usize,
     embedding_dim: usize,
     vocab_size: usize,
@@ -3241,7 +3243,11 @@ impl SequenceModel<'_> {
             for (value, carry) in local.rows.iter_mut().zip(activity.iter()) {
                 *value += carry;
             }
-            let gradients = kernel.backward_continuous_with_state(&tape, &local, slow)?;
+            let gradients = if self.train_routing {
+                kernel.backward_continuous_with_state(&tape, &local, slow)?
+            } else {
+                kernel.backward_continuous_with_fixed_routing(&tape, &local, slow)?
+            };
             batch.accumulate_continuous(&gradients)?;
             self.accumulate_embedding(batch, token, &gradients.input_seeds);
             *activity = gradients.initial_seed;

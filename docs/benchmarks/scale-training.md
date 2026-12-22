@@ -6031,3 +6031,25 @@ vorherigen Profil. Derselbe Checkpoint und dieselben
 Trainingsfenster wurden verwendet. Auch diese Messung
 stammt aus einem Update im lokalen Entwicklungsstand
 bei parallel laufendem Pilot.
+
+#### Rückwärtsrechnung bei festen Routing-Parametern
+
+Ist das Training der Routing-Parameter deaktiviert,
+braucht die Rückwärtsrechnung keine Gradienten für
+deren gemeinsame Skalare zu sammeln. Der Framework-Kernel
+differenziert weiterhin den Signalweg durch die
+aufgezeichneten Gates. Die Gradienten für Gewichte,
+Aktivität und langsame Zustände bleiben erhalten.
+Ein Regressionstest bestätigt die exakte Übereinstimmung
+dieser Gradienten mit dem vollständigen Pfad.
+[Framework-Änderung](https://github.com/SirGator/NERVA/commit/d233a61)
+
+Die Wiederholung desselben 512-Token-Updates auf dem
+100-Mio.-Checkpoint verkürzte die gemessene rekurrente
+Rückwärtsphase von 9,889 auf 8,091 s. Die Updatezeit
+sank von 22,342 auf 19,787 s. Der Verlust blieb
+6,699350357 Nats pro Token. Trainings- und
+Inferenzexport waren bytegleich. Die Zeiten stammen
+aus je einem Update im lokalen Entwicklungsstand bei
+parallel laufendem Pilot. Sie sind keine isolierte
+Schätzung der Beschleunigung.
