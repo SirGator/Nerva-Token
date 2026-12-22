@@ -168,6 +168,53 @@ nicht ein. Die Methode prüft zunächst die gelernte Gruppendivergenz
 und den Validierungsverlust. Ein Vorteil beim Abruf alter Information
 benötigt zusätzlich eine kontrollierte Kontextprobe.
 
+### Kontrollierter Abruf mit Retentionsgruppen
+
+Ein festes synthetisches Experiment vergleicht eine und vier
+trainierbare Retentionsgruppen auf verzögertem Kopieren. Pro Arm
+läuft derselbe Graph mit 32 Neuronen, zwei internen Schritten je
+Token und zwei Aktivitätswerten je Neuron. Beide Arme beginnen
+bei Retention 0,995. Vier Gruppen brauchen drei zusätzliche
+trainierbare Koeffizienten und dieselbe Größe des Aktivitätszustands.
+
+Die 81 eindeutigen Nutzlasten aus je vier Tokens werden mit
+Split-Seed 20261220 vor der Auswertung in 54 Trainings-, zwölf
+Validierungs- und 15 Testfälle eingeteilt. Jeder Arm trainiert
+4.320 Zielübergänge in 20 Updates mit den Modellseeds 7, 29
+und 71. Für den Kontrast ersetzt eine andere Nutzlast den frühen
+Präfix. Der anschließende Füllabschnitt und das bewertete Ziel
+bleiben unverändert. Der freie Abruf erzeugt vier neue Tokens
+aus jedem Prompt.
+
+| Fülltokens | Erstes Token korrekt, 1 Gruppe | Erstes Token korrekt, 4 Gruppen | Tauschdifferenz, 1 Gruppe | Tauschdifferenz, 4 Gruppen |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 19/45 | 19/45 | +0,256952 | +0,256271 |
+| 16 | 26/45 | 27/45 | +0,327637 | +0,310060 |
+| 64 | 13/45 | 22/45 | +0,048961 | +0,289303 |
+| 256 | 15/45 | 16/45 | −0,000001 | +0,000747 |
+
+Die Differenz misst Tausch minus Original beim Verlust des
+ersten Zieltokens in Nats. Bei 64 Fülltokens verbesserte sich
+der Ersttreffer in allen drei Seeds. Über alle vier freien
+Ausgabepositionen stieg die Zahl korrekter Tokens von 56 auf
+85 von 180. Mit jeweils korrekten vorherigen Zieltokens stieg
+sie von 55 auf 79. Keine Variante erzeugte in einem Testfall
+die vollständige Viererfolge, auch nach Präfixtausch. Bei 256
+Fülltokens blieb der Einfluss des alten Präfixes klein. Eine
+Einzelgruppe erreichte bei 16 Fülltokens die Retentionsgrenze
+eins. Für solche Zellen mit weiterem Eingang liefert die
+Framework-Schranke keinen endlichen invarianten Zustandsradius.
+
+Die beobachtete Verbesserung betrifft den gezielten Abruf
+einzelner Tokens bei 64 Fülltokens. Das Medium-Training prüft
+die gleiche Aufteilung auf Buchtext. Der CPU-Lauf wurde im
+Release-Build auf einem Ryzen 9 7900X reproduziert.
+[Alle Messwerte](benchmarks/grouped-retention-copy.csv)
+
+```sh
+cargo run --offline --locked --release --example memory_copy -- --grouped-retention
+```
+
 ## Folgemeilensteine
 
 1. **P1.** Kontrollierter Vergleich trainierbarer Skalen mit einer

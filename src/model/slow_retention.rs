@@ -8,6 +8,23 @@ pub struct SlowRetentionGroup {
     pub offset: f32,
 }
 
+impl SlowRetentionGroup {
+    /// Assigns neurons to groups cyclically in the supplied order.
+    pub fn interleaved(neurons: &[NeuronId], offsets: &[f32]) -> TokenResult<Vec<Self>> {
+        if offsets.is_empty() || offsets.len() > neurons.len() {
+            return Err("interleaved groups require between one and the number of neurons".into());
+        }
+        let mut groups: Vec<_> = offsets.iter().map(|&offset| Self {
+            neurons: Vec::new(),
+            offset,
+        }).collect();
+        for (row, &id) in neurons.iter().enumerate() {
+            groups[row % offsets.len()].neurons.push(id);
+        }
+        Ok(groups)
+    }
+}
+
 impl TokenModel {
     /// Installs disjoint groups before training. Neurons outside the groups
     /// retain the fixed shared retention while the grouped offsets are trained.
@@ -128,6 +145,26 @@ mod tests {
             for id in &group.neurons {
                 assert_eq!(full.execution().continuous_slow_retention_offsets()[id], group.offset);
             }
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn grouped_retention_replay_updates_match_cpu_and_cuda() -> TokenResult<()> {
+        let mut cpu = grouped_model(6)?;
+        let mut cuda = TokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+        cuda.use_cuda(0)?;
+        let batch = [vec![1, 2, 4], vec![3, 5, 1, 0, 4]];
+        let segment = NonZeroUsize::new(2).unwrap();
+        let expected = cpu.train_batch_checkpointed(&batch, segment, None, None)?;
+        let observed = cuda.train_batch_checkpointed(&batch, segment, None, None)?;
+        assert_eq!(expected.tokens, observed.tokens);
+        assert!((expected.loss - observed.loss).abs() < 2e-5);
+        for (reference, device) in cpu.slow_retention_groups().iter().zip(cuda.slow_retention_groups()) {
+            assert_eq!(reference.neurons, device.neurons);
+            assert!((reference.offset - device.offset).abs() < 2e-6);
         }
         Ok(())
     }

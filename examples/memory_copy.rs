@@ -3,6 +3,8 @@ mod copy_data;
 
 #[path = "memory_copy/context_ablation.rs"]
 mod context_ablation;
+#[path = "memory_copy/grouped_retention.rs"]
+mod grouped_retention;
 
 use copy_data::{COPY_WIDTH, VOCABULARY, shuffled_copy_sequences};
 use nerva::{
@@ -33,6 +35,7 @@ fn parameter_count(model: &TokenModel, scales: usize) -> usize {
 fn main() -> TokenResult<()> {
     let mode = std::env::args().nth(1);
     match mode.as_deref() {
+        Some("--grouped-retention") => return grouped_retention::run(),
         Some("--declarative-context-ablation") => {
             return context_ablation::run(context_ablation::Study::Frozen);
         }

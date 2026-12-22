@@ -1142,17 +1142,10 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         println!("slow_state_retention={} input_gain={} coupling={}",
                  slow.retention, slow.input_gain, slow.coupling);
         if let Some(retentions) = slow_retentions {
-            if retentions.len() > model.execution().neuron_ids().len() {
-                return Err("more slow retention groups than neurons".into());
-            }
-            let mut groups: Vec<_> = retentions.iter().map(|retention| nerva_token::SlowRetentionGroup {
-                neurons: Vec::new(),
-                offset: retention - slow.retention,
-            }).collect();
-            let count = groups.len();
-            for (row, &id) in model.execution().neuron_ids().iter().enumerate() {
-                groups[row % count].neurons.push(id);
-            }
+            let offsets: Vec<_> = retentions.iter().map(|retention| retention - slow.retention).collect();
+            let groups = nerva_token::SlowRetentionGroup::interleaved(
+                model.execution().neuron_ids(), &offsets,
+            )?;
             model.use_slow_retention_groups(groups)?;
             println!("slow_retention_group_initial={retentions:?}");
         }
