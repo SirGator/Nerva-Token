@@ -14,6 +14,37 @@ pub fn greedy(model: &mut TokenModel, prompt: &[usize], count: usize) -> TokenRe
     greedy_from_prompt(prompt, count, |token| model.forward(token))
 }
 
+impl TokenModel {
+    /// Greedy generation with a vocabulary-indexed mask for one-step exits.
+    /// Returns the prompt and continuation with the executed backbone steps.
+    pub fn greedy_with_token_halting(
+        &mut self,
+        prompt: &[usize],
+        count: usize,
+        early: &[bool],
+    ) -> TokenResult<(Vec<usize>, u64)> {
+        use nerva::runtime::iterative::HaltingConfig;
+        let limit = self.config().steps;
+        if prompt.is_empty() || early.len() != self.vocab_size() || limit < 2 {
+            return Err("token halting needs a prompt, one mask bit per token and at least two steps".into());
+        }
+        let previous = self.execution().config().halting;
+        let full = HaltingConfig::fixed(limit);
+        let short = HaltingConfig::budget(1, limit, 0);
+        self.reset_state()?;
+        let mut steps = 0_u64;
+        let tokens = greedy_from_prompt(prompt, count, |token| {
+            let halt = *early.get(token).ok_or("halt token ID exceeds vocabulary")?;
+            self.use_halting(if halt { short } else { full })?;
+            let result = self.forward(token)?;
+            steps = steps.checked_add(u64::from(result.steps)).ok_or("generation step count overflow")?;
+            Ok(result)
+        });
+        self.use_halting(previous)?;
+        Ok((tokens?, steps))
+    }
+}
+
 /// Greedy generation with a session-local causal attention window.
 pub fn greedy_with_attention(
     model: &mut TokenModel,
@@ -394,6 +425,25 @@ pub(crate) fn argmax(logits: &[f32]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{SamplingOptions, argmax, greedy_from_logits_until, nucleus_draw};
+
+    #[test]
+    fn token_halting_generation_matches_fixed_controls() -> crate::TokenResult<()> {
+        use nerva::runtime::iterative::HaltingConfig;
+        let size = crate::ModelSize {
+            neurons: 16, layers: 4, degree: 4, steps: 2, context_length: 6, vocabulary_size: 4,
+        };
+        let mut model = crate::TokenModel::from_size_with_seed(size, 37)?.into_model();
+        let short = HaltingConfig::budget(1, 2, 0);
+        for (mask, policy, steps) in [(false, HaltingConfig::fixed(2), 10), (true, short, 5)] {
+            model.use_halting(policy)?;
+            let expected = super::greedy(&mut model, &[1, 2], 3)?;
+            model.use_halting(HaltingConfig::fixed(2))?;
+            let actual = model.greedy_with_token_halting(&[1, 2], 3, &[mask; 4])?;
+            assert_eq!(actual, (expected, steps));
+            assert_eq!(model.execution().config().halting, HaltingConfig::fixed(2));
+        }
+        Ok(())
+    }
 
     #[test]
     fn greedy_stop_is_consumed_and_the_limit_bounds_an_unfinished_sequence() {

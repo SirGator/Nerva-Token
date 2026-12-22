@@ -659,6 +659,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return context_swap::run(parameters);
     }
     if let Some((command, parameters)) = args.split_first()
+        && command == "--generate-token-halting"
+    {
+        return halting::generate_token_policy(parameters);
+    }
+    if let Some((command, parameters)) = args.split_first()
         && command == "--score-token-halting"
     {
         return halting::score_token_policy(parameters);

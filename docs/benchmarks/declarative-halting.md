@@ -512,3 +512,33 @@ hier nicht gemessen.
 python3 docs/benchmarks/tools/token_halting_policy.py \
   target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT"
 ```
+
+### Freie Generierung mit tokenabhängigen Stopps
+
+Die auf PG514 festgelegte Tokenliste wird ohne erneute Auswahl
+in der Greedy-Generierung verwendet. Pro Seed erhalten beide
+Varianten acht Prompts je Testbuch mit 48 Tokens und erzeugen
+jeweils 64 weitere Tokens. Die Fortsetzung verwendet die
+eigenen Ausgaben als nächste Eingabe. Gezählt werden alle
+Schritte für Prompt und Fortsetzung einschließlich der
+Verarbeitung des letzten erzeugten Tokens.
+
+| Seed | Gesparte Schritte von 3.584 | Identische Fortsetzungen von 16 |
+| ---: | ---: | ---: |
+| 17 | 18 | 13 |
+| 37 | 0 | 16 |
+| 91 | 12 | 16 |
+
+Über alle 48 Prompts wurden 30 von 10.752 Schritten eingespart
+(0,28 %). In Seed 17 unterschieden sich drei Fortsetzungen,
+in einer davon bereits ab dem dritten erzeugten Token.
+Seed 37 hat eine leere Stoppliste und reproduzierte alle
+Fortsetzungen als Kontrolle. Der Vergleich misst
+Ausgabegleichheit und ausgeführte Arbeit. Er enthält keine
+Bewertung der Sprachqualität oder der Latenz.
+[Messwerte](text-pilot-token-halting-generation.tsv)
+
+```sh
+python3 docs/benchmarks/tools/halting_generation.py \
+  target/release/examples/train_text "$CORPUS" "$FITS" "$POLICIES" "$NEW_OUTPUT"
+```

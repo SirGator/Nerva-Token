@@ -269,6 +269,37 @@ pub(super) fn score_token_policy(args: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
+pub(super) fn generate_token_policy(args: &[String]) -> TokenResult<()> {
+    let [path, ids, documents @ ..] = args else {
+        return Err("usage: train_text --generate-token-halting MODEL TOKEN_IDS DOCUMENT...".into());
+    };
+    if documents.is_empty() {
+        return Err("at least one document is required".into());
+    }
+    const PROMPT: usize = 48;
+    const CONTINUATION: usize = 64;
+    const PROMPTS: usize = 8;
+    const STRIDE: usize = 128;
+    let (mut model, tokenizer, _) = EvaluationReadout::Plain.load_on_device(path, None)?;
+    let early = load_token_mask(&fs::read_to_string(ids)?, model.vocab_size())?;
+    let full = vec![false; early.len()];
+    println!("document\toffset\tprompt_tokens\tgenerated_tokens\tfull_steps\tpolicy_steps\tshared_head\tfull_text\tpolicy_text");
+    for path in documents {
+        let tokens = tokenizer.encode(&fs::read_to_string(path)?)?;
+        for start in (0..PROMPTS).map(|index| index * STRIDE) {
+            let prompt = tokens.get(start..start + PROMPT).ok_or("document has insufficient prompts")?;
+            let (baseline, full_steps) = model.greedy_with_token_halting(prompt, CONTINUATION, &full)?;
+            let (candidate, policy_steps) = model.greedy_with_token_halting(prompt, CONTINUATION, &early)?;
+            let baseline = &baseline[PROMPT..];
+            let candidate = &candidate[PROMPT..];
+            let shared = baseline.iter().zip(candidate).take_while(|(a, b)| a == b).count();
+            println!("{path:?}\t{start}\t{PROMPT}\t{CONTINUATION}\t{full_steps}\t{policy_steps}\t{shared}\t{:?}\t{:?}",
+                     tokenizer.decode(baseline)?, tokenizer.decode(candidate)?);
+        }
+    }
+    Ok(())
+}
+
 fn fit_policy(mode: &str, update: usize, max_steps: u32) -> TokenResult<HaltingConfig> {
     match mode {
         "full" => Ok(HaltingConfig::fixed(max_steps)),
