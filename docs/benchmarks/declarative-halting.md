@@ -915,3 +915,18 @@ python3 docs/benchmarks/tools/relay_growth_fit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" --prune 5784 \
   "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
 ```
+
+| Seed | Ohne Pruning | Pruning nach Update 1 | Pruning nach Update 16 |
+| ---: | ---: | ---: | ---: |
+| 37 | 5,507426 | 5,506544 | 5,507232 |
+| 91 | 5,454538 | 5,455669 | 5,454104 |
+
+Beide Zeitpläne entfernen exakt 5.784 von 57.840 Kanten
+und behalten alle Neuronen. Pro Testbuch sinkt die Zahl
+aggregierter Kantenbeiträge von 29.614.080 auf 26.652.672.
+Der mittlere Testverlust über beide Bücher weicht in allen
+Fällen um höchstens 0,0012 Nats pro Token vom Vollgraphen ab.
+Der günstigere Zeitpunkt hängt vom Seed ab. Die einzelnen
+CPU-Zeitmessungen unterscheiden sich zu wenig für eine
+belastbare Aussage zur Beschleunigung.
+[Messwerte](medium-gradient-pruning-10pct.tsv)
