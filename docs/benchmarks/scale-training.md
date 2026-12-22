@@ -5696,6 +5696,34 @@ bytegleich. Die Befehle und Rohdaten liegen unter
 `replay-cuda-head-pair-_tdct44s`. Ein GPU-Regressionstest prüft
 zusätzlich zwei Sequenzen mit unterschiedlich langen Restsegmenten.
 
+#### Gemeinsame Routing-Ableitungen im rekurrenten Backward
+
+Der Framework-Kernel berechnet beim Soft- und Sparse-Routing dieselbe
+logistische Ableitung einmal je Quellneuron, wenn der Graph mehr Kanten
+als Neuronen enthält. Die aufgezeichneten Gates bestimmen weiterhin
+die beteiligten Kanten. Für Gate-Kanäle verwendet die Rückwärtsrechnung
+die bereits indexierten Kanten in Synapsenreihenfolge.
+[Framework-Commit](https://github.com/SirGator/NERVA/commit/8f968ff)
+
+Beide Varianten trainierten mit CUDA-Ausgabekopf, zwei Fenstern zu je
+256 Zielübergängen und Segmentlänge zwölf. Je Modell fanden zwei
+Vergleiche ab demselben Archiv in wechselnder Reihenfolge statt.
+
+| Ausgangsarchiv | Ableitung je Kante | Gemeinsame Ableitung je Quelle | Beschleunigung |
+| --- | ---: | ---: | ---: |
+| Medium, Seed 91 bei Update 5.632 | 2,537 s | 2,025 s | 1,25× |
+| Large, Seed 17 bei Update 2.560 | 8,967 s | 6,704 s | 1,34× |
+
+Die Tabelle zeigt mediane Updatezeiten. Modellarchive, Trainingsarchive
+und gemeldete Verluste stimmten in allen vier Paaren überein. In einem
+separat instrumentierten Large-Update entfielen 2,576 der 6,847 Sekunden
+auf den rekurrenten Backward, 1,654 auf die segmentweise Rekonstruktion
+einschließlich Ausgabekopf und 1,196 auf den ersten Vorwärtsdurchgang.
+Die Rohdaten stehen unter `routing-backward-pair-nou13omd`. Das Profil
+liegt darin unter `profile-xIKbnv/replay_cuda_profile.log`. Die
+Laufzeitwerte stammen aus zwei Wiederholungen je Konfiguration, das
+Profil aus einem Update. Die Messung betrifft das NERVA-Training.
+
 #### CUDA-Ausgabekopf beim 100-Mio.-Checkpoint
 
 Ein gepaarter CUDA-Lauf setzte beide Archive nach Update eins
