@@ -3105,6 +3105,11 @@ impl SequenceModel<'_> {
                 .map(|(sequence, _)| Vec::with_capacity(sequence.len() - 1))
                 .collect::<Vec<_>>()
         });
+        let projection_workers = if self.head.len() >= 4_000_000 {
+            std::thread::available_parallelism().map_or(1, |count| count.get().min(4))
+        } else {
+            1
+        };
         let mut active: Vec<usize> = (0..jobs.len()).collect();
         let mut position = 0;
         while !active.is_empty() {
@@ -3120,19 +3125,25 @@ impl SequenceModel<'_> {
                 let raw = self.gather_readout(runs.iter().map(|run| run.outputs.as_slice()));
                 let features = self.normalize_readout_rows(&raw)?;
                 let readout_rows: Vec<_> = features.chunks_exact(self.width).collect();
-                let workers = if self.head.len() >= 4_000_000 {
-                    let max = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-                    NonZeroUsize::new(active.len().min(max).min(4)).unwrap()
+                let logits = if let [row] = readout_rows.as_slice()
+                    && projection_workers > 1
+                    && self.quantized.is_none()
+                {
+                    vec![self.parallel_readout_logits(row, NonZeroUsize::new(projection_workers).unwrap())?]
                 } else {
-                    NonZeroUsize::MIN
+                    let workers = NonZeroUsize::new(active.len().min(projection_workers)).unwrap();
+                    let mut logits = Vec::with_capacity(active.len());
+                    for_each_ordered(
+                        &readout_rows,
+                        workers,
+                        |row| self.readout_logits(row).map_err(|error| error.to_string()),
+                        |result| -> TokenResult<()> {
+                            logits.push(result?);
+                            Ok(())
+                        },
+                    )?;
+                    logits
                 };
-                let mut logits = Vec::with_capacity(active.len());
-                for_each_ordered(&readout_rows, workers, |row| self.readout_logits(row).map_err(|error| error.to_string()),
-                    |result| -> TokenResult<()> {
-                        logits.push(result?);
-                        Ok(())
-                    },
-                )?;
                 let mut feature_seeds = Vec::with_capacity(features.len());
                 for (((&index, run), features), logits) in active.iter().zip(&runs)
                     .zip(readout_rows).zip(logits)
@@ -3299,18 +3310,44 @@ impl SequenceModel<'_> {
         })
     }
 
-    fn readout_logits(&self, features: &[f32]) -> TokenResult<Vec<f32>> {
-        let mut logits = self.head_bias.to_vec();
-        if let Some(weights) = self.quantized {
-            weights.head.add_projection(features, &mut logits)?;
-        } else {
-            for (weights, logit) in self.head.chunks_exact(self.width).zip(&mut logits) {
-                *logit += weights.iter().zip(features)
-                    .map(|(weight, feature)| weight * feature)
-                    .sum::<f32>();
-            }
-        }
+    #[cfg(feature = "cuda")]
+    fn parallel_readout_logits(&self, features: &[f32], workers: NonZeroUsize) -> TokenResult<Vec<f32>> {
+        let lanes = self.vocab_size.div_ceil(workers.get());
+        let ranges: Vec<_> = (0..self.vocab_size).step_by(lanes)
+            .map(|start| start..(start + lanes).min(self.vocab_size))
+            .collect();
+        let mut logits = Vec::with_capacity(self.vocab_size);
+        for_each_ordered(
+            &ranges,
+            workers,
+            |range| self.readout_logits_range(features, range.clone()),
+            |values| -> TokenResult<()> {
+                logits.extend(values);
+                Ok(())
+            },
+        )?;
         Ok(logits)
+    }
+
+    fn readout_logits_range(&self, features: &[f32], rows: std::ops::Range<usize>) -> Vec<f32> {
+        let weights = &self.head[rows.start * self.width..rows.end * self.width];
+        let mut logits = self.head_bias[rows].to_vec();
+        for (weights, logit) in weights.chunks_exact(self.width).zip(&mut logits) {
+            *logit += weights.iter().zip(features)
+                .map(|(weight, feature)| weight * feature)
+                .sum::<f32>();
+        }
+        logits
+    }
+
+    fn readout_logits(&self, features: &[f32]) -> TokenResult<Vec<f32>> {
+        if let Some(weights) = self.quantized {
+            let mut logits = self.head_bias.to_vec();
+            weights.head.add_projection(features, &mut logits)?;
+            Ok(logits)
+        } else {
+            Ok(self.readout_logits_range(features, 0..self.vocab_size))
+        }
     }
 
 }
@@ -3855,6 +3892,18 @@ pub(crate) fn cross_entropy(logits: &[f32], target: usize) -> f32 {
 mod attention_training_tests {
     use super::*;
     use crate::AttentionReadout;
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    fn parallel_readout_preserves_vocabulary_order_with_uneven_chunks() -> TokenResult<()> {
+        let mut token_model = TokenModel::new(7, TokenConfig::default())?;
+        let (model, _) = token_model.sequence_parts();
+        let features = vec![0.25; model.width];
+        let serial = model.readout_logits(&features)?;
+        let parallel = model.parallel_readout_logits(&features, NonZeroUsize::new(4).unwrap())?;
+        assert_eq!(serial, parallel);
+        Ok(())
+    }
 
     #[test]
     fn readout_margin_checks_each_competitors_error_budget() -> TokenResult<()> {

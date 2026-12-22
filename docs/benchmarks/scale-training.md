@@ -2278,3 +2278,19 @@ Bewertung. Eine unabhängige menschliche
 Bewertung steht aus.
 
 [Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-small-update-13312-sampling-review.tsv)
+
+Für nur ein Trainingsfenster teilt der gepackte
+CUDA-Pfad einen großen Vokabularkopf in zusammenhängende
+Zeilenbereiche auf. Die Teilergebnisse werden in
+Vokabularreihenfolge zusammengesetzt. Der Test mit
+ungleich langen Bereichen bestätigt dieselben Logits
+wie die serielle Projektion.
+
+Auf Large mit 256 Vorhersagen je Update sank der
+CUDA-Median über je drei Wiederholungen von 5,999 s
+auf 5,230 s. Alle Wiederholungen starteten aus
+demselben Large-Archiv bei Update 512 und verwendeten
+das erste 257-Token-Fenster aus dem vorbereiteten
+Buch 11. Der Trainingsverlust blieb bei 5,693399906
+Nats pro Token. Die beiden Messserien liefen unter
+Hintergrundlast nacheinander.
