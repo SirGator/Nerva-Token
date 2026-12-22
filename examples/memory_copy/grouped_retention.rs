@@ -4,7 +4,9 @@ use super::{
     COPY_WIDTH, TRAIN_ROWS, VALIDATION_ROWS, VOCABULARY, parameter_count, shuffled_copy_sequences,
 };
 use nerva::core::continuous::SlowState;
-use nerva_token::{DeclarativeReadout, ModelSize, SlowRetentionGroup, TokenModel, TokenResult};
+use nerva_token::{
+    DeclarativeReadout, ModelSize, SequenceReport, SlowRetentionGroup, TokenModel, TokenResult,
+};
 use std::time::Instant;
 
 const SEEDS: [u64; 3] = [7, 29, 71];
@@ -33,6 +35,24 @@ pub(super) fn score(
     prompt_len: usize,
     readout: &DeclarativeReadout,
 ) -> TokenResult<Score> {
+    score_with(
+        model,
+        data,
+        prompt_len,
+        |model, prompt| model.greedy_declarative(prompt, COPY_WIDTH, readout.clone()),
+        |model, sequence| {
+            model.evaluate_declarative_suffix(sequence, prompt_len - 1, readout.clone())
+        },
+    )
+}
+
+pub(super) fn score_with(
+    model: &mut TokenModel,
+    data: &[Vec<usize>],
+    prompt_len: usize,
+    mut generate: impl FnMut(&mut TokenModel, &[usize]) -> TokenResult<Vec<usize>>,
+    mut evaluate: impl FnMut(&mut TokenModel, &[usize]) -> TokenResult<(SequenceReport, usize)>,
+) -> TokenResult<Score> {
     let mut result = Score::default();
     for (index, sequence) in data.iter().enumerate() {
         let target = &sequence[prompt_len..];
@@ -45,10 +65,8 @@ pub(super) fn score(
             .ok_or("each split needs a donor with a different first target")?;
         let mut swapped = sequence[..=prompt_len].to_vec();
         swapped[..COPY_WIDTH].copy_from_slice(&donor[..COPY_WIDTH]);
-        let output =
-            model.greedy_declarative(&sequence[..prompt_len], COPY_WIDTH, readout.clone())?;
-        let counterfactual =
-            model.greedy_declarative(&swapped[..prompt_len], COPY_WIDTH, readout.clone())?;
+        let output = generate(model, &sequence[..prompt_len])?;
+        let counterfactual = generate(model, &swapped[..prompt_len])?;
         result.exact += usize::from(output[prompt_len..] == *target);
         result.first_correct += usize::from(output[prompt_len] == target[0]);
         result.generated_correct += output[prompt_len..]
@@ -57,16 +75,10 @@ pub(super) fn score(
             .filter(|(predicted, expected)| predicted == expected)
             .count();
         result.swapped_exact += usize::from(counterfactual[prompt_len..] == donor[prompt_len..]);
-        let (_, conditioned_correct) =
-            model.evaluate_declarative_suffix(sequence, prompt_len - 1, readout.clone())?;
+        let (_, conditioned_correct) = evaluate(model, sequence)?;
         result.teacher_forced_correct += conditioned_correct;
-        let (original, correct) = model.evaluate_declarative_suffix(
-            &sequence[..=prompt_len],
-            prompt_len - 1,
-            readout.clone(),
-        )?;
-        let (replaced, replaced_correct) =
-            model.evaluate_declarative_suffix(&swapped, prompt_len - 1, readout.clone())?;
+        let (original, correct) = evaluate(model, &sequence[..=prompt_len])?;
+        let (replaced, replaced_correct) = evaluate(model, &swapped)?;
         if original.tokens != 1 || replaced.tokens != 1 {
             return Err("a prefix contrast must score exactly one prediction".into());
         }

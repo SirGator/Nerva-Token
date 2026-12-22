@@ -120,7 +120,7 @@ impl Mechanism for AssociativeProjection {
     }
 
     fn transition(&self, features: &[f32], _: &()) -> TokenResult<(ProjectedAssociation, ())> {
-        let mut projection = associative_input(features, &self.addresses)?;
+        let mut projection = associative_input(features, &self.addresses, true)?;
         projection.input.strength = self.gate.as_ref().map(|gate| gate.strength(features));
         Ok((projection, ()))
     }

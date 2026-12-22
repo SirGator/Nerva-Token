@@ -342,15 +342,69 @@ Unterschied allein über die Retention.
 cargo run --offline --locked --release --example key_value_recall -- --learned-addresses
 ```
 
+### Vollständig unterdrückte Schreibzugriffe bei Fülltokens
+
+Eine Schreibmaske mit einem Flag pro Token schaltet einen
+assoziativen Übergang auf reinen Lesezugriff. Die bisherige
+Matrix bleibt dabei einschließlich ihrer bisherigen Werte
+erhalten. Der Backbone läuft weiter und die Abfrage empfängt
+weiterhin Gradienten. Bei getrennter Adressierung entfällt
+zusätzlich die Projektion des Schreibschlüssels. Dieselbe
+Maske wird explizit an den Trainer oder die Inferenzsitzung
+übergeben. Sie verwendet in diesem Versuch ausschließlich das
+sichtbare Fülltoken. Der Checkpoint enthält die trainierten
+Parameter, die Wahl der Maske gehört zur Versuchskonfiguration.
+
+Der Vergleich verwendet denselben 32-Neuronen-Aufbau und dieselben
+auf Nutzlasten getrennten Daten wie der Schreibgate-Versuch.
+Geprüft werden gemeinsame und getrennte, trainierbare Adressen
+mit jeweils voller Schreibfreigabe und vollständig unterdrückten
+Füllzugriffen beim Training. Der Tausch der Maske erst zur
+Auswertung zeigt, ob die Unterdrückung allein hilft. Jeder
+Trainingsarm erhält 13.824 Zielübergänge in 64 Updates. Alle
+Arme verwenden Delta-Retention `0,995`, Mix `0,5` und 64
+temporäre Matrixwerte. Die Adressprojektionen starten als
+Identität und verwenden SGD `0,3`. Gemessen werden je drei
+Seeds auf einem Ryzen 9 7900X.
+
+| Fülltokens | Adressen | Training mit Füllwrites | Auswertung mit Füllwrites | Erstes Token korrekt | Eigenständig erzeugte Tokens korrekt | Tauschdifferenz in Nats |
+| ---: | --- | --- | --- | ---: | ---: | ---: |
+| 64 | Gemeinsam | Ja | Ja | 12/45 | 51/180 | ≈ 0 |
+| 64 | Gemeinsam | Ja | Aus | 16/45 | 61/180 | +0,018053 |
+| 64 | Gemeinsam | Aus | Aus | 13/45 | 57/180 | +0,116150 |
+| 64 | Getrennt | Aus | Aus | 13/45 | 62/180 | +0,150481 |
+| 256 | Gemeinsam | Ja | Ja | 12/45 | 51/180 | ≈ 0 |
+| 256 | Gemeinsam | Ja | Aus | 16/45 | 69/180 | +0,020339 |
+| 256 | Gemeinsam | Aus | Aus | 13/45 | 57/180 | +0,116150 |
+| 256 | Getrennt | Aus | Aus | 13/45 | 62/180 | +0,150481 |
+
+Die Tauschdifferenz vergleicht den Verlust beim ersten Ziel
+mit dem Ersatz der alten Nutzlast und bei identischem jüngstem
+Kontext. Das Training ohne Füllwrites erhöht
+in diesen Daten den Einfluss der alten Nutzlast auch über 256
+Fülltokens. Das alleinige Unterdrücken bei Auswertung lieferte
+stellenweise mehr korrekte frei erzeugte Einzeltokens. In jedem
+Arm gelangen null vollständige Viererfolgen, auch mit getauschtem
+Präfix. Das vollständige Unterdrücken der Füllwrites erhält
+damit einen messbaren Zugriff auf alte Information. Gezielter
+Abruf der Reihenfolge bleibt eine offene Anforderung. Die Probe
+gilt für ein bekanntes Füllsymbol.
+[Alle 96 Messzeilen](benchmarks/masked-associative-copy.csv)
+
+```sh
+cargo run --offline --locked --release --example memory_copy -- --masked-writes
+```
+
 ## Folgemeilensteine
 
 Modellfamilie, Datenbudgets, Ressourcenrechnung und Freigaben bis
 zur Milliardenstufe stehen im [Skalierungsplan](scaling-roadmap.md).
 
-1. **P1.** Kontrolliert vollständig unterdrückte Füllwrites gegen
-   trainierte Adressen prüfen. Der Nutzen der stärkeren Reaktion
-   auf ältere Werte muss sich in korrekten Abrufpaaren und
-   vollständigen freien Fortsetzungen zeigen.
+1. **P1.** Schreibunterdrückung erhält bei sichtbaren Fülltokens
+   ältere Information. Prüfe getrennt, wie eine adressierte
+   Leseabfrage die vollständige Reihenfolge aus dieser Information
+   abruft und wie gut eine erlernte Auswahl das sichtbare Füllbit
+   ersetzt.
 2. **P2.** Feste Tiefe als Qualitäts- und Kostenkontrolle. Bedingtes
    Routing und Halten unter harten Budgets anhand tatsächlich
    ausgeführter Operationen prüfen. Auf Medium-Buchtext erhöhte
