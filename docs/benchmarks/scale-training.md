@@ -5982,3 +5982,33 @@ muss über ein phasenbezogenes Profil bestimmt werden.
 python3 docs/benchmarks/tools/cuda_process_probe.py \
   "$PID" "$NEW_SAMPLE_TSV" --gpu 0 --samples 20
 ```
+
+#### Phasenprofil eines 100-Mio.-Replay-Updates
+
+Ein instrumentierter Lauf setzt den Seed-37-Checkpoint
+von Update 512 auf zwei 256-Token-Fenstern aus PG11
+fort. CUDA nutzt 12er-Replaysegmente und gebündelte
+Ausgabeprojektion. Das Update erzielte einen Verlust
+von 6,699350357 Nats pro Token.
+
+| Phase | Host-Wandzeit |
+| --- | ---: |
+| Vorbereitung und Pufferanlage | 0,010 s |
+| Akkumulation einschließlich Vorwärtsrechnung, Replay, Rückwärtsrechnung und CUDA-Transfers | 18,602 s |
+| Gradientenskalierung und Update-Vorbereitung | 0,090 s |
+| Anwenden des Optimiererschritts | 2,364 s |
+| Gesamt | 21,066 s |
+
+Rund 88 % der Wandzeit fallen in die Akkumulation.
+Die grobe Messung trennt darin CPU-Arbeit, CUDA-Arbeit
+und Synchronisation noch nicht auf. Der Pilot lief
+parallel. Das Profil stammt aus dem lokalen
+Entwicklungsstand mit weiteren uncommitteten Änderungen
+und erfasst ein einzelnes Update.
+
+```sh
+cargo build --offline --locked --release \
+  --features checkpoint,cuda-replay-forward-batches --example train_text
+target/release/examples/train_text --profile-cuda-replay \
+  "$CHECKPOINT_512" "$CORPUS/pg11.txt" "$NEW_OUTPUT" 12 256 400 710
+```

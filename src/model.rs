@@ -273,6 +273,15 @@ struct PhaseProgress {
     pending_changes: u64,
 }
 
+/// Host wall time spent in the phases of one checkpointed training update.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CheckpointedTrainingProfile {
+    pub preparation: std::time::Duration,
+    pub accumulation: std::time::Duration,
+    pub gradient_preparation: std::time::Duration,
+    pub optimizer: std::time::Duration,
+}
+
 /// Transformation applied before the language-model readout.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
@@ -1925,6 +1934,23 @@ impl TokenModel {
         )
     }
 
+    /// Runs the standard checkpointed update and measures its host phases.
+    pub fn train_batch_checkpointed_profiled(
+        &mut self,
+        sequences: &[Vec<usize>],
+        segment: NonZeroUsize,
+    ) -> TokenResult<(SequenceReport, CheckpointedTrainingProfile)> {
+        if self.execution.continuous_params().is_none() {
+            return Err("checkpointed BPTT requires a continuous backbone".into());
+        }
+        let mut profile = CheckpointedTrainingProfile::default();
+        let report = self.train_batch_profile_impl(
+            sequences, None, None, None, Backpropagation::Checkpointed { segment, supervision_start: 0 },
+            None, None, Some(&mut profile),
+        )?;
+        Ok((report, profile))
+    }
+
     /// Publishes a sequence-BPTT update only if its final continuous backbone
     /// satisfies the specified weighted contraction bound. The check includes
     /// the new embedding amplitudes, routing, cell parameters and topology.
@@ -2135,13 +2161,28 @@ impl TokenModel {
     fn train_batch_impl(
         &mut self,
         sequences: &[Vec<usize>],
+        growth: Option<GradientGrowth>,
+        pruning: Option<GradientPruning>,
+        workers: Option<NonZeroUsize>,
+        backpropagation: Backpropagation,
+        local_rule: Option<LocalOja>,
+        attention: Option<AttentionTraining>,
+    ) -> TokenResult<SequenceReport> {
+        self.train_batch_profile_impl(sequences, growth, pruning, workers, backpropagation, local_rule, attention, None)
+    }
+
+    fn train_batch_profile_impl(
+        &mut self,
+        sequences: &[Vec<usize>],
         mut growth: Option<GradientGrowth>,
         mut pruning: Option<GradientPruning>,
         workers: Option<NonZeroUsize>,
         backpropagation: Backpropagation,
         mut local_rule: Option<LocalOja>,
         attention: Option<AttentionTraining>,
+        mut profile: Option<&mut CheckpointedTrainingProfile>,
     ) -> TokenResult<SequenceReport> {
+        let mut phase_start = profile.is_some().then(std::time::Instant::now);
         if self.inference {
             return Err("enter a training phase before training an inference model".into());
         }
@@ -2222,6 +2263,10 @@ impl TokenModel {
         } else {
             None
         };
+        if let (Some(timing), Some(start)) = (profile.as_deref_mut(), phase_start.as_mut()) {
+            timing.preparation = start.elapsed();
+            *start = std::time::Instant::now();
+        }
         let (model, execution) = self.sequence_parts();
         if let Some(workers) = workers {
             let config = execution.config();
@@ -2338,6 +2383,10 @@ impl TokenModel {
                 model.head_weight_gradients(&mut batch).copy_from_slice(&weights);
             }
         }
+        if let (Some(timing), Some(start)) = (profile.as_deref_mut(), phase_start.as_mut()) {
+            timing.accumulation = start.elapsed();
+            *start = std::time::Instant::now();
+        }
         report.loss /= report.tokens as f32;
         let plastic = self.prepare_optimizer_batch(&mut batch, report.tokens, train_routing)?;
         let plan = self.structural_plan(&batch.graph, growth, pruning)?;
@@ -2345,6 +2394,10 @@ impl TokenModel {
         let attention_bias_rate = attention
             .and_then(|options| options.bias_learning_rate)
             .unwrap_or(self.config.head_learning_rate) * factor;
+        if let (Some(timing), Some(start)) = (profile.as_deref_mut(), phase_start.as_mut()) {
+            timing.gradient_preparation = start.elapsed();
+            *start = std::time::Instant::now();
+        }
         self.apply(&batch, plan, factor, train_routing, &plastic, attention_bias_rate)?;
         if let Some(state) = next_noise_state {
             self.execution.set_noise_stream_state(state);
@@ -2352,6 +2405,9 @@ impl TokenModel {
         if let Some(progress) = &mut self.phase {
             progress.updates = progress.updates.saturating_add(batch.updates);
             progress.pending_changes = progress.pending_changes.saturating_add(changes);
+        }
+        if let (Some(timing), Some(start)) = (profile, phase_start) {
+            timing.optimizer = start.elapsed();
         }
         Ok(report)
     }

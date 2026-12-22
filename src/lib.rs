@@ -43,7 +43,7 @@ pub use memory::{
     KeyedAssociativeReadout, KeyedRecallAddresses, KeyedRole, MultiScaleReadout,
     OrderedAssociativeReadout, OrderedRecallAddresses, TokenMemorySession,
 };
-pub use model::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, QuantizationReport, ReadoutNormalization, RmsGateTraining, SequenceReport, SizedTokenModel, SlowRetentionGroup, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint, WindowAttentionSelection};
+pub use model::{CheckpointedTrainingProfile, DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, QuantizationReport, ReadoutNormalization, RmsGateTraining, SequenceReport, SizedTokenModel, SlowRetentionGroup, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint, WindowAttentionSelection};
 pub use rng::SplitMix64;
 pub use scaling::{BackboneCost, Measurement, ModelSize};
 pub use tokenizer::Tokenizer;

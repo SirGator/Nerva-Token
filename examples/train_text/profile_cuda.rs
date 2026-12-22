@@ -174,7 +174,7 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
     let expected = offsets.len().checked_mul(targets).ok_or("training target count overflow")?;
     model.use_cuda(0)?;
     let start = Instant::now();
-    let report = model.train_batch_checkpointed(&windows, segment, None, None)?;
+    let (report, profile) = model.train_batch_checkpointed_profiled(&windows, segment)?;
     let elapsed = start.elapsed().as_secs_f64();
     if report.tokens != expected || !report.loss.is_finite() {
         return Err("replay benchmark did not score every target with finite loss".into());
@@ -185,6 +185,11 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
     save_training_file(&model, &tokenizer, output.join("training.nt"))?;
     println!("targets\tloss\tseconds");
     println!("{}\t{:.9}\t{elapsed:.6}", report.tokens, report.loss);
+    eprintln!(
+        "preparation={:.6} accumulation={:.6} gradient_preparation={:.6} optimizer={:.6}",
+        profile.preparation.as_secs_f64(), profile.accumulation.as_secs_f64(),
+        profile.gradient_preparation.as_secs_f64(), profile.optimizer.as_secs_f64(),
+    );
     Ok(())
 }
 
