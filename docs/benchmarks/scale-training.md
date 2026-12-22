@@ -2439,3 +2439,26 @@ unterschiedliche Trainingsbudgets. Die Tabelle
 belegt weder eine Gesetzmäßigkeit über
 Modellgrößen noch die tatsächlich nutzbare
 Kontextlänge.
+
+### Gemessener Historieneffekt über die Größenreihe
+
+Für die Exporte Small 13.312, Medium 1.024 und
+Large 896 wurden pro Testbuch dieselben 64
+Zielpositionen ausgewertet. Für jedes Modell und
+Testbuch blieb der Verlust von 16 bis 2.048
+Historientokens auf neun Nachkommastellen gleich.
+Bei Large sank der Verlust auf Buch 55 schon
+zwischen null und vier Historientokens von
+6,818369 auf 6,779064, auf Buch 16 von 6,939187
+auf 6,892285. Jenseits dieser kurzen Historie
+waren die Veränderungen klein.
+
+Die Messung verwendet dieselben Positionen in
+allen drei Modellen und für alle Historienlängen.
+Sie betrifft ausgewählte Checkpoints mit
+unterschiedlichen Trainingsbudgets. Am geprüften
+Endpunkt zeigte der größere Backbone auf diesen
+Zielpositionen keinen messbaren Nutzen aus
+Historie jenseits der ersten 16 Tokens.
+
+[Alle 72 Horizontmessungen](text-pilot-gutenberg-expanded-scale-history-horizons.tsv)
