@@ -616,6 +616,13 @@ fn medium_sized_cuda_head_training_matches_cpu() -> TokenResult<()> {
         assert_eq!((reference.tokens, device.tokens), (128, 128));
         assert!((reference.loss - device.loss).abs() < 2e-5);
     }
+    let uneven = [(0..=131).collect::<Vec<_>>(), (32..=111).collect::<Vec<_>>()];
+    let window = NonZeroUsize::new(64).unwrap();
+    let reference = cpu.train_batch_truncated(&uneven, window, Some(workers), None, None)?;
+    let device = gpu.train_batch_truncated(&uneven, window, Some(workers), None, None)?;
+    assert_eq!((reference.tokens, device.tokens), (210, 210));
+    assert!((reference.loss - device.loss).abs() < 2e-5);
+
     let reference = cpu.evaluate_batch_packed(&batch)?;
     let device = gpu.evaluate_batch_packed(&batch)?;
     for (reference, device) in reference.into_iter().zip(device) {

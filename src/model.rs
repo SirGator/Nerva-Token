@@ -3215,12 +3215,8 @@ impl SequenceModel<'_> {
                     let tape = Tape::from_run(run, &[]);
                     let seed = self.output_seed(seed, rows);
                     let token = jobs[index].0[position];
-                    if let (Some(tapes), Some(limit)) = (&mut tapes, limit) {
-                        let tape_window = &mut tapes[index];
-                        tape_window.push((token, tape, seed));
-                        if tape_window.len() == limit {
-                            self.backward_sequence(&kernel, &mut results[index].0, tape_window)?;
-                        }
+                    if let Some(tapes) = &mut tapes {
+                        tapes[index].push((token, tape, seed));
                     } else {
                         let gradients = kernel.backward_continuous(&tape, &seed)?;
                         let (batch, _) = &mut results[index];
@@ -3230,6 +3226,11 @@ impl SequenceModel<'_> {
                 }
             }
             position += 1;
+            if let (Some(tapes), Some(limit)) = (&mut tapes, limit)
+                && position.is_multiple_of(limit)
+            {
+                self.backward_packed_tapes(&kernel, &mut results, tapes)?;
+            }
             for lane in (0..active.len()).rev() {
                 let index = active[lane];
                 if position + 1 == jobs[index].0.len() {
@@ -3239,35 +3240,7 @@ impl SequenceModel<'_> {
             }
         }
         if let Some(mut tapes) = tapes {
-            // Each lane owns its remaining tape and gradients. Preserve lane
-            // order for the caller's deterministic batch reduction.
-            let available = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-            let worker_count = available.min(4).min(tapes.iter().filter(|tape| !tape.is_empty()).count());
-            let backward = |results: &mut [(Batch, SequenceReport)],
-                            tapes: &mut [Vec<(usize, Tape, OutputGradient)>]| -> Result<(), String> {
-                for ((batch, _), tape) in results.iter_mut().zip(tapes) {
-                    if !tape.is_empty() {
-                        self.backward_sequence(&kernel, batch, tape)
-                            .map_err(|error| error.to_string())?;
-                    }
-                }
-                Ok(())
-            };
-            if worker_count > 1 {
-                let lane_chunk = tapes.len().div_ceil(worker_count);
-                std::thread::scope(|scope| -> TokenResult<()> {
-                    let workers: Vec<_> = results.chunks_mut(lane_chunk)
-                        .zip(tapes.chunks_mut(lane_chunk))
-                        .map(|(results, tapes)| scope.spawn(move || backward(results, tapes)))
-                        .collect();
-                    for worker in workers {
-                        worker.join().map_err(|_| "CUDA backward worker panicked")??;
-                    }
-                    Ok(())
-                })?;
-            } else {
-                backward(&mut results, &mut tapes)?;
-            }
+            self.backward_packed_tapes(&kernel, &mut results, &mut tapes)?;
         }
         if let (Some(attention), Some(recorded)) = (attention, recorded) {
             for (((tokens, _), recorded), (batch, report)) in jobs.iter().zip(recorded).zip(&mut results) {
@@ -3287,6 +3260,45 @@ impl SequenceModel<'_> {
             }
         }
         Ok(results)
+    }
+
+    #[cfg(feature = "cuda")]
+    fn backward_packed_tapes(
+        &self,
+        kernel: &StraightThroughBackward,
+        results: &mut [(Batch, SequenceReport)],
+        tapes: &mut [Vec<(usize, Tape, OutputGradient)>],
+    ) -> TokenResult<()> {
+        // Each lane owns its remaining tape and gradients. Preserve lane
+        // order for the caller's deterministic batch reduction.
+        let available = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        let worker_count = available.min(4).min(tapes.iter().filter(|tape| !tape.is_empty()).count());
+        let backward = |results: &mut [(Batch, SequenceReport)],
+                        tapes: &mut [Vec<(usize, Tape, OutputGradient)>]| -> Result<(), String> {
+            for ((batch, _), tape) in results.iter_mut().zip(tapes) {
+                if !tape.is_empty() {
+                    self.backward_sequence(kernel, batch, tape)
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+            Ok(())
+        };
+        if worker_count > 1 {
+            let lane_chunk = tapes.len().div_ceil(worker_count);
+            std::thread::scope(|scope| -> TokenResult<()> {
+                let workers: Vec<_> = results.chunks_mut(lane_chunk)
+                    .zip(tapes.chunks_mut(lane_chunk))
+                    .map(|(results, tapes)| scope.spawn(move || backward(results, tapes)))
+                    .collect();
+                for worker in workers {
+                    worker.join().map_err(|_| "CUDA backward worker panicked")??;
+                }
+                Ok(())
+            })?;
+        } else {
+            backward(results, tapes)?;
+        }
+        Ok(())
     }
 
     /// Runs the backbone for one token and records the tape of the run.
