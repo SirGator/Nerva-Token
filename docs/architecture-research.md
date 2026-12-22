@@ -90,7 +90,7 @@ Diagnose vorhandener Gewichte auf bereits verwendeten Testabschnitten.
 Sie dient als Grundlage für eine getrennte kontrollierte Probe mit
 trainierbaren Zeitkonstanten auf Entwicklungsdaten.
 
-Das laufende Experiment liegt unter `medium-shared-suffix-rMqo3MV9`.
+Die Versuchsdaten liegen unter `medium-shared-suffix-rMqo3MV9`.
 `plan.json` enthält die SHA-256-Fingerabdrücke der Exporte,
 Buchabschnitte, Ausgangstabelle und des Ausführungsprogramms.
 Die CSV der bisherigen 16-Token-Probe liefert die exakt zugeordneten
@@ -113,25 +113,30 @@ Für die nächste Trainingsvariante sind deshalb gruppenspezifische
 Skalen, ein kontrollierter Abruf mit vertauschtem Präfix und
 Gradientenprüfungen wichtiger als weitere manuelle Verstärkungsraten.
 
-### Erster ausgewerteter Horizont
+### Abgeschlossener Suffixvergleich
 
 Bei 64 gemeinsamen Tokens blieb der mittlere Vorsprung des passenden
 Präfixes beim langsamen Zustand auf beiden Buchabschnitten und in
 beiden Seeds sichtbar. Er fiel in allen vier Paarungen kleiner aus
 als bei 16 gemeinsamen Tokens.
 
-| Seed | Testabschnitt | Tausch minus Original bei 16 Tokens | Tausch minus Original bei 64 Tokens |
-| ---: | --- | ---: | ---: |
-| 37 | Buch 55 | +0,000737 | +0,000345 |
-| 37 | Buch 16 | +0,000684 | +0,000170 |
-| 91 | Buch 55 | +0,000720 | +0,000179 |
-| 91 | Buch 16 | +0,000974 | +0,000645 |
+| Seed | Testabschnitt | 16 Tokens | 64 Tokens | 256 Tokens | 1.024 Tokens |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 37 | Buch 55 | +0,000736810 | +0,000345051 | +0,000028446 | +0,000000067 |
+| 37 | Buch 16 | +0,000683854 | +0,000170231 | +0,000010014 | −0,000000023 |
+| 91 | Buch 55 | +0,000720419 | +0,000179097 | +0,000039160 | −0,000000045 |
+| 91 | Buch 16 | +0,000973783 | +0,000645463 | +0,000071688 | +0,000000256 |
 
-Die Differenzen sind in Nats pro Token angegeben. Die normale
-Zustandsweitergabe zeigte in allen 146 Seed-Fenster-Paaren bei 64
-gemeinsamen Tokens bis zur ausgegebenen Genauigkeit identische
-Verluste mit Original und Tausch. Die neuen Aufrufe für 256 und
-1.024 gemeinsame Tokens gehören zum selben laufenden Versuch.
+Die Werte geben Tausch minus Original in Nats pro Token an. Bei 256
+gemeinsamen Tokens blieb die mittlere Differenz in allen vier Fällen
+positiv, war jedoch kleiner als bei 64 Tokens. Bei 1.024 Tokens lagen
+die Werte um null und hatten unterschiedliche Vorzeichen. In diesem
+Versuch ist damit kein konsistenter Vorteil des passenden älteren
+Präfixes nach 1.024 gemeinsamen Tokens belegt. Bei normaler
+Zustandsweitergabe stimmten die Fensterverluste bei allen vier
+Suffixlängen bis zur ausgegebenen Genauigkeit überein. Alle vier
+Modellarchive hatten nach dem Lauf dieselben Prüfsummen wie davor.
+[Ergebnistabelle mit Fensterzählungen](benchmarks/medium-update-4224-suffix-lengths.csv)
 
 ## Folgemeilensteine
 
