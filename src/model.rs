@@ -3119,13 +3119,27 @@ impl SequenceModel<'_> {
             } else {
                 let raw = self.gather_readout(runs.iter().map(|run| run.outputs.as_slice()));
                 let features = self.normalize_readout_rows(&raw)?;
+                let readout_rows: Vec<_> = features.chunks_exact(self.width).collect();
+                let workers = if self.head.len() >= 4_000_000 {
+                    let max = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+                    NonZeroUsize::new(active.len().min(max).min(4)).unwrap()
+                } else {
+                    NonZeroUsize::MIN
+                };
+                let mut logits = Vec::with_capacity(active.len());
+                for_each_ordered(&readout_rows, workers, |row| self.readout_logits(row).map_err(|error| error.to_string()),
+                    |result| -> TokenResult<()> {
+                        logits.push(result?);
+                        Ok(())
+                    },
+                )?;
                 let mut feature_seeds = Vec::with_capacity(features.len());
-                for ((&index, run), features) in active.iter().zip(&runs)
-                    .zip(features.chunks_exact(self.width))
+                for (((&index, run), features), logits) in active.iter().zip(&runs)
+                    .zip(readout_rows).zip(logits)
                 {
                     let tokens = jobs[index].0;
                     let step = TokenStep {
-                        logits: self.readout_logits(features)?,
+                        logits,
                         features: features.to_vec(),
                         steps: run.steps,
                         spikes: 0,

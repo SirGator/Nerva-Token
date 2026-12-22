@@ -2178,3 +2178,15 @@ die CUDA-Mediane bei 3,036 s und 13,330 s. Gegenüber
 der vorherigen Messung unter laufender Hintergrundlast
 ist damit kein konsistenter CUDA-Geschwindigkeitsgewinn
 belegt.
+
+Die gepackte CUDA-Trainingsschleife verteilt die
+Host-Projektion großer Vokabularköpfe jetzt auf bis
+zu vier CPU-Arbeiter. Pro Spur bleiben Rechenreihenfolge
+und Ausgabezuordnung erhalten. Die Gradienten werden
+weiterhin in der bisherigen Reihenfolge akkumuliert.
+Bei zwei Fenstern pro Update sank der Large-Median von
+13,330 s auf 12,136 s. Die drei Large-CUDA-Messungen
+lagen zwischen 12,013 s und 12,326 s. Bei Medium lag
+der Median bei 3,056 s gegenüber 3,036 s. Die
+protokollierten Verluste blieben unverändert. Die
+Messungen liefen erneut unter Hintergrundlast.
