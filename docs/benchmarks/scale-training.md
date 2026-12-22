@@ -5407,3 +5407,20 @@ Läufe bis Update 4.096 mit identischen Trainingsfenstern,
 Tokenizer und Testdaten. Die Artefakte liegen unter
 `small-modern-transformer.0ww0nj4t`. Die Konfiguration und Ergebnisse
 für 5, 20 und 100 Millionen Parameter stehen aus.
+
+#### Validierungsauswahl für die Small-Referenz
+
+| Spitzenrate | Validierungsverlust nach 128 Updates |
+| ---: | ---: |
+| 0,0003 | 7,622283 |
+| 0,0012 | 7,551634 |
+| 0,0030 | 7,510594 |
+
+Die niedrigste gemessene Validierung erreichte 0,003, die
+Obergrenze des getesteten Rasters. Das ist eine Auswahl aus
+drei Kandidaten bei kleinem Budget und kein Beleg für ein
+globales Optimum. Der gepaarte Seed-17-Lauf mit dieser Rate
+ist gestartet. Der Supervisor startet den unabhängigen
+Seed-37-Lauf nach Abschluss desselben Budgets. Beide
+Trainingsläufe beginnen mit neu initialisierten Gewichten.
+`validation-selection.json` protokolliert die Auswahl.
