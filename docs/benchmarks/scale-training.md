@@ -2387,8 +2387,34 @@ Ein Vergleich bei 262.144 Trainingsübergängen verwendet
 und 1.024 Updates für Large mit je 256 Vorhersagen.
 Damit ist die Anzahl der vorhergesagten Tokens gleich,
 während sich Optimiererupdates, Batchgröße und
-Rechenaufwand unterscheiden. Die endgültige
-Large-Messung am gemeinsamen Tokenbudget steht aus.
+Rechenaufwand unterscheiden. Die folgende Tabelle
+vergleicht Seed 17 auf denselben beiden Testbüchern
+bei gemeinsamem Tokenbudget. Alle Verluste sind
+in Nats pro Token angegeben.
+
+| Größe | Parameter NERVA / Transformer | Buch 55 NERVA / Transformer | Buch 16 NERVA / Transformer |
+| --- | ---: | ---: | ---: |
+| Small | 994.464 / 994.384 | 6,184741 / 6,337574 | 6,238157 / 6,340547 |
+| Medium | 5.001.712 / 5.001.536 | 6,551871 / 6,680785 | 6,524676 / 6,645605 |
+| Large | 20.002.992 / 20.002.816 | 6,791845 / 6,449754 | 6,728199 / 6,446758 |
+| Bigramm | – | 6,021248 | 6,101106 |
+
+NERVA Small und Medium lagen vor ihrer jeweiligen
+Transformer-Referenz. Bei Large lag der Transformer
+auf beiden Büchern vorne. Die Bigramm-Referenz
+erreichte auf beiden Büchern den niedrigsten Verlust.
+Die Lernraten wurden je Größe gewählt. Diese
+Einzelmessung bei gleichem Tokenbudget erlaubt daher
+keine Aussage über die bei gleichem Rechenbudget
+erreichbare Qualität oder die Wirkung der
+Modellgröße allein.
+
+Der über das Validierungsbuch gewählte Large-Export
+stammt aus Update 1.024 mit einem Validierungsverlust
+von 6,803925. Modell- und Trainingsarchiv stimmen
+bytegenau mit dem archivierten Kandidaten dieses
+Updates überein. Die gepaarte Generierung mit den
+gespeicherten Referenzgewichten läuft separat.
 
 ### Vokabularprojektion auf der GPU
 
