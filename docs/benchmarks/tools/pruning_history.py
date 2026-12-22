@@ -1,4 +1,4 @@
-"""Measure shared-tail history swaps on paired full and pruned Token archives."""
+"""Measure shared-tail history swaps across topologies or readout ablations."""
 
 import argparse
 import csv
@@ -14,16 +14,24 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("models", nargs="+", metavar="LABEL=FULL,PRUNED")
     parser.add_argument("--shared-tail", type=int, default=TAIL)
+    parser.add_argument("--readout-ablation", action="store_true",
+                        help="pass LABEL=DECLARATIVE_ARCHIVE and compare its stored readout against its backbone")
     args = parser.parse_args()
     if not 1 <= args.shared_tail <= min(HISTORIES):
         parser.error("shared tail must fit inside the shortest history")
     pairs = {}
+    readouts = {"backbone": ("--archived-backbone",), "memory": ("--archived-readout",)} if args.readout_ablation else {
+        "full": (), "pruned": (),
+    }
+    run_name = "readout" if args.readout_ablation else "pruning"
     for value in args.models:
         label, equals, paths = value.partition("=")
-        full, comma, pruned = paths.partition(",")
-        if not label.isalnum() or label in pairs or not equals or not comma or not full or not pruned:
-            parser.error(f"invalid model pair {value!r}")
-        pairs[label] = {"full": Path(full), "pruned": Path(pruned)}
+        if not label.isalnum() or label in pairs or not equals:
+            parser.error(f"invalid model identity {value!r}")
+        entries = [paths, paths] if args.readout_ablation else paths.split(",")
+        if len(entries) != len(readouts) or any(not entry for entry in entries):
+            parser.error(f"invalid archive paths for {value!r}")
+        pairs[label] = dict(zip(readouts, map(Path, entries), strict=True))
     args.output.mkdir()
     with ThreadPoolExecutor(max_workers=2) as pool, (args.output / "summary.tsv").open("w") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
@@ -32,7 +40,7 @@ def main():
         reference = None
         for label, archives in pairs.items():
             jobs = {arm: pool.submit(evaluate, args.binary, args.corpus, args.output, archive,
-                                     "pruning", arm, label, readout=(), tail=args.shared_tail)
+                                     run_name, arm, label, readout=readouts[arm], tail=args.shared_tail)
                     for arm, archive in archives.items()}
             for arm, job in jobs.items():
                 keys, rows = job.result()

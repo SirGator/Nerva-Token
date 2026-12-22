@@ -1,4 +1,4 @@
-"""Compare the prefix-swapping effect within matched full and pruned windows."""
+"""Compare the prefix-swapping effect within matched history windows."""
 
 import argparse
 import csv
@@ -11,16 +11,16 @@ from associative_history_swaps import margins
 from prose_history_comparison import load_windows
 
 
-def compare(directory, label):
+def compare(directory, label, *, run_name="pruning", arms=("full", "pruned")):
     runs = {}
-    for arm in ("full", "pruned"):
-        actual, swapped = [load_windows(directory / f"pruning-{arm}-{label}-{mode}.tsv")
+    for arm in arms:
+        actual, swapped = [load_windows(directory / f"{run_name}-{arm}-{label}-{mode}.tsv")
                            for mode in ("actual", "swapped")]
         margins(actual, swapped)
         runs[arm] = {key: swapped[key] - loss for key, loss in actual.items()}
-    full, pruned = runs["full"], runs["pruned"]
+    full, pruned = (runs[arm] for arm in arms)
     if full.keys() != pruned.keys():
-        raise ValueError(f"{label}: full and pruned target windows differ")
+        raise ValueError(f"{label}: target windows differ across arms")
 
     groups = defaultdict(list)
     for (document, position, count, history), baseline in sorted(full.items()):
@@ -39,13 +39,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("model_seeds", nargs="+")
+    parser.add_argument("--readout-ablation", action="store_true")
     args = parser.parse_args()
     if any(not label.isalnum() for label in args.model_seeds) or len(set(args.model_seeds)) != len(args.model_seeds):
         parser.error("provide distinct alphanumeric model seeds")
-    rows = [row for label in args.model_seeds for row in compare(args.directory, label)]
+    run_name, arms = ("readout", ("backbone", "memory")) if args.readout_ablation else ("pruning", ("full", "pruned"))
+    control, candidate = arms
+    rows = [row for label in args.model_seeds for row in compare(args.directory, label, run_name=run_name, arms=arms)]
     writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
-    writer.writerow(("model_seed", "document", "history", "windows", "predictions", "full_margin",
-                     "pruned_margin", "margin_change", "full_positive_windows", "pruned_positive_windows"))
+    writer.writerow(("model_seed", "document", "history", "windows", "predictions", f"{control}_margin",
+                     f"{candidate}_margin", "margin_change", f"{control}_positive_windows",
+                     f"{candidate}_positive_windows"))
     writer.writerows(rows)
 
 

@@ -1254,3 +1254,16 @@ python3 docs/benchmarks/tools/associative_write_fit.py \
   --rule normalized-delta --read-before-write --updates 32 \
   --model "17=$LARGE_CHECKPOINT_17" --model "37=$LARGE_CHECKPOINT_37"
 ```
+
+Der gleiche Kontextbenchmark kann den gespeicherten
+Readout gegen den Backbone desselben Archivs prüfen.
+Beide Arme verwenden dieselben Gewichte und Zielpositionen.
+Nur der aktive Readout ändert sich.
+
+```sh
+python3 docs/benchmarks/tools/pruning_history.py \
+  target/release/examples/train_text "$CORPUS" "$HISTORY_OUTPUT" \
+  --readout-ablation "seed17=$MEMORY_17" "seed37=$MEMORY_37"
+python3 docs/benchmarks/tools/pruning_history_report.py \
+  "$HISTORY_OUTPUT" seed17 seed37 --readout-ablation
+```
