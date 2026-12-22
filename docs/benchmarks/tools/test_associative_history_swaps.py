@@ -18,6 +18,9 @@ class AssociativeHistorySwapTests(unittest.TestCase):
         for _, _, tail, windows, predictions, margin in rows:
             self.assertEqual((tail, windows, predictions), (16, 2, 20))
             self.assertAlmostEqual(margin, 0.1)
+        short_tail = margins(actual, swapped, tail=1)
+        self.assertEqual([row[2] for row in short_tail], [1] * len(rows))
+        self.assertEqual([row[3:] for row in short_tail], [row[3:] for row in rows])
         key = next(iter(swapped))
         del swapped[key]
         with self.assertRaisesRegex(ValueError, "target windows differ"):

@@ -1230,3 +1230,11 @@ Gesamtbudget um 15 Updates verschoben, kommen im Large-Lauf
 aus der Zahl der entfernten Synapsen, der Zieltokens je Update
 und der festen Tiefe.
 [Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/6a3bf1e)
+
+Eine zusätzliche Kontrollmessung verwendet
+`pruning_history.py --shared-tail 1`. Sie hält nur den
+unmittelbar vorausgehenden Token fest und erlaubt dadurch
+eine Prüfung auf kürzere Kontextabhängigkeiten. Die
+Zielpositionen und Präfixlängen bleiben dieselben wie
+bei 16 gemeinsamen Tokens. Die geteilte Länge steht
+in der automatisch erzeugten `summary.tsv`.

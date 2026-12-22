@@ -5,7 +5,7 @@ import csv
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from associative_history_swaps import evaluate
+from associative_history_swaps import HISTORIES, TAIL, evaluate
 
 
 def main():
@@ -13,7 +13,10 @@ def main():
     for name in ("binary", "corpus", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("models", nargs="+", metavar="LABEL=FULL,PRUNED")
+    parser.add_argument("--shared-tail", type=int, default=TAIL)
     args = parser.parse_args()
+    if not 1 <= args.shared_tail <= min(HISTORIES):
+        parser.error("shared tail must fit inside the shortest history")
     pairs = {}
     for value in args.models:
         label, equals, paths = value.partition("=")
@@ -29,7 +32,7 @@ def main():
         reference = None
         for label, archives in pairs.items():
             jobs = {arm: pool.submit(evaluate, args.binary, args.corpus, args.output, archive,
-                                     "pruning", arm, label, readout=())
+                                     "pruning", arm, label, readout=(), tail=args.shared_tail)
                     for arm, archive in archives.items()}
             for arm, job in jobs.items():
                 keys, rows = job.result()

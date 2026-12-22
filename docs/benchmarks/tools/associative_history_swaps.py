@@ -18,7 +18,7 @@ STRIDE = 256
 TARGETS = 16
 
 
-def margins(actual, swapped):
+def margins(actual, swapped, *, tail=TAIL):
     if actual.keys() != swapped.keys():
         raise ValueError("actual and swapped target windows differ")
     grouped = defaultdict(list)
@@ -37,22 +37,22 @@ def margins(actual, swapped):
             raise ValueError("target windows differ across histories")
         predictions = sum(count for _, count, _ in windows)
         mean_margin = math.fsum(count * difference for _, count, difference in windows) / predictions
-        rows.append((Path(document).name, history, TAIL, len(windows), predictions, mean_margin))
+        rows.append((Path(document).name, history, tail, len(windows), predictions, mean_margin))
     return rows
 
 
-def evaluate(binary, corpus, output, archive, order, rule, seed, *, readout=("--archived-readout",)):
+def evaluate(binary, corpus, output, archive, order, rule, seed, *, readout=("--archived-readout",), tail=TAIL):
     command = [str(binary.resolve()), "--score-window-boundaries", str(archive), *readout,
                str(STRIDE), str(TARGETS), "--histories=" + ",".join(map(str, HISTORIES)), "--per-boundary"]
     scores = {}
     for control in ("actual", "swapped"):
         path = output / f"{order}-{rule}-{seed}-{control}.tsv"
-        swap = [f"--swap-prefix-before-tail={TAIL}"] if control == "swapped" else []
+        swap = [f"--swap-prefix-before-tail={tail}"] if control == "swapped" else []
         with path.open("w") as stream:
             subprocess.run([*command, *swap, *[str(corpus / book) for book in TEST]],
                            stdout=stream, check=True)
         scores[control] = load_windows(path)
-    return scores["actual"].keys(), margins(scores["actual"], scores["swapped"])
+    return scores["actual"].keys(), margins(scores["actual"], scores["swapped"], tail=tail)
 
 
 def main():
