@@ -1190,6 +1190,22 @@ fn main() -> TokenResult<()> {
             }
         }
         if reference_from.is_none()
+            && reference.is_some()
+            && (update == updates.get()
+                || update.is_multiple_of(256)
+                || best_validation_every.is_some_and(|every| update.is_multiple_of(every.get()))
+                || transformer_checkpoint_every.is_some_and(|every| update.is_multiple_of(every.get())))
+        {
+            let nerva_predictions = update.saturating_sub(completed_updates) as u128 * prediction_budget as u128;
+            let transformer_predictions = update.saturating_sub(reference_updates) as u128 * prediction_budget as u128;
+            println!(
+                "paired_update_budget={update} nerva_start={completed_updates} transformer_start={reference_updates} \
+                 nerva_predictions={nerva_predictions} transformer_predictions={transformer_predictions} \
+                 nerva_milliseconds={} transformer_milliseconds={}",
+                nerva_time.as_millis(), transformer_time.as_millis(),
+            );
+        }
+        if reference_from.is_none()
             && update > completed_updates
             && update % 256 == 0
             && let Some(transformer) = &reference

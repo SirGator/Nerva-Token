@@ -4051,3 +4051,25 @@ Lauf erreichte das erste zusätzliche Update 2.817.
 Kommandozeile, Checkpoints und die registrierte
 Endpunktauswertung liegen unter
 `medium-cuda-4096-37.o4sral24`.
+
+### Vergleichbares Zeitbudget an gepaarten Checkpoints
+
+Das Trainingslog enthält jetzt `paired_update_budget`
+an den festgelegten Validierungs- und Checkpoint-
+Intervallen und am Laufende. Die Zeile nennt pro
+Modell den Startupdate des Prozesses, die seither
+verarbeiteten Zielübergänge und die kumulierte
+Zeit der Updates in Millisekunden. Validierung,
+Archivierung und Generierung sind in diesen
+Updatezeiten nicht enthalten. Bei einer
+Fortsetzung beginnt das Zeitkonto am veröffentlichten
+Ausgangscheckpoint. So lassen sich die Segmente
+zusammenführen, ohne frühere Updates erneut zu zählen.
+
+Ein kleiner gepaarter CLI-Lauf prüfte Start und
+Wiederaufnahme mit je 48 Zielen pro Update.
+Update 1 meldete den Startwert 0 und je 48 Ziele.
+Der aus beiden Archiven wiederaufgenommene Lauf
+meldete bei Update 2 den Startwert 1 und ebenfalls
+je 48 neue Ziele. Alle 17 Tests des Trainingsbeispiels
+bestanden.
