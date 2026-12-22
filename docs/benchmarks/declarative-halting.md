@@ -1395,3 +1395,16 @@ Auswertungsprozesse liefen parallel.
 "$TRAIN_TEXT" --score-window-boundaries "$MEMORY_17" --archived-readout \
   256 16 --histories=64 --per-boundary "$CORPUS/pg55.txt"
 ```
+
+Bei Blockgröße 64 und Seed 37 fiel die Präfixmarge
+bei 1.024 Tokens auf beiden Büchern negativ aus.
+Sie betrug −0,002757 Nats pro Token auf PG16 und
+−0,003029 auf PG55. Dagegen waren die Margen mit
+Blockgröße 16 bei diesem Seed positiv. Der absolute
+Verlust mit echtem Präfix sank auch mit Blockgröße 64
+auf PG16 um 0,019267 und stieg auf PG55 um 0,045702
+gegenüber dem Sprachkopf ohne Speicher. Der Wechsel
+des Vorzeichens bei lernbarer Retention zeigt, dass
+die kleinere Matrix den Vorteil des tatsächlichen
+Präfixes über Seeds hinweg nicht reproduziert.
+[Messwerte](large-associative-history-block64-seed37.tsv)
