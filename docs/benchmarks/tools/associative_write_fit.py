@@ -44,6 +44,8 @@ def main():
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("--read-before-write", action="store_true")
     parser.add_argument("--fixed-retention", type=float)
+    parser.add_argument("--prefix-ablation", choices=("warm", "cold"), default="warm",
+                        help="include or discard the prefix of otherwise identical sampled windows")
     parser.add_argument("--prefix-tokens", type=int)
     parser.add_argument("--sample-prefix-tokens", type=int)
     parser.add_argument("--rule", choices=RULES)
@@ -105,7 +107,7 @@ def main():
                            str(checkpoint),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
                            str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, *fit_flags, *key_flags,
-                           "--prefix-ablation=warm", *prefix_flags, "--train-context=48", "--eval-context=96",
+                           f"--prefix-ablation={args.prefix_ablation}", *prefix_flags, "--train-context=48", "--eval-context=96",
                            "--predictions-per-update=96", *[str(args.corpus / name) for name in TRAIN],
                            "--", *[str(args.corpus / name) for name in TEST]]
                 output.with_suffix(".command.json").write_text(json.dumps(command, indent=2) + "\n")

@@ -1535,3 +1535,29 @@ Topologie. Der Vergleich umfasst einen Modellseed
 und je zwölf Zielpositionen pro Buch und Kontextlänge.
 [Readout-Training](large-pruning-memory-fit.csv) ·
 [Wechselwirkungen](large-pruning-memory-interaction.tsv)
+
+### Training mit längerer unbewerteter Vorgeschichte
+
+Die Medium-Probe verwendet 256 Präfixtokens vor jedem
+48-Token-Zielfenster. Beide Arme ziehen dieselben
+304-Token-Fenster. Der warme Arm verarbeitet die
+Vorgeschichte, der kalte Arm startet unmittelbar am
+bewerteten Suffix. In beiden Fällen zählen nur die
+letzten 48 Übergänge zum Loss. Die Probe hält
+Backbone, Schreibregel, Blockgröße 64 und Retention
+0,995 konstant. Die automatische Auswertung prüft
+danach die Präfixmargen mit aktivem und deaktiviertem
+Speicher für beide Seeds.
+
+```sh
+python3 docs/benchmarks/tools/associative_write_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  --prefix-ablation warm --prefix-tokens 256 --sample-prefix-tokens 256 \
+  --rule normalized-delta --read-before-write --updates 32 \
+  --key-block 64 --fixed-retention 0.995 \
+  --model "37=$MEDIUM_CHECKPOINT_37" --model "91=$MEDIUM_CHECKPOINT_91" \
+  --history-output "$HISTORY_OUTPUT"
+```
+
+Der Kontrolllauf verwendet dieselben Argumente mit
+`--prefix-ablation cold` und eigenen Ausgabepfaden.
