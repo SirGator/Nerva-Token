@@ -1446,3 +1446,22 @@ python3 docs/benchmarks/tools/associative_write_fit.py \
   --model "0=$STRUCTURE_OUTPUT/seed37-control0-training.nt" \
   --model "16=$STRUCTURE_OUTPUT/seed37-prune16-training.nt"
 ```
+
+Der Interaktionsreport vergleicht den Speichereffekt
+im Vollgraphen mit dem Speichereffekt im Pruning-Graphen.
+Für beide Topologien wird derselbe Readout-Export
+jeweils mit aktivem und deaktiviertem Speicher
+ausgewertet. Der Report prüft identische Zielpositionen
+in allen vier Armen. Er gibt die Differenz der
+Präfixmargen und die Differenz der absoluten Verluste
+mit tatsächlichem Präfix jeweils als Wechselwirkung aus.
+
+```sh
+python3 docs/benchmarks/tools/pruning_history.py \
+  target/release/examples/train_text "$CORPUS" "$HISTORY_OUTPUT" \
+  --readout-ablation \
+  "full=$READOUT_OUTPUT/0-normalized-delta.nt" \
+  "pruned=$READOUT_OUTPUT/16-normalized-delta.nt"
+python3 docs/benchmarks/tools/pruning_history_report.py \
+  "$HISTORY_OUTPUT" full pruned --readout-ablation --topology-interaction
+```
