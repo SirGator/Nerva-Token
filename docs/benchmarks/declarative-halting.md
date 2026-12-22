@@ -880,3 +880,20 @@ python3 docs/benchmarks/tools/relay_growth_fit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
   "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
 ```
+
+| Seed | Ohne Relais | Geburt nach Update 1 | Geburt nach Update 16 |
+| ---: | ---: | ---: | ---: |
+| 37 | 5,507426 | 5,507426 | 5,507455 |
+| 91 | 5,454538 | 5,454546 | 5,454526 |
+
+Der Testverlust mittelt zwei Bücher mit je 256 Zieltokens.
+Die Relaisarme aggregieren pro Buch 29.615.104 Kantenbeiträge.
+Das sind 1.024 Beiträge zusätzlich zur unvergrößerten Kontrolle.
+Der größte absolute Unterschied zur unvergrößerten Kontrolle
+beträgt weniger als 0,00003 Nats pro Token. Die Richtung des
+Effekts hängt vom Seed und Zeitpunkt ab. Der Kurzlauf liefert
+keinen messbaren Qualitätsvorteil für ein einzelnes Relais.
+Die unvergrößerte Kontrolle stammt aus dem früheren 32-Update-Lauf
+mit denselben Checkpoints und Trainingsfenstern. Sie hat zwei
+Synapsen weniger als die Relaisarme.
+[Messwerte](medium-relay-growth.tsv)
