@@ -34,7 +34,12 @@ def run(binary, corpus, output, label, checkpoint, at, updates, prune):
     if (event not in records
             or f"updates={updates} targets={targets} minimum_depth_targets=0 max_steps=2" not in records):
         raise ValueError(f"{label}: unexpected structural change or training budget")
-    return score(binary, model, corpus, ("archive",), (VALIDATION, *TEST), stem.with_suffix(".tsv"))
+    work = next((line for line in records if line.startswith("training_edge_slots=")), None)
+    if work is None:
+        raise ValueError(f"{label}: missing training cost record")
+    costs = dict(field.split("=", 1) for field in work.split())
+    rows = score(binary, model, corpus, ("archive",), (VALIDATION, *TEST), stem.with_suffix(".tsv"))
+    return [row | costs for row in rows]
 
 
 def main():
@@ -60,7 +65,8 @@ def main():
     with ThreadPoolExecutor(max_workers=2) as pool, (args.output / "summary.tsv").open("w") as stream:
         update_field = "growth_update" if args.prune is None else "prune_update"
         fields = ("model", update_field, "updates", "train_targets", "split", "document",
-                  "targets", "steps", "aggregated_edges", "loss", "seconds")
+                  "targets", "steps", "aggregated_edges", "loss", "seconds",
+                  "training_edge_slots", "training_seconds")
         writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         jobs = {(label, at): pool.submit(run, args.binary.resolve(), args.corpus, args.output, label,

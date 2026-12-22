@@ -412,6 +412,8 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let mut targets = 0;
     let mut minimum_depth_targets = 0;
     let mut stage = None;
+    let mut training_edge_slots = 0_u128;
+    let training_start = Instant::now();
     for update in 0..updates {
         if !incoming.is_empty() {
             let next = routing_stage(update, updates, incoming.len());
@@ -429,6 +431,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
             let position = (random.next_u64() % windows as u64) as usize;
             training_window(&tokens, CONTEXT, position).expect("sampled window exists").to_vec()
         }).collect::<Vec<_>>();
+        let edges_before = model.execution().edges().len();
         let report = if structure_at == Some(update + 1) {
             let (report, plan) = model.train_batch_through_sequence_with_structure_plan(&batch, growth, pruning)?;
             if let Some(count) = removals {
@@ -454,10 +457,16 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         if report.tokens != BATCH * CONTEXT || !report.loss.is_finite() {
             return Err("depth fit produced invalid target counts or loss".into());
         }
+        if structure_at.is_some() {
+            training_edge_slots += edges_before as u128 * report.tokens as u128 * u128::from(max_steps);
+        }
         targets += report.tokens;
         if policy.min_steps < max_steps {
             minimum_depth_targets += report.tokens;
         }
+    }
+    if structure_at.is_some() {
+        println!("training_edge_slots={training_edge_slots} training_seconds={:.6}", training_start.elapsed().as_secs_f64());
     }
     model.use_halting(HaltingConfig::fixed(max_steps))?;
     export_model(&model, &tokenizer, output)?;

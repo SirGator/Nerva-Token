@@ -947,3 +947,11 @@ und 0,416 Sekunden. Pro Buch und Modell liegt ein Zeitlauf
 vor. Wiederholte Zeitmessungen und eine unabhängige
 Datenquelle stehen aus.
 [Messwerte](medium-gradient-pruning-25pct.tsv)
+
+Neue Strukturläufe protokollieren zusätzlich die Zeit für
+die Update-Schleife und die Summe aus Kantenzahl vor dem
+Update mal Zieltokens mal fester Schrittzahl. Diese
+Kantensumme bildet die unterschiedliche Graphgröße pro
+Trainingsphase ab. Sie ist eine Obergrenze für mögliche
+Kantenbeiträge im Vorwärtspfad und enthält keine Kosten
+für Backpropagation, Routing-Auswahl oder Optimizer.
