@@ -2412,3 +2412,30 @@ GPU-Projektion langsamer aus als der parallele
 Host-Pfad. Deshalb verwendet dieser Fall
 weiterhin die Host-Projektion. Die Messreihen
 liefen nacheinander unter Hintergrundlast.
+
+### Kontraktionsschranke für Medium und Large
+
+Die Small-Messung mit `continuous_bounds` wurde auf
+zwei Medium-Exporte und einen Large-Export angewandt.
+Alle geprüften Zustandsübergänge verwenden zwei
+feste interne Schritte pro Token. Die Tabelle
+enthält aufgerundete Obergrenzen in reeller
+Arithmetik bei identischer Eingabefolge und
+identischem Rauschen.
+
+| Export | Verstärkung pro Schritt | Verbleibende Zustandsdifferenz nach 16 gemeinsamen Tokens |
+| --- | ---: | ---: |
+| Small, Seed 17, Update 13.312 | 0,886811 | 2,15 % |
+| Medium, Seed 91, Update 512 | 0,895457 | 2,93 % |
+| Medium, Seed 91, Update 1.024 | 0,875379 | 1,42 % |
+| Large, Seed 17, Update 896 | 0,883883 | 1,93 % |
+
+Auch die größeren geprüften Modelle verlieren
+unter diesen Annahmen den Einfluss eines früheren
+Zustands geometrisch. Der größte Export hat keine
+größere theoretische Obergrenze als der geprüfte
+Small-Export. Die Zwischenstände haben
+unterschiedliche Trainingsbudgets. Die Tabelle
+belegt weder eine Gesetzmäßigkeit über
+Modellgrößen noch die tatsächlich nutzbare
+Kontextlänge.
