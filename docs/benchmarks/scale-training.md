@@ -3387,3 +3387,37 @@ beiden Modelle verwendete eine Fünfwortfolge über
 mehrere Fortsetzungen hinweg.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1280-seed17-paired-sampling.tsv)
+
+## Wiederholungskosten im gepaarten Medium-Vergleich
+
+Die gespeicherten Medium- und Transformer-Archive von
+Trainingsseed 91 bei Update 2.048 wurden mit und ohne
+Wiederholungskosten auf denselben 24 unbekannten Prompts
+ausgewertet. Verwendet wurden die Sampling-Seeds 73,
+149 und 243, Temperatur 0,8 und Top-p 1.
+`--compare-repetition-penalty=1.2` verwendet denselben
+Faktor und dieselben letzten 24 Tokens in beiden Modellen.
+Das Audit hält Faktor und Fenster fest und weist eine
+Vermischung verschiedener Sampling-Einstellungen ab.
+
+| Modell und Dekodierung | Exakte Erstwörter | Zeichen-Vierergruppen mit Wiederholungen | Wörter aus dem Trainingslexikon / vollständige Wörter |
+| --- | ---: | ---: | ---: |
+| NERVA ohne Zusatzkosten | 0 / 72 | 80 / 4.392 | 671 / 759 |
+| NERVA mit Faktor 1,2 | 1 / 72 | 65 / 4.392 | 671 / 759 |
+| Transformer ohne Zusatzkosten | 3 / 72 | 72 / 4.392 | 682 / 776 |
+| Transformer mit Faktor 1,2 | 1 / 72 | 54 / 4.392 | 693 / 771 |
+
+Die Wiederholungszahlen sanken in beiden Modellen.
+Im verblindeten Vergleich von acht NERVA-Paaren mit
+Sampling-Seed 73 hatte jede Dekodierung einmal höhere
+Verständlichkeit. Sechs Paare waren gleichauf. Der
+Zusammenhang war bei allen acht Paaren gleich bewertet.
+Keine Fortsetzung erhielt in einem Merkmal die
+Höchstwertung. Diese modellgestützte Stichprobe zeigt
+keinen Qualitätsgewinn durch die Dekodierungsänderung.
+Die unveränderte Dekodierung reproduzierte für Seed 73
+alle früheren Promptzeilen exakt.
+
+[Ohne Zusatzkosten](text-pilot-gutenberg-expanded-medium-update-2048-decoding-plain.tsv)
+[Mit Faktor 1,2](text-pilot-gutenberg-expanded-medium-update-2048-decoding-penalty-12.tsv)
+[Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-2048-decoding-review-blinded.tsv)

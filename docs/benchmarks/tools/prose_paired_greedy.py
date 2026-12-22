@@ -3,6 +3,7 @@
 import argparse
 import ast
 import json
+import math
 import re
 from collections import Counter
 from pathlib import Path
@@ -22,10 +23,12 @@ FIELDS = (
 ).split()
 
 SAMPLING = re.compile(
-    r"^comparison_sample_seed=(\d+) temperature=([0-9.]+) top_p=([0-9.]+)$",
+    r"^comparison_sample_seed=(\d+) temperature=(\S+) top_p=(\S+)"
+    r"(?: repetition_penalty=(\S+) repetition_window=(\d+))?$",
     re.MULTILINE,
 )
-SAMPLED_FIELDS = ("sample_seed", "temperature", "top_p", *FIELDS)
+SAMPLE_SETTINGS = ("sample_seed", "temperature", "top_p", "repetition_penalty", "repetition_window")
+SAMPLED_FIELDS = (*SAMPLE_SETTINGS, *FIELDS)
 
 
 def paired_rows(log, prompts, lexicon):
@@ -56,16 +59,20 @@ def sampled_rows(logs, prompts, lexicon):
     for log in logs:
         metadata = SAMPLING.findall(log)
         check(len(metadata) == 1, "sample log needs exactly one seed and settings line")
-        raw_seed, temperature, top_p = metadata[0]
+        raw_seed, temperature, top_p, penalty, window = metadata[0]
+        penalty, window = penalty or "1", window or "0"
         seed = int(raw_seed)
         check(seed not in seeds, f"duplicate comparison sample seed {seed}")
         seeds.add(seed)
-        current = float(temperature), float(top_p)
-        check(current[0] > 0 and 0 < current[1] <= 1, "invalid comparison sampling settings")
+        current = float(temperature), float(top_p), float(penalty), int(window)
+        check(all(map(math.isfinite, current[:3])) and
+              current[0] > 0 and 0 < current[1] <= 1 and current[2] >= 1,
+              "invalid comparison sampling settings")
         if settings is None:
             settings = current
         check(current == settings, "comparison sample settings differ across seeds")
-        combined.extend((seed, temperature, top_p, *row) for row in paired_rows(log, prompts, lexicon))
+        combined.extend((seed, temperature, top_p, penalty, window, *row)
+                        for row in paired_rows(log, prompts, lexicon))
     return combined
 
 
@@ -114,9 +121,10 @@ def main():
     if args.sample_log or SAMPLING.search(primary):
         rows = sampled_rows([primary, *(path.read_text() for path in args.sample_log)], prompts, lexicon)
         write_table(args.output, SAMPLED_FIELDS, rows)
-        print_totals([row[3:] for row in rows])
+        prefix = len(SAMPLE_SETTINGS)
+        print_totals([row[prefix:] for row in rows])
         for seed in sorted({row[0] for row in rows}):
-            print_phrase_support([row[3:] for row in rows if row[0] == seed], seed)
+            print_phrase_support([row[prefix:] for row in rows if row[0] == seed], seed)
     else:
         rows = paired_rows(primary, prompts, lexicon)
         write_table(args.output, FIELDS, rows)

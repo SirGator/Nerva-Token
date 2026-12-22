@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from prose_paired_greedy import paired_rows, phrase_support, sampled_rows
+from prose_paired_greedy import SAMPLE_SETTINGS, paired_rows, phrase_support, sampled_rows
 
 
 class PairedGreedyReport(unittest.TestCase):
@@ -42,10 +42,15 @@ class PairedGreedyReport(unittest.TestCase):
             return f"comparison_sample_seed={seed} temperature={temperature} top_p=1\n{self.record}"
 
         rows = sampled_rows([log(73), log(149)], self.prompts, set())
-        self.assertEqual([(row[0], row[3]) for row in rows],
+        self.assertEqual([(row[0], row[len(SAMPLE_SETTINGS)]) for row in rows],
                          [(73, "nerva"), (73, "transformer"),
                           (149, "nerva"), (149, "transformer")])
         with self.assertRaisesRegex(ValueError, "duplicate comparison sample seed"):
             sampled_rows([log(73), log(73)], self.prompts, set())
         with self.assertRaisesRegex(ValueError, "settings differ"):
             sampled_rows([log(73), log(149, "0.9")], self.prompts, set())
+        penalized = log(149).replace("top_p=1", "top_p=1 repetition_penalty=1.2 repetition_window=24")
+        with self.assertRaisesRegex(ValueError, "settings differ"):
+            sampled_rows([log(73), penalized], self.prompts, set())
+        penalized_rows = sampled_rows([penalized], self.prompts, set())
+        self.assertEqual(penalized_rows[0][3:5], ("1.2", "24"))

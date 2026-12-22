@@ -33,21 +33,17 @@ fn print_comparison(
     prompts: Vec<(&str, Vec<usize>)>,
     tokenizer: &Tokenizer,
     context: usize,
-    sample_seed: Option<u64>,
+    sampling: Option<(u64, SamplingOptions)>,
     readout: &DeclarativeReadout,
 ) -> TokenResult<()> {
-    let options = SamplingOptions {
-        temperature: 0.8,
-        ..SamplingOptions::default()
-    };
-    if let Some(seed) = sample_seed {
+    if let Some((seed, options)) = sampling {
         println!(
-            "comparison_sample_seed={seed} temperature={} top_p={}",
-            options.temperature, options.top_p
+            "comparison_sample_seed={seed} temperature={} top_p={} repetition_penalty={} repetition_window={}",
+            options.temperature, options.top_p, options.repetition_penalty, options.repetition_window,
         );
     }
     for (index, (prompt, tokens)) in prompts.iter().enumerate() {
-        let (nerva, baseline) = if let Some(seed) = sample_seed {
+        let (nerva, baseline) = if let Some((seed, options)) = sampling {
             let seed = seed.wrapping_add(index as u64);
             (
                 model.sample_declarative(
@@ -621,7 +617,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -634,6 +630,7 @@ fn main() -> TokenResult<()> {
     let mut generation_only = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
+    let mut comparison_repetition_penalty: Option<f32> = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
     let mut tokenizer_from = None;
@@ -680,6 +677,8 @@ fn main() -> TokenResult<()> {
             };
         } else if let Some(value) = option.strip_prefix("--compare-sample-seed=") {
             comparison_sample_seed = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--compare-repetition-penalty=") {
+            comparison_repetition_penalty = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
             training_paths.push(path);
         } else if let Some(value) = option.strip_prefix("--bpe-merges=") {
@@ -748,6 +747,17 @@ fn main() -> TokenResult<()> {
     if comparison_sample_seed.is_some() && compare_prompts.is_none() {
         return Err("--compare-sample-seed requires --compare-prompts".into());
     }
+    if let Some(penalty) = comparison_repetition_penalty
+        && (comparison_sample_seed.is_none() || !penalty.is_finite() || penalty < 1.0)
+    {
+        return Err("--compare-repetition-penalty requires a sampling seed and a finite value at least one".into());
+    }
+    let comparison_sampling = comparison_sample_seed.map(|seed| (seed, SamplingOptions {
+        temperature: 0.8,
+        repetition_penalty: comparison_repetition_penalty.unwrap_or(1.0),
+        repetition_window: if comparison_repetition_penalty.is_some() { 24 } else { 0 },
+        ..SamplingOptions::default()
+    }));
     if compare_prompts.is_some() && !compare {
         return Err("--compare-prompts requires a Transformer run".into());
     }
@@ -1082,7 +1092,7 @@ fn main() -> TokenResult<()> {
             }
             return print_comparison(
                 &mut model, transformer, generation_prompts.ok_or("missing comparison prompts")?,
-                &tokenizer, eval_context.get(), comparison_sample_seed, &inference_readout,
+                &tokenizer, eval_context.get(), comparison_sampling, &inference_readout,
             );
         }
         println!(
@@ -1246,7 +1256,7 @@ fn main() -> TokenResult<()> {
     }
     if let Some((prompts, transformer)) = generation_prompts.zip(reference.as_ref()) {
         print_comparison(&mut model, transformer, prompts, &tokenizer,
-                         eval_context.get(), comparison_sample_seed, &inference_readout)?;
+                         eval_context.get(), comparison_sampling, &inference_readout)?;
     }
     if reference_from.is_some() {
         return Ok(());
