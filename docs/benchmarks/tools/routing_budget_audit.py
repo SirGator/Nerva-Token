@@ -51,11 +51,34 @@ def score(binary, model, corpus, budgets, documents, output):
     return rows
 
 
+def compare_builds(baseline, candidate, corpus, output, models):
+    budgets = ("archive", "1", "4")
+    with (output / "paired.tsv").open("w") as stream:
+        fields = ("model", "round", "build", "document", "budget", "targets", "loss",
+                  "seconds", "steps", "aggregated_edges")
+        writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        builds = {"baseline": baseline, "candidate": candidate}
+        for label, model in models.items():
+            for repeat in range(1, 6):
+                order = builds if repeat % 2 else reversed(builds)
+                rows = {build: score(builds[build], model, corpus, budgets, (VALIDATION,),
+                                     output / f"{label}-{repeat}-{build}.tsv") for build in order}
+                for before, after in zip(rows["baseline"], rows["candidate"], strict=True):
+                    if any(before[field] != after[field] for field in (
+                            "document", "budget", "targets", "loss", "steps", "aggregated_edges")):
+                        raise ValueError(f"{label} round {repeat}: optimized routing changes measured behavior")
+                for build, values in rows.items():
+                    writer.writerows(row | {"model": label, "round": repeat, "build": build} for row in values)
+                stream.flush()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("binary", "corpus", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("models", nargs="+", metavar="LABEL=MODEL")
+    parser.add_argument("--paired-baseline", type=Path)
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     models = {}
@@ -65,6 +88,9 @@ def main():
             parser.error(f"invalid model identity {value!r}")
         models[label] = Path(path)
     args.output.mkdir()
+    if args.paired_baseline:
+        compare_builds(args.paired_baseline.resolve(), args.binary, args.corpus, args.output, models)
+        return
     with (args.output / "summary.tsv").open("w") as stream:
         fields = ("model", "split", "document", "budget", "targets", "loss",
                   "seconds", "steps", "aggregated_edges")

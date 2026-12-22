@@ -615,3 +615,36 @@ python3 docs/benchmarks/tools/routing_budget_audit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
   "seed37=$MODEL_37" "seed91=$MODEL_91"
 ```
+
+### Direkte Auswahl bei Budget eins
+
+Für Budget eins bestimmt das Framework die beste positive
+Kante in einem Durchlauf über die eingehenden Kanten eines
+Zielneurons. Bei Gleichstand gewinnt weiterhin die niedrigere
+Synapsenidentität. Die Variante benötigt keine Kandidatenliste
+und keinen Partitionsschritt.
+[Framework-Implementierung](https://github.com/SirGator/NERVA/commit/2036976)
+
+Fünf A/B-Paare pro Medium-Archiv bewerten dieselben 256
+Zieltokens auf PG514. Die Reihenfolge beider Binaries
+wechselt pro Paar. Bei identischem Budget stimmten
+aggregierte Kanten, interne Schritte und gemeldeter Verlust
+in allen 30 Paaren überein.
+
+| Seed | Archiv, neuer Build | Budget 1, Basis / direkt | Budget 4, Basis / direkt |
+| ---: | ---: | ---: | ---: |
+| 37 | 0,412 s | 0,595 / 0,442 s | 0,604 / 0,614 s |
+| 91 | 0,413 s | 0,593 / 0,442 s | 0,612 / 0,612 s |
+
+Bei Budget eins sank die gepaarte CPU-Zeit im Median um
+25,7 % und 25,4 %. Die reguläre Archivausführung blieb
+schneller und erreichte den niedrigeren Validierungsverlust.
+Die Messung betrifft die Auswahlroutine im CPU-Pfad und
+enthält keine Qualitätsänderung oder CUDA-Messung.
+[Messwerte](medium-routing-top1.tsv)
+
+```sh
+python3 docs/benchmarks/tools/routing_budget_audit.py \
+  "$CANDIDATE" "$CORPUS" "$NEW_OUTPUT" \
+  "seed37=$MODEL_37" "seed91=$MODEL_91" --paired-baseline "$BASELINE"
+```
