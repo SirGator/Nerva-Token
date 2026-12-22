@@ -6139,3 +6139,35 @@ während des weiteren Trainings geprüft werden.
 python3 docs/benchmarks/tools/paired_snapshot_generation.py \
   "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" --update 512 --sample-seed 149
 ```
+
+Die drei wiederholten Zwei-Update-Paare lieferten
+identische Verluste je Update und bytegleiche Endarchive.
+Im Median dauerte das Updatepaar mit 12er-Segmenten
+32,110 s und mit 24er-Segmenten 32,491 s. Der maximale
+Host-RAM-Verbrauch des gesamten Prozesses lag in beiden
+Fällen bei rund 5,91 GiB. Damit bestätigte sich der
+Zeitvorteil der 24er-Segmente aus dem ersten Paar in
+diesen Wiederholungen nicht. Die Gesamtprozessmessung
+isoliert den Speicheranteil des Tapes nicht.
+[Messbericht](xl-replay-segment-rss-pairs.json)
+
+#### Freie Generierung bei 262.144 Trainingszieltokens
+
+Die beiden rund 100-Mio.-Modelle von Seed 37 wurden
+bei Update 512 mit denselben 24 Prompts verglichen.
+Der Sampling-Seed war 149, die Temperatur 0,8 und
+Top-p 1. Je Modell wurden die ersten 64 generierten
+Zeichen pro Fortsetzung ausgewertet. NERVA hatte
+42 wiederholte Zeichen-4-Gramme von 1.464, der
+Transformer 32 von 1.464.
+
+Eine verblindete Stichprobe aus sechs Paaren ergab
+je zwei relative Lesbarkeitsvorteile für beide Modelle
+und zwei Gleichstände. Beide Varianten erhielten
+in allen Fällen null Punkte für einen erkennbaren
+inhaltlichen Zusammenhang über mehrere Teilsätze.
+Die Sichtung stammt von einem einzelnen KI-Bewerter.
+Sie belegt für diesen Zwischenstand keine belastbare
+Rangfolge der Sprachqualität.
+[Fortsetzungen](xl-seed37-update512-generation.tsv) ·
+[Verblindete Bewertungen](xl-seed37-update512-blind-pilot.tsv)
