@@ -782,3 +782,33 @@ entstehen, bleibt offen.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study varied-retention --binary target/release/examples/memory_copy
 ```
+
+### Abfragemarker nach wechselnden Zwischeninhalten
+
+Die beim Training verwendete Abfrage enthält einen Marker direkt vor
+dem Schlüssel. Diese Auswertung fügt denselben Marker unmittelbar vor
+dem erneuten Abruf nach dem Umschreiben ein. Die trainierten Modelle,
+Zwischeninhalte und übrigen Abfragen folgen dem vorigen Protokoll.
+
+| Abstand nach Umschreiben | Neuer Wert korrekt ohne / mit Marker | Ganze Sitzung korrekt ohne / mit Marker |
+| --- | ---: | ---: |
+| 0 | 430 / 414 | 307 / 299 |
+| 64 | 359 / 406 | 264 / 295 |
+| 256 | 359 / 405 | 260 / 292 |
+| 1.024 | 351 / 403 | 255 / 292 |
+
+Jeder Eintrag zählt aus 432 Fällen mit 1.024 Fülltokens vor dem
+ersten Abruf beim explizit schlüsseladressierten Modell. Nach 1.024
+wechselnden Zwischentokens begann die Ausgabe mit Marker in 16
+Fällen mit dem alten Wert und ohne Marker in 30. Bei sofortigem
+Abruf sank die Trefferzahl durch den Marker. Die Kontrolle mit
+unverändertem Wert erreichte weiterhin 308 vollständige Sitzungen
+pro Abstand. Der Effekt zeigt, dass das Abfrageformat einen Teil
+der beobachteten Fehler beeinflusst. Die Auswertung erfasst die
+Ausgabe und identifiziert den Speicherzustand selbst nicht.
+[480 geprüfte Messzeilen](benchmarks/keyed-marked-retention.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study marked-retention --binary target/release/examples/memory_copy
+```

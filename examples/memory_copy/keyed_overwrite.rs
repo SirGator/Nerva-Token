@@ -222,7 +222,18 @@ impl Score {
 pub(super) enum Study {
     Standard,
     QueryOrders,
-    SessionUpdate { rewrite_gaps: &'static [usize], varied_filler: bool },
+    SessionUpdate {
+        rewrite_gaps: &'static [usize],
+        varied_filler: bool,
+        query_marker: bool,
+    },
+}
+
+struct RewriteProbe {
+    gap: usize,
+    replace: bool,
+    filler_seed: Option<u64>,
+    query_marker: bool,
 }
 
 #[derive(Default)]
@@ -241,13 +252,11 @@ impl UpdateScore {
         readout: &Readout,
         case: Case,
         gap: usize,
-        replace: bool,
-        rewrite_gap: usize,
-        filler_seed: Option<u64>,
+        probe: &RewriteProbe,
     ) -> TokenResult<()> {
         let key = case.replaced;
         let old = case.value(key);
-        let new = if replace { (old + 1) % VALUES } else { old };
+        let new = if probe.replace { (old + 1) % VALUES } else { old };
         let mut session = readout.session(model)?;
         let mut answer = |prompt: &[usize]| -> TokenResult<Vec<usize>> {
             let mut output = session.greedy_until(prompt, MAX_GENERATED, STOP)?;
@@ -255,13 +264,16 @@ impl UpdateScore {
         };
         let before = answer(&case.prompt(key, gap, 0))? == [old, STOP];
         let mut rewrite = vec![ENTRY + key * VALUES + new];
-        if let Some(seed) = filler_seed {
+        if let Some(seed) = probe.filler_seed {
             let mut rng = SplitMix64::new(seed);
             // Value tokens and FILL are neutral to both address roles and the write mask.
             let alphabet = [0, 1, 2, 3, FILL];
-            rewrite.extend((0..rewrite_gap).map(|_| alphabet[(rng.next_u64() % alphabet.len() as u64) as usize]));
+            rewrite.extend((0..probe.gap).map(|_| alphabet[(rng.next_u64() % alphabet.len() as u64) as usize]));
         } else {
-            rewrite.extend(std::iter::repeat_n(FILL, rewrite_gap));
+            rewrite.extend(std::iter::repeat_n(FILL, probe.gap));
+        }
+        if probe.query_marker {
+            rewrite.push(MARKER);
         }
         rewrite.push(QUERY + key);
         let output = answer(&rewrite)?;
@@ -274,7 +286,7 @@ impl UpdateScore {
         }
         self.before_exact += usize::from(before);
         self.after_exact += usize::from(after);
-        self.stale += usize::from(replace && output.first() == Some(&old));
+        self.stale += usize::from(probe.replace && output.first() == Some(&old));
         self.all_exact += usize::from(before && after && preserved);
         Ok(())
     }
@@ -309,7 +321,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
     };
     if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -421,7 +433,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if let Study::SessionUpdate { rewrite_gaps, varied_filler } = study {
+                    if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker } = study {
                         let filler = if varied_filler { "varied" } else { "repeat" };
                         for &rewrite_gap in rewrite_gaps {
                             for (label, replace) in [("same", false), ("changed", true)] {
@@ -432,13 +444,16 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                                         &readout,
                                         case,
                                         gap,
-                                        replace,
-                                        rewrite_gap,
-                                        varied_filler.then_some(93_071 + index as u64),
+                                        &RewriteProbe {
+                                            gap: rewrite_gap,
+                                            replace,
+                                            filler_seed: varied_filler.then_some(93_071 + index as u64),
+                                            query_marker,
+                                        },
                                     )?;
                                 }
                                 println!(
-                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{label},{},{},{},{},{},{}",
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{label},{},{},{},{},{},{}",
                                     rows.len(),
                                     score.before_exact,
                                     score.after_exact,

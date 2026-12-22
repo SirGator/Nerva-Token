@@ -52,6 +52,8 @@ class QueryOrderAuditTests(unittest.TestCase):
             self.assertEqual(curve["keyed", "changed delay=1024"], [10, 10, 10])
             with self.assertRaisesRegex(ValueError, "unexpected filler"):
                 audit_session_update(results, rewrite_gaps=delays, filler="varied")
+            with self.assertRaisesRegex(ValueError, "unexpected query marker"):
+                audit_session_update(results, rewrite_gaps=delays, query_marker=True)
             results.write_text("".join(combined[:-1]))
             with self.assertRaisesRegex(ValueError, "missing 1 result"):
                 audit_session_update(results, rewrite_gaps=delays)
