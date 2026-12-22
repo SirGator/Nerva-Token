@@ -6192,3 +6192,25 @@ python3 docs/benchmarks/tools/paired_context_report.py "$NEW_OUTPUT/context.log"
 
 Der gespeicherte Trainingsbefehl muss für diese Option
 auf einen Build mit `--paired-boundary-swaps` zeigen.
+
+Bei Seed 37 und Update 512 änderte der Präfixtausch
+den NERVA-Verlust in keiner der 30 gepaarten
+Zielpositionen pro Länge bei der ausgegebenen
+Präzision. Beim Transformer war der tatsächliche
+Präfix auf beiden Büchern günstiger. Bei 240 Tokens
+betrug der Vorteil 0,040841 Nats pro Token auf PG16
+und 0,028769 auf PG55. Pro Buch und Modell wurden
+240 Zielübergänge in 15 Fenstern geprüft.
+Die Werte betreffen einen Zwischenstand und zwei Bücher.
+[Messwerte](xl-paired-context-seed37-update512.tsv)
+
+Für die weiteren Kontextvergleiche berechnet der
+einschichtige Referenztransformer die Abfragen und
+Ausgabelogits nur an den bewerteten Positionen.
+Alle Schlüssel und Werte des kausalen Präfixes bleiben
+verfügbar. CPU-Tests prüfen die exakte Übereinstimmung
+mit der vollständigen Sequenzauswertung. Der
+CUDA-Test prüft den Verlust bis auf 0,00001 Nats
+pro Token. Der Snapshot-Runner akzeptiert für neue
+Auswertungsfunktionen eine separate Binärdatei per
+`--binary`.

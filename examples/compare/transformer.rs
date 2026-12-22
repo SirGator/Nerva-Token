@@ -318,6 +318,20 @@ impl Transformer {
         ))
     }
 
+    /// Score only the requested suffix while keeping the entire causal prefix
+    /// available as keys and values.
+    #[allow(dead_code, reason = "suffix scoring is used by the text pilot, not every benchmark")]
+    pub fn score_suffix(&self, tokens: &[usize], first_prediction: usize) -> TokenResult<f64> {
+        let predictions = tokens.len().saturating_sub(1);
+        if first_prediction >= predictions || tokens.iter().any(|&token| token >= self.vocabulary) {
+            return Err("suffix scoring requires in-vocabulary tokens and at least one target".into());
+        }
+        let (_, loss) = self.sequence_impl(
+            &tokens[..predictions], &tokens[1..], None, first_prediction, first_prediction, None,
+        )?;
+        Ok(loss / (predictions - first_prediction) as f64)
+    }
+
     /// Generate within a capped rolling context using the same causal
     /// forward path as training. Ties use the smaller token id.
     #[allow(dead_code, reason = "decoding is used by the text pilot, not every benchmark")]
@@ -357,7 +371,7 @@ impl Transformer {
         let mut logits = Vec::new();
         for _ in 0..count {
             let input = &output[output.len().saturating_sub(context)..];
-            self.sequence_impl(input, &[], None, 0, Some(&mut logits))?;
+            self.sequence_impl(input, &[], None, 0, input.len() - 1, Some(&mut logits))?;
             let next = choose(&logits, &output)?;
             output.push(next);
         }
@@ -365,7 +379,7 @@ impl Transformer {
     }
 
     fn sequence(&self, tokens: &[usize], gradient: Option<&mut [f32]>, tail_start: usize) -> TokenResult<(f64, f64)> {
-        self.sequence_impl(&tokens[..tokens.len() - 1], &tokens[1..], gradient, tail_start, None)
+        self.sequence_impl(&tokens[..tokens.len() - 1], &tokens[1..], gradient, tail_start, 0, None)
     }
 
     fn sequence_impl(
@@ -374,6 +388,7 @@ impl Transformer {
         targets: &[usize],
         gradient: Option<&mut [f32]>,
         tail_start: usize,
+        query_offset: usize,
         last_logits: Option<&mut Vec<f32>>,
     ) -> TokenResult<(f64, f64)> {
         let d = self.width;
@@ -388,8 +403,6 @@ impl Transformer {
             embedding.extend_from_slice(&w[start..start + d]);
         }
         let normalized = norm.forward(&embedding, &self.unit_scale, None, EPSILON)?;
-        // The last query still sees all keys and values in the rolling context.
-        let query_offset = if last_logits.is_some() { input.len() - 1 } else { 0 };
         let q = rotary(
             &self.project(&normalized[query_offset * d..], &w[l.query.clone()], d)?,
             d,
@@ -426,7 +439,7 @@ impl Transformer {
         let mut copy_loss = 0.0_f64;
         for (position, (row, &target)) in logits
             .chunks_exact_mut(self.vocabulary)
-            .zip(targets)
+            .zip(&targets[query_offset..])
             .enumerate()
         {
             add(row, &w[l.bias.clone()]);
@@ -438,10 +451,10 @@ impl Transformer {
             let sum = row.iter().sum::<f32>();
             let token_loss = f64::from(max - logit + sum.ln());
             loss += token_loss;
-            if position >= tail_start {
+            if position + query_offset >= tail_start {
                 copy_loss += token_loss;
             }
-            if gradient.is_some() && position < tail_start {
+            if gradient.is_some() && position + query_offset < tail_start {
                 row.fill(0.0);
             } else {
                 for v in row.iter_mut() {
@@ -651,6 +664,20 @@ mod tests {
     }
 
     #[test]
+    fn transformer_suffix_queries_match_full_sequence_scores() -> TokenResult<()> {
+        let tokens = vec![0, 1, 2, 0, 3, 1];
+        for kind in [FeedForward::Relu, FeedForward::SwiGlu] {
+            let model = Transformer::with_feed_forward(4, 8, 4, 7, 0.003, kind)?;
+            for first in 0..tokens.len() - 1 {
+                let (_, full_tail) = model.evaluate_with_tail(std::slice::from_ref(&tokens), first)?;
+                assert_eq!(model.score_suffix(&tokens, first)?, full_tail);
+            }
+            assert!(model.score_suffix(&tokens, tokens.len() - 1).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn transformer_greedy_respects_rolling_context() -> TokenResult<()> {
         let model = Transformer::new(4, 8, 4, 7)?;
         let prompt = [0, 1, 2];
@@ -703,6 +730,8 @@ mod tests {
             let cuda_loss = cuda.sequence(sequence, Some(&mut cuda_gradient), 1)?;
             assert!((cpu_loss.0 - cuda_loss.0).abs() < 1e-5);
             assert!((cpu_loss.1 - cuda_loss.1).abs() < 1e-5);
+            let (_, cuda_tail) = cuda.evaluate_with_tail(std::slice::from_ref(sequence), 1)?;
+            assert!((cuda.score_suffix(sequence, 1)? - cuda_tail).abs() < 1e-5);
         }
         for (index, (&cpu, &cuda)) in cpu_gradient.iter().zip(&cuda_gradient).enumerate() {
             assert!((cpu - cuda).abs() <= 2e-5 + 2e-6 * cpu.abs(), "gradient {index}: {cpu} vs {cuda}");

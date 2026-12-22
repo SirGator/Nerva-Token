@@ -17,7 +17,7 @@ def report(log):
     start = lines.index("\t".join(HEADER))
     windows = {}
     groups = defaultdict(list)
-    for row in csv.DictReader(lines[start:], delimiter="\t"):
+    for row in csv.DictReader(lines[start:], delimiter="\t", quoting=csv.QUOTE_NONE):
         document = Path(json.loads(row["document"])).name
         history, tail, position, targets = (int(row[key]) for key in HEADER[1:5])
         key = document, history, tail, position, targets

@@ -46,6 +46,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("training_command", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--binary", type=Path, help="override the binary recorded in the training command")
     parser.add_argument("--update", type=int, required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sample-seed", type=int)
@@ -55,6 +56,8 @@ def main():
         parser.error("provide a positive checkpoint update and nonnegative sampling seed")
     command, prompts = generation_command(json.loads(args.training_command.read_text()), args.output,
                                           args.update, args.sample_seed, context_swaps=args.context_swaps)
+    if args.binary is not None:
+        command[0] = str(args.binary.resolve())
     args.output.mkdir()
     (args.output / "command.json").write_text(json.dumps(command, indent=2) + "\n")
     log = args.output / ("context.log" if args.context_swaps else "generation.log")

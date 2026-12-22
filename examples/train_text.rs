@@ -571,7 +571,7 @@ fn score_paired_boundary_swaps(
                         if report.tokens != target_count {
                             return Err("paired boundary evaluation changed the target count".into());
                         }
-                        let (_, loss) = transformer.evaluate_with_tail(std::slice::from_ref(window), history)?;
+                        let loss = transformer.score_suffix(window, history)?;
                         println!("{:?}\t{history}\t{tail}\t{position}\t{target_count}\t{condition}\t{:.9}\t{loss:.9}",
                                  name.as_ref(), report.loss);
                     }
