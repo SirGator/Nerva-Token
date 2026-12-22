@@ -4640,3 +4640,25 @@ Alle 16 Fortsetzungen erhielten für Zusammenhang 0.
 Die Stichprobe umfasst einen Sampling-Seed und eine Bewertung.
 
 [Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-4864-seed91-blind-review.tsv)
+
+### Medium bei vergleichbarer zusätzlicher Updatezeit
+
+Vom gemeinsamen Startpunkt bei Update 4.096 wurden die Archive
+an den oben bestimmten Zeitpunkten auf denselben Auszügen
+ausgewertet. NERVA verarbeitete in 691,028 Sekunden 131.072
+zusätzliche Vorhersagen. Der Transformer verarbeitete in
+714,171 Sekunden 262.144. Das Zeitbudget des Transformers war
+in diesem Vergleich rund 3,35 Prozent größer.
+
+| Testauszug | Übergänge | NERVA bei 4.352 | Transformer bei 4.608 | Differenz zugunsten von NERVA |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55 | 3.961 | 5,565412 | 5,632967 | 0,067555 |
+| Buch 16 | 4.096 | 5,582009 | 5,693410 | 0,111401 |
+
+Der Vorsprung bestand bei dieser Seed-91-Fortsetzung auch bei
+ähnlicher gemessener Updatezeit. Am gemeinsamen Checkpoint 4.608
+lag NERVA bei 5,554524 bzw. 5,577661. Der Transformer verbesserte
+sich von 4.352 bis 4.608 auf Buch 55 und verschlechterte sich auf
+Buch 16. Der Zeitvergleich umfasst die Fortsetzung ab 4.096 und
+beide kurzen Testauszüge. Die Quellen sind `evaluation-4352.log`
+und `evaluation-4608.log` unter `medium-cuda-8192-91.r1jo5khh`.
