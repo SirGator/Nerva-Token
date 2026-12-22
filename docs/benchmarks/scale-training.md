@@ -5368,3 +5368,42 @@ Die unverändert übernommenen Originalwerte und die Tauschwerte
 sind in der [Fenstertabelle](medium-update-4224-true-swapped-prefixes.csv)
 abgelegt. Die vier Befehlsmanifeste liegen unter
 `medium-swapped-long-prefix.cawr505o`.
+
+### Transformer-Referenz mit SwiGLU und AdamW-Zeitplan
+
+Der bisherige Referenzcode verwendet einen einzelnen Transformer-Block
+mit RMSNorm, RoPE auf Queries und Keys, kausaler Self-Attention und
+zwei Residualpfaden. Seine Feedforward-Schicht nutzt ReLU. AdamW lief
+mit einer konstanten Lernrate und Weight Decay 0. Die bisherigen
+Vergleiche beziehen sich auf diese experimentelle Referenz.
+
+`--transformer-feed-forward=swiglu` aktiviert zwei Eingangsmatrizen
+und eine Ausgangsmatrix in der Feedforward-Schicht. Der Trainer zählt
+alle drei Matrizen bei der Parameteranpassung. Die übrigen Teile der
+Referenz bleiben pro Vergleichsarm identisch. Bei Small mit
+4.096 BPE-Tokens hat NERVA 994.464 Parameter und die neue Referenz
+994.488. Es bleibt ein einzelner Block mit einer Attention-Berechnung
+und fester RMSNorm-Skala. Die Referenz trainiert weiterhin auf dem
+gleichen Korpus und ohne Instruction-Tuning.
+
+Mit `--transformer-schedule=64,4096` steigt die AdamW-Rate während
+64 Updates linear auf die mit `--transformer-lr` gesetzte Spitzenrate.
+Bis Update 4.096 sinkt sie entlang eines Kosinus auf zehn Prozent der
+Spitzenrate. Danach bleibt sie auf diesem Niveau.
+`--transformer-weight-decay` konfiguriert den vorhandenen AdamW.
+Die neuen Archivvarianten speichern Feedforward-Typ und Zeitplan.
+Der Loader prüft außerdem Lernrate und Weight Decay des Optimierers.
+Ein vorhandenes ReLU-Archiv der Version 1 wurde über die normale
+Generierungsfunktion geladen. Für SwiGLU stimmen analytische
+Gradienten mit finiten Differenzen überein. Tests prüfen auch die
+exakte Wiederaufnahme von Gewichten und AdamW-Zustand.
+
+Die Small-Kalibrierung vergleicht Spitzenraten 0,0003, 0,0012 und
+0,003 nach je 128 Updates mit Seed 17 und Weight Decay 0,1. Die
+Auswahl verwendet ausschließlich den Validierungsverlust. Auch
+die zusätzliche Diagnosedatei stammt aus dem Validierungstext.
+Danach starten für die Seeds 17 und 37 jeweils neue gepaarte
+Läufe bis Update 4.096 mit identischen Trainingsfenstern,
+Tokenizer und Testdaten. Die Artefakte liegen unter
+`small-modern-transformer.0ww0nj4t`. Die Konfiguration und Ergebnisse
+für 5, 20 und 100 Millionen Parameter stehen aus.

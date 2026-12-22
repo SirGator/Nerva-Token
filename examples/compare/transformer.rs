@@ -15,6 +15,22 @@ use nerva_token::{SamplingOptions, SplitMix64, TokenResult};
 const EPSILON: f32 = 1e-5;
 const ROPE_BASE: f64 = 10_000.0;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FeedForward {
+    #[default]
+    Relu,
+    SwiGlu,
+}
+
+impl FeedForward {
+    pub fn projections(self) -> usize {
+        match self {
+            Self::Relu => 2,
+            Self::SwiGlu => 3,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Transformer {
     width: usize,
@@ -34,13 +50,14 @@ struct Layout {
     value: Range<usize>,
     attention: Range<usize>,
     expand: Range<usize>,
+    gate: Option<Range<usize>>,
     contract: Range<usize>,
     head: Range<usize>,
     bias: Range<usize>,
 }
 
 impl Layout {
-    fn new(width: usize, feed_forward: usize, vocabulary: usize) -> Self {
+    fn new(width: usize, feed_forward: usize, vocabulary: usize, kind: FeedForward) -> Self {
         let mut next = 0;
         let mut take = |count| {
             let start = next;
@@ -54,6 +71,7 @@ impl Layout {
             value: take(width * width),
             attention: take(width * width),
             expand: take(feed_forward * width),
+            gate: (kind.projections() == 3).then(|| take(feed_forward * width)),
             contract: take(feed_forward * width),
             head: take(vocabulary * width),
             bias: take(vocabulary),
@@ -63,7 +81,11 @@ impl Layout {
 
 impl Transformer {
     pub fn parameters(width: usize, feed_forward: usize, vocabulary: usize) -> usize {
-        Layout::new(width, feed_forward, vocabulary).bias.end
+        Self::parameters_for(width, feed_forward, vocabulary, FeedForward::Relu)
+    }
+
+    pub fn parameters_for(width: usize, feed_forward: usize, vocabulary: usize, kind: FeedForward) -> usize {
+        Layout::new(width, feed_forward, vocabulary, kind).bias.end
     }
 
     pub fn new(
@@ -82,8 +104,19 @@ impl Transformer {
         seed: u64,
         learning_rate: f32,
     ) -> TokenResult<Self> {
+        Self::with_feed_forward(width, feed_forward, vocabulary, seed, learning_rate, FeedForward::Relu)
+    }
+
+    pub fn with_feed_forward(
+        width: usize,
+        feed_forward: usize,
+        vocabulary: usize,
+        seed: u64,
+        learning_rate: f32,
+        kind: FeedForward,
+    ) -> TokenResult<Self> {
         let optimizer = AdamW::new(learning_rate, 0.9, 0.999, 1e-8, 0.0)?;
-        let layout = Layout::new(width, feed_forward, vocabulary);
+        let layout = Layout::new(width, feed_forward, vocabulary, kind);
         let mut rng = SplitMix64::new(seed);
         let scale = (width as f32).sqrt().recip();
         let mut weights = (0..layout.bias.start)
@@ -119,8 +152,9 @@ impl Transformer {
         vocabulary: usize,
         values: Vec<f32>,
         optimizer: AdamW,
+        kind: FeedForward,
     ) -> TokenResult<Self> {
-        let layout = Layout::new(width, feed_forward, vocabulary);
+        let layout = Layout::new(width, feed_forward, vocabulary, kind);
         let shape = layout.bias.end + 3;
         let steps = optimizer.steps();
         let moments = if steps == 0 { 0 } else { shape };
@@ -161,6 +195,20 @@ impl Transformer {
             optimizer,
             unit_scale: vec![1.0; width],
         })
+    }
+
+    #[allow(dead_code, reason = "learning-rate schedules are configured by the text trainer")]
+    pub(super) fn set_learning_rate(&mut self, rate: f32) {
+        self.optimizer.learning_rate = rate;
+    }
+
+    #[allow(dead_code, reason = "weight decay is configured by the text trainer")]
+    pub(super) fn set_initial_weight_decay(&mut self, weight_decay: f32) -> TokenResult<()> {
+        if self.optimizer.steps() != 0 || !weight_decay.is_finite() || weight_decay < 0.0 {
+            return Err("Transformer weight decay requires an untrained model and a finite nonnegative value".into());
+        }
+        self.optimizer.weight_decay = weight_decay;
+        Ok(())
     }
 
     pub fn train(&mut self, data: &[Vec<usize>]) -> TokenResult<f64> {
@@ -324,7 +372,12 @@ impl Transformer {
 
         let normalized_hidden = norm.forward(&hidden, &self.unit_scale, None, EPSILON)?;
         let expanded = linear(&normalized_hidden, &w[l.expand.clone()], d);
-        let activation: Vec<f32> = expanded.iter().map(|value| value.max(0.0)).collect();
+        let gating = l.gate.as_ref().map(|range| linear(&normalized_hidden, &w[range.clone()], d));
+        let activation: Vec<f32> = if let Some(gating) = &gating {
+            expanded.iter().zip(gating).map(|(&value, &gate)| value * silu(gate)).collect()
+        } else {
+            expanded.iter().map(|value| value.max(0.0)).collect()
+        };
         let mut state = linear(&activation, &w[l.contract.clone()], feed_forward);
         add(&mut state, &hidden);
         let mut logits = linear(&state, &w[l.head.clone()], d);
@@ -380,18 +433,34 @@ impl Transformer {
                 &state_seed,
                 &mut g[l.contract.clone()],
             );
-            for (seed, &pre_activation) in expansion_seed.iter_mut().zip(&expanded) {
-                if pre_activation <= 0.0 {
-                    *seed = 0.0;
+            let gate_seed = if let Some(gating) = &gating {
+                Some(expansion_seed.iter_mut().zip(&expanded).zip(gating)
+                    .map(|((seed, &value), &gate)| {
+                        let sigmoid = sigmoid(gate);
+                        let gate_gradient = *seed * value * sigmoid * (1.0 + gate * (1.0 - sigmoid));
+                        *seed *= gate * sigmoid;
+                        gate_gradient
+                    }).collect::<Vec<_>>())
+            } else {
+                for (seed, &pre_activation) in expansion_seed.iter_mut().zip(&expanded) {
+                    if pre_activation <= 0.0 {
+                        *seed = 0.0;
+                    }
                 }
-            }
-            let normalized_seed = linear_backward(
+                None
+            };
+            let mut normalized_seed = linear_backward(
                 &normalized_hidden,
                 &w[l.expand.clone()],
                 d,
                 &expansion_seed,
                 &mut g[l.expand.clone()],
             );
+            if let (Some(range), Some(gate_seed)) = (&l.gate, gate_seed) {
+                add(&mut normalized_seed, &linear_backward(
+                    &normalized_hidden, &w[range.clone()], d, &gate_seed, &mut g[range.clone()],
+                ));
+            }
             let mut hidden_seed = norm
                 .backward(&hidden, &self.unit_scale, None, EPSILON, &normalized_seed)?
                 .input;
@@ -455,6 +524,14 @@ impl Transformer {
 
 // Keep each block of output weights hot while visiting the input rows.
 const LINEAR_OUTPUT_BLOCK: usize = 32;
+
+fn sigmoid(value: f32) -> f32 {
+    1.0 / (1.0 + (-value).exp())
+}
+
+fn silu(value: f32) -> f32 {
+    value * sigmoid(value)
+}
 
 fn linear(input: &[f32], weights: &[f32], width: usize) -> Vec<f32> {
     let output_width = weights.len() / width;
@@ -568,7 +645,16 @@ mod tests {
 
     #[test]
     fn transformer_gradient_matches_finite_differences() -> TokenResult<()> {
-        let mut model = Transformer::new(4, 8, LINEAR_OUTPUT_BLOCK + 3, 7)?;
+        check_gradient(FeedForward::Relu)
+    }
+
+    #[test]
+    fn swiglu_gradient_matches_finite_differences() -> TokenResult<()> {
+        check_gradient(FeedForward::SwiGlu)
+    }
+
+    fn check_gradient(kind: FeedForward) -> TokenResult<()> {
+        let mut model = Transformer::with_feed_forward(4, 8, LINEAR_OUTPUT_BLOCK + 3, 7, 0.003, kind)?;
         let tokens = [0, 1, 0, 2, 3, 0, 1, 0, 2];
         let mut gradient = vec![0.0; model.layout.bias.end];
         model.sequence(&tokens, Some(&mut gradient), 0)?;
@@ -582,7 +668,7 @@ mod tests {
             model.layout.contract.clone(),
             model.layout.head.clone(),
             model.layout.bias.clone(),
-        ] {
+        ].into_iter().chain(model.layout.gate.clone()) {
             let index = range
                 .max_by(|a, b| gradient[*a].abs().total_cmp(&gradient[*b].abs()))
                 .unwrap();

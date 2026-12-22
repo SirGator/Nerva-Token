@@ -20,7 +20,7 @@ mod profile_cuda;
 #[path = "train_text/transformer_checkpoint.rs"]
 mod transformer_checkpoint;
 
-use transformer::Transformer;
+use transformer::{FeedForward, Transformer};
 
 const CONTEXT: usize = 24;
 const BATCH: usize = 4;
@@ -695,12 +695,15 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
     let mut compare = false;
     let mut transformer_rate = None;
+    let mut transformer_feed_forward = None;
+    let mut transformer_schedule = None;
+    let mut transformer_weight_decay: Option<f32> = None;
     let mut transformer_resume = None;
     let mut transformer_checkpoint = None;
     let mut transformer_checkpoint_every: Option<NonZeroUsize> = None;
@@ -740,6 +743,16 @@ fn main() -> TokenResult<()> {
             seed = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--transformer-lr=") {
             transformer_rate = Some(value.parse::<f32>()?);
+        } else if let Some(kind) = option.strip_prefix("--transformer-feed-forward=") {
+            transformer_feed_forward = Some(match kind {
+                "relu" => FeedForward::Relu,
+                "swiglu" => FeedForward::SwiGlu,
+                _ => return Err("--transformer-feed-forward expects relu or swiglu".into()),
+            });
+        } else if let Some(schedule) = option.strip_prefix("--transformer-schedule=") {
+            transformer_schedule = Some(transformer_checkpoint::Schedule::parse(schedule)?);
+        } else if let Some(value) = option.strip_prefix("--transformer-weight-decay=") {
+            transformer_weight_decay = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--transformer-checkpoint=") {
             transformer_checkpoint = Some(PathBuf::from(path));
         } else if let Some(value) = option.strip_prefix("--transformer-checkpoint-every=") {
@@ -864,6 +877,19 @@ fn main() -> TokenResult<()> {
     if compare_prompts.is_some() && !compare {
         return Err("--compare-prompts requires a Transformer run".into());
     }
+    if transformer_feed_forward.is_some() && !compare {
+        return Err("--transformer-feed-forward requires a Transformer run".into());
+    }
+    if transformer_schedule.is_some() && !compare {
+        return Err("--transformer-schedule requires a Transformer run".into());
+    }
+    if let Some(decay) = transformer_weight_decay
+        && (!compare || !decay.is_finite() || decay < 0.0)
+    {
+        return Err("--transformer-weight-decay requires a Transformer run and a finite nonnegative value".into());
+    }
+    let transformer_weight_decay = transformer_weight_decay.unwrap_or(0.0);
+    let transformer_feed_forward = transformer_feed_forward.unwrap_or_default();
     if let Some(rate) = transformer_rate
         && (!compare || !rate.is_finite() || rate <= 0.0)
     {
@@ -1142,16 +1168,24 @@ fn main() -> TokenResult<()> {
     }
     let vocabulary = tokenizer.vocab_size();
     let seed = seed.unwrap_or(17);
+    let maximum_width = match transformer_feed_forward {
+        FeedForward::Relu => 1024,
+        FeedForward::SwiGlu => 4096,
+    };
     let width = if vocabulary_target.is_some() {
-        (2..=1024).step_by(2)
-            .take_while(|&width| Transformer::parameters(width, 4 * width, vocabulary) <= coefficients)
+        (2..=maximum_width).step_by(2)
+            .take_while(|&width| {
+                let hidden = 8 * width / transformer_feed_forward.projections();
+                Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward) <= coefficients
+            })
             .last()
             .unwrap_or(2)
     } else {
         128
     };
     let fixed = Transformer::parameters(width, 0, vocabulary);
-    let hidden = ((coefficients.saturating_sub(fixed) + width) / (2 * width)).max(1);
+    let hidden_stride = transformer_feed_forward.projections() * width;
+    let hidden = ((coefficients.saturating_sub(fixed) + hidden_stride / 2) / hidden_stride).max(1);
     let reference_identity = (transformer_resume.is_some() || transformer_checkpoint.is_some())
         .then(|| {
             transformer_checkpoint::Identity::new(
@@ -1161,7 +1195,8 @@ fn main() -> TokenResult<()> {
                 batch_size,
                 &tokenizer,
                 &train_tokens,
-            )
+                transformer_feed_forward,
+            ).map(|identity| identity.scheduled(transformer_schedule))
         })
         .transpose()?;
     let mut reference = compare
@@ -1170,7 +1205,11 @@ fn main() -> TokenResult<()> {
                 let identity = reference_identity
                     .as_ref()
                     .ok_or("missing Transformer training identity")?;
-                identity.load(path, transformer_rate.unwrap_or(0.003))
+                identity.load(path, transformer_rate.unwrap_or(0.003), transformer_weight_decay)
+            } else if transformer_feed_forward == FeedForward::SwiGlu {
+                Transformer::with_feed_forward(
+                    width, hidden, vocabulary, seed, transformer_rate.unwrap_or(0.003), transformer_feed_forward,
+                )
             } else if let Some(rate) = transformer_rate {
                 Transformer::with_learning_rate(width, hidden, vocabulary, seed, rate)
             } else {
@@ -1178,6 +1217,11 @@ fn main() -> TokenResult<()> {
             }
         })
         .transpose()?;
+    if transformer_resume.is_none()
+        && let Some(transformer) = &mut reference
+    {
+        transformer.set_initial_weight_decay(transformer_weight_decay)?;
+    }
     let reference_updates = reference
         .as_ref()
         .map(|model| usize::try_from(model.checkpoint_parts().1.steps()))
@@ -1197,9 +1241,14 @@ fn main() -> TokenResult<()> {
     }
     if let Some(transformer) = &reference {
         println!("transformer_lr={}", transformer_rate.unwrap_or(0.003));
+        println!("transformer_feed_forward={transformer_feed_forward:?}");
+        println!("transformer_weight_decay={transformer_weight_decay}");
+        if let Some(schedule) = transformer_schedule {
+            println!("transformer_schedule={schedule:?}");
+        }
         println!(
             "seed={seed} transformer_parameters={} transformer_width={width} transformer_ff={hidden}",
-            Transformer::parameters(width, hidden, vocabulary)
+            Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
         if generation_only {
             if reference_updates != updates.get() {
@@ -1275,6 +1324,9 @@ fn main() -> TokenResult<()> {
             && let Some(transformer) = &mut reference
         {
             let start = Instant::now();
+            if let Some(schedule) = transformer_schedule {
+                transformer.set_learning_rate(schedule.rate(transformer_rate.unwrap_or(0.003), update as u64));
+            }
             let loss = transformer.train(&batch)?;
             transformer_time += start.elapsed();
             if reference_from.is_some()
