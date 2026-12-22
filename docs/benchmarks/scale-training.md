@@ -5247,3 +5247,38 @@ bisherigen Medium-Lauf. Das Befehlsmanifest, der gepinnte
 Build mit Prüfsumme und die Endpunktauswertung liegen unter
 `medium-cuda-16384-91.7hgvhig_`. Die Ergebnisse dieses Budgets
 stehen aus.
+
+### Größeres Trainingsbudget für Large
+
+Für Seed 17 ist die gepaarte Fortsetzung von Update 4.096
+bis 8.192 eingereiht. Sie erhöht das Budget von 1.048.576
+auf 2.097.152 vorhergesagte Trainingstokens je Modell.
+Das entspricht dem Tokenbudget des Medium-Vergleichs bei
+Update 4.096. Batchgröße und Zahl der Updates bleiben
+größenspezifisch.
+
+Der Lauf übernimmt ausschließlich die verifizierten
+Endarchive des direkten Vorgängers. Der festgehaltene
+CUDA-Build, die Prüfsumme, das Trainingsmanifest und der
+Befehl für die Endpunktauswertung liegen unter
+`large-cuda-8192-17.4a79jaiw`.
+
+### Langsamer Medium-Speicher bei Update 4.224 mit Seed 37
+
+Die Wiederholung aus Seed 37 schloss das Training ab.
+Zustandsweitergabe und langsamer Zustand starteten vom
+gleichen Checkpoint bei Update 4.096 und trainierten je
+262.144 Zielübergänge in denselben 1.024-Token-Fenstern
+mit BPTT-Fenster 256.
+
+| Testauszug | Weitergabe | Langsamer Zustand |
+| --- | ---: | ---: |
+| Buch 55 | 5,484129168 | 5,484663432 |
+| Buch 16 | 5,527426422 | 5,528590798 |
+
+Der zusätzliche Verlust der langsamen Variante betrug auf
+den kurzen Testauszügen 0,000534 und 0,001164 Nats pro
+Token. Damit blieb die Richtung der Änderung aus Seed 91
+auf beiden kurzen Auszügen erhalten. Der gepaarte Vergleich
+identischer Zielpositionen mit längeren Präfixen läuft unter
+`medium-slow-state-seed37-4096-to-4224.yoq89ce7`.
