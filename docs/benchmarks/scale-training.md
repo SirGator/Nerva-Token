@@ -6214,3 +6214,12 @@ CUDA-Test prüft den Verlust bis auf 0,00001 Nats
 pro Token. Der Snapshot-Runner akzeptiert für neue
 Auswertungsfunktionen eine separate Binärdatei per
 `--binary`.
+
+Der gleiche Test bei Seed 17 und Update 512 reproduzierte
+die Nullmarge von NERVA bei beiden Historienlängen
+und Büchern. Die Transformer-Marge für den tatsächlichen
+240-Token-Präfix war bei diesem Seed auf beiden Büchern
+negativ (PG16 −0,017805, PG55 −0,015250 Nats pro Token).
+Damit zeigt der Test eine Präfixsensitivität der Referenz,
+deren Nutzen in diesen Zwischenständen vom Seed abhängt.
+[Messwerte](xl-paired-context-seed17-update512.tsv)
