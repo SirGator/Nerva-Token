@@ -2477,3 +2477,15 @@ Der CPU-Median derselben Wiederholung lag bei
 7,330 s. Die Messreihen liefen unter paralleler
 Last. Ein GPU-Durchsatzvorteil für das vollständige
 Update bleibt offen.
+
+Der Large-Archivvergleich lädt in beiden CUDA-Builds
+dasselbe Trainingsarchiv bei Update 512 und verarbeitet
+dieselben zwei 257-Token-Fenster aus dem vorbereiteten
+Buch 11. Der Build mit paralleler Host-Projektion und
+der Build mit GPU-residenter Vorwärtsprojektion und
+Eingabegradienten erzeugten nach diesem Update
+byteidentische Modell- und Trainingsarchive. Beide
+meldeten 512 Ziele und einen Verlust von 6,332310677
+Nats pro Token. Dieser Check prüft neben dem Verlust
+auch die gespeicherten Gewichte und Optimiererzustände
+für das gewählte Update.
