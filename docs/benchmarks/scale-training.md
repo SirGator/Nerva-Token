@@ -2617,3 +2617,35 @@ Verständlichkeit erfordern eine separate Bewertung.
 
 [Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-seed37-paired-greedy.tsv)
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-seed37-paired-sampling.tsv)
+
+### Verständlichkeit der Small-Replikation
+
+Ein modellgestützter Bewertungsdurchgang verwendete dieselben
+acht Zielpositionen wie bei Seed 17. Die Seitenzuordnung der
+Seed-37-Fortsetzungen wurde mit Startwert 59 gemischt und erst
+nach der Bewertung aufgelöst. Die Skala reicht von 0 bis 2.
+
+| Merkmal | NERVA, Mittelwert | Transformer, Mittelwert | Vorteil NERVA | Vorteil Transformer | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,500 | 0,250 | 3 | 1 | 4 |
+| Zusammenhang | 0,125 | 0,125 | 0 | 0 | 8 |
+
+Beide Modelle lieferten einzelne verständliche Fragmente.
+Keine Fortsetzung erhielt in einem Merkmal die Höchstwertung.
+Im zweiten Trainingsseed ging der Vorteil bei den
+Wiederholungszahlen mit einem kleinen Unterschied in der
+Verständlichkeit einher. Beim Zusammenhang waren alle
+acht Paare gleich bewertet. Die Bewertung ist auf diese
+Stichprobe und einen modellgestützten Durchgang begrenzt.
+
+[Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-small-update-13312-seed37-sampling-review.tsv)
+
+### Archivierte Large-Referenz
+
+Der separate Large-Transformer-Lauf speicherte das Modell
+nach Update 1.024. Er reproduzierte auf beiden Testbüchern
+die Transformer-Verluste des ursprünglichen Vergleichs auf
+neun Nachkommastellen (6,449753778 und 6,446757622).
+Der Validierungsverlust lag erneut bei 6,526403.
+Damit steht ein archivierter Referenzstand für die
+gepaarte Generierung am gemeinsamen Tokenbudget bereit.
