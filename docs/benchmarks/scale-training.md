@@ -3609,3 +3609,28 @@ Test zeigt keinen Durchsatzgewinn. Erfasst ist
 die Reduktion des Projektionspuffers anhand
 der Allokationen im Code, keine Messung des
 gesamten GPU-Spitzenspeichers.
+
+### Medium-Basisvergleich bei Update 3.072
+
+Beide Archive von Seed 91 wurden nach 1.572.864
+Trainingsübergängen pro Modell ohne weitere
+Updates ausgewertet.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 5,592332 | 5,676171 |
+| Transformer | 5,648467 | 5,755345 |
+| Bigramm | 6,021248 | 6,101106 |
+
+NERVA verbesserte sich in beiden Büchern gegenüber
+Update 2.816. Der Transformer verbesserte sich
+auf Buch 55 und verlor auf Buch 16 leicht.
+Bei Sampling-Seed 73 traf NERVA eines der 24
+erwarteten Erstwörter, der Transformer keines.
+NERVA wiederholte 40 von 1.464 Zeichen-Vierergruppen,
+der Transformer 23. Keine Fünfwortfolge kam in
+mehreren Fortsetzungen desselben Modells vor.
+Die Zählwerte ersetzen keine Bewertung von
+Verständlichkeit und Zusammenhang.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-3072-seed91-paired-sampling.tsv)
