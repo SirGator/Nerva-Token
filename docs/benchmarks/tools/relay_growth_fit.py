@@ -13,7 +13,11 @@ from routing_budget_fit import TARGETS_PER_UPDATE
 
 
 def run(binary, corpus, output, label, checkpoint, at, updates, prune):
-    if prune is None:
+    if at == 0:
+        arm = "control"
+        flag = None
+        event = None
+    elif prune is None:
         arm = "growth"
         flag = f"--grow-at={at}"
         event = f"growth_update={at} added_neurons=1 added_synapses=2"
@@ -24,7 +28,7 @@ def run(binary, corpus, output, label, checkpoint, at, updates, prune):
     stem = output / f"{label}-{arm}{at}"
     model = stem.with_suffix(".nt")
     command = [binary, "--fit-halting-depth", checkpoint, model, str(updates), "full",
-               flag, *(corpus / book for book in TRAIN)]
+               *([flag] if flag else []), *(corpus / book for book in TRAIN)]
     stem.with_suffix(".command.txt").write_text("\n".join(map(str, command)) + "\n")
     log = stem.with_suffix(".log")
     with log.open("w") as stream:
@@ -33,7 +37,7 @@ def run(binary, corpus, output, label, checkpoint, at, updates, prune):
         raise RuntimeError(f"{label}/{arm}{at}: training failed, see {log}")
     records = log.read_text().splitlines()
     targets = updates * TARGETS_PER_UPDATE
-    if (event not in records
+    if ((event is not None and event not in records)
             or f"updates={updates} targets={targets} minimum_depth_targets=0 max_steps=2" not in records):
         raise ValueError(f"{label}: unexpected structural change or training budget")
     work = next((line for line in records if line.startswith("training_edge_slots=")), None)
@@ -52,6 +56,7 @@ def main():
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("--delayed", type=int, default=16)
     parser.add_argument("--prune", type=int, help="remove this many synapses instead of adding a relay")
+    parser.add_argument("--control", choices=("include", "only"), help="run the unchanged-topology control")
     args = parser.parse_args()
     if args.prune is not None and args.prune <= 0:
         parser.error("--prune must be positive")
@@ -61,8 +66,11 @@ def main():
         if not separator or not label.isalnum() or label in models or not path:
             parser.error(f"invalid model identity {value!r}")
         models[label] = Path(path)
-    if not 1 < args.delayed < args.updates:
+    if args.control != "only" and not 1 < args.delayed < args.updates:
         parser.error("the delayed structural change must occur after update 1 and before the final update")
+    if args.updates <= 0:
+        parser.error("--updates must be positive")
+    timings = {"include": (0, 1, args.delayed), "only": (0,)}.get(args.control, (1, args.delayed))
     args.output.mkdir()
     with ThreadPoolExecutor(max_workers=2) as pool, (args.output / "summary.tsv").open("w") as stream:
         update_field = "growth_update" if args.prune is None else "prune_update"
@@ -73,11 +81,11 @@ def main():
         writer.writeheader()
         jobs = {(label, at): pool.submit(run, args.binary.resolve(), args.corpus, args.output, label,
                                        models[label], at, args.updates, args.prune)
-                for label, at in product(models, (1, args.delayed))}
+                for label, at in product(models, timings)}
         reference = {}
         for (label, at), job in jobs.items():
             for row in job.result():
-                key = label, row["document"]
+                key = label, row["document"], at == 0
                 work = tuple(row[field] for field in ("targets", "steps", "aggregated_edges"))
                 if reference.setdefault(key, work) != work:
                     raise ValueError(f"{label}: structural schedules produced different inference work")

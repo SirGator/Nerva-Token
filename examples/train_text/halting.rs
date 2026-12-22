@@ -460,7 +460,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         if report.tokens != BATCH * CONTEXT || !report.loss.is_finite() {
             return Err("depth fit produced invalid target counts or loss".into());
         }
-        if structure_at.is_some() {
+        if mode == "full" {
             training_edge_slots += edges_before as u128 * report.tokens as u128 * u128::from(max_steps);
         }
         targets += report.tokens;
@@ -468,7 +468,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
             minimum_depth_targets += report.tokens;
         }
     }
-    if structure_at.is_some() {
+    if mode == "full" {
         println!("training_edge_slots={training_edge_slots} training_seconds={:.6}", training_start.elapsed().as_secs_f64());
     }
     model.use_halting(HaltingConfig::fixed(max_steps))?;

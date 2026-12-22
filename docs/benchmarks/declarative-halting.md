@@ -1080,3 +1080,23 @@ vier Armen exakt 43.380 Synapsen zur Entfernung auswählte.
 Der Plan isolierte zusätzlich 4 beziehungsweise 3 Neuronen
 nach Update 1 und 7 beziehungsweise 2 nach Update 16
 (Seeds 37 und 91). Das erklärt die abgebrochenen Exporte.
+
+### Übertragung auf die 20-Millionen-Stufe
+
+Die Large-Probe setzt für Seeds 17 und 37 jeweils
+`validation-4096/training.nt` aus dem gepaarten Large-Lauf
+fort. Auf beiden Startarchiven wurden bei 512 internen
+Schritten je 231.600 Kantenbeiträge pro Schritt gezählt.
+Der Strukturlauf fordert daher 115.800 Entfernungen und
+prüft weiterhin, dass alle Neuronen erhalten bleiben.
+Mit `--control include` läuft zusätzlich ein Vollgrapharm
+aus demselben Startarchiv mit denselben Trainingsfenstern.
+`--control only` führt diese Kontrolle separat aus.
+Im TSV bezeichnet Update 0 den Kontrollarm ohne Pruning.
+
+```sh
+python3 docs/benchmarks/tools/relay_growth_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  --prune 115800 --control include \
+  "seed17=$LARGE_CHECKPOINT_17" "seed37=$LARGE_CHECKPOINT_37"
+```
