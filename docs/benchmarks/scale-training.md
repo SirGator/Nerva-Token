@@ -4223,3 +4223,23 @@ neuen Endpunkt ist ein gepaarter Test ohne weitere
 Trainingsupdates aus den endgültigen Archiven eingerichtet.
 Die Argumentlisten liegen im lokalen Messverzeichnis
 `large-cuda-4096-17.ag52s7ej`.
+
+### Trainingsreplay mit indexierten Gate-Kanälen
+
+Vier CUDA-Läufe nahmen dasselbe Large-Trainingsarchiv bei
+Update 2.048 auf und führten das reguläre Update 2.049 aus.
+Zwischen den Builds wurde die Gate-Kantenindizierung aus
+NERVA `357df4b` gewechselt.
+
+| Gate-Kanten | Trainingszeit je Wiederholung | Median |
+| --- | ---: | ---: |
+| Scan je Schritt | 3,897 s und 3,627 s | 3,762 s |
+| Vorab indexiert | 3,306 s und 4,228 s | 3,767 s |
+
+Alle vier Modell- und Trainingsarchive waren byteidentisch.
+Der Trainingsverlust stimmte ebenfalls überein. Unter
+gleichzeitiger Rechnerlast zeigten die zwei Wiederholungen
+pro Build keinen messbaren Vorteil im Median. Der bereits
+gemessene Auswertungsvorteil lässt sich daraus nicht auf
+den Trainingsdurchsatz übertragen. Messverzeichnis
+`large-gate-index-training.d4n2m2cn`.
