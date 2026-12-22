@@ -2566,3 +2566,29 @@ Erstwörter. NERVA wiederholte 25 von 1.464 Zeichen-Vierergruppen,
 der Transformer 13.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1024-seed37-paired-sampling.tsv)
+
+## Medium bei 1.536 Updates
+
+Bei 786.432 Trainingsübergängen pro Modell wurden die
+passenden NERVA- und Transformer-Archive von Seed 91
+auf der CPU geladen und ohne weitere Updates ausgewertet.
+Der vollständige NERVA-Validierungsverlust fiel gegenüber
+Update 1.024 von 6,134432 auf 5,970759 Nats pro Token.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 5,854260 | 5,850722 |
+| Transformer | 5,880698 | 5,905082 |
+| Bigramm | 6,021248 | 6,101106 |
+
+Beide trainierten Modelle lagen auf beiden Büchern vor
+der Bigramm-Referenz. NERVA erzielte auf beiden Büchern
+den niedrigeren Testverlust. Bei 24 gepaarten Prompts
+mit Sampling-Seed 73 traf NERVA ein erwartetes erstes
+Wort, der Transformer keines. NERVA wiederholte
+24 von 1.464 Zeichen-Vierergruppen, der Transformer 28.
+Dieser Zwischenstand stammt aus einem Trainingsseed.
+Ein einzelner Erstworttreffer belegt keine
+zusammenhängende Textgenerierung.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1536-seed91-paired-sampling.tsv)
