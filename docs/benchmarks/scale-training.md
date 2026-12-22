@@ -4411,3 +4411,27 @@ Wiederholungsfaktor 1,2 lieferten nach dem Reset
 jeweils dieselben Fortsetzungen. Die Texte waren
 für diesen Versuch auch zwischen CPU und CUDA
 identisch. Das Exportarchiv blieb bytegleich.
+
+### Validierungsstand der beiden Medium-Fortsetzungen
+
+Die laufenden gepaarten Fortsetzungen haben weitere
+Validierungscheckpoints erreicht. Die Vorschau wurde
+jeweils bei identischem Update innerhalb eines Seeds
+erhoben.
+
+| Seed | Update | NERVA | Transformer |
+| --- | ---: | ---: | ---: |
+| 37 | 3.072 | 5,734544 | 5,790641 |
+| 37 | 3.328 | 5,750464 | 5,806911 |
+| 91 | 4.096 | 5,717732 | 5,760915 |
+| 91 | 4.352 | 5,674892 | 5,715947 |
+| 91 | 4.608 | 5,670939 | 5,735601 |
+
+Für Seed 91 sank der volle NERVA-Validierungsverlust
+von 5,713475205 bei Update 4.096 auf 5,667975029 bei
+Update 4.608. Die Vorschau des Transformers lag bei
+Update 4.608 über seinem Wert bei 4.352. Bei Seed 37
+stieg die Vorschau zwischen Update 3.072 und 3.328
+bei beiden Modellen. Die vorab festgelegten gepaarten
+Testendpunkte bleiben Update 4.096 für Seed 37 und
+Update 8.192 für Seed 91.
