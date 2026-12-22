@@ -2167,3 +2167,14 @@ konkreten Ansatzpunkt für Stapelverarbeitung der
 Vokabularprojektion und ihrer Gradienten. Sie misst
 noch keinen Geschwindigkeitsgewinn einer solchen
 Änderung.
+
+Der Trainingskopf berechnet die Exponentialwerte für
+Cross-Entropy und Softmax-Gradient jetzt gemeinsam
+und akkumuliert Gewichtsgradienten zeilenweise. Bei
+Wiederholung des vollständigen Updates blieben die
+protokollierten Verluste für beide Modelle und Backends
+gleich. Die CPU-Mediane lagen bei 1,674 s und 7,629 s,
+die CUDA-Mediane bei 3,036 s und 13,330 s. Gegenüber
+der vorherigen Messung unter laufender Hintergrundlast
+ist damit kein konsistenter CUDA-Geschwindigkeitsgewinn
+belegt.

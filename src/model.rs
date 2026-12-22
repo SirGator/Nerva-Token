@@ -3022,22 +3022,27 @@ impl SequenceModel<'_> {
     ) -> Vec<f32> {
         let updates = (steps as u64).saturating_mul(rows as u64);
         batch.updates = batch.updates.saturating_add(updates);
-        report.loss += cross_entropy(&step.logits, target);
+        let (mut delta, largest, total) = softmax_exponentials(&step.logits);
+        report.loss += (largest + total.ln()) - step.logits[target];
         report.tokens += 1;
         report.spikes += step.spikes;
 
-        let mut delta = softmax(&step.logits);
+        for derivative in &mut delta {
+            *derivative /= total;
+        }
         delta[target] -= 1.0;
 
         let head_base = self.vocab_size * self.embedding_dim;
         let bias_base = head_base + self.vocab_size * self.width;
-        for (token, derivative) in delta.iter().enumerate() {
-            for (feature, value) in step.features.iter().enumerate() {
-                batch.host.edge_weights_mut()
-                    [head_base + token * self.width + feature] +=
-                    derivative * value;
+        let (weights, bias) = batch.host.edge_weights_mut()[head_base..].split_at_mut(bias_base - head_base);
+        for ((gradient_row, bias), derivative) in weights.chunks_exact_mut(self.width)
+            .zip(bias)
+            .zip(&delta)
+        {
+            for (gradient, feature) in gradient_row.iter_mut().zip(&step.features) {
+                *gradient += derivative * feature;
             }
-            batch.host.edge_weights_mut()[bias_base + token] += derivative;
+            *bias += derivative;
         }
         delta
     }
@@ -3806,10 +3811,18 @@ fn rows_of(all: &[NeuronId], wanted: &[NeuronId]) -> TokenResult<Vec<usize>> {
 
 /// Numerically stable softmax.
 pub(crate) fn softmax(logits: &[f32]) -> Vec<f32> {
+    let (mut probabilities, _, total) = softmax_exponentials(logits);
+    for value in &mut probabilities {
+        *value /= total;
+    }
+    probabilities
+}
+
+fn softmax_exponentials(logits: &[f32]) -> (Vec<f32>, f32, f32) {
     let largest = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let exponentials: Vec<f32> = logits.iter().map(|logit| (logit - largest).exp()).collect();
-    let total: f32 = exponentials.iter().sum();
-    exponentials.into_iter().map(|value| value / total).collect()
+    let total = exponentials.iter().sum();
+    (exponentials, largest, total)
 }
 
 /// Cross-entropy of one target token.
