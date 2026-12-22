@@ -3234,3 +3234,29 @@ verwendet einen Trainingsseed, einen Sampling-Seed
 und einen modellgestützten Bewertungsdurchgang.
 
 [Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-medium-fixed-099-update-2048-sampling-review.tsv)
+
+## Medium-Replikation bei 1.536 Updates
+
+Der zweite Trainingsseed 37 erreichte 786.432
+Trainingsübergänge pro Modell. Der vollständige
+NERVA-Validierungsverlust betrug 5,956091 Nats pro
+Token. Beide Archive wurden ohne weitere Updates
+auf denselben Testbüchern wie Seed 91 ausgewertet.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 5,885444 | 5,836785 |
+| Transformer | 5,869777 | 5,895872 |
+| Bigramm | 6,021248 | 6,101106 |
+
+NERVA lag in beiden Trainingsseeds auf Buch 16 vorn.
+Auf Buch 55 wechselte der Vorsprung zwischen den
+Seeds. Beide trainierten Modelle lagen bei beiden
+Seeds und beiden Büchern vor der Bigramm-Referenz.
+Mit Sampling-Seed 73 traf bei Seed 37 keines der
+Modelle eines der 24 erwarteten Erstwörter.
+NERVA wiederholte 30 und der Transformer 36 von
+jeweils 1.464 Zeichen-Vierergruppen. Die Replikation
+läuft bis Update 1.792 weiter.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1536-seed37-paired-sampling.tsv)
