@@ -28,6 +28,7 @@ class AssociativeWidthReportTests(unittest.TestCase):
             with patch("associative_width_report.score_rows", return_value=score):
                 rows = list(compare(baseline, candidate, [label]))
                 self.assertEqual(rows[0][4:8], (16, 64, 1457452, 366776))
+                self.assertEqual(rows[0][10:12], ("0.950000000", "0.950000000"))
                 command[2] = "different-training.nt"
                 stem.with_suffix(".command.json").write_text(json.dumps(command))
                 with self.assertRaisesRegex(ValueError, "must change only the key block"):

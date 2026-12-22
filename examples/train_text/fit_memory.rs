@@ -501,7 +501,11 @@ mod tests {
                     }
                     let normalized = command == "--fit-associative" && arm == "warm";
                     if normalized && context == 12 {
-                        args.extend(["--prefix-tokens=16".into(), "--sample-prefix-tokens=20".into()]);
+                        args.extend([
+                            "--prefix-tokens=16".into(),
+                            "--sample-prefix-tokens=20".into(),
+                            "--key-block=2".into(),
+                        ]);
                     }
                     if normalized {
                         args.extend([
@@ -535,8 +539,12 @@ mod tests {
                             let gate = readout.gate.expect("addressed fit exports its gate");
                             assert!(gate.bias != 0.0 || gate.weights.iter().any(|&value| value != 0.0));
                         }
-                        DeclarativeReadout::AssociativeReadBeforeWrite { options, .. } => {
+                        DeclarativeReadout::AssociativeReadBeforeWrite { options, key_projection } => {
                             assert!(normalized);
+                            assert_eq!(
+                                key_projection,
+                                AssociativeKeyProjection::BlockMean(NonZeroUsize::new(2).unwrap())
+                            );
                             assert_eq!(options.write_rule, AssociativeWriteRule::NormalizedDelta);
                             assert_eq!(options.retention, 0.99);
                         }

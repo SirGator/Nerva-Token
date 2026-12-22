@@ -43,11 +43,12 @@ def compare(baseline, candidate, labels):
         a, b = load(baseline, label), load(candidate, label)
         if a[0] != b[0] or a[1][0] != b[1][0] or a[1][3] != b[1][3] or a[1][1] == b[1][1]:
             raise ValueError(f"{label}: comparison must change only the key block")
-        for (split, name), (count, _, loss, _) in sorted(a[2].items()):
-            other_count, _, other_loss, _ = b[2][split, name]
+        for (split, name), (count, _, loss, retention) in sorted(a[2].items()):
+            other_count, _, other_loss, other_retention = b[2][split, name]
             if count != other_count:
                 raise ValueError(f"{label}/{name}: mismatched targets")
             yield (label, split, name, count, a[1][1], b[1][1], a[1][4], b[1][4], a[1][5], b[1][5],
+                   f"{retention:.9f}", f"{other_retention:.9f}",
                    f"{loss:.9f}", f"{other_loss:.9f}", f"{other_loss - loss:+.9f}")
 
 
@@ -61,7 +62,7 @@ def main():
     writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     writer.writerow(("model", "split", "document", "targets", "baseline_block", "candidate_block",
                      "baseline_matrix_bytes", "candidate_matrix_bytes", "baseline_train_seconds",
-                     "candidate_train_seconds", "baseline_loss", "candidate_loss", "loss_change"))
+                     "candidate_train_seconds", "baseline_retention", "candidate_retention", "baseline_loss", "candidate_loss", "loss_change"))
     writer.writerows(rows)
 
 
