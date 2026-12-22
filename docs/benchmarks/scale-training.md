@@ -2250,3 +2250,31 @@ Promptbezug werden von diesen Zählwerten nicht erfasst.
 
 [Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-paired-greedy.tsv)
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-paired-sampled.tsv)
+
+### Verständlichkeit der ausgewählten Small-Ausgaben
+
+Ein Codex-Durchgang bewertete acht verblindete
+Sampling-Paare auf derselben Skala von 0 bis 2 wie
+den Medium-Vergleich. Die Stichprobe wurde vor der
+Sichtung mit Zufallsstartwert 243 gewählt. Sie
+verwendet die Zielpositionen 11078, 7387, 8617 und
+1234 aus Buch 55 sowie 9851, 12310, 6159 und 3693
+aus Buch 16. Die Modellzuordnung wurde mit
+Startwert 41 gemischt und erst nach der Bewertung
+aufgelöst.
+
+| Merkmal | NERVA, Mittelwert | Transformer, Mittelwert | Vorteil NERVA | Vorteil Transformer | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,250 | 0,125 | 2 | 1 | 5 |
+| Zusammenhang | 0,250 | 0,125 | 1 | 0 | 7 |
+
+Einzelne Fortsetzungen enthielten verständliche
+Teilsätze oder einen kurzen Anschluss an den
+Prompt. Danach folgten jeweils erhebliche
+Satzbrüche. Keine Fortsetzung erhielt zwei Punkte
+in einem Merkmal. Die Stichprobe umfasst nur
+den ersten Trainingsseed und eine modellgestützte
+Bewertung. Eine unabhängige menschliche
+Bewertung steht aus.
+
+[Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-small-update-13312-sampling-review.tsv)
