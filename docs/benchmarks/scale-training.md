@@ -4749,3 +4749,22 @@ dieser Anteile nicht.
 
 Die Rohdaten stehen unter `gpu-concurrency.Ie8Ckh` in
 `medium-training.tsv`, `gpu.csv` und `processes.txt`.
+
+Die erneute Auswertung aus beiden Large-Archiven von Seed 37
+reproduzierte die Testverluste des Trainingslogs bis zur
+ausgegebenen Genauigkeit. Im Sampling mit Seed 73, Temperatur
+0,8 und Top-p 1 traf keines der Modelle das erwartete Erstwort
+auf den 24 Prompts. NERVA wiederholte 35 der 1.464 Zeichen-
+Vierergruppen, der Transformer 30. Keine Fünfwortfolge kam
+modellintern in zwei verschiedenen Fortsetzungen vor.
+
+Der Codex-Bewertungsdurchgang verwendete acht Paare mit verdeckter
+Zuordnung, je vier pro Buch (Auswahl-Seed 243, Zuordnungs-Seed 41).
+Ein Transformer-Text enthielt einen verständlichen Teilsatz.
+Die mittlere Verständlichkeit auf der Skala 0 bis 2 lag bei
+0,125 für den Transformer und 0 für NERVA. Alle 16 Texte
+erhielten für Zusammenhang 0. Die Stichprobe umfasst einen
+Sampling-Seed und eine Bewertung.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1024-seed37-paired-sampling.tsv) ·
+[Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-1024-seed37-blind-review.tsv)
