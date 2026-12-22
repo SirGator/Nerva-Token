@@ -4435,3 +4435,22 @@ stieg die Vorschau zwischen Update 3.072 und 3.328
 bei beiden Modellen. Die vorab festgelegten gepaarten
 Testendpunkte bleiben Update 4.096 für Seed 37 und
 Update 8.192 für Seed 91.
+
+### Large-Replikation bei Update 768
+
+Bei 196.608 vorhergesagten Trainingstokens lagen beide
+Large-Seeds in der Validierungsvorschau weiterhin hinter
+ihrer jeweiligen Transformer-Referenz.
+
+| Seed | NERVA | Transformer | Abstand |
+| --- | ---: | ---: | ---: |
+| 17 | 6,987115 | 6,829871 | 0,157244 |
+| 37 | 6,999388 | 6,745423 | 0,253965 |
+
+Der volle NERVA-Validierungsverlust betrug 6,985736855
+für Seed 17 und 7,000743105 für Seed 37. Beide Modelle
+verbesserten sich seit Update 512 in beiden Seeds.
+Die größere Differenz bei Seed 37 trat in der Vorschau
+vor allem durch den niedrigeren Referenzverlust auf.
+Verluste auf zurückgehaltenen Texten werden am
+festgelegten Testendpunkt bei Update 1.024 verglichen.
