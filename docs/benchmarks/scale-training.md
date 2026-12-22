@@ -2114,3 +2114,30 @@ Die Tupel geben Buch, Zielposition und Sampling-Seed an.
 | 91 | (55, 3696, 223), (55, 13539, 223), (16, 11077, 223), (16, 8618, 73) |
 
 [Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-medium-sampling-blind-review.tsv)
+
+## CPU und CUDA für ein Trainingsupdate bei Medium und Large
+
+Gemessen wurde ein vollständiges NERVA-Update mit zwei
+Fenstern à 256 Vorhersagen. Die Eingaben sind die ersten
+514 BPE-Tokens aus dem vorbereiteten Buch 11, aufgeteilt
+in zwei Fenster mit je 257 Tokens. Beide Backends starten
+bei jeder Messung neu aus demselben Trainingsarchiv bei
+Update 512. Gemessen wurde ausschließlich der Aufruf
+`train_batch_through_sequence_parallel` mit zwei
+Ausführungsspuren. Laden, Tokenisierung, Backend-Auswahl
+und Transformer-Training sind ausgenommen.
+
+| Modell | CPU Median | RTX 3060 Median | CPU Vorhersagen/s | RTX 3060 Vorhersagen/s | Verlustdifferenz |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium, Seed 91 | 1,883 s | 3,011 s | 272 | 170 | 0,000000477 |
+| Large, Seed 17 | 7,818 s | 13,772 s | 65 | 37 | 0,000000000 |
+
+Die Backend-Reihenfolge wechselte über drei Paare je
+Modell. Parallel liefen weitere Trainingsexperimente.
+Der CPU-Pfad war bei dieser Batchgröße in beiden
+Modellen schneller. Der CUDA-Pfad nutzt gepackte
+Zellübergänge, während die Gradientenberechnung und der
+Ausgabekopf in diesem Trainingspfad auf dem Host laufen.
+Die Messung erfasst den gesamten Updateaufruf. Eine
+Zeitaufteilung nach Komponenten oder eine Aussage für
+größere Batches lässt sich daraus nicht ableiten.
