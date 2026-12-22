@@ -5650,3 +5650,20 @@ zwei Updates beschreiben den Start des Trainings.
 Die 20-Mio.-Paarung mit Spitzenlernrate 0,0006 hat mit Seed 17
 begonnen. Die getrennte Endauswertung bleibt für beide Seeds
 bei 4.096 Updates festgelegt.
+
+#### Zeitanteile bei segmentweiser Neuberechnung
+
+Ein instrumentierter Large-Lauf ab dem Trainingsarchiv von
+Seed 17 bei Update 2.560 verarbeitete zwei Fenster mit je 256
+Zielübergängen aus Buch 11. Die NERVA-Zellübergänge liefen
+auf CUDA. Die Segmentlänge betrug zwölf. Das vollständige
+Update dauerte 19,038 Sekunden. Davon entfielen 10,555 Sekunden
+auf Projektion und Gradienten des Ausgabekopfs in den beiden
+Vorwärtsdurchgängen und 4,462 Sekunden auf den rekurrenten
+Backward. Das sind rund 55 und 23 Prozent der Updatezeit.
+Der Ausgabekopf läuft in diesem Replay-Pfad auf der CPU.
+Der gemessene Zeitanteil begründet die Übertragung des
+bereits im gepackten Trainingspfad genutzten CUDA-Ausgabekopfs
+auf das Segmenttraining. Diese Messung umfasst ein Update.
+Quelle und Rohwerte liegen unter
+`nerva-replay-profile.GFcT6y3p/replay_cuda_profile.log`.
