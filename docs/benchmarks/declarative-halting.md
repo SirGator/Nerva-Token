@@ -1496,3 +1496,17 @@ bis zu 97 solcher Zustände pro Sequenz. Die neue
 Vorwärtsrechnung hält während eines Übergangs
 höchstens zwei Matrixzustände. Diese Zählung betrifft
 ausschließlich die Assoziationsmatrizen.
+
+Für Seed 17 liegt der vollständige Vergleich mit
+festgehaltener Retention vor. Blockgröße 64 erhöhte
+den Verlust gegenüber Blockgröße 16 um 0,005708
+auf PG16 und 0,007856 Nats pro Token auf PG55.
+Auch bei identischer Retention bleibt der Nachteil
+der kleineren Matrix in diesem Lauf sichtbar.
+Der zweite Seed läuft noch.
+[Messwerte](large-associative-fixed095-seed17.tsv)
+
+Mit `associative_write_fit.py --history-output VERZEICHNIS`
+startet die Kontext-Ablation automatisch nach validiertem
+Abschluss aller Fits. Sie nutzt die neu erzeugten Archive
+und dieselben Testdokumente.

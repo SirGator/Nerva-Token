@@ -1,0 +1,4 @@
+model	split	document	targets	baseline_block	candidate_block	baseline_matrix_bytes	candidate_matrix_bytes	baseline_train_seconds	candidate_train_seconds	baseline_retention	candidate_retention	baseline_loss	candidate_loss	loss_change
+17-normalized-delta	test	pg16.txt	4096	16	64	1457452	366776	91.614007	57.918471	0.950000000	0.950000000	6.057103600	6.062811915	+0.005708315
+17-normalized-delta	test	pg55.txt	3961	16	64	1457452	366776	91.614007	57.918471	0.950000000	0.950000000	6.002755605	6.010611964	+0.007856359
+17-normalized-delta	validation	pg514.txt	4217	16	64	1457452	366776	91.614007	57.918471	0.950000000	0.950000000	6.123106014	6.126343940	+0.003237926

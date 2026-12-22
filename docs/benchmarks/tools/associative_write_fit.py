@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import struct
 import subprocess
+import sys
 
 
 RULES = ("delta", "normalized-delta")
@@ -51,7 +52,11 @@ def main():
     parser.add_argument("--gate-rate", type=float)
     parser.add_argument("--model", action="append", metavar="SEED=TRAINING_CHECKPOINT",
                         help="replace the default model set with the specified checkpoints")
+    parser.add_argument("--history-output", type=Path,
+                        help="run the matched backbone/readout history ablation after all fits succeed")
     args = parser.parse_args()
+    if args.history_output is not None and (args.history_output == args.output or args.history_output.exists()):
+        parser.error("--history-output must be a distinct new directory")
     models = {}
     for value in args.model or ():
         seed, separator, path = value.partition("=")
@@ -77,6 +82,7 @@ def main():
         parser.error("--gate-rate must be finite and nonnegative")
     args.output.mkdir()
     fixed_bits = None if args.fixed_retention is None else struct.pack("f", args.fixed_retention)
+    archives = {}
     with (args.output / "summary.csv").open("w", newline="") as stream:
         table = csv.writer(stream, lineterminator="\n")
         table.writerow(("seed", "rule", "updates", "targets", "split", "document",
@@ -125,6 +131,15 @@ def main():
                 for (split, name), values in scores.items():
                     table.writerow((seed, rule, args.updates, args.updates * 96, split, name, *values))
                 stream.flush()
+                label = f"seed{seed}{rule.replace('-', '')}"
+                archives[label] = output.with_suffix(".nt")
+    if args.history_output is not None:
+        tool = Path(__file__).with_name("pruning_history.py")
+        subprocess.run(
+            [sys.executable, tool, args.binary, args.corpus, args.history_output,
+             "--readout-ablation", *(f"{label}={path}" for label, path in archives.items())],
+            check=True,
+        )
 
 
 if __name__ == "__main__":
