@@ -366,12 +366,13 @@ impl TokenModel {
     }
 
     /// Set which matrix the current query reads while fitting associative memory.
+    /// An absent optimizer keeps retention fixed and skips memory gradients.
     pub fn train_readout_with_projected_associative_memory_with_order_on_suffix(
         &mut self,
         sequences: &[Vec<usize>],
         options: &mut AssociativeReadout,
         projection: (AssociativeKeyProjection, AssociativeReadOrder),
-        retention_optimizer: Sgd,
+        retention_optimizer: impl Into<Option<Sgd>>,
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
     ) -> TokenResult<SequenceReport> {
@@ -382,7 +383,7 @@ impl TokenModel {
                 AddressTraining::Block(projection.0, projection.1),
                 None,
             ),
-            Some(retention_optimizer),
+            retention_optimizer.into(),
             MemoryTraining {
                 step_limit,
                 supervision_start: first_supervised_prediction,

@@ -339,7 +339,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                 )?,
             FitReadout::Associative(memory, projection) if freeze_backbone => model
                 .train_readout_with_projected_associative_memory_with_order_on_suffix(
-                    &batch, memory, (*projection, read_order), optimizer, tape_budget, supervision_start,
+                    &batch, memory, (*projection, read_order),
+                    fixed_retention.is_none().then_some(optimizer), tape_budget, supervision_start,
                 )?,
             FitReadout::Associative(memory, projection) => model
                 .train_batch_with_projected_associative_memory_with_order_on_suffix(
