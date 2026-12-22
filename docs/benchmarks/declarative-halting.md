@@ -1308,3 +1308,15 @@ und Verlustdifferenz je Dokument aus.
 python3 docs/benchmarks/tools/associative_width_report.py \
   "$BLOCK16_OUTPUT" "$BLOCK64_OUTPUT" 17-normalized-delta 37-normalized-delta
 ```
+
+Der erste Large-Kontextvergleich mit Blockgröße 16 ist
+für Seed 17 abgeschlossen. Ohne Speicher blieb die Marge
+bei null. Mit Speicher war sie für PG55 positiv und für
+PG16 negativ. Bei 1.024 Kontexttokens betrug sie
++0,000624 beziehungsweise −0,000177 Nats pro Token.
+Die Marge bei 1.024 Tokens war jeweils nahezu gleich
+wie bei 256 Tokens. Der Speicher erzeugt damit eine
+messbare Präfixabhängigkeit. Ein reproduzierbarer Vorteil
+des richtigen langen Präfixes über beide Bücher bleibt
+offen.
+[Messwerte](large-associative-history-seed17.tsv)
