@@ -16,6 +16,8 @@ mod context_swap;
 #[cfg(feature = "cuda")]
 #[path = "train_text/profile_cuda.rs"]
 mod profile_cuda;
+#[path = "train_text/halting.rs"]
+mod halting;
 
 #[path = "train_text/transformer_checkpoint.rs"]
 mod transformer_checkpoint;
@@ -654,6 +656,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         && command == "--score-context-swaps"
     {
         return context_swap::run(parameters);
+    }
+    if let Some((command, parameters)) = args.split_first()
+        && command == "--score-halting"
+    {
+        return halting::run(parameters);
     }
     if let [command, path, parameters @ ..] = args.as_slice()
         && command == "--score-window-boundaries"

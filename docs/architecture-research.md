@@ -292,7 +292,12 @@ cargo run --offline --locked --release --example memory_copy -- --selective-writ
    vollständigen freien Abruf messen.
 2. **P2.** Feste Tiefe als Qualitäts- und Kostenkontrolle. Bedingtes
    Routing und Halten unter harten Budgets anhand tatsächlich
-   ausgeführter Operationen prüfen.
+   ausgeführter Operationen prüfen. Auf Medium-Buchtext erhöhte
+   der vorhandene Konvergenzhalter den Validierungsverlust um
+   mindestens 0,91 Nats pro Token, sobald er im getesteten Raster
+   nennenswert Schritte einsparte. Die nächste Variante muss
+   den Vorhersagenutzen zusätzlicher Schritte berücksichtigen.
+   [Validierung mit zwei eingefrorenen Medium-Modellen](benchmarks/declarative-halting.md#konvergenzbasierte-tiefe-auf-buchtext)
 3. **P3.** Entwicklung, Konsolidierung und Fine-Tuning gegen eine
    statische Referenz mit gleichem Endbudget testen.
 4. **P4.** Mechanismen auf Wechselwirkungen prüfen und nur

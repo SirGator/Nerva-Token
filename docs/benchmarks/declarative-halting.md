@@ -256,3 +256,55 @@ und Positionsbias vertreten sind. Die Resultate zeigen in diesem
 Versuch keine zuverlässige Übertragung auf ungesehene Abstände.
 [Rohdaten ohne Hinweis](halting-copy-mixed-attention.csv)
 [Rohdaten mit zwei Bias-Bins](halting-copy-mixed-attention-prior.csv)
+
+## Konvergenzbasierte Tiefe auf Buchtext
+
+Die CPU-Probe verwendet zwei eingefrorene NERVA-Medium-Exporte
+von Update 4.096 mit 5.001.712 Parametern, BPE mit 4.096 Tokens
+und zwei internen Schritten als harter Modellgrenze. Gegen die
+feste Tiefe zwei und einen festen frühen Stopp nach Schritt eins
+prüft sie, ob der vorhandene Konvergenzhalter bei unveränderten
+Gewichten interne Schritte mit geringem Qualitätsverlust spart.
+Je Buch bewertet sie die ersten 1.024 Zielübergänge in vier
+unabhängig zurückgesetzten Fenstern. Die Zeitmessung umfasst
+die serielle Vorhersage. Ein separater deterministischer Durchlauf
+zählt die ausgeführten Schritte. Die Zähler messen keine FLOPs.
+
+Die Validierung verwendet Buch 514. Eine adaptive Regel kommt
+infrage, wenn ihr Verlust in jedem Seed höchstens 0,01 Nats
+pro Token über der vollen Tiefe liegt und mindestens zwei Prozent
+der Tokens je Tiefe ausführt. Unter zulässigen Regeln entscheidet
+die niedrigste gemeinsame Schrittzahl, bei Gleichstand die
+niedrigere Toleranz. Der erste Validierungslauf reichte bis
+Toleranz `1,0`. Ein zweites Raster reichte bis `2,0` und wurde
+vor der Testauswertung ergänzt.
+
+| Regel | Verlust Seed 37 | Schritte Seed 37 | Verlust Seed 91 | Schritte Seed 91 |
+| --- | ---: | ---: | ---: | ---: |
+| Feste Tiefe 2 | 5,803930 | 2.048 | 5,860061 | 2.048 |
+| Feste Tiefe 1 | 9,521544 | 1.024 | 9,536417 | 1.024 |
+| Konvergenz 1,05 bis 1,20 | 5,804917 | 2.044 | 5,863359 | 2.044 |
+| Konvergenz 1,35 | 6,711792 | 1.796 | 6,895630 | 1.777 |
+
+Bei Toleranz `1,35` spart der Halter 12,3 bis 13,2 Prozent der
+internen Schritte und erhöht den Verlust um 0,91 bis 1,04 Nats
+pro Token. Die Einstellungen mit Verlust innerhalb des Budgets
+sparen höchstens vier Schritte je 1.024 Zieltokens. Damit erfüllt
+keine getestete Regel beide Validierungskriterien. Auf den
+Testbüchern 55 und 16 lag der Verlust bei fester Tiefe zwei
+zwischen 5,473 und 5,521. Bei fester Tiefe eins lag er
+zwischen 9,481 und 9,535 Nats pro Token.
+
+```sh
+cargo build --offline --locked --release --features checkpoint --example train_text
+target/release/examples/train_text --score-halting "$MODEL" 256 1024 sweep "$CORPUS/pg514.txt"
+target/release/examples/train_text --score-halting "$MODEL" 256 1024 sweep-large "$CORPUS/pg514.txt"
+target/release/examples/train_text --score-halting "$MODEL" 256 1024 fixed "$CORPUS/pg55.txt" "$CORPUS/pg16.txt"
+```
+
+`MODEL` verweist auf `validation-4096/model.nt` für Seed 37 oder 91
+aus dem Medium-Training. Laufzeiten stammen von einem Ryzen 9 7900X
+mit konkurrierenden Hintergrundprozessen. Der lokale Laufordner
+`medium-prose-halting-HPLYGhxf` enthält die Eingabefingerabdrücke
+und die aufgezeichnete Validierungsauswahl.
+[Rohdaten](medium-prose-halting.csv)

@@ -1,0 +1,154 @@
+use super::windows_with_context;
+use nerva::runtime::iterative::HaltingConfig;
+use nerva_token::{TokenModel, TokenResult, load_exported_model};
+use std::{fs, num::NonZeroUsize, time::Instant};
+
+const TOLERANCES: [f32; 7] = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0];
+const LARGER_TOLERANCES: [f32; 7] = [1.05, 1.1, 1.2, 1.35, 1.5, 1.75, 2.0];
+
+fn policies(max_steps: u32, selection: &str) -> TokenResult<Vec<(&'static str, HaltingConfig)>> {
+    let mut policies = vec![("full", HaltingConfig::fixed(max_steps))];
+    policies.extend(
+        (1..max_steps).map(|depth| ("constant", HaltingConfig::budget(depth, max_steps, 0))),
+    );
+    let adaptive = |tolerance| {
+        (
+            "adaptive",
+            HaltingConfig::convergence(1, max_steps, tolerance),
+        )
+    };
+    match selection {
+        "sweep" => policies.extend(TOLERANCES.into_iter().map(adaptive)),
+        "sweep-large" => policies.extend(LARGER_TOLERANCES.into_iter().map(adaptive)),
+        "fixed" => {}
+        value => {
+            let tolerance = value.parse::<f32>()?;
+            let policy = adaptive(tolerance);
+            policy.1.validate()?;
+            policies.push(policy);
+        }
+    }
+    Ok(policies)
+}
+
+fn depth_counts(
+    model: &mut TokenModel,
+    windows: &[&[usize]],
+    max_steps: u32,
+) -> TokenResult<Vec<u64>> {
+    let mut counts = vec![0; max_steps as usize];
+    for window in windows {
+        model.reset_state()?;
+        for &token in &window[..window.len() - 1] {
+            let depth = model.forward(token)?.steps;
+            let index = depth.checked_sub(1).ok_or("a token executed zero steps")? as usize;
+            *counts
+                .get_mut(index)
+                .ok_or("a token exceeded its hard step limit")? += 1;
+        }
+    }
+    Ok(counts)
+}
+
+pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    let [path, context, target_budget, selection, documents @ ..] = args else {
+        return Err("usage: train_text --score-halting MODEL CONTEXT TARGETS {sweep|sweep-large|fixed|TOLERANCE} DOCUMENT...".into());
+    };
+    if documents.is_empty() {
+        return Err("at least one document is required".into());
+    }
+    let context = context.parse::<NonZeroUsize>()?;
+    let targets = target_budget.parse::<NonZeroUsize>()?.get();
+    let (mut model, tokenizer) = load_exported_model(path)?;
+    let max_steps = model.config().steps;
+    let policies = policies(max_steps, selection)?;
+    println!(
+        "document\tpolicy\tminimum\tmaximum\ttolerance\ttargets\tloss\tseconds\titerations\tdepth_counts"
+    );
+    for document in documents {
+        let tokens = tokenizer.encode(&fs::read_to_string(document)?)?;
+        let available = tokens.len().saturating_sub(1);
+        if available < targets {
+            return Err(format!(
+                "{document} contains just {available} targets, expected {targets}"
+            )
+            .into());
+        }
+        let windows: Vec<_> = windows_with_context(&tokens[..=targets], context).collect();
+        for &(name, config) in &policies {
+            model.use_halting(config)?;
+            model.evaluate(windows[0])?;
+            let start = Instant::now();
+            let mut total_loss = 0.0;
+            for window in &windows {
+                let report = model.evaluate(window)?;
+                total_loss += f64::from(report.loss) * report.tokens as f64;
+            }
+            let seconds = start.elapsed().as_secs_f64();
+            // Repeat the same reset windows to gather counters outside the timed path.
+            let counts = depth_counts(&mut model, &windows, max_steps)?;
+            if counts.iter().sum::<u64>() != targets as u64 || !total_loss.is_finite() {
+                return Err("halting counters or loss are invalid".into());
+            }
+            let iterations: u64 = counts
+                .iter()
+                .enumerate()
+                .map(|(index, count)| (index + 1) as u64 * count)
+                .sum();
+            let loss = total_loss / targets as f64;
+            let counts = counts
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            println!(
+                "{document:?}\t{name}\t{}\t{max_steps}\t{}\t{targets}\t{loss:.9}\t{seconds:.6}\t{iterations}\t{counts}",
+                config.min_steps, config.tolerance
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn held_out_mode_reruns_only_the_selected_tolerance_and_fixed_controls() -> TokenResult<()> {
+        let selected = policies(4, "0.03")?;
+        assert_eq!(selected.len(), 5);
+        assert_eq!(selected[0].1, HaltingConfig::fixed(4));
+        assert_eq!(selected[3].1, HaltingConfig::budget(3, 4, 0));
+        assert_eq!(selected[4].1, HaltingConfig::convergence(1, 4, 0.03));
+        assert!(policies(2, "NaN").is_err());
+        assert!(policies(2, "-0.1").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn depth_counts_match_scored_transitions_with_fixed_policies() -> TokenResult<()> {
+        let size = nerva_token::ModelSize {
+            neurons: 16,
+            layers: 4,
+            degree: 4,
+            steps: 2,
+            context_length: 6,
+            vocabulary_size: 4,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        let tokens = [1, 2, 1, 3, 0, 3];
+        let windows: Vec<_> =
+            windows_with_context(&tokens, NonZeroUsize::new(3).unwrap()).collect();
+        for ((_, config), expected) in policies(2, "fixed")?.into_iter().zip([[0, 5], [5, 0]]) {
+            model.use_halting(config)?;
+            let scored = windows.iter().try_fold(0, |sum, tokens| {
+                Ok::<_, Box<dyn std::error::Error>>(sum + model.evaluate(tokens)?.tokens)
+            })?;
+            let counts = depth_counts(&mut model, &windows, config.max_steps)?;
+            assert_eq!(counts, expected);
+            assert_eq!(counts.iter().sum::<u64>(), scored as u64);
+        }
+        Ok(())
+    }
+}
