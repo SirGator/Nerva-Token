@@ -4457,3 +4457,22 @@ Die größere Differenz bei Seed 37 trat in der Vorschau
 vor allem durch den niedrigeren Referenzverlust auf.
 Verluste auf zurückgehaltenen Texten werden am
 festgelegten Testendpunkt bei Update 1.024 verglichen.
+
+Der Arm mit Zustandsweitergabe erreichte Update 4.224
+nach 1.197,190 Sekunden gemessener Trainingszeit.
+Sein vollständiger Testverlust lag bei 5,478435 auf
+Buch 55 und 5,530062 auf Buch 16. Der Reset-Arm
+nahm anschließend auf CUDA dasselbe Archiv bei
+Update 4.096 auf. Beide Startprotokolle melden
+5,717732 in der Validierungsvorschau.
+
+Die Kontraktionsschranke des Backbones beträgt im
+fertigen Export mit Zustandsweitergabe aufgerundet
+0,894592 pro internem Schritt, gegenüber 0,893865
+vor der Fortsetzung. Bei identischen Eingaben und
+identischem Rauschen sind das nach 16 gemeinsamen
+Tokens höchstens 2,84 % statt 2,76 % der anfänglichen
+Zustandsdifferenz in reeller Arithmetik. Die kleine
+Änderung der oberen Schranke belegt keinen zusätzlichen
+Kontextnutzen. Dafür bleibt die gepaarte Auswertung
+nach Abschluss des Reset-Arms maßgeblich.
