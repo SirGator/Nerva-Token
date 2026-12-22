@@ -16,7 +16,7 @@ MATRIX_BYTES = re.compile(r"^associative_matrix_bytes_per_session=(\d+)$", re.MU
 UPDATE = re.compile(r"^update=(\d+) train_loss=", re.MULTILINE)
 
 
-def load(directory, label):
+def load(directory, label, *, preserve_key_block=False):
     stem = directory / label
     command = json.loads(stem.with_suffix(".command.json").read_text())
     log = stem.with_suffix(".log").read_text()
@@ -34,7 +34,8 @@ def load(directory, label):
     recorded = MATRIX_BYTES.search(log)
     if recorded and int(recorded[1]) != matrix_bytes:
         raise ValueError(f"{label}: incorrect matrix size")
-    contract = tuple(arg for index, arg in enumerate(command) if index != 3 and not arg.startswith("--key-block="))
+    contract = tuple(arg for index, arg in enumerate(command)
+                     if index != 3 and (preserve_key_block or not arg.startswith("--key-block=")))
     return contract, (rule, block, keys, values, matrix_bytes, seconds), score_rows(stem.with_suffix(".tsv"))
 
 

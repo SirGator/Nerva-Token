@@ -6223,3 +6223,29 @@ negativ (PG16 −0,017805, PG55 −0,015250 Nats pro Token).
 Damit zeigt der Test eine Präfixsensitivität der Referenz,
 deren Nutzen in diesen Zwischenständen vom Seed abhängt.
 [Messwerte](xl-paired-context-seed17-update512.tsv)
+
+### Medium mit verlängertem Trainingspräfix
+
+Zwei bestehende Medium-Backbones (Seeds 37 und 91) blieben
+eingefroren. Beide Arme trainierten denselben Normalized-Delta-Readout
+vor dem Schreiben mit festem Retentionsfaktor 0,995, Schlüsselblock 64
+und 3.072 bewerteten Trainingstokens über 32 Updates pro Seed.
+Der warme Arm verarbeitet 256 zusätzliche Trainingspräfixtokens
+pro gezogenem Fenster vor den 48 überwachten Positionen.
+Der kalte Arm überspringt dieses Präfix bei denselben gezogenen Fenstern.
+Beide Arme verwenden die gleiche Auswertung.
+
+Auf PG16 stieg der Verlust durch das warme Training bei beiden Seeds
+um 0,000048 bis 0,000652 Nats pro Token. Auf PG55 sank er um
+0,000629 bis 0,001075. Auch auf der Validierung war die Richtung
+uneinheitlich. Die Verluste allein belegen keine Nutzung des älteren
+Präfixes. Dafür läuft die separate Auswertung mit Präfixtausch.
+[Messwerte](medium-long-prefix-training.tsv)
+
+Das Auswertungsskript prüft die gespeicherten Befehle,
+die Modellabmessungen und die Zieltokenzahlen vor der Ausgabe.
+
+```sh
+python3 docs/benchmarks/tools/prefix_training_report.py \
+  "$RUN/cold" "$RUN/warm" 37-normalized-delta 91-normalized-delta
+```

@@ -1,0 +1,7 @@
+model	split	document	targets	cold_correct	warm_correct	cold_retention	warm_retention	cold_loss	warm_loss	loss_change
+37-normalized-delta	test	pg16.txt	4096	315	312	0.995	0.995	5.690813243	5.690861363	+0.000048120
+37-normalized-delta	test	pg55.txt	3961	280	278	0.995	0.995	5.641022730	5.640394228	-0.000628502
+37-normalized-delta	validation	pg514.txt	4217	288	288	0.995	0.995	5.748737853	5.748166156	-0.000571697
+91-normalized-delta	test	pg16.txt	4096	331	331	0.995	0.995	5.681044474	5.681696769	+0.000652295
+91-normalized-delta	test	pg55.txt	3961	275	276	0.995	0.995	5.623422362	5.622347707	-0.001074655
+91-normalized-delta	validation	pg514.txt	4217	313	310	0.995	0.995	5.770816345	5.771094546	+0.000278201
