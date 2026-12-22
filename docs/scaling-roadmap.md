@@ -40,6 +40,14 @@ prüft Überschneidungen zwischen Trainings-, Validierungs- und
 Testdaten. NERVA und die Referenz verwenden für gepaarte Vergleiche
 denselben Tokenizer, dieselben Splits und Zielübergänge.
 
+Der derzeitige XL-Vergleich kodiert 26 Trainingsbücher mit BPE 4.096
+zu 5.710.856 Korpustokens. Das erste gepaarte Ziel von 1.024 Updates
+umfasst 524.288 Zielübergänge je Arm. Auf dem heutigen Korpus
+entsprächen 200 Mio. Pilotziele rechnerisch rund 35 Korpusdurchläufen,
+selbst bei lückenloser Nutzung. Die Datenmenge ist deshalb eine
+eigene Skalierungsachse neben Modellgröße und Durchsatz.
+[Korpus und Laufprotokoll](benchmarks/scale-training.md#lernratenwahl-und-trainingsstart-bei-100-mio)
+
 ## Entwicklung und Freigabe
 
 | Stufe | Arbeit | Freigabenachweis für die nächste Stufe |
