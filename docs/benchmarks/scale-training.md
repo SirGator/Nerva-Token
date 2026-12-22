@@ -5152,3 +5152,28 @@ Verständlichkeit und zum Zusammenhang betraf weiterhin
 Seed 73. Die Wiederholungszahlen bewerten keinen Zusammenhang.
 
 [Alle 144 Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-5120-seed91-three-sampling-seeds.tsv)
+
+### Large bei Update 2.560
+
+Seed 17 verarbeitete auf beiden Seiten je 655.360
+Trainingsübergänge. Seit dem gepaarten Startpunkt bei
+Update 2.048 kamen 131.072 Übergänge hinzu. Beide Modelle
+wurden auf denselben kurzen Testauszügen ausgewertet.
+
+| Testauszug | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55 | 3.961 | 6,264717 | 5,973655 | 6,021248 |
+| Buch 16 | 4.096 | 6,268986 | 6,015143 | 6,101106 |
+
+NERVA verbesserte seinen Testverlust gegenüber Update 2.048
+um 0,131314 und 0,099286 Nats pro Token. Der Rückstand zum
+Transformer sank von 0,358220 auf 0,291062 in Buch 55 und
+von 0,331639 auf 0,253843 in Buch 16. Der Transformer
+unterschritt den Bigramm-Verlust erstmals in dieser
+Fortsetzung auf beiden kurzen Auszügen. Die beiden
+Trainingspfade benötigten für das zusätzliche Budget
+2.080,997 bzw. 1.982,431 Sekunden reine Updatezeit.
+
+Die Rohdaten stehen in `evaluation-2560.log` und `run.log`
+unter `large-cuda-4096-17.ag52s7ej`. Das Training wird
+gepaart bis Update 4.096 fortgesetzt.
