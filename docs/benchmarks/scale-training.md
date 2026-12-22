@@ -2845,3 +2845,23 @@ Dekodierungs-Seed liefern keine unabhängige menschliche
 Bewertung oder Aussage über andere Trainingsbudgets.
 
 [Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-1024-seed17-sampling-review.tsv)
+
+## Small-Abschluss mit Trainingsseed 37
+
+Der zweite Small-Lauf erreichte Update 16.384 und
+8.388.608 Trainingsübergänge pro Modell. Beide Modelle
+verwendeten Kontext 256 und dieselben gesampelten Fenster.
+Die Tabelle vergleicht die letzten Trainingsstände.
+
+| Trainingsseed | NERVA Buch 55 | Transformer Buch 55 | NERVA Buch 16 | Transformer Buch 16 |
+| --- | ---: | ---: | ---: | ---: |
+| 17 | 5,527758 | 5,287541 | 5,539038 | 5,362297 |
+| 37 | 5,531597 | 5,292508 | 5,547901 | 5,350131 |
+
+Der Transformer erreichte an diesem Trainingsbudget
+in beiden Seeds auf beiden Testbüchern den niedrigeren
+Verlust. Der NERVA-Validierungsverlust von Seed 37
+betrug am Ende 5,664224. Das Validierungsbuch wählte
+Update 15.360 mit 5,650323 Nats pro Token.
+Die gepaarte Auswertung mit den bei Update 15.360
+gespeicherten Referenzgewichten läuft separat.
