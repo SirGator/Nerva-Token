@@ -5695,3 +5695,27 @@ Die Modell- und Trainingsarchive waren in allen vier Paaren
 bytegleich. Die Befehle und Rohdaten liegen unter
 `replay-cuda-head-pair-_tdct44s`. Ein GPU-Regressionstest prüft
 zusätzlich zwei Sequenzen mit unterschiedlich langen Restsegmenten.
+
+#### CUDA-Ausgabekopf beim 100-Mio.-Checkpoint
+
+Ein gepaarter CUDA-Lauf setzte beide Archive nach Update eins
+der breitenabhängig initialisierten Variante fort. Beide
+NERVA-Pfade verarbeiteten dieselben 512 Zielübergänge mit
+Segmentlänge zwölf. Die Updatezeit sank von 99,367 auf
+40,379 Sekunden, entsprechend Faktor 2,46. Die beiden
+NERVA-Archive und das Referenzarchiv waren bytegleich.
+Der Prozess erreichte mit CUDA-Ausgabekopf rund 8,24 GiB
+residenten Hostspeicher. Die Messung umfasst ein Update.
+Die Rohdaten liegen in `100m-resumed-2.result.json` im
+Verzeichnis `replay-cuda-head-pair-_tdct44s`.
+
+Die Lernratenkalibrierung des 100-Mio.-Transformers läuft
+unter `modern-reference-100m-cuda-sbp44bi8`. Sie prüft
+0,000075, 0,00015, 0,0003 und 0,0006 nach je 128 Updates
+mit Seed 17. Die Spitzenrate wird auf dem Validierungstext
+gewählt. Für die anschließend eingeplanten Paare der Seeds
+17 und 37 ist Update 1.024 der erste gemeinsame Endpunkt.
+Das größere Vergleichsziel bleibt Update 4.096. Jedes Update
+umfasst 512 Zielübergänge. NERVA verwendet die breitenabhängige
+Kopfinitialisierung mit Referenzbreite 119 und exakte
+Neuberechnung in Segmenten von zwölf Positionen.
