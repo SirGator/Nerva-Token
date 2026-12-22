@@ -2047,3 +2047,34 @@ Kennzahlen allein folgt keine Aussage zur Verständlichkeit.
 Die Sampling-Auswertung der Replikationen läuft separat.
 
 [Fortsetzungen für Medium mit Seed 91](text-pilot-gutenberg-expanded-medium-update-512-seed91-paired-greedy.tsv)
+
+## Medium-Sampling über drei Trainingsseeds
+
+Für die Trainingsseeds 37 und 91 wurde die
+Sampling-Auswertung aus Seed 17 wiederholt. Beide
+Modelle erhielten je Trainingsseed dieselben 24
+Prompts mit jeweils drei Sampling-Seeds (73, 149 und
+223), Temperatur 0,8 und Top-p 1. Die Auswertung
+lud die trainierten Archive auf der CPU und prüfte
+alle 144 Fortsetzungen pro Trainingsseed.
+
+| Trainingsseed | NERVA Wiederholungen Greedy | Transformer Wiederholungen Greedy | NERVA Wiederholungen Sampling | Transformer Wiederholungen Sampling | Exaktes Erstwort Sampling NERVA / Transformer |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 17 | 39 | 979 | 58 | 101 | 0 / 0 |
+| 37 | 198 | 861 | 72 | 109 | 0 / 0 |
+| 91 | 78 | 787 | 85 | 85 | 0 / 1 |
+
+Die Zählung verwendet 1.464 Zeichen-Vierergruppen je
+Modell für Greedy und 4.392 für Sampling. Sampling
+senkte die Wiederholungsrate des Transformers von
+53,8–66,9 % auf 1,9–2,5 %. Bei NERVA lag die
+Sampling-Rate über die drei Trainingsseeds zwischen
+1,3 % und 1,9 %. Bei Seed 91 lagen die Modelle
+beim Sampling gleichauf. Insgesamt gab es unter
+216 Prompts pro Modell einen exakten Erstworttreffer
+beim Transformer und keinen bei NERVA. Ob die
+Fortsetzungen verständlich sind, bleibt separat zu
+bewerten.
+
+[Sampling-Fortsetzungen für Seed 37](text-pilot-gutenberg-expanded-medium-update-512-seed37-paired-sampling.tsv)
+[Sampling-Fortsetzungen für Seed 91](text-pilot-gutenberg-expanded-medium-update-512-seed91-paired-sampling.tsv)
