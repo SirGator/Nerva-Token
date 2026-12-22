@@ -222,7 +222,7 @@ impl Score {
 pub(super) enum Study {
     Standard,
     QueryOrders,
-    SessionUpdate { rewrite_gaps: &'static [usize] },
+    SessionUpdate { rewrite_gaps: &'static [usize], varied_filler: bool },
 }
 
 #[derive(Default)]
@@ -243,6 +243,7 @@ impl UpdateScore {
         gap: usize,
         replace: bool,
         rewrite_gap: usize,
+        filler_seed: Option<u64>,
     ) -> TokenResult<()> {
         let key = case.replaced;
         let old = case.value(key);
@@ -254,7 +255,14 @@ impl UpdateScore {
         };
         let before = answer(&case.prompt(key, gap, 0))? == [old, STOP];
         let mut rewrite = vec![ENTRY + key * VALUES + new];
-        rewrite.extend(std::iter::repeat_n(FILL, rewrite_gap));
+        if let Some(seed) = filler_seed {
+            let mut rng = SplitMix64::new(seed);
+            // Value tokens and FILL are neutral to both address roles and the write mask.
+            let alphabet = [0, 1, 2, 3, FILL];
+            rewrite.extend((0..rewrite_gap).map(|_| alphabet[(rng.next_u64() % alphabet.len() as u64) as usize]));
+        } else {
+            rewrite.extend(std::iter::repeat_n(FILL, rewrite_gap));
+        }
         rewrite.push(QUERY + key);
         let output = answer(&rewrite)?;
         let after = output == [new, STOP];
@@ -301,7 +309,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
     };
     if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,rewrite_gap,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -413,11 +421,12 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if let Study::SessionUpdate { rewrite_gaps } = study {
+                    if let Study::SessionUpdate { rewrite_gaps, varied_filler } = study {
+                        let filler = if varied_filler { "varied" } else { "repeat" };
                         for &rewrite_gap in rewrite_gaps {
                             for (label, replace) in [("same", false), ("changed", true)] {
                                 let mut score = UpdateScore::default();
-                                for &case in rows {
+                                for (index, &case) in rows.iter().enumerate() {
                                     score.evaluate(
                                         &mut model,
                                         &readout,
@@ -425,10 +434,11 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                                         gap,
                                         replace,
                                         rewrite_gap,
+                                        varied_filler.then_some(93_071 + index as u64),
                                     )?;
                                 }
                                 println!(
-                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{label},{},{},{},{},{},{}",
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{label},{},{},{},{},{},{}",
                                     rows.len(),
                                     score.before_exact,
                                     score.after_exact,

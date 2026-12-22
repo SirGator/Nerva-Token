@@ -751,3 +751,34 @@ Kürzere Abstände und variierende Zwischeninhalte bleiben offen.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study retention-curve --binary target/release/examples/memory_copy
 ```
+
+### Wechselnde Zwischeninhalte nach dem Umschreiben
+
+Eine zweite Auswertung ersetzt die Wiederholung des Fülltokens nach
+dem Umschreiben durch eine deterministisch erzeugte Folge aus vier
+Werttokens und dem Fülltoken. Diese Zwischeninhalte lösen bei
+expliziter Schlüsseladressierung weder Lese- noch Schreibzugriffe aus.
+Je Fall verwenden alle Vergleichsarme und beide Schreibbedingungen
+dieselbe Folge. Training und erster Abruf verwenden das bisherige
+Protokoll. Ohne Verzögerung stimmen alle 120 Messzeilen mit dem
+vorigen Lauf überein.
+
+| Fülltokens nach dem Umschreiben | Neuer Wert korrekt, wiederholt | Neuer Wert korrekt, wechselnd | Ganze Sitzung korrekt, wechselnd |
+| --- | ---: | ---: | ---: |
+| 0 | 430/432 | 430/432 | 307/432 |
+| 64 | 401/432 | 359/432 | 264/432 |
+| 256 | 401/432 | 359/432 | 260/432 |
+| 1.024 | 401/432 | 351/432 | 255/432 |
+
+Bei 1.024 Zwischeninhalten begann die Ausgabe in 30 Fällen mit dem
+alten Wert, gegenüber 11 bei wiederholtem Fülltoken. Die Kontrolle
+mit unverändertem Wert behielt für alle Abstände 308 von 432
+vollständigen Sitzungen. Die Auswertung misst die erzeugte Ausgabe.
+Ob die zusätzlichen Fehler im temporären Zustand oder beim Auslesen
+entstehen, bleibt offen.
+[480 geprüfte Messzeilen](benchmarks/keyed-varied-retention.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study varied-retention --binary target/release/examples/memory_copy
+```
