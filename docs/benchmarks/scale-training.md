@@ -4943,3 +4943,30 @@ während die Gradientenreduktion in Sequenzreihenfolge bleibt.
 Der Vergleich eines solchen Builds mit dem seriellen Pfad läuft
 unter `medium-parallel-backward.KRkxSy`. Die Profiling-Rohdaten
 liegen in `gpu-concurrency.Ie8Ckh/wave-medium-cuda-head.log`.
+
+### Parallele Rückwärtsrechnung für unabhängige Sequenzen
+
+Der erste Vergleich mit paralleler Rückwärtsrechnung an den
+Sequenzenden verwendete Medium, Seed 91, Update 4.096 und dieselben
+257-Token-Fenster aus Buch 11. Beide Builds verwendeten den
+CUDA-Head. Die Tabelle verwendet je drei vollständige BPTT-Updates.
+
+| Sequenzen | CUDA seriell, mediane Vorhersagen/s | CUDA parallel, mediane Vorhersagen/s |
+| ---: | ---: | ---: |
+| 2 | 320,26 | 373,60 |
+| 8 | 422,51 | 774,64 |
+
+In allen Messpaaren stimmten die Trainingsverluste bis zur
+ausgegebenen Genauigkeit überein. Die Messreihen liefen
+nacheinander unter Hintergrundlast. Der separate CPU-Pfad
+erreichte bei acht Sequenzen 907,92 bzw. 867,99 Vorhersagen
+pro Sekunde. Die Versuche messen den Durchsatz für jeweils
+ein Update nach dem erneuten Laden des Archivs.
+
+Commit `c51313d` verwendet bis zu vier CPU-Arbeiter für die
+restlichen Tapes und reduziert die Gradienten weiterhin in
+Sequenzreihenfolge. Der Durchsatzvergleich liegt unter
+`medium-parallel-backward.KRkxSy`. Ein Folgeversuch unter
+`medium-parallel-bptt-windows.s5a_d8yx` misst zusätzlich die
+Parallelisierung an den inneren 256-Token-Grenzen für
+1.024-Token-Trainingssequenzen.
