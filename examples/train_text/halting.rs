@@ -1,6 +1,6 @@
 use super::{EvaluationReadout, normalize, training_window, windows_with_context};
 use nerva::{primitives::Weight, runtime::iterative::HaltingConfig, training::{GradientGrowth, GradientPruning}};
-use nerva_token::{SplitMix64, TokenModel, TokenResult, export_model, load_training_file};
+use nerva_token::{SplitMix64, TokenModel, TokenResult, export_model, load_training_file, save_training_file};
 use std::{fs, num::NonZeroUsize, path::Path, time::Instant};
 
 const TOLERANCES: [f32; 7] = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0];
@@ -348,8 +348,19 @@ fn routing_stage(update: usize, updates: usize, count: usize) -> usize {
 
 pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, mode, documents @ ..] = args else {
-        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} [--incoming-budget=N[,N...]|--grow-at=UPDATE|--prune-at=UPDATE:COUNT] TRAIN...".into());
+        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} [--training-export=CHECKPOINT] [--incoming-budget=N[,N...]|--grow-at=UPDATE|--prune-at=UPDATE:COUNT] TRAIN...".into());
     };
+    let (training_export, documents) = match documents.split_first() {
+        Some((arg, rest)) if arg.starts_with("--training-export=") => (
+            Some(Path::new(arg.trim_start_matches("--training-export="))), rest,
+        ),
+        _ => (None, documents),
+    };
+    if let Some(path) = training_export
+        && (path.as_os_str().is_empty() || path == Path::new(output) || path.exists())
+    {
+        return Err("provide a distinct new path for the training export".into());
+    }
     let (structure_at, removals, documents) = match documents.split_first() {
         Some((arg, rest)) if arg.starts_with("--grow-at=") => (
             Some(arg.trim_start_matches("--grow-at=").parse::<NonZeroUsize>()?.get()), None, rest,
@@ -472,6 +483,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         println!("training_edge_slots={training_edge_slots} training_seconds={:.6}", training_start.elapsed().as_secs_f64());
     }
     model.use_halting(HaltingConfig::fixed(max_steps))?;
+    if let Some(path) = training_export {
+        save_training_file(&model, &tokenizer, path)?;
+    }
     export_model(&model, &tokenizer, output)?;
     if let Some(&budget) = incoming.last() {
         let (exported, _, _) = EvaluationReadout::Plain.load_on_device(output, None)?;

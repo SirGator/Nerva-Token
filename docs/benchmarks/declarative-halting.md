@@ -1420,3 +1420,29 @@ Auswertung und den Export aus. Weil die Läufe zeitlich
 überlappten, bedarf der Geschwindigkeitsgewinn
 einer isolierten Wiederholungsmessung.
 [Messwerte](large-associative-key-block.tsv)
+
+### Kombination von Pruning und assoziativem Readout
+
+Mit `relay_growth_fit.py --save-training` können die
+Strukturläufe zusätzlich fortsetzbare Checkpoints speichern.
+Der Kombinationspilot startet beide Arme aus demselben
+Large-Checkpoint für Seed 37. Er trainiert den Vollgraphen
+und den Graphen mit 50 % Pruning nach Update 16 jeweils
+32 Updates weiter. Anschließend passt er auf beiden
+Trainingsexporten einen assoziativen Readout mit
+Blockgröße 64 und fester Retention 0,95 an. Die
+neuronalen Backbones bleiben beim Readout-Fit eingefroren.
+Die IDs 0 und 16 im Readout-Runner bezeichnen
+die beiden Strukturarme desselben Modellseeds.
+
+```sh
+python3 docs/benchmarks/tools/relay_growth_fit.py \
+  target/release/examples/train_text "$CORPUS" "$STRUCTURE_OUTPUT" \
+  --prune 115800 --control include --save-training "seed37=$LARGE_CHECKPOINT_37"
+python3 docs/benchmarks/tools/associative_write_fit.py \
+  target/release/examples/train_text "$CORPUS" "$READOUT_OUTPUT" \
+  --rule normalized-delta --read-before-write --updates 32 \
+  --key-block 64 --fixed-retention 0.95 \
+  --model "0=$STRUCTURE_OUTPUT/seed37-control0-training.nt" \
+  --model "16=$STRUCTURE_OUTPUT/seed37-prune16-training.nt"
+```

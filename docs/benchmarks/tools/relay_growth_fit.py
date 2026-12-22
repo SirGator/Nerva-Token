@@ -12,7 +12,7 @@ from routing_budget_audit import score
 from routing_budget_fit import TARGETS_PER_UPDATE
 
 
-def run(binary, corpus, output, label, checkpoint, at, updates, prune):
+def run(binary, corpus, output, label, checkpoint, at, updates, prune, save_training):
     if at == 0:
         arm = "control"
         flag = None
@@ -27,14 +27,18 @@ def run(binary, corpus, output, label, checkpoint, at, updates, prune):
         event = f"prune_update={at} removed_synapses={prune}"
     stem = output / f"{label}-{arm}{at}"
     model = stem.with_suffix(".nt")
+    training_model = stem.with_name(f"{stem.name}-training").with_suffix(".nt")
+    export = [f"--training-export={training_model}"] if save_training else []
     command = [binary, "--fit-halting-depth", checkpoint, model, str(updates), "full",
-               *([flag] if flag else []), *(corpus / book for book in TRAIN)]
+               *export, *([flag] if flag else []), *(corpus / book for book in TRAIN)]
     stem.with_suffix(".command.txt").write_text("\n".join(map(str, command)) + "\n")
     log = stem.with_suffix(".log")
     with log.open("w") as stream:
         result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT)
     if result.returncode:
         raise RuntimeError(f"{label}/{arm}{at}: training failed, see {log}")
+    if save_training and (not training_model.is_file() or training_model.stat().st_size == 0):
+        raise ValueError(f"{label}/{arm}{at}: missing training checkpoint")
     records = log.read_text().splitlines()
     targets = updates * TARGETS_PER_UPDATE
     if ((event is not None and event not in records)
@@ -57,6 +61,7 @@ def main():
     parser.add_argument("--delayed", type=int, default=16)
     parser.add_argument("--prune", type=int, help="remove this many synapses instead of adding a relay")
     parser.add_argument("--control", choices=("include", "only"), help="run the unchanged-topology control")
+    parser.add_argument("--save-training", action="store_true", help="retain resumable checkpoints alongside inference archives")
     args = parser.parse_args()
     if args.prune is not None and args.prune <= 0:
         parser.error("--prune must be positive")
@@ -80,7 +85,7 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         jobs = {(label, at): pool.submit(run, args.binary.resolve(), args.corpus, args.output, label,
-                                       models[label], at, args.updates, args.prune)
+                                       models[label], at, args.updates, args.prune, args.save_training)
                 for label, at in product(models, timings)}
         reference = {}
         for (label, at), job in jobs.items():
