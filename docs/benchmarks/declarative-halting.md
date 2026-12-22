@@ -801,3 +801,13 @@ python3 docs/benchmarks/tools/static_routing_fit.py \
   target/release/examples/train_text "$CORPUS" "$STATIC_OUTPUT" \
   "$NEW_OUTPUT" seed37 seed91
 ```
+
+Der Vergleichsreport prüft die Vollständigkeit beider Läufe sowie
+übereinstimmende Dokumente, Trainingsupdates, Zieltokenzahlen und
+interne Schritte. Er gibt Verluste und aggregierte Kantenbeiträge
+je Seed, Split und Topologie aus.
+
+```sh
+python3 docs/benchmarks/tools/routing_fit_report.py \
+  "$STATIC_FIT_OUTPUT/summary.tsv" "$DYNAMIC_FIT_OUTPUT/summary.tsv"
+```
