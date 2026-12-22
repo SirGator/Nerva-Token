@@ -2340,3 +2340,31 @@ lag unter 0,000001 Nats pro Token. Die
 vergrößerten Batches dienen hier zur
 Durchsatzmessung und wurden nicht als
 Trainingsbudget für den Modellvergleich verwendet.
+
+## Medium-Zwischenstand bei 1.024 Updates
+
+Die CUDA-Fortsetzung mit Seed 91 schrieb bei
+Update 1.024 beide Trainingsarchive. Das Paar
+wurde auf der CPU ohne weitere Updates ausgewertet.
+Beide Modelle hatten 524.288 Trainingsübergänge
+gesehen. Der vollständige NERVA-Validierungsverlust
+sank von 6,570449 bei Update 512 auf 6,134432.
+
+| Modell | Buch 55, 512 Updates | Buch 55, 1.024 Updates | Buch 16, 512 Updates | Buch 16, 1.024 Updates |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Medium | 6,484097 | 6,006001 | 6,497241 | 6,015346 |
+| Transformer | 6,618754 | 6,028462 | 6,616212 | 6,019951 |
+| Bigramm | 6,021248 | 6,021248 | 6,101106 | 6,101106 |
+
+Beide trainierten Modelle verbesserten sich auf
+beiden Testbüchern. NERVA lag bei diesem Zwischenstand
+auf beiden Büchern vor der Bigramm-Referenz. Der
+Transformer lag auf Buch 16 davor. Im Sampling
+mit Seed 73 und 24 gepaarten Prompts erzielte
+kein Modell einen exakten Erstworttreffer. NERVA
+zählte 29 wiederholte Zeichen-Vierergruppen,
+der Transformer 34, jeweils von 1.464. Der
+Zwischenstand beruht auf einem Trainingsseed.
+Der Lauf bis Update 4.096 setzt unverändert fort.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1024-seed91-paired-sampling.tsv)
