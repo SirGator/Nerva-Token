@@ -5020,3 +5020,44 @@ und eine Bewertung (Auswahl-Seed 243, Zuordnungs-Seed 41).
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-5120-seed91-paired-sampling.tsv) ·
 [Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-5120-seed91-blind-review.tsv)
+
+### Trainierter langsamer Speicher bei Update 4.224
+
+Die Variante mit langsamem Zustand setzte dieselbe Medium-Version
+aus Seed 91 und Update 4.096 über dieselben 262.144 Zielübergänge
+fort wie der Arm mit Zustandsweitergabe. Beide nutzten Kontext
+1.024 mit BPTT-Fenstern von 256 Tokens. Der langsame Zustand
+verwendete Retention 0,995, Input-Gain 0,005 und Kopplung 0,02.
+Auf den vollständigen kurzen Testauszügen lag er bei 5,479050292
+und 5,531180233. Das waren 0,000615 und 0,001118 Nats pro
+Token mehr als bei Zustandsweitergabe ohne langsamen Zustand.
+
+Bei den acht ausgewählten Abschnittsgrenzen pro Buch und je acht
+Zielübergängen pro Grenze ergaben sich folgende CUDA-Werte.
+
+| Buch | Arm | Präfix 0 | Präfix 16 | Präfix 256 | Präfix 2.048 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 55 | Weitergabe | 5,697405 | 5,657129 | 5,657129 | 5,657129 |
+| 55 | Langsamer Zustand | 5,694843 | 5,652405 | 5,655466 | 5,656159 |
+| 16 | Weitergabe | 5,792884 | 5,722541 | 5,722541 | 5,722541 |
+| 16 | Langsamer Zustand | 5,797887 | 5,726271 | 5,721885 | 5,721504 |
+
+Der Übergang von 16 auf 2.048 Präfix-Tokens erhöhte den
+Verlust beim langsamen Zustand auf Buch 55 um 0,003754
+und senkte ihn auf Buch 16 um 0,004767 Nats pro Token.
+Die Vorzeichen aus dem Kurzlauf blieben damit erhalten.
+Für den fertigen Export beträgt die gewichtete
+Kontraktionsschranke 0,999797152 pro internem Schritt,
+aufgerundet. Bei identischen Eingaben und identischem Rauschen
+ergibt das mit zwei Schritten pro Token nach 256 gemeinsamen
+Tokens eine obere Schranke von rund 90,13 Prozent der
+anfänglichen Zustandsdifferenz in reeller Arithmetik.
+Das ist eine Schranke für die Dynamik. Der Nutzen der älteren
+Tokens für die Vorhersage blieb in der Stichprobe vom Buch
+abhängig.
+
+Die Rohdaten stehen unter
+`medium-slow-backbone-4096-to-4224.4bgrq0tm/history.tsv`.
+Die Auswertung auf den längeren, disjunkten Buchabschnitten
+läuft an 73 gemeinsamen Grenzen und vergleicht den langsamen
+Zustand mit Zustandsweitergabe und Reset getrennt je Fenster.
