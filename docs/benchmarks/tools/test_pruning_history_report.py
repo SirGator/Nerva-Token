@@ -19,7 +19,8 @@ class PruningHistoryReportTests(unittest.TestCase):
             rows = list(compare(Path("."), "seed17"))
         self.assertEqual(len(rows), len(TEST) * len(HISTORIES))
         for row in rows:
-            self.assertEqual(row[3:], (2, 20, "0.250000000", "0.100000000", "-0.150000000", 2, 1))
+            self.assertEqual(row[3:], (2, 20, "0.250000000", "0.100000000", "-0.150000000", 2, 1,
+                                        "2.000000000", "2.000000000", "+0.000000000"))
 
 
 if __name__ == "__main__":

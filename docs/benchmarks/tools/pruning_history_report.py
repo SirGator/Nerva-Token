@@ -17,22 +17,26 @@ def compare(directory, label, *, run_name="pruning", arms=("full", "pruned")):
         actual, swapped = [load_windows(directory / f"{run_name}-{arm}-{label}-{mode}.tsv")
                            for mode in ("actual", "swapped")]
         margins(actual, swapped)
-        runs[arm] = {key: swapped[key] - loss for key, loss in actual.items()}
-    full, pruned = (runs[arm] for arm in arms)
-    if full.keys() != pruned.keys():
+        runs[arm] = {key: (loss, swapped[key] - loss) for key, loss in actual.items()}
+    control, candidate = (runs[arm] for arm in arms)
+    if control.keys() != candidate.keys():
         raise ValueError(f"{label}: target windows differ across arms")
 
     groups = defaultdict(list)
-    for (document, position, count, history), baseline in sorted(full.items()):
-        groups[Path(document).name, history].append((count, baseline, pruned[document, position, count, history]))
+    for (document, position, count, history), baseline in sorted(control.items()):
+        other = candidate[document, position, count, history]
+        groups[Path(document).name, history].append((count, baseline, other))
     for (document, history), windows in groups.items():
         targets = sum(count for count, _, _ in windows)
-        full_margin = math.fsum(count * baseline for count, baseline, _ in windows) / targets
-        pruned_margin = math.fsum(count * candidate for count, _, candidate in windows) / targets
-        yield (label, document, history, len(windows), targets, f"{full_margin:.9f}",
-               f"{pruned_margin:.9f}", f"{pruned_margin - full_margin:+.9f}",
-               sum(baseline > 0 for _, baseline, _ in windows),
-               sum(candidate > 0 for _, _, candidate in windows))
+        control_loss = math.fsum(count * baseline[0] for count, baseline, _ in windows) / targets
+        candidate_loss = math.fsum(count * other[0] for count, _, other in windows) / targets
+        control_margin = math.fsum(count * baseline[1] for count, baseline, _ in windows) / targets
+        candidate_margin = math.fsum(count * other[1] for count, _, other in windows) / targets
+        yield (label, document, history, len(windows), targets, f"{control_margin:.9f}",
+               f"{candidate_margin:.9f}", f"{candidate_margin - control_margin:+.9f}",
+               sum(baseline[1] > 0 for _, baseline, _ in windows),
+               sum(other[1] > 0 for _, _, other in windows),
+               f"{control_loss:.9f}", f"{candidate_loss:.9f}", f"{candidate_loss - control_loss:+.9f}")
 
 
 def main():
@@ -49,7 +53,8 @@ def main():
     writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     writer.writerow(("model_seed", "document", "history", "windows", "predictions", f"{control}_margin",
                      f"{candidate}_margin", "margin_change", f"{control}_positive_windows",
-                     f"{candidate}_positive_windows"))
+                     f"{candidate}_positive_windows", f"{control}_actual_loss",
+                     f"{candidate}_actual_loss", "actual_loss_change"))
     writer.writerows(rows)
 
 

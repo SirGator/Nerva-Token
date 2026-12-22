@@ -1332,3 +1332,13 @@ Die gelernte Retention unterscheidet sich zwischen
 den Blockgrößen. Eine isolierte Wirkung des
 Schlüsselrasters lässt sich daraus nicht ableiten.
 [Messwerte](large-associative-history-block64-seed17.tsv)
+
+Der Report weist außerdem den absoluten Verlust mit
+tatsächlicher Vorgeschichte aus. Für Seed 17 und 1.024
+Tokens verbesserte der Speicher bei beiden Blockgrößen
+den Verlust auf PG16 um rund 0,055–0,057 Nats pro Token.
+Auf PG55 stieg der Verlust dagegen um rund 0,024–0,032.
+Damit kann eine positive Präfixmarge auch dort auftreten,
+wo der Speicher den absoluten Vorhersageverlust erhöht.
+Die Margen und die Abweichungen zur Speicherkontrolle
+werden deshalb gemeinsam bewertet.
