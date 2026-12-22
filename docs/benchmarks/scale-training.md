@@ -2889,3 +2889,24 @@ vorn.
 
 [Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-15360-seed37-paired-greedy.tsv)
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-15360-seed37-paired-sampling.tsv)
+
+## Large-Fortsetzung auf 524.288 Trainingsübergänge
+
+Der fortgesetzte Vergleich lädt das letzte Large-
+Trainingsarchiv und das separate Transformer-Archiv
+bei Update 1.024. Der Large-Trainingsstand wurde vor
+dem Start bytegenau mit dem archivierten
+Validierungskandidaten dieses Updates verglichen.
+Das Ziel ist Update 2.048 mit 256 Zielübergängen pro
+Update. NERVA und Transformer behalten ihre
+Lernraten und Optimiererzustände. Beim NERVA-Arm
+wird CUDA verwendet. Vorbereitet sind Archivpaare
+alle 256 Updates. Das neue Budget entspricht dem
+Medium-Messpunkt bei Update 1.024, weiterhin mit
+unterschiedlichen Batchgrößen und Optimiererschritten.
+
+Der Start verwendet die gleichen Trainingsbücher in
+derselben Reihenfolge wie der zuvor ausgewertete
+Large-Lauf. Nach Laden der Archive prüft der
+Transformer-Trainer die Identität des Korpus und
+setzt die Fensterfolge an der archivierten Updatezahl fort.
