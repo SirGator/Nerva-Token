@@ -94,7 +94,19 @@ fn edge_field_bytes(cost: BackboneCost, tokens: NonZeroU64, tapes: NonZeroU64) -
         .checked_mul(u128::from(tapes.get()))
 }
 
+fn max_segment_for_edge_fields(context: NonZeroU64, bytes_per_token: u128, capacity: u128) -> u128 {
+    let context = u128::from(context.get());
+    capacity.checked_div(bytes_per_token).map_or(context, |fit| context.min(fit))
+}
+
 fn graph(args: &[String]) -> TokenResult<()> {
+    let (capacity, args) = if let Some((flag, rest)) = args.split_last()
+        && let Some(value) = flag.strip_prefix("--edge-fields-budget=")
+    {
+        (Some(value.parse::<u128>()?), rest)
+    } else {
+        (None, args)
+    };
     let [
         parameters,
         neurons,
@@ -106,7 +118,7 @@ fn graph(args: &[String]) -> TokenResult<()> {
         replay_tapes,
     ] = args
     else {
-        return Err("usage: scale_budget graph PARAMETERS NEURONS SYNAPSES STEPS CONTEXT BATCH SEGMENT REPLAY_TAPES".into());
+        return Err("usage: scale_budget graph PARAMETERS NEURONS SYNAPSES STEPS CONTEXT BATCH SEGMENT REPLAY_TAPES [--edge-fields-budget=BYTES]".into());
     };
     let parameters = parameters.parse::<NonZeroU128>()?.get();
     let synapses = synapses.parse::<u128>()?;
@@ -127,13 +139,19 @@ fn graph(args: &[String]) -> TokenResult<()> {
     let full = edge_field_bytes(cost, context, batch).ok_or("full trace memory overflow")?;
     let replay =
         edge_field_bytes(cost, segment, replay_tapes).ok_or("replay trace memory overflow")?;
-    println!(
-        "parameters\tsynapses\tedge_visits_per_token\tneuron_updates_per_token\tfp32_adamw_bytes\tfull_edge_fields_bytes\treplay_edge_fields_bytes"
-    );
-    println!(
+    let mut header = "parameters\tsynapses\tedge_visits_per_token\tneuron_updates_per_token\tfp32_adamw_bytes\tfull_edge_fields_bytes\treplay_edge_fields_bytes".to_owned();
+    let mut row = format!(
         "{parameters}\t{synapses}\t{}\t{}\t{}\t{full}\t{replay}",
         cost.edge_visits_per_token, cost.neuron_updates_per_token, params.fp32_adamw
     );
+    if let Some(capacity) = capacity {
+        let bytes_per_token = edge_field_bytes(cost, NonZeroU64::MIN, replay_tapes)
+            .ok_or("replay trace memory overflow")?;
+        let maximum = max_segment_for_edge_fields(context, bytes_per_token, capacity);
+        header.push_str("\tedge_fields_budget_bytes\tmax_segment_in_edge_fields_budget");
+        row.push_str(&format!("\t{capacity}\t{maximum}"));
+    }
+    println!("{header}\n{row}");
     Ok(())
 }
 
@@ -144,7 +162,7 @@ fn main() -> TokenResult<()> {
         [command, vram, observed_targets, observed_seconds, scenario_tps] if command == "family" => {
             family(vram.parse()?, observed_targets.parse()?, observed_seconds.parse()?, scenario_tps.parse()?)
         }
-        _ => Err("usage: scale_budget family VRAM_GIB OBSERVED_TARGETS OBSERVED_SECONDS SCENARIO_TARGETS_PER_SECOND or scale_budget graph PARAMETERS NEURONS SYNAPSES STEPS CONTEXT BATCH SEGMENT REPLAY_TAPES".into()),
+        _ => Err("usage: scale_budget family VRAM_GIB OBSERVED_TARGETS OBSERVED_SECONDS SCENARIO_TARGETS_PER_SECOND or scale_budget graph PARAMETERS NEURONS SYNAPSES STEPS CONTEXT BATCH SEGMENT REPLAY_TAPES [--edge-fields-budget=BYTES]".into()),
     }
 }
 
@@ -178,6 +196,16 @@ mod tests {
             ),
             Some(1_638_400)
         );
+    }
+
+    #[test]
+    fn replay_budget_respects_segment_and_context_boundaries() {
+        let context = NonZeroU64::new(256).unwrap();
+        assert_eq!(max_segment_for_edge_fields(context, 3200, 38_399), 11);
+        assert_eq!(max_segment_for_edge_fields(context, 3200, 38_400), 12);
+        assert_eq!(max_segment_for_edge_fields(context, 3200, 3199), 0);
+        assert_eq!(max_segment_for_edge_fields(context, 3200, u128::MAX), 256);
+        assert_eq!(max_segment_for_edge_fields(context, 0, 0), 256);
     }
 
     #[test]

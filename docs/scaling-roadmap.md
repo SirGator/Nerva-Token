@@ -161,3 +161,22 @@ Modellgrößen und Mechanismenkombinationen.
 
 Effektiver Kontext wird über kontrollierte Präfixtausche und korrekte
 freie Ausgaben gemessen. Die angegebenen Größen sind Entwicklungsziele.
+
+Für geplante Replay-Segmente kann `scale_budget graph`
+ein separates Budget für die zwei dichten FP32-Kantenfelder
+auswerten. `--edge-fields-budget=BYTES` gibt die größte
+Segmentlänge innerhalb des angegebenen Kontexts aus.
+Bei einer Million Kanten, zwei internen Schritten und
+einem gleichzeitig gehaltenen Tape beanspruchen diese
+Felder 16.000.000 Bytes je Position. Ein Budget von
+400.000.000 Bytes fasst somit 25 Positionen.
+
+```sh
+cargo run --example scale_budget -- graph \
+  100000000 10000 1000000 2 256 2 24 1 --edge-fields-budget=400000000
+```
+
+Der Wert begrenzt nur diese beiden Kantenfelder. Für
+weitere Tape-Daten, Replay-Checkpoints, Modellparameter,
+Optimizer und temporäre Puffer braucht es zusätzliche
+Budgets und Prozessmessungen.
