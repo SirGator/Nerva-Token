@@ -648,3 +648,28 @@ python3 docs/benchmarks/tools/routing_budget_audit.py \
   "$CANDIDATE" "$CORPUS" "$NEW_OUTPUT" \
   "seed37=$MODEL_37" "seed91=$MODEL_91" --paired-baseline "$BASELINE"
 ```
+
+### Feste Auswahlliste bei Budget vier
+
+Bei Budget vier hält die CPU-Auswahl vier Kandidaten in
+einem Array. Die Rangfolge bleibt nach Gate und
+Synapsenidentität bestimmt. Die übrigen Budgets verwenden
+ihre bisherigen Auswahlpfade.
+[Framework-Implementierung](https://github.com/SirGator/NERVA/commit/c7bae4c)
+
+Der A/B-Lauf wiederholt die Medium-Probe mit denselben
+Checkpoints, 256 Zieltokens auf PG514 und fünf Paaren pro Seed.
+Archiv und Budget eins dienen als Kontrollen. Verlust,
+Schritte und Aggregationen stimmen in allen 30 Paaren
+zwischen den Binaries überein.
+
+| Seed | Budget 4 zuvor / feste Liste | Archiv im neuen Build | Gepaarte Zeitersparnis bei Budget 4 |
+| ---: | ---: | ---: | ---: |
+| 37 | 0,607 / 0,517 s | 0,414 s | 15,0 % |
+| 91 | 0,609 / 0,517 s | 0,410 s | 15,3 % |
+
+Die Zeiten sind Mediane der CPU-Auswertung. Das Budget vier
+bleibt langsamer als die archivierte Ausführung. Der Versuch
+ändert die Auswahlimplementierung und behält die zuvor
+gemessene Qualitätsdifferenz bei.
+[Messwerte](medium-routing-top4.tsv)
