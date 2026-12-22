@@ -4809,3 +4809,29 @@ Trainingsverlusten betrug 0,000000477 Nats pro Token. Die
 Messung erfasst ein einzelnes Update je Archivwiederaufnahme
 unter der laufenden Hintergrundlast. Die Rohwerte stehen in
 `gpu-concurrency.Ie8Ckh/large-training.tsv`.
+
+### Zeitanteil der kontinuierlichen CUDA-Übergänge bei Medium
+
+Ein separater Release-Build instrumentierte die kontinuierliche
+Zellberechnung im CUDA-Backend. Die Messung erfasste je Update
+512 Aufrufe, zwei interne Schritte pro Tokenposition. Gemessen
+wurden das Vorbereiten der CUDA-Puffer, die Übertragung samt
+Kernel und Synchronisation sowie das Aufbereiten des Ergebnisses.
+Die CPU-Kantenaggregation vor dem Backend-Aufruf und die
+CUDA-Operationen des Token-Heads sind darin nicht enthalten.
+
+| Sequenzen | Medianer Anteil an der gesamten Updatezeit | Bereich über drei Updates |
+| ---: | ---: | ---: |
+| 2 | 3,30 % | 2,57–3,48 % |
+| 8 | 1,97 % | 1,56–2,96 % |
+
+Der instrumentierte Build verwendete dieselben Modellarchive
+und Fenster wie der obige Medium-Durchsatztest. Alle sechs
+CUDA-Verluste waren bis zur ausgegebenen Genauigkeit identisch
+zum uninstrumentierten Build. Die gemessene Zeit der
+Zellübergänge erklärt nur einen kleinen Teil der Updatezeit
+unter der laufenden Last. Der nächste Profiling-Durchgang
+misst deshalb die gesamte Backbone-Vorwärtsrechnung, die
+CUDA-Projektion und die rekurrente Rückwärtsrechnung getrennt.
+Die Messdateien liegen unter `gpu-concurrency.Ie8Ckh` als
+`instrumented-medium.tsv` und `instrumented-medium-components.log`.
