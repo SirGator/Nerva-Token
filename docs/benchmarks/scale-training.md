@@ -5486,6 +5486,18 @@ die Referenz. Beide Arme laufen auf den festgelegten Endpunkt
 bei Update 4.096 zu. Die Auswertung der separaten Testtexte und
 die Wiederholung mit Seed 37 stehen für diesen Vergleich aus.
 
+Im weiteren Verlauf drehte sich die Rangfolge im selben
+Validierungssatz. Nach je 1.572.864 Trainingsübergängen bei
+Update 3.072 erreichte NERVA 5,800773 und die Referenz 5,755136
+Nats pro Token. Damit hängt der beobachtete Vorsprung in diesem
+Seed vom Trainingsbudget ab. Die gepaarten Endarchive werden
+auf denselben disjunkten Buchabschnitten mit 77.364 zusätzlichen
+Testübergängen ausgewertet. Für Small, Medium und Large verwendet
+die eingereihte Auswertung je beide Seeds am festen Endpunkt
+bei Update 4.096. Sie nimmt keine Trainingsupdates vor.
+Die Auswertungsmanifeste liegen unter
+`modern-reference-heldout-kx95xy6j`.
+
 #### Laufzeitmessung der CUDA-Projektionen
 
 Der Vergleich verwendet je 32 Transformer-Updates ab identischen
