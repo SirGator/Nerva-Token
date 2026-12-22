@@ -29,6 +29,8 @@ const DECLARATIVE_VERSION: u16 = 10;
 const DECLARATIVE_SYNAPSE_INT8_VERSION: u16 = 11;
 // The high bit announces a merge table after the existing versioned payload.
 const SUBWORD_FLAG: u16 = 1 << 15;
+// Optional extension following the merge table or the ordinary payload.
+const SLOW_GROUPS_FLAG: u16 = 1 << 14;
 const TRAINING: u8 = 1;
 const INFERENCE: u8 = 2;
 const INT8_INFERENCE: u8 = 3;
@@ -183,6 +185,7 @@ fn save(
         let memory_offsets = archive.model.memory_offsets.clone();
         let attention_scales = archive.model.attention_scales.clone();
         let relative_bias = archive.model.attention_relative_bias.clone();
+        let slow_groups = archive.model.slow_retention_groups.clone();
         let version = if operations.is_some() && synapses.is_some() {
             DECLARATIVE_SYNAPSE_INT8_VERSION
         } else if operations.is_some() {
@@ -206,11 +209,9 @@ fn save(
         } else {
             FIXED_VERSION
         };
-        let archive_version = if tokenizer.merges().is_empty() {
-            version
-        } else {
-            version | SUBWORD_FLAG
-        };
+        let archive_version = version
+            | if tokenizer.merges().is_empty() { 0 } else { SUBWORD_FLAG }
+            | if slow_groups.is_empty() { 0 } else { SLOW_GROUPS_FLAG };
         writer.write_all(&archive_version.to_le_bytes())?;
         if let Some(weights) = model.quantized_weights() {
             writer.write_all(&[INT8_INFERENCE])?;
@@ -256,6 +257,9 @@ fn save(
         if !tokenizer.merges().is_empty() {
             postcard::to_io(&tokenizer.merges(), &mut writer)?;
         }
+        if !slow_groups.is_empty() {
+            postcard::to_io(&slow_groups, &mut writer)?;
+        }
         writer.flush()?;
         Ok(())
     })
@@ -274,7 +278,7 @@ fn load(
         return Err("unrecognized NERVA Token archive".into());
     }
     let archive_version = u16::from_le_bytes([header[8], header[9]]);
-    let version = archive_version & !SUBWORD_FLAG;
+    let version = archive_version & !(SUBWORD_FLAG | SLOW_GROUPS_FLAG);
     if !matches!(version, FIXED_VERSION | HALTING_VERSION | READOUT_VERSION | GATE_VERSION | BIAS_VERSION | MEMORY_VERSION | ATTENTION_VERSION | DISTANCE_BIAS_VERSION | SYNAPSE_INT8_VERSION | DECLARATIVE_VERSION | DECLARATIVE_SYNAPSE_INT8_VERSION) {
         return Err(format!("unsupported NERVA Token archive version {version}").into());
     }
@@ -383,6 +387,14 @@ fn load(
     } else {
         Vec::new()
     };
+    if archive_version & SLOW_GROUPS_FLAG != 0 {
+        let (groups, (remaining, _)) = postcard::from_io((reader, &mut scratch))?;
+        archive.model.slow_retention_groups = groups;
+        if archive.model.slow_retention_groups.is_empty() {
+            return Err("slow retention extension must contain groups".into());
+        }
+        reader = remaining;
+    }
     if !reader.fill_buf()?.is_empty() {
         return Err("unexpected bytes after NERVA Token archive".into());
     }

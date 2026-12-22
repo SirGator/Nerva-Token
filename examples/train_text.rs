@@ -698,7 +698,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N | --replay-segment=N | --reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N | --replay-segment=N | --reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--slow-retentions=R1,R2,...] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -727,6 +727,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut cuda_device: Option<usize> = None;
     let mut train_memory = false;
     let mut slow_state = None;
+    let mut slow_retentions = None;
     let mut preview = true;
     let mut backbone_rate = None;
     let mut head_rate = None;
@@ -832,6 +833,12 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             extra_tests.push(path);
         } else if let Some(value) = option.strip_prefix("--slow-state=") {
             slow_state = Some(parse_slow_state(value)?);
+        } else if let Some(value) = option.strip_prefix("--slow-retentions=") {
+            let retentions = value.split(',').map(str::parse::<f32>).collect::<Result<Vec<_>, _>>()?;
+            if retentions.iter().any(|retention| !(0.0..1.0).contains(retention)) {
+                return Err("--slow-retentions requires each initial retention in [0, 1)".into());
+            }
+            slow_retentions = Some(retentions);
         } else if option == "--train-memory" {
             train_memory = true;
         } else if option == "--no-preview" {
@@ -919,6 +926,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     }
     if slow_state.is_some() && (reference_from.is_some() || compare) {
         return Err("--slow-state applies to standalone NERVA training".into());
+    }
+    if slow_retentions.is_some() && slow_state.is_none() {
+        return Err("--slow-retentions requires --slow-state".into());
     }
     if train_memory && reference_from.is_some() {
         return Err("--train-memory applies only when training a new NERVA model".into());
@@ -1131,6 +1141,21 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         model.use_backbone_slow_state(slow)?;
         println!("slow_state_retention={} input_gain={} coupling={}",
                  slow.retention, slow.input_gain, slow.coupling);
+        if let Some(retentions) = slow_retentions {
+            if retentions.len() > model.execution().neuron_ids().len() {
+                return Err("more slow retention groups than neurons".into());
+            }
+            let mut groups: Vec<_> = retentions.iter().map(|retention| nerva_token::SlowRetentionGroup {
+                neurons: Vec::new(),
+                offset: retention - slow.retention,
+            }).collect();
+            let count = groups.len();
+            for (row, &id) in model.execution().neuron_ids().iter().enumerate() {
+                groups[row % count].neurons.push(id);
+            }
+            model.use_slow_retention_groups(groups)?;
+            println!("slow_retention_group_initial={retentions:?}");
+        }
     }
 
     #[cfg(feature = "cuda")]
@@ -1427,6 +1452,16 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         println!("memory_offsets_changed={changed} memory_offset_max_abs={maximum:.9}");
     }
     println!("train_seconds={:.3}", nerva_time.as_secs_f64());
+    if !model.slow_retention_groups().is_empty() {
+        let base = model.execution().continuous_params()
+            .and_then(|params| params.slow)
+            .ok_or("grouped slow state requires continuous dynamics")?
+            .retention;
+        let final_retentions: Vec<_> = model.slow_retention_groups().iter()
+            .map(|group| base + group.offset)
+            .collect();
+        println!("slow_retention_group_final={final_retentions:?}");
+    }
     println!(
         "validation_after={:.6}",
         evaluation(&mut model, &validation_windows)?

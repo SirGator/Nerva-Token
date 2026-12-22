@@ -138,6 +138,36 @@ Suffixlängen bis zur ausgegebenen Genauigkeit überein. Alle vier
 Modellarchive hatten nach dem Lauf dieselben Prüfsummen wie davor.
 [Ergebnistabelle mit Fensterzählungen](benchmarks/medium-update-4224-suffix-lengths.csv)
 
+### Trainierbare Retentionsgruppen im Backbone
+
+Eine Gruppe von Neuronen-IDs teilt einen trainierbaren Offset zur
+gemeinsamen langsamen Retention. Die gemeinsame Retention bleibt bei
+installierten Gruppen fest. Die Eingangsverstärkung und Kopplung
+des Slow State behalten ihre bisherige Ableitung. Die Gruppenzuordnung
+wird mit dem trainierten Modell gespeichert. Sitzungen halten die
+Aktivitäts- und Slow-State-Werte separat. Die Rust-Tests prüfen gleiche
+Gruppenupdates bei vollständigem BPTT und Replay sowie Wiederaufnahme
+aus einem BPE-Trainingsarchiv und den festen Inferenzexport.
+[Gemeinsamer Framework-Pfad](https://github.com/SirGator/NERVA/commit/c596173)
+
+`--slow-state=0.995,0.005,0.02 --slow-retentions=0.995,0.995,0.995,0.995`
+initialisiert vier Gruppen mit demselben Zellübergang. Der Trainer
+verteilt die sortierten Neuronen-IDs abwechselnd auf die Gruppen.
+Die Bibliothek unterstützt explizite disjunkte Zuordnungen. Eine
+Gruppe mit derselben Initialisierung liefert die Kontrollbedingung.
+
+Der gepaarte Medium-Versuch ab Update 4.096 läuft unter
+`medium-grouped-retention-Y1qXkbEU`. Er verwendet Seeds 37 und 91,
+eine und vier Gruppen, Kontext 1.024 und exaktes Replay in Segmenten
+von zwölf Positionen. Jeder Arm erhält 32 Updates mit je 2.048
+Zielübergängen. Der Vergleich hält Startretention, Daten, Ziele und
+Lernraten gleich. Er verwendet den vorderen Validierungsausschnitt und
+einen davon getrennten diagnostischen Ausschnitt aus demselben Buch.
+Die bisherigen Testabschnitte gehen in diese Entwicklungsentscheidung
+nicht ein. Die Methode prüft zunächst die gelernte Gruppendivergenz
+und den Validierungsverlust. Ein Vorteil beim Abruf alter Information
+benötigt zusätzlich eine kontrollierte Kontextprobe.
+
 ## Folgemeilensteine
 
 1. **P1.** Kontrollierter Vergleich trainierbarer Skalen mit einer

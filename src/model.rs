@@ -7,6 +7,8 @@
 mod declarative;
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
+mod slow_retention;
+pub use slow_retention::SlowRetentionGroup;
 
 use std::{collections::{BTreeMap, BTreeSet}, num::NonZeroUsize};
 
@@ -313,6 +315,8 @@ pub struct TokenTrainingCheckpoint {
     #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) memory_offsets: BTreeMap<NeuronId, f32>,
     #[cfg_attr(feature = "checkpoint", serde(skip))]
+    pub(crate) slow_retention_groups: Vec<SlowRetentionGroup>,
+    #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) attention_scales: Option<crate::attention::AttentionScales>,
     #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) attention_relative_bias: Vec<f32>,
@@ -397,6 +401,7 @@ pub struct TokenModel {
     phase: Option<PhaseProgress>,
     pub(crate) attention_scales: Option<crate::attention::AttentionScales>,
     pub(crate) attention_relative_bias: Vec<f32>,
+    slow_retention_groups: Vec<SlowRetentionGroup>,
     inference: bool,
 }
 
@@ -752,6 +757,7 @@ impl TokenModel {
                 channels: &BTreeMap::new(),
                 bias_offsets: &BTreeMap::new(),
                 memory_offsets: &BTreeMap::new(),
+                slow_retention_offsets: &BTreeMap::new(),
                 input_ids: &input_ids, readout_ids: &readout_ids,
             };
             match continuous {
@@ -796,6 +802,7 @@ impl TokenModel {
             quantized: None,
             attention_scales: None,
             attention_relative_bias: Vec::new(),
+            slow_retention_groups: Vec::new(),
             embedding_scale: calibrated.embedding_scale,
             readout_scale: calibrated.readout_scale,
             readout_normalization: ReadoutNormalization::default(),
@@ -1042,6 +1049,7 @@ impl TokenModel {
             gate_channels: self.execution.channel_overrides().keys().copied().collect(),
             bias_offsets: self.execution.continuous_bias_offsets().clone(),
             memory_offsets: self.execution.continuous_memory_offsets().clone(),
+            slow_retention_groups: self.slow_retention_groups.clone(),
             attention_scales: self.attention_scales.clone(),
             attention_relative_bias: self.attention_relative_bias.clone(),
             halting: (self.execution.config().halting != HaltingConfig::fixed(self.config.steps))
@@ -1195,6 +1203,7 @@ impl TokenModel {
         if !checkpoint.memory_offsets.is_empty() {
             execution.set_continuous_memory_offsets(checkpoint.memory_offsets.clone())?;
         }
+        slow_retention::install(&mut execution, &checkpoint.slow_retention_groups)?;
         execution.set_noise_stream_state(checkpoint.noise_stream);
 
         let input_rows = rows_of(execution.neuron_ids(), &checkpoint.input_ids)?;
@@ -1222,6 +1231,7 @@ impl TokenModel {
         Ok(Self {
             config: config.clone(),
             attention_relative_bias: checkpoint.attention_relative_bias.clone(),
+            slow_retention_groups: checkpoint.slow_retention_groups.clone(),
             attention_scales: checkpoint.attention_scales.clone(),
             vocab_size: vocab,
             execution,
@@ -1463,6 +1473,7 @@ impl TokenModel {
             channels: self.execution.channel_overrides(),
             bias_offsets: self.execution.continuous_bias_offsets(),
             memory_offsets: self.execution.continuous_memory_offsets(),
+            slow_retention_offsets: self.execution.continuous_slow_retention_offsets(),
             embedding: &self.embedding, input_ids: &self.input_ids, readout_ids: &self.readout_ids,
         };
         let (mut calibrated, bounds, slow_scale) = calibration.continuous(
@@ -2375,7 +2386,7 @@ impl TokenModel {
         batch.memory *= scale;
         batch.bias *= scale;
         batch.noise *= scale;
-        for value in batch.gate.iter_mut().chain(&mut batch.slow).chain(&mut batch.bias_rows).chain(&mut batch.memory_rows) {
+        for value in batch.gate.iter_mut().chain(&mut batch.slow).chain(&mut batch.bias_rows).chain(&mut batch.memory_rows).chain(&mut batch.slow_retention_rows) {
             *value *= scale;
         }
         Ok(plastic)
@@ -2506,6 +2517,10 @@ impl TokenModel {
             }
             let clip = self.config.gradient_clip;
             let params = if backbone_rate > 0.0 {
+                let mut slow_gradient = batch.slow.map(|gradient| gradient.clamp(-clip, clip));
+                if !self.slow_retention_groups.is_empty() {
+                    slow_gradient[0] = 0.0;
+                }
                 Sgd::new(backbone_rate)?.step_stochastic(
                     params,
                     if self.execution.continuous_memory_offsets().is_empty() {
@@ -2519,7 +2534,7 @@ impl TokenModel {
                         0.0
                     },
                     batch.gate.map(|gradient| gradient.clamp(-clip, clip)),
-                    batch.slow.map(|gradient| gradient.clamp(-clip, clip)),
+                    slow_gradient,
                     batch.noise.clamp(-clip, clip),
                 )?
             } else {
@@ -2531,8 +2546,13 @@ impl TokenModel {
         };
 
         copy_execution_overrides(&self.execution, &mut execution)?;
+        let mut slow_retention_groups = self.slow_retention_groups.clone();
         if backbone_rate > 0.0 {
             let clip = self.config.gradient_clip;
+            slow_retention::step(
+                &mut slow_retention_groups, &mut execution, &batch.slow_retention_rows,
+                backbone_rate, clip,
+            )?;
             if !execution.continuous_bias_offsets().is_empty() {
                 let offsets = updated_offsets(
                     execution.continuous_bias_offsets(), edges.neuron_ids(),
@@ -2563,6 +2583,10 @@ impl TokenModel {
             graph_optimizer.align(&parameters);
             let input_rows = rows_of(execution.neuron_ids(), &self.input_ids)?;
             let readout_rows = rows_of(execution.neuron_ids(), &self.readout_ids)?;
+            for group in &mut slow_retention_groups {
+                group.neurons.retain(|id| execution.edges().row_of(*id).is_some());
+            }
+            slow_retention_groups.retain(|group| !group.neurons.is_empty());
             topology = Some((execution.network().clone(), input_rows, readout_rows));
         }
 
@@ -2602,6 +2626,7 @@ impl TokenModel {
         }
         self.attention_scales = attention_scales;
         self.attention_relative_bias = attention_relative_bias;
+        self.slow_retention_groups = slow_retention_groups;
         self.execution = execution;
         self.routing = routing;
         self.graph_optimizer = graph_optimizer;
@@ -3549,6 +3574,7 @@ struct Batch {
     bias_rows: Vec<f32>,
     gate: [f32; 3],
     slow: [f32; 3],
+    slow_retention_rows: Vec<f32>,
     noise: f32,
 }
 
@@ -3573,6 +3599,12 @@ impl Batch {
             *total += value;
         }
         for (total, value) in self.slow.iter_mut().zip(gradients.slow) {
+            *total += value;
+        }
+        if self.slow_retention_rows.is_empty() {
+            self.slow_retention_rows.resize(gradients.slow_retention_rows.len(), 0.0);
+        }
+        for (total, &value) in self.slow_retention_rows.iter_mut().zip(&gradients.slow_retention_rows) {
             *total += value;
         }
         Ok(())
@@ -3612,6 +3644,12 @@ impl Batch {
         for (total, value) in self.slow.iter_mut().zip(local.slow) {
             *total += value;
         }
+        if self.slow_retention_rows.is_empty() {
+            self.slow_retention_rows.resize(local.slow_retention_rows.len(), 0.0);
+        }
+        for (total, &value) in self.slow_retention_rows.iter_mut().zip(&local.slow_retention_rows) {
+            *total += value;
+        }
         Ok(())
     }
 
@@ -3630,6 +3668,7 @@ impl Batch {
             bias_rows: vec![0.0; rows],
             gate: [0.0; 3],
             slow: [0.0; 3],
+            slow_retention_rows: Vec::new(),
             noise: 0.0,
         }
     }
@@ -3657,6 +3696,7 @@ struct Calibration<'a> {
     channels: &'a BTreeMap<SynapseId, SignalChannel>,
     bias_offsets: &'a BTreeMap<NeuronId, f32>,
     memory_offsets: &'a BTreeMap<NeuronId, f32>,
+    slow_retention_offsets: &'a BTreeMap<NeuronId, f32>,
     routing: RoutingConfig,
     embedding: &'a [f32],
     input_ids: &'a [NeuronId],
@@ -3685,6 +3725,9 @@ impl Calibration<'_> {
         }
         if !self.memory_offsets.is_empty() {
             execution.set_continuous_memory_offsets(self.memory_offsets.clone())?;
+        }
+        if !self.slow_retention_offsets.is_empty() {
+            execution.set_continuous_slow_retention_offsets(self.slow_retention_offsets.clone())?;
         }
         let (scale, slow_scale) =
             continuous_plastic_weight_scale(&execution, external_bound, max_gain, slow_scale)?;
@@ -3820,6 +3863,7 @@ fn calibrate(
         channels: &BTreeMap::new(),
         bias_offsets: &BTreeMap::new(),
         memory_offsets: &BTreeMap::new(),
+        slow_retention_offsets: &BTreeMap::new(),
         config,
         template,
         routing,
@@ -3980,6 +4024,9 @@ fn copy_execution_overrides(from: &IterativeExecution, to: &mut IterativeExecuti
     }
     if !from.continuous_memory_offsets().is_empty() {
         to.set_continuous_memory_offsets(from.continuous_memory_offsets().clone())?;
+    }
+    if !from.continuous_slow_retention_offsets().is_empty() {
+        to.set_continuous_slow_retention_offsets(from.continuous_slow_retention_offsets().clone())?;
     }
     Ok(())
 }
