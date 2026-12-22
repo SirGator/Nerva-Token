@@ -1212,3 +1212,21 @@ in denen der tatsächliche Präfix weniger Verlust verursacht.
 ```sh
 python3 docs/benchmarks/tools/pruning_history_report.py "$HISTORY_OUTPUT" seed17 seed37
 ```
+
+Bei beiden Seeds waren die Verluste mit tatsächlichem
+und vertauschtem Präfix in jedem der 72 Fenster je Archiv
+bei der ausgegebenen Präzision identisch. Das gilt für den
+Vollgraphen und für 50 % Pruning über alle drei Kontextlängen.
+Die Probe liefert damit keine messbare Nutzung von
+Informationen vor den letzten 16 Tokens. Aus diesem
+Gleichstand lässt sich kein Erhalt einer zuvor nachgewiesenen
+Langkontextfähigkeit ableiten.
+[Messwerte](large-pruning-history.tsv)
+
+Die Formel für mögliche Kantenbeiträge im Trainingsvorwärtspfad
+ist separat formalisiert. Wird das Pruning bei gleichem
+Gesamtbudget um 15 Updates verschoben, kommen im Large-Lauf
+333.504.000 mögliche Kantenbeiträge hinzu. Die Aussage folgt
+aus der Zahl der entfernten Synapsen, der Zieltokens je Update
+und der festen Tiefe.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/6a3bf1e)
