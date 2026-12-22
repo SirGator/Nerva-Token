@@ -6073,3 +6073,15 @@ beziehungsweise 5,711 s. Die Gesamtzeit lag bei
 beide Archive stimmten exakt überein. Das sind
 Einzelläufe im lokalen Entwicklungsstand bei
 parallel laufendem Pilot und weiteren Profilen.
+
+Drei weitere A/B-Paare mit wechselnder Reihenfolge
+bestätigen die Änderung für feste Routing-Parameter.
+Der Median der Gesamtzeit sank von 19,631 auf 18,748 s.
+Der Median der rekurrenten Rückwärtsphase sank von
+8,868 auf 7,345 s. In allen Paaren waren Verlust und
+Archivfingerabdrücke identisch. Der 100-Mio.-Pilot
+lief weiter und weitere Profile überlappten teilweise.
+Der Replay-Runner speichert jetzt auch die verfügbaren
+Phasenzeiten und prüft, dass sie in ihre jeweiligen
+Gesamtintervalle passen.
+[Messbericht](xl-fixed-routing-pairs.json)

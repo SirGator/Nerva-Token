@@ -18,6 +18,30 @@ def fingerprint(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+PHASE_GROUPS = (
+    ("preparation", "accumulation", "gradient_preparation", "optimizer"),
+    ("initial_forward", "replay_forward", "replay_backward"),
+)
+
+
+def parse_phases(log, seconds):
+    phases = {}
+    for line in log.splitlines():
+        fields = line.split()
+        if not fields or not any(fields[0].startswith(f"{group[0]}=") for group in PHASE_GROUPS):
+            continue
+        values = dict(field.split("=", 1) for field in fields)
+        if tuple(values) not in PHASE_GROUPS or phases.keys() & values.keys():
+            raise ValueError("invalid or duplicate replay phase fields")
+        phases.update((name, float(value)) for name, value in values.items())
+    if any(not math.isfinite(value) or value < 0 for value in phases.values()):
+        raise ValueError("invalid replay phase duration")
+    for group, limit in zip(PHASE_GROUPS, (seconds, phases.get("accumulation"))):
+        if group[0] in phases and (limit is None or sum(phases[name] for name in group) > limit + 0.0001):
+            raise ValueError("replay phase times exceed their enclosing interval")
+    return phases
+
+
 def measure(command, directory, expected):
     directory.with_suffix(".command.json").write_text(json.dumps(command, indent=2) + "\n")
     with directory.with_suffix(".log").open("w") as log, directory.with_suffix(".err").open("w") as err:
@@ -28,8 +52,12 @@ def measure(command, directory, expected):
     loss, seconds = (float(rows[0][field]) for field in ("loss", "seconds"))
     if not math.isfinite(loss) or loss < 0 or not math.isfinite(seconds) or seconds <= 0:
         raise ValueError(f"invalid benchmark metrics: {directory}")
-    return {"loss": loss, "seconds": seconds,
-            "artifacts": {name: fingerprint(directory / name) for name in ("model.nt", "training.nt")}}
+    result = {"loss": loss, "seconds": seconds,
+              "artifacts": {name: fingerprint(directory / name) for name in ("model.nt", "training.nt")}}
+    phases = parse_phases(directory.with_suffix(".err").read_text(), seconds)
+    if phases:
+        result["phases"] = phases
+    return result
 
 
 def main():
@@ -78,6 +106,13 @@ def main():
     report["median_seconds"] = {
         name: statistics.median(pair[name]["seconds"] for pair in report["pairs"]) for name in binaries
     }
+    for name in binaries:
+        phases = [pair[name].get("phases", {}) for pair in report["pairs"]]
+        common = set.intersection(*(set(phase) for phase in phases))
+        if common:
+            report.setdefault("median_phase_seconds", {})[name] = {
+                phase: statistics.median(sample[phase] for sample in phases) for phase in sorted(common)
+            }
     report_file.write_text(json.dumps(report, indent=2) + "\n")
     print(report["median_seconds"])
 
