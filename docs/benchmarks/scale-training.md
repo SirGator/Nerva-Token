@@ -6053,3 +6053,23 @@ Inferenzexport waren bytegleich. Die Zeiten stammen
 aus je einem Update im lokalen Entwicklungsstand bei
 parallel laufendem Pilot. Sie sind keine isolierte
 Schätzung der Beschleunigung.
+
+#### Rückwärtstransport für quellabhängiges Routing
+
+Der Framework-Kernel verwendet bei Soft- und Sparse-Routing
+ohne Gate-Kanäle direkt die vorberechnete Ableitung pro
+Quelle. In dieser Konfiguration sind alle Zielkontrollen
+eins und es gibt keinen adaptiven Zielterm. Die Summen
+werden weiterhin in derselben Kanten- und Termreihenfolge
+gebildet. Der allgemeine Pfad bleibt für andere
+Routing-Konfigurationen verfügbar.
+
+Der gleiche Large-XL-Checkpoint und dieselben 512
+Zieltokens wurden mit der Variante für feste
+Routing-Parameter vor und nach dieser Änderung
+ausgewertet. Die Rückwärtsphase dauerte 8,091 s
+beziehungsweise 5,711 s. Die Gesamtzeit lag bei
+19,787 s beziehungsweise 16,652 s. Der Verlust und
+beide Archive stimmten exakt überein. Das sind
+Einzelläufe im lokalen Entwicklungsstand bei
+parallel laufendem Pilot und weiteren Profilen.
