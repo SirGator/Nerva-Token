@@ -4552,3 +4552,30 @@ Kontraktion und lässt langsameren Abbau zu als die
 Schranke des Ausgangsexports. Ob der langsame Zustand
 tatsächlich ältere Information für die Vorhersage
 nutzbar macht, prüft die gepaarte Fortsetzung.
+
+#### Gepaarter CUDA-Kurzlauf für den langsamen Zustand
+
+Beide Arme starteten vom gleichen Medium-Trainingscheckpoint
+(Seed 91, Update 4096) und verarbeiteten ein identisches Batch mit
+512 Vorhersagen. Der Versuchsarm verwendete Retention 0,995, Input-Gain
+0,005 und Kopplung 0,02. Die Kontrolle behielt die ursprüngliche Dynamik.
+Die GPU-Auswertung verglich je acht identische Fenster pro Buch mit
+acht Ziel-Token pro Fenster. Der Anfangszustand wurde pro Fenster
+zurückgesetzt, bevor der jeweilige Präfix eingelesen wurde.
+
+| Buch | Arm | Verlust bei 16 Präfix-Token | Verlust bei 2048 Präfix-Token | Differenz | Fenster besser / gleich / schlechter |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 55 | Kontrolle | 5,770163 | 5,770163 | 0,000000 | 0 / 8 / 0 |
+| 55 | Langsamer Zustand | 5,768915 | 5,769769 | +0,000854 | 3 / 0 / 5 |
+| 16 | Kontrolle | 5,797921 | 5,797921 | 0,000000 | 0 / 8 / 0 |
+| 16 | Langsamer Zustand | 5,801058 | 5,796791 | −0,004267 | 4 / 0 / 4 |
+
+Die vollständigen kurzen Testausschnitte lagen für den langsamen Zustand
+um 0,000611 bzw. 0,000714 Nats pro Token über der Kontrolle. Der langsamere
+Zustand machte in dieser Stichprobe ältere Präfix-Token im Verlust
+messbar, mit gegenläufigem mittlerem Effekt in den beiden Büchern.
+Der einzelne Trainingsschritt verwendete Kontext 256. Für Aussagen über
+den Nutzen längerer Trainingssequenzen steht der Lauf bis Update 4224 aus.
+Die [Fensterwerte](medium-slow-backbone-update-4097-history.csv) enthalten
+auch die Auswertungen mit 0 und 256 Präfix-Token. Die Befehlsmanifeste
+liegen bei den Rohdaten unter `medium-slow-backbone-4096-to-4224.4bgrq0tm`.
