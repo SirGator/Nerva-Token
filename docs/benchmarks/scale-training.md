@@ -2389,3 +2389,26 @@ Damit ist die Anzahl der vorhergesagten Tokens gleich,
 während sich Optimiererupdates, Batchgröße und
 Rechenaufwand unterscheiden. Die endgültige
 Large-Messung am gemeinsamen Tokenbudget steht aus.
+
+### Vokabularprojektion auf der GPU
+
+Der gepackte CUDA-Trainingspfad verwendet die
+Framework-Projektion für große FP32-Köpfe bei
+mindestens zwei Fenstern und insgesamt mindestens
+128 Vorhersagen. Die Gewichte bleiben während
+einer Trainingswelle auf der GPU. Änderungen
+durch den Optimierer werden beim nächsten
+Update erneut geladen. Projektionsgradienten
+und Optimierer laufen weiterhin auf dem Host.
+
+Im Large-Benchmark mit zwei Fenstern und
+512 Vorhersagen sank der CUDA-Median bei
+GPU-residenter Projektion von 10,696 s in der
+jüngsten Host-Messreihe auf 9,807 s. Die drei
+neuen Messungen lagen zwischen 9,677 s und
+9,860 s. Der protokollierte Verlust blieb
+6,332310677. Bei nur einem Fenster fiel die
+GPU-Projektion langsamer aus als der parallele
+Host-Pfad. Deshalb verwendet dieser Fall
+weiterhin die Host-Projektion. Die Messreihen
+liefen nacheinander unter Hintergrundlast.

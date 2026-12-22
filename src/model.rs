@@ -3086,7 +3086,7 @@ impl SequenceModel<'_> {
         mut lanes: Vec<IterativeExecution>,
         jobs: &[(&Vec<usize>, u64)],
         host_count: usize,
-        backend: &mut dyn nerva::compute::ComputeBackend,
+        backend: &mut nerva::compute::CudaCompute,
         backpropagation: Backpropagation,
         attention: Option<AttentionTraining>,
     ) -> TokenResult<Vec<(Batch, SequenceReport)>> {
@@ -3105,6 +3105,21 @@ impl SequenceModel<'_> {
                 .map(|(sequence, _)| Vec::with_capacity(sequence.len() - 1))
                 .collect::<Vec<_>>()
         });
+        // A wave uses fixed weights until its accumulated gradients are applied.
+        // Leave small heads and short waves on the host to avoid upload overhead.
+        let predictions: usize = jobs.iter().map(|(sequence, _)| sequence.len() - 1).sum();
+        let mut projection = if attention.is_none() && self.quantized.is_none()
+            && jobs.len() >= 2 && self.head.len() >= 4_000_000 && predictions >= 128
+        {
+            Some(backend.prepare_projection(
+                self.head,
+                self.head_bias,
+                NonZeroUsize::new(self.width).unwrap(),
+                NonZeroUsize::new(jobs.len()).unwrap(),
+            )?)
+        } else {
+            None
+        };
         let projection_workers = if self.head.len() >= 4_000_000 {
             std::thread::available_parallelism().map_or(1, |count| count.get().min(4))
         } else {
@@ -3125,7 +3140,10 @@ impl SequenceModel<'_> {
                 let raw = self.gather_readout(runs.iter().map(|run| run.outputs.as_slice()));
                 let features = self.normalize_readout_rows(&raw)?;
                 let readout_rows: Vec<_> = features.chunks_exact(self.width).collect();
-                let logits = if let [row] = readout_rows.as_slice()
+                let logits = if let Some(projection) = &mut projection {
+                    projection.project(&features)?.chunks_exact(self.vocab_size)
+                        .map(<[_]>::to_vec).collect()
+                } else if let [row] = readout_rows.as_slice()
                     && projection_workers > 1
                     && self.quantized.is_none()
                 {
