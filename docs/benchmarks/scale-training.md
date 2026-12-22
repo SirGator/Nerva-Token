@@ -5369,6 +5369,20 @@ sind in der [Fenstertabelle](medium-update-4224-true-swapped-prefixes.csv)
 abgelegt. Die vier Befehlsmanifeste liegen unter
 `medium-swapped-long-prefix.cawr505o`.
 
+### Langsamer Modellzustand in getrennten Generierungssitzungen
+
+Die beiden Medium-Exporte mit langsamem Zustand aus Update 4.224
+wurden über `generate-session` mit je zwei aufeinanderfolgenden
+Promptteilen pro Sitzung geprüft. Nach `:reset` stimmte die zweite
+Sitzung mit einem frischen Prozess überein. Ein erneuter Reset und
+dieselben Promptteile reproduzierten die erste Sitzung. Das galt
+für die Trainingsseeds 37 und 91 sowohl bei Greedy-Decoding als
+auch bei Sampling mit festem Seed. Die Ausgaben auf CPU und CUDA
+waren in diesen Läufen identisch. Die SHA-256-Fingerabdrücke der
+Modellarchive waren vor und nach den Sitzungen gleich.
+Die Befehle und Ausgaben liegen unter
+`medium-slow-session-replay.wr3_qp1w`.
+
 ### Transformer-Referenz mit SwiGLU und AdamW-Zeitplan
 
 Der bisherige Referenzcode verwendet einen einzelnen Transformer-Block
@@ -5442,3 +5456,60 @@ Verluste, alle Parametergradienten aus zwei Sequenzen, ein AdamW-Update
 und die greedy generierten Token-IDs mit der CPU-Referenz. Der
 Framework-Test prüft zusätzlich eine rechteckige Projektion und
 das Aufsummieren auf einen vorhandenen Gewichtsgradienten.
+
+#### Parameterabgleich der größeren Referenzen
+
+Der Trainer verwendet für die Anpassung die Anzahl der
+Synapsen-, Embedding- und Kopfkoeffizienten. NERVA hat zusätzlich
+zwei gemeinsame Zellkoeffizienten.
+Der Grad beträgt 24, die Schichtzahl vier und die interne Tiefe zwei.
+
+| Stufe | NERVA-Neuronen | NERVA-Koeffizienten | Transformer-Parameter | Modellbreite | SwiGLU-Breite |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Small | 476 | 994.464 | 994.488 | 104 | 305 |
+| Medium | 2.410 | 5.001.712 | 5.001.148 | 388 | 1.045 |
+| Large | 9.650 | 20.002.992 | 20.004.370 | 994 | 2.651 |
+| 100-Mio.-Entwurf | 48.258 | 99.998.768 | 99.994.968 | 2.564 | 6.850 |
+
+Für die ersten drei Stufen stammen die Werte aus Trainerläufen.
+Für den 100-Mio.-Entwurf wurde die Parameteranpassung vor der
+Modellallokation berechnet. Die NERVA-Konfiguration erreicht bis
+zu 2.316.384 Kantenbesuche pro Token. Trainingsspeicher und
+Durchsatz dieser Stufe sind offen.
+
+#### Vorläufiger Small-Vergleich mit der SwiGLU-Referenz
+
+Seed 17 erreichte bei Update 1.536 je 786.432 vorhergesagte
+Trainingstokens mit Kontext 256. Die Validierungsverluste in
+Nats pro Token lagen bei 5,965177 für NERVA und 6,033841 für
+die Referenz. Beide Arme laufen auf den festgelegten Endpunkt
+bei Update 4.096 zu. Die Auswertung der separaten Testtexte und
+die Wiederholung mit Seed 37 stehen für diesen Vergleich aus.
+
+#### Laufzeitmessung der CUDA-Projektionen
+
+Der Vergleich verwendet je 32 Transformer-Updates ab identischen
+Gewichten und Trainingsfenstern mit BPE 4.096, Kontext 256 und Seed 17.
+Die Läufe auf dem Host mit einer RTX 3060 verwenden jeweils
+SwiGLU, dieselbe AdamW-Konfiguration und eine zusätzliche Diagnose
+aus dem Validierungstext. Die Zeiten umfassen die Modellupdates
+einschließlich Gradienten, Transfers und Optimierer.
+Datenaufbereitung, Validierung und Export liegen außerhalb dieser
+Zeitmessung. Pro Backend und Größe wurde ein Lauf unter laufender
+Hintergrundlast gemessen.
+
+| Transformer | Trainingstokens | CPU | CUDA-Projektionen | Beschleunigung | Validierung CPU / CUDA |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium | 16.384 | 44,874 s | 4,908 s | 9,14× | 7,739311 / 7,739311 |
+| Large | 8.192 | 115,586 s | 12,429 s | 9,30× | 7,846543 / 7,846548 |
+
+Bei Large beträgt die Abweichung im Validierungsverlust
+0,000005 Nats pro Token. Die Trainingsbefehle und Logs liegen unter
+`modern-reference-cuda-e2fo_6k1`. Die Medium-Kalibrierung schließt
+sich an die Laufzeitmessung an. Anschließend sieht der hinterlegte
+Plan zwei gepaarte 4.096-Update-Läufe mit Seeds 17 und 37 vor.
+Die vier Kandidaten für die Spitzenrate sind 0,0003, 0,0012,
+0,003 und 0,006. Die Auswahl erfolgt nach 128 Updates anhand des
+Validierungsverlusts. Die getrennten Testtexte kommen in den
+gepaarten Läufen zum Einsatz. Befehle und Plan liegen unter
+`medium-modern-transformer-cuda-l8ajdtyv`.
