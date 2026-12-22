@@ -849,8 +849,11 @@ impl TokenModel {
                             )
                         } else {
                             let mut state = memory.initial_state()?;
-                            let mut outputs = Vec::with_capacity(associative_inputs.len());
-                            for input in &associative_inputs {
+                            for input in &associative_inputs[..supervision_start] {
+                                state = memory.advance_without_read(&input.input, &state)?;
+                            }
+                            let mut outputs = Vec::with_capacity(associative_inputs.len() - supervision_start);
+                            for input in &associative_inputs[supervision_start..] {
                                 let (output, next) = memory.transition(&input.input, &state)?;
                                 outputs.push(output);
                                 state = next;
@@ -887,9 +890,11 @@ impl TokenModel {
                             mix_features(&mut readout.features, &tape.outputs()[index], mix, scales)
                         }
                         associative => {
-                            let (inputs, outputs) = match associative {
-                                TrainingTape::Associative(inputs, tape) => (*inputs, tape.outputs()),
-                                TrainingTape::AssociativeForward(inputs, outputs) => (*inputs, outputs.as_slice()),
+                            let (inputs, output) = match associative {
+                                TrainingTape::Associative(inputs, tape) => (*inputs, &tape.outputs()[index]),
+                                TrainingTape::AssociativeForward(inputs, outputs) => {
+                                    (*inputs, &outputs[index - supervision_start])
+                                }
                                 TrainingTape::MultiScale(_) => unreachable!("multiscale handled above"),
                             };
                             if projections.is_none()
@@ -898,7 +903,7 @@ impl TokenModel {
                                 position_mix = 0.0;
                             }
                             if position_mix != 0.0 {
-                                mix_associative_features(&mut readout.features, &outputs[index], position_mix);
+                                mix_associative_features(&mut readout.features, output, position_mix);
                             }
                         }
                     }

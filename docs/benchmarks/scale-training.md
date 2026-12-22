@@ -6288,3 +6288,12 @@ die Änderung des Gedächtniseffekts jeweils relativ zur Ablation
 mit demselben Ausgabe-Head. Bei 256 Trainingspräfixtokens
 stieg die gemessene Trainingszeit der warmen Variante von rund
 10 auf rund 14 Sekunden pro Seed.
+
+Beim Training mit fixierter Retention und eingefrorenem Graphen
+schreibt das assoziative Gedächtnis das unbewertete Präfix
+weiterhin vollständig. Es überspringt dort den ungenutzten
+Lesezugriff auf die Gedächtnismatrix. Bei 1.024 Präfixtokens
+und 48 bewerteten Positionen reduziert das die gespeicherten
+Gedächtnisausgaben pro Fenster von 1.072 auf 48. Der Vergleich
+mit der vollständigen Aufzeichnung prüft identischen Verlust
+und dieselben Ausgabeparameter für beide Leseordnungen.
