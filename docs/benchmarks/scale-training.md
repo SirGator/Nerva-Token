@@ -4206,3 +4206,20 @@ Abschnitten. Der Rückstand zum Transformer sank auf
 Der Transformer lag bei Update 2.048 auf beiden Abschnitten
 auch vor dem Bigramm. NERVA lag auf beiden dahinter.
 Die Messung betrifft einen Trainingsseed.
+
+### Large-Fortsetzung auf 1.048.576 Trainingsübergänge
+
+Für Seed 17 ist die Fortsetzung von Update 2.048 auf
+4.096 vorbereitet. Beide Modelle übernehmen jeweils ihr
+Trainingsarchiv bei Update 2.048. Korpus, Vokabular,
+Kontext, Modellgrößen, Lernraten und 256 vorhergesagte
+Tokens pro Update sind wie im bisherigen gepaarten Lauf
+konfiguriert. Damit verdoppelt sich das kumulierte
+Trainingsbudget auf 1.048.576 Tokenübergänge pro Modell.
+
+Der Start wartet auf das Ende des zweiten Large-Seeds
+und dessen abschließendes Transformer-Archiv. Für den
+neuen Endpunkt ist ein gepaarter Test ohne weitere
+Trainingsupdates aus den endgültigen Archiven eingerichtet.
+Die Argumentlisten liegen im lokalen Messverzeichnis
+`large-cuda-4096-17.ag52s7ej`.
