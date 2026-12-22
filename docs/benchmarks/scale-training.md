@@ -2212,3 +2212,13 @@ Updatezahl haben, damit die Weiterführung dasselbe
 Trainingsbudget behält. Ohne
 `--keep-validation-checkpoints` bleiben wie bisher
 nur verbesserte Validierungsstände erhalten.
+
+Der CLI-Test mit Medium, Seed 91, startete beide Modelle
+aus ihren Archiven bei Update 768. Ein CPU-Lauf führte
+Updates 769 und 770 direkt aus. Ein zweiter Lauf setzte
+beide Modelle aus den beim ersten Lauf gespeicherten
+Archiven bei Update 769 fort. Bei Update 770 waren das
+NERVA-Modellarchiv, sein Trainingsarchiv und das
+Transformer-Trainingsarchiv byteidentisch zwischen
+beiden Wegen. Der vollständige NERVA-Validierungsverlust
+betrug in beiden Fällen 6,265319717 Nats pro Token.
