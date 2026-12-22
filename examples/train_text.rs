@@ -1218,7 +1218,7 @@ fn main() -> TokenResult<()> {
         bigram_loss_for_pairs(&train_tokens, test_windows.iter().flat_map(|w| w.windows(2)), vocabulary)
     );
 
-    if let Some(transformer) = &reference {
+    let transformer_test_loss = if let Some(transformer) = &reference {
         println!(
             "transformer_train_seconds={:.3}",
             transformer_time.as_secs_f64()
@@ -1227,27 +1227,39 @@ fn main() -> TokenResult<()> {
             "transformer_validation_after={:.6}",
             transformer.evaluate(&validation_windows)?.0
         );
-        println!(
-            "transformer_test_after={:.6}",
-            transformer.evaluate(&test_windows)?.0
-        );
-    }
+        let loss = transformer.evaluate(&test_windows)?.0;
+        println!("transformer_test_after={loss:.6}");
+        Some(loss)
+    } else {
+        None
+    };
 
     if reference_from.is_some() || !extra_tests.is_empty() {
-        for (path, text) in [test.as_str()]
+        for (index, (path, text)) in [test.as_str()]
             .into_iter()
             .chain(extra_tests)
             .zip(std::iter::once(&documents[1]).chain(&documents[test_offset..]))
+            .enumerate()
         {
             let tokens = tokenizer.encode(text)?;
             let windows: Vec<_> = windows_with_context(&tokens, eval_context)
                 .map(<[_]>::to_vec)
                 .collect();
-            let (count, _, nerva_loss) = score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
+            let reuse_preview = index == 0 && windows == test_windows;
+            let (count, nerva_loss) = if reuse_preview {
+                (tokens.len() - 1, test_loss)
+            } else {
+                let (count, _, loss) =
+                    score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
+                (count, loss)
+            };
             let bigram = bigram_loss_for_pairs(&train_tokens, tokens.windows(2), vocabulary);
             let result = format!("full_document={path:?} predictions={count} nerva={nerva_loss:.9}");
             if let Some(transformer) = &reference {
-                let (transformer_loss, _) = transformer.evaluate_with_tail(&windows, 0)?;
+                let transformer_loss = match transformer_test_loss {
+                    Some(loss) if reuse_preview => loss,
+                    _ => transformer.evaluate_with_tail(&windows, 0)?.0,
+                };
                 println!("{result} transformer={transformer_loss:.9} bigram={bigram:.9}");
             } else {
                 println!("{result} bigram={bigram:.9}");

@@ -3652,3 +3652,13 @@ python3 -B docs/benchmarks/tools/prose_paired_checkpoint.py \
   "$RUN/evaluation-1536.command.json" "$RUN/run.log" \
   "$RUN/evaluation-1536-retry.log" --step 1536 --wait-seconds 600
 ```
+
+Wenn Vorschau und vollständige Auswertung des ersten
+Testbuchs genau dieselben Tokenfenster verwenden,
+übernimmt der Trainings-CLI die bereits berechneten
+Verluste beider Modelle. Bei anderen Fenstern wird
+das vollständige Buch weiterhin separat bewertet.
+Beim wiederholten Medium-Audit bei Update 3.072
+stimmten beide Vorschauverluste, beide vollständigen
+Testbuchzeilen und alle 24 Fortsetzungspaare exakt
+mit dem früheren Lauf überein.
