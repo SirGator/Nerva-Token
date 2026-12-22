@@ -3947,3 +3947,31 @@ Abschnitten derselben Bücher. Diese Auswertung
 betrifft einen Trainingsseed und einen festen
 Trainingsstand. Sie vergleicht Large mit seiner
 parametergleichen Referenz bei identischem Budget.
+
+### Nachmessung der CUDA-Auswertungskosten
+
+Am FP32-Large-Stand von Update 1.536 wurden beide
+Testdateien mit Kontext 256 dreimal bewertet.
+Ein temporär instrumentierter Build trennte die
+Zeit für die CUDA-Projektion einschließlich
+Transfers von der anschließenden Host-Berechnung
+von Kreuzentropie und Trefferzahlen. Die
+Ergebnistabellen stimmten bytegleich mit der
+vorherigen CUDA-Auswertung überein.
+
+| Komponente | Median über drei Läufe |
+| --- | ---: |
+| Gesamtlaufzeit einschließlich Laden | 22,496 s |
+| CUDA-Projektion einschließlich Transfers | 0,470 s |
+| Kreuzentropie und Trefferberechnung auf dem Host | 0,104 s |
+
+Beide Komponenten zusammen beanspruchten je
+nach Lauf zwischen 2,2 % und 2,6 % der Gesamtzeit.
+Ein CUDA-Kernel, der nur Verlust und Treffer
+zurückgibt, kann höchstens diesen Zeitanteil
+einsparen, solange der übrige Pfad gleich bleibt.
+Auch die eigentliche Projektion ist in diesem
+Zeitanteil enthalten. Der Produktionspfad
+überträgt weiterhin die Logits. Die isolierten
+Messdateien liegen unter
+`large-evaluation-components.RsI7lHyC`.
