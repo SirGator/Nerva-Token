@@ -1342,3 +1342,24 @@ Damit kann eine positive Präfixmarge auch dort auftreten,
 wo der Speicher den absoluten Vorhersageverlust erhöht.
 Die Margen und die Abweichungen zur Speicherkontrolle
 werden deshalb gemeinsam bewertet.
+
+### Retention bei Normalized Delta
+
+Für identische nachfolgende Schlüssel und Werte begrenzt
+Lean den quadrierten Abstand zweier reellwertiger
+Assoziationszeilen nach (n) Schreibschritten durch
+(r^{2n}) mal den Anfangsabstand. Der Satz verwendet
+die vollständige Normalized-Delta-Aktualisierung mit dem
+Divisor (max(1,lVert kVert^2)). Die gemeinsamen
+Schreibsignale sind eine Annahme. Der Satz erfasst
+keine Unterschiede im Backbone und keine FP32-Rundung.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/6f9f1f5)
+
+Die Kontrollrunde für das Schlüsselraster hält die
+Retention bei `0.95`, dem Startwert der lernbaren
+Variante. Sie führt für beide Large-Seeds dieselben
+32 Updates durch. Die Reihenfolge der Blockgrößen
+16 und 64 wird zwischen den beiden Seeds gewechselt.
+Die Parameter für die Kontrolle sind
+`--fixed-retention 0.95 --key-block 16` beziehungsweise
+`--fixed-retention 0.95 --key-block 64`.
