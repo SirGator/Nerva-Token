@@ -5513,3 +5513,22 @@ Die vier Kandidaten für die Spitzenrate sind 0,0003, 0,0012,
 Validierungsverlusts. Die getrennten Testtexte kommen in den
 gepaarten Läufen zum Einsatz. Befehle und Plan liegen unter
 `medium-modern-transformer-cuda-l8ajdtyv`.
+
+#### Validierungsauswahl für die Medium-Referenz
+
+| Spitzenrate | Validierungsverlust nach 128 Updates |
+| ---: | ---: |
+| 0,0003 | 7,581146 |
+| 0,0012 | 7,522884 |
+| 0,0030 | 7,701449 |
+| 0,0060 | 27,763155 |
+
+Die Auswahl verwendet für Medium die Spitzenrate 0,0012. Die
+höchste getestete Rate führte zu einem deutlich höheren Verlust.
+Der gepaarte Seed-17-Lauf ist mit 512 Zielübergängen pro Update
+auf CUDA gestartet. Seed 37 folgt mit derselben Konfiguration.
+Der 20-Mio.-Lauf kalibriert die Spitzenrate eigenständig mit
+0,0003, 0,0006, 0,0012 und 0,0030. Für die geplanten Large-Paare
+gelten ebenfalls Kontext 256, 512 Zielübergänge pro Update und
+4.096 Updates pro Seed. Die Befehlsmanifeste für Large liegen
+unter `large-modern-transformer-cuda-2l1mh8sh`.
