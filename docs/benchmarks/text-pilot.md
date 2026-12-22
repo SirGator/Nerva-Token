@@ -3157,3 +3157,44 @@ for prefix in 48 256; do
     "$out/history" --order before --rule delta
 done
 ```
+
+### Getrennte trainierbare Lese- und Schreibprojektionen
+
+Die Delta-Variante mit Lesen vor dem Schreiben verwendet zwei
+lineare Adressmatrizen mit je 6.867 Koeffizienten. Beide
+Matrizen starten als dieselbe BlockMean-Projektion. Die
+Lernraten 0 und 0,05 vergleichen feste und getrennt
+trainierbare Matrizen. Backbone, Retention und Ausgabekopf
+trainieren in beiden Armen. Je Seed verwenden beide Arme
+dieselben 256 Präfixtokens, 48 Zielübergänge pro Fenster
+und 3.072 bewertete Zieltokens. Die automatische Prüfung
+bestätigte, dass beide Matrizen bei Rate 0 bitgleich blieben
+und sich bei Rate 0,05 in allen drei Seeds änderten.
+
+| Seed | Testverlust fest / trainierbar | Präfixmarge bei 1.024 Verlaufsschritten fest / trainierbar |
+| ---: | ---: | ---: |
+| 17 | 3,651609 / 3,652701 | −0,000272 / −0,000344 |
+| 37 | 3,643703 / 3,642618 | −0,000330 / −0,000309 |
+| 91 | 3,670894 / 3,672015 | −0,000143 / −0,000103 |
+
+Die Präfixtausche verwenden dieselben Zielfenster mit
+16 unveränderten jüngsten Eingabetokens. Der Testverlust
+verbessert sich in einem der drei Seeds. Keine der
+gemessenen Langkontextmargen bei 1.024 Verlaufsschritten
+ist positiv. Der kurze Pilot prüft eine feste Lernrate
+bei linearer Adressierung und gibt keinen Aufschluss über
+selektive oder nichtlineare Alternativen.
+[Verluste](text-pilot-associative-address-fit.csv) ·
+[Präfixtausche](text-pilot-associative-address-swaps.tsv)
+
+```sh
+for rate in 0 0.05; do
+  out="$OUTPUT/$rate"
+  python3 docs/benchmarks/tools/associative_write_fit.py \
+    target/release/examples/train_text "$CORPUS" "$out" --rule delta \
+    --read-before-write --prefix-tokens 256 --address-rate "$rate"
+  python3 docs/benchmarks/tools/associative_history_swaps.py \
+    target/release/examples/train_text "$CORPUS" "$out" "$out" \
+    "$out/history" --order before --rule delta
+done
+```
