@@ -536,6 +536,52 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
+fn score_paired_boundary_swaps(
+    model: &mut TokenModel,
+    transformer: &Transformer,
+    tokenizer: &Tokenizer,
+    context: NonZeroUsize,
+    documents: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
+) -> TokenResult<()> {
+    let targets = NonZeroUsize::new(16).unwrap();
+    let tail = NonZeroUsize::new(16).unwrap();
+    let longest = context.get().checked_sub(targets.get())
+        .filter(|&value| value > 64)
+        .ok_or("paired context swaps require an evaluation context above 80 tokens")?;
+    println!("document\thistory\tshared_tail\tposition\ttargets\tcondition\tnerva_loss\ttransformer_loss");
+    for (name, text) in documents {
+        let tokens = tokenizer.encode(text.as_ref())?;
+        for history in [64, longest] {
+            let mut windows = boundary_windows(&tokens, context, targets, history, longest);
+            if (windows.len() / 2).saturating_mul(context.get()) < history + 1 + targets.get() {
+                return Err("paired context swaps require disjoint donor and scored windows".into());
+            }
+            for condition in ["actual", "swapped"] {
+                if condition == "swapped" {
+                    swap_boundary_prefixes(&mut windows, history, tail);
+                }
+                let mut positions = boundary_targets(tokens.len(), context, longest);
+                for batch in windows.chunks(16) {
+                    let scores = model.evaluate_declarative_batch_packed(
+                        batch, history, DeclarativeReadout::Backbone,
+                    )?;
+                    for (window, (report, _)) in batch.iter().zip(scores) {
+                        let position = positions.next().ok_or("missing paired boundary position")?;
+                        let target_count = window.len() - 1 - history;
+                        if report.tokens != target_count {
+                            return Err("paired boundary evaluation changed the target count".into());
+                        }
+                        let (_, loss) = transformer.evaluate_with_tail(std::slice::from_ref(window), history)?;
+                        println!("{:?}\t{history}\t{tail}\t{position}\t{target_count}\t{condition}\t{:.9}\t{loss:.9}",
+                                 name.as_ref(), report.loss);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn score_suffixes(path: &str, args: &[String]) -> TokenResult<()> {
     let (selection, args) = EvaluationReadout::parse(args);
     let [cases] = args else {
@@ -743,7 +789,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N | --replay-segment=N | --reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--slow-retentions=R1,R2,...] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only | --paired-boundary-swaps] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N | --replay-segment=N | --reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--slow-retentions=R1,R2,...] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -759,6 +805,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut compare_prompts = None;
     let mut generation_only = false;
     let mut paired_evaluation_only = false;
+    let mut paired_boundary_swaps = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -817,6 +864,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             compare_prompts = Some(fs::read_to_string(path)?);
         } else if option == "--generation-only" {
             generation_only = true;
+        } else if option == "--paired-boundary-swaps" {
+            paired_evaluation_only = true;
+            paired_boundary_swaps = true;
         } else if option == "--paired-evaluation-only" {
             paired_evaluation_only = true;
         } else if let Some(value) = option.strip_prefix("--reference-readout=") {
@@ -1347,6 +1397,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             "seed={seed} transformer_parameters={} transformer_width={width} transformer_ff={hidden}",
             Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
+        if paired_boundary_swaps {
+            let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
+            let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());
+            return score_paired_boundary_swaps(&mut model, transformer, &tokenizer, eval_context, paths.zip(texts));
+        }
         if generation_only {
             if reference_updates != updates.get() {
                 return Err("--generation-only requires the archived Transformer update count".into());

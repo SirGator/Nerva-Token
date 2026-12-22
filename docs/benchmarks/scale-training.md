@@ -6171,3 +6171,24 @@ Sie belegt für diesen Zwischenstand keine belastbare
 Rangfolge der Sprachqualität.
 [Fortsetzungen](xl-seed37-update512-generation.tsv) ·
 [Verblindete Bewertungen](xl-seed37-update512-blind-pilot.tsv)
+
+#### Kontext-Ablation gegen den gepaarten Transformer
+
+Die Snapshot-Auswertung unterstützt auch einen
+Präfixtausch. Sie bewertet pro Fenster höchstens 16
+Zieltokens mit 64 oder 240 Tokens Vorgeschichte,
+wobei die letzten 16 Eingabetokens in beiden Varianten
+identisch bleiben. NERVA und der Transformer erhalten
+dieselben Fenster. Der Report prüft übereinstimmende
+Zielpositionen über die Kontextlängen und gibt die
+Verlustdifferenz zwischen echtem und vertauschtem
+Präfix je Modell und Dokument aus.
+
+```sh
+python3 docs/benchmarks/tools/paired_snapshot_generation.py \
+  "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" --update 512 --context-swaps
+python3 docs/benchmarks/tools/paired_context_report.py "$NEW_OUTPUT/context.log"
+```
+
+Der gespeicherte Trainingsbefehl muss für diese Option
+auf einen Build mit `--paired-boundary-swaps` zeigen.
