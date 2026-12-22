@@ -4662,3 +4662,32 @@ sich von 4.352 bis 4.608 auf Buch 55 und verschlechterte sich auf
 Buch 16. Der Zeitvergleich umfasst die Fortsetzung ab 4.096 und
 beide kurzen Testauszüge. Die Quellen sind `evaluation-4352.log`
 und `evaluation-4608.log` unter `medium-cuda-8192-91.r1jo5khh`.
+
+### Medium bei Update 4.224 mit Zustandsweitergabe und Reset
+
+Beide CUDA-Arme verarbeiteten dieselben 262.144 zusätzlichen
+Ziele ab Update 4.096 von Seed 91. Die Trainingsbefehle
+unterschieden sich nur im Ausgabeziel und in der Behandlung
+der Grenzen bei 256 Tokens. Der Reset-Arm setzte den Zustand
+an diesen Grenzen zurück. Der andere reichte ihn weiter und
+begrenzte die Gradientenausbreitung auf denselben Abschnitt.
+
+| Nats pro Token | Weitergabe | Reset |
+| --- | ---: | ---: |
+| Validierungsvorschau | 5,641421 | 5,641389 |
+| Buch 55, 3.961 Ziele | 5,478435044 | 5,478415538 |
+| Buch 16, 4.096 Ziele | 5,530062288 | 5,529898316 |
+
+Die CUDA-Präfixauswertung verwendete je Buch 64 Zielübergänge
+an acht gemeinsamen Abschnittsgrenzen. Innerhalb jedes Arms
+war der aggregierte Verlust mit 16, 256 und 2.048 Präfix-Tokens
+bis zur ausgegebenen Genauigkeit identisch. Der Anstieg von
+16 auf 2.048 Präfix-Tokens brachte damit in dieser Stichprobe
+keinen messbaren Vorteil. Die Backbones beider Exporte haben
+bei identischen Eingaben und identischem Rauschen ähnlich
+große Kontraktionsschranken pro internem Schritt
+(0,894591052 für Weitergabe und 0,894562890 für Reset).
+
+Die Befehle und Rohdaten liegen als `carry-history.tsv` und
+`reset-history.tsv` bei den Archiven im Messverzeichnis
+`medium-document-state-4096-to-4224.9mwj_6wo`.
