@@ -18,6 +18,8 @@ mod context_swap;
 mod profile_cuda;
 #[path = "train_text/halting.rs"]
 mod halting;
+#[path = "train_text/routing_budget.rs"]
+mod routing_budget;
 
 #[path = "train_text/transformer_checkpoint.rs"]
 mod transformer_checkpoint;
@@ -662,6 +664,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         && command == "--generate-token-halting"
     {
         return halting::generate_token_policy(parameters);
+    }
+    if let Some((command, parameters)) = args.split_first()
+        && command == "--score-routing-budget"
+    {
+        return routing_budget::run(parameters);
     }
     if let Some((command, parameters)) = args.split_first()
         && command == "--score-activity-halting"

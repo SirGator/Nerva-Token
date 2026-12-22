@@ -1,6 +1,7 @@
 mod attention;
 mod gate_training;
 mod packed;
+mod routing_budget;
 pub use gate_training::RmsGateTraining;
 pub use packed::PackedGenerationProfile;
 

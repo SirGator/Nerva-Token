@@ -50,3 +50,13 @@ pub use tokenizer::Tokenizer;
 
 /// Result type of the token model.
 pub type TokenResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+/// Routing work observed on one deterministic inference workload.
+#[derive(Clone, Copy, Debug)]
+pub struct RoutingBudgetReport {
+    pub targets: usize,
+    pub loss: f64,
+    pub elapsed: std::time::Duration,
+    pub steps: u64,
+    pub aggregated_edges: u64,
+}

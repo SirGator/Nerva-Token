@@ -578,3 +578,40 @@ Latenz wurde in diesem Versuch nicht gemessen.
 python3 docs/benchmarks/tools/activity_halting_policy.py \
   target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT"
 ```
+
+## Eingehendes Routingbudget bei fünf Millionen Parametern
+
+Die CPU-Probe verwendet die unveränderten Medium-Exporte von
+Update 4.096 für Seed 37 und 91. Auf PG514 werden je Regel
+256 Zieltokens bei Kontext 256 und fester Tiefe zwei bewertet.
+Der Router behält je Ziel höchstens die vorgegebene Anzahl
+positiver Amplitudengates. Der Zeitlauf verwendet reguläre
+Inferenz. Eine getrennte deterministische Wiederholung zählt
+die tatsächlich in die neuronalen Eingaben summierten
+Synapsenamplituden.
+
+| Eingehende Kanten pro Ziel | Aggregationen je Seed | Validierungsverlust Seed 37 / 91 | CPU-Sekunden Seed 37 / 91 |
+| --- | ---: | ---: | ---: |
+| Archiv | 29.614.080 | 5,894619 / 5,958886 | 0,408 / 0,413 |
+| 2 | 2.467.840 | 6,633090 / 6,658635 | 0,600 / 0,601 |
+| 4 | 4.935.680 | 6,060514 / 6,147458 | 0,604 / 0,607 |
+| 8 | 9.871.360 | 6,556987 / 6,451604 | 0,634 / 0,633 |
+| 32 | 29.614.080 | 5,894619 / 5,958886 | 0,410 / 0,408 |
+
+Das Budget vier spart 83,3 % der Aggregationen bei
+unveränderter Zahl interner Schritte. Der Verlust steigt
+um 0,166 beziehungsweise 0,189 Nats pro Token. Die
+Zeitläufe mit Budget vier sind rund 47 bis 48 % langsamer.
+Der Zähler erfasst Summationen. Die Gates und die
+Auswahl eingehender Kanten werden weiterhin berechnet.
+Unter der Validierungsgrenze von 0,01 Nats pro Token in
+beiden Seeds qualifizierte sich keine Regel mit
+Einsparung. Die automatische Testauswertung blieb daher
+bei den archivierten Einstellungen.
+[Alle Budgets und Testwerte](medium-routing-budget.tsv)
+
+```sh
+python3 docs/benchmarks/tools/routing_budget_audit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  "seed37=$MODEL_37" "seed91=$MODEL_91"
+```
