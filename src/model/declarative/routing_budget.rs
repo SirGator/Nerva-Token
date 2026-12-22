@@ -4,6 +4,17 @@ use std::num::NonZeroUsize;
 use std::time::Instant;
 
 impl TokenModel {
+    /// Set the incoming amplitude budget for subsequent training and exported inference.
+    pub fn use_training_routing_budget(&mut self, budget: Option<NonZeroUsize>) -> TokenResult<()> {
+        if self.inference || self.quantized.is_some() {
+            return Err("training routing requires a trainable model".into());
+        }
+        self.config.routing.incoming_budget = budget;
+        self.routing.incoming_budget = budget;
+        self.execution.set_incoming_budget(budget);
+        Ok(())
+    }
+
     /// Time normal CPU inference and count amplitude aggregations in a separate replay.
     /// A missing budget uses the model's archived routing configuration.
     pub fn probe_routing_budget(
@@ -66,6 +77,24 @@ impl TokenModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn training_budget_survives_optimizer_rebuild_and_checkpoint_restore() -> TokenResult<()> {
+        let size = crate::ModelSize {
+            neurons: 16, layers: 4, degree: 4, steps: 2, context_length: 6, vocabulary_size: 4,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        model.use_training_routing_budget(Some(NonZeroUsize::MIN))?;
+        let report = model.train_batch_supervised_suffix(&[vec![1, 2, 1, 3]], 0)?;
+        assert_eq!(report.tokens, 3);
+        assert_eq!(model.execution().config().routing.incoming_budget, Some(NonZeroUsize::MIN));
+        let checkpoint = model.training_checkpoint()?;
+        let mut restored = TokenModel::from_checkpoint(&checkpoint)?;
+        assert_eq!(restored.execution().config().routing.incoming_budget, Some(NonZeroUsize::MIN));
+        restored.enter_inference();
+        assert!(restored.use_training_routing_budget(None).is_err());
+        Ok(())
+    }
 
     #[test]
     fn budget_reduces_actual_aggregations_and_restores_archived_routing() -> TokenResult<()> {

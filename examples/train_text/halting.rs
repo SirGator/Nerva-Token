@@ -344,7 +344,13 @@ fn fit_policy(mode: &str, update: usize, max_steps: u32) -> TokenResult<HaltingC
 
 pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, mode, documents @ ..] = args else {
-        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} TRAIN...".into());
+        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} [--incoming-budget=N] TRAIN...".into());
+    };
+    let (incoming, documents) = match documents.split_first() {
+        Some((arg, rest)) if arg.starts_with("--incoming-budget=") => (
+            Some(arg.trim_start_matches("--incoming-budget=").parse::<NonZeroUsize>()?), rest,
+        ),
+        _ => (None, documents),
     };
     const CONTEXT: usize = 48;
     const BATCH: usize = 2;
@@ -353,6 +359,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         return Err("provide training documents and a new export path".into());
     }
     let (mut model, tokenizer) = load_training_file(checkpoint)?;
+    if let Some(budget) = incoming {
+        model.use_training_routing_budget(Some(budget))?;
+    }
     let max_steps = model.config().steps;
     fit_policy(mode, 0, max_steps)?;
     let tokens = documents.iter().map(|document| {
@@ -374,6 +383,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
             training_window(&tokens, CONTEXT, position).expect("sampled window exists").to_vec()
         }).collect::<Vec<_>>();
         let report = model.train_batch_supervised_suffix(&batch, 0)?;
+        if incoming.is_some() && model.execution().config().routing.incoming_budget != incoming {
+            return Err("training update changed the incoming routing budget".into());
+        }
         if report.tokens != BATCH * CONTEXT || !report.loss.is_finite() {
             return Err("depth fit produced invalid target counts or loss".into());
         }
@@ -384,6 +396,13 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     }
     model.use_halting(HaltingConfig::fixed(max_steps))?;
     export_model(&model, &tokenizer, output)?;
+    if let Some(budget) = incoming {
+        let (exported, _, _) = EvaluationReadout::Plain.load_on_device(output, None)?;
+        if exported.execution().config().routing.incoming_budget != Some(budget) {
+            return Err("export changed the incoming routing budget".into());
+        }
+        println!("incoming_budget={budget}");
+    }
     println!("updates={updates} targets={targets} minimum_depth_targets={minimum_depth_targets} max_steps={max_steps}");
     Ok(())
 }

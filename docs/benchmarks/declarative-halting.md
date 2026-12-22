@@ -673,3 +673,37 @@ bleibt langsamer als die archivierte Ausführung. Der Versuch
 ändert die Auswahlimplementierung und behält die zuvor
 gemessene Qualitätsdifferenz bei.
 [Messwerte](medium-routing-top4.tsv)
+
+### Nachtraining mit festem Kantenbudget
+
+Die beiden Medium-Checkpoints von Update 4.096 werden je
+32 Updates bei fester Tiefe zwei nachtrainiert. Pro Seed
+verwenden beide Arme dieselben Fenster aus PG11, PG12
+und PG76 und 3.072 Zieltokens. Die Kontrolle behält die
+archivierte Routingkonfiguration. Der zweite Arm setzt
+schon beim Nachtraining ein Maximum von vier eingehenden
+Kanten je Ziel. Das Limit bleibt nach jedem Update und
+im geladenen Inferenzexport erhalten.
+
+| Nachtraining / Auswertung | Testverlust Seed 37 | Seed 91 |
+| --- | ---: | ---: |
+| Archiv / Archiv | 5,507426 | 5,454538 |
+| Archiv / Budget 4 | 5,752103 | 5,680962 |
+| Budget 4 / Budget 4 | 5,677129 | 5,635753 |
+
+Die Werte sind Mittel aus PG55 und PG16 mit je 256
+Zieltokens. Nachtraining unter demselben Budget senkt
+dessen Testverlust um 0,075 beziehungsweise 0,045 Nats
+pro Token gegenüber dem nachträglichen Limit. Zur
+unbegrenzten Nachtrainingskontrolle bleiben Abstände
+von 0,170 beziehungsweise 0,181 Nats. Das Limit
+reduziert die Aggregationen weiterhin um 83,3 % und
+ist bei dieser CPU-Auswertung langsamer. Der kurze
+Versuch vergleicht Fortsetzungen bestehender Modelle.
+[Messwerte](medium-routing-budget-fit.tsv)
+
+```sh
+python3 docs/benchmarks/tools/routing_budget_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
+```
