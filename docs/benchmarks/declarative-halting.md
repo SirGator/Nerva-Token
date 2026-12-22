@@ -308,3 +308,47 @@ mit konkurrierenden Hintergrundprozessen. Der lokale Laufordner
 `medium-prose-halting-HPLYGhxf` enthält die Eingabefingerabdrücke
 und die aufgezeichnete Validierungsauswahl.
 [Rohdaten](medium-prose-halting.csv)
+
+## Tiefenwechsel beim Nachtraining auf Buchtext
+
+Drei vorhandene BPE-128-Checkpoints werden auf PG11, PG12 und
+PG76 mit identischen Fenstern nachtrainiert. Pro Seed und Arm
+werden 64 Updates mit je 96 Zieltokens ausgeführt. Die
+Kontrolle verwendet durchgehend zwei interne Schritte.
+Die zweite Variante wechselt updateweise zwischen einem
+und zwei Schritten. Der Export setzt die Regel wieder
+auf volle Tiefe. Gewichte und Topologie bleiben in der
+anschließenden Bewertung fest.
+
+Die Validierung auf PG514 verwendet dasselbe Toleranzraster
+wie die Medium-Probe und dieselbe Schranke von 0,01 Nats
+pro Token bei mindestens zwei Prozent der Tokens pro Tiefe.
+Nur für die wechselnd trainierte Variante erfüllt Toleranz
+1,05 die Bedingungen über alle drei Seeds. Der Test auf
+PG55 und PG16 wertet nur diese gewählte Toleranz und die
+festen Tiefen aus. Je Buch werden 1.024 Zieltokens in
+48er-Kontextfenstern bewertet.
+
+| Nachtraining / Inferenz | Testverlust Seed 17 | Seed 37 | Seed 91 |
+| --- | ---: | ---: | ---: |
+| Volle Tiefe / Tiefe 2 | 3,655131 | 3,673377 | 3,655858 |
+| Volle Tiefe / Tiefe 1 | 6,746567 | 6,760707 | 6,688538 |
+| Wechselnde Tiefe / Tiefe 2 | 3,928726 | 3,976147 | 4,050725 |
+| Wechselnde Tiefe / Tiefe 1 | 5,171347 | 5,153471 | 5,281189 |
+| Wechselnde Tiefe / Konvergenz 1,05 | 3,941203 | 3,990273 | 4,055361 |
+
+Die gewählte Konvergenzregel spart 60, 64 und 61 Schritte
+von jeweils 4.096 möglichen Schritten auf beiden Testbüchern
+pro Seed. Das sind zusammen 1,51 % der internen Schritte der
+wechselnd trainierten Modelle bei voller Tiefe. Die relative
+Verlustgrenze wird im Test in zwei Seeds überschritten.
+Das wechselnde Nachtraining verbessert die feste Tiefe eins
+und verschlechtert die feste Tiefe zwei. Aus den Messzeiten
+dieses Piloten folgt kein reproduzierbarer Laufzeitgewinn.
+[Validierung, Testverlust und ausgeführte Schritte](text-pilot-halting-depth-fit.tsv)
+
+```sh
+cargo build --offline --locked --release --features checkpoint --example train_text
+python3 docs/benchmarks/tools/halting_depth_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT"
+```

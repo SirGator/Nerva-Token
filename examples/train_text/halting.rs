@@ -1,7 +1,7 @@
-use super::windows_with_context;
+use super::{normalize, training_window, windows_with_context};
 use nerva::runtime::iterative::HaltingConfig;
-use nerva_token::{TokenModel, TokenResult, load_exported_model};
-use std::{fs, num::NonZeroUsize, time::Instant};
+use nerva_token::{SplitMix64, TokenModel, TokenResult, export_model, load_exported_model, load_training_file};
+use std::{fs, num::NonZeroUsize, path::Path, time::Instant};
 
 const TOLERANCES: [f32; 7] = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0];
 const LARGER_TOLERANCES: [f32; 7] = [1.05, 1.1, 1.2, 1.35, 1.5, 1.75, 2.0];
@@ -110,9 +110,74 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
+fn fit_policy(mode: &str, update: usize, max_steps: u32) -> TokenResult<HaltingConfig> {
+    match mode {
+        "full" => Ok(HaltingConfig::fixed(max_steps)),
+        "alternating" if max_steps < 2 => Err("alternating depth requires at least two steps".into()),
+        "alternating" if update % 2 == 0 => Ok(HaltingConfig::budget(1, max_steps, 0)),
+        "alternating" => Ok(HaltingConfig::fixed(max_steps)),
+        _ => Err("training depth must be full or alternating".into()),
+    }
+}
+
+pub(super) fn fit(args: &[String]) -> TokenResult<()> {
+    let [checkpoint, output, updates, mode, documents @ ..] = args else {
+        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} TRAIN...".into());
+    };
+    const CONTEXT: usize = 48;
+    const BATCH: usize = 2;
+    let updates = updates.parse::<NonZeroUsize>()?.get();
+    if documents.is_empty() || Path::new(output).exists() {
+        return Err("provide training documents and a new export path".into());
+    }
+    let (mut model, tokenizer) = load_training_file(checkpoint)?;
+    let max_steps = model.config().steps;
+    fit_policy(mode, 0, max_steps)?;
+    let tokens = documents.iter().map(|document| {
+        let tokens = tokenizer.encode(&normalize(&fs::read_to_string(document)?))?;
+        if tokens.len() <= CONTEXT {
+            return Err("training document needs at least one full window".into());
+        }
+        Ok(tokens)
+    }).collect::<TokenResult<Vec<_>>>()?;
+    let windows: usize = tokens.iter().map(|document| document.len() - CONTEXT).sum();
+    let mut random = SplitMix64::new(73);
+    let mut targets = 0;
+    let mut minimum_depth_targets = 0;
+    for update in 0..updates {
+        let policy = fit_policy(mode, update, max_steps)?;
+        model.use_halting(policy)?;
+        let batch = (0..BATCH).map(|_| {
+            let position = (random.next_u64() % windows as u64) as usize;
+            training_window(&tokens, CONTEXT, position).expect("sampled window exists").to_vec()
+        }).collect::<Vec<_>>();
+        let report = model.train_batch_supervised_suffix(&batch, 0)?;
+        if report.tokens != BATCH * CONTEXT || !report.loss.is_finite() {
+            return Err("depth fit produced invalid target counts or loss".into());
+        }
+        targets += report.tokens;
+        if policy.min_steps < max_steps {
+            minimum_depth_targets += report.tokens;
+        }
+    }
+    model.use_halting(HaltingConfig::fixed(max_steps))?;
+    export_model(&model, &tokenizer, output)?;
+    println!("updates={updates} targets={targets} minimum_depth_targets={minimum_depth_targets} max_steps={max_steps}");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fit_schedules_preserve_the_hard_limit() -> TokenResult<()> {
+        assert_eq!(fit_policy("full", 0, 4)?, HaltingConfig::fixed(4));
+        assert_eq!(fit_policy("alternating", 0, 4)?, HaltingConfig::budget(1, 4, 0));
+        assert_eq!(fit_policy("alternating", 1, 4)?, HaltingConfig::fixed(4));
+        assert!(fit_policy("alternating", 0, 1).is_err());
+        Ok(())
+    }
 
     #[test]
     fn held_out_mode_reruns_only_the_selected_tolerance_and_fixed_controls() -> TokenResult<()> {
