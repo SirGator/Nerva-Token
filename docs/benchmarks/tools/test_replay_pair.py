@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from replay_pair import measure, parse_phases
+from replay_pair import measure, parse_phases, update_losses
 
 
 class ReplayPairTests(unittest.TestCase):
@@ -60,6 +60,15 @@ print("512\t1.5\t0.5")
             parse_phases(log.replace("replay_backward=0.6", "replay_backward=1.0"), 2.0)
         with self.assertRaisesRegex(ValueError, "exceed"):
             parse_phases(log, 1.0)
+
+
+    def test_requires_matching_update_records(self):
+        log = "replay_update=1 targets=512 loss=6.0\nreplay_update=2 targets=512 loss=5.9\n"
+        self.assertEqual(update_losses(log, 2, 512), [6.0, 5.9])
+        with self.assertRaisesRegex(ValueError, "invalid replay update"):
+            update_losses(log, 2, 256)
+        with self.assertRaisesRegex(ValueError, "incomplete replay update"):
+            update_losses("", 2, 512)
 
 
 if __name__ == "__main__":

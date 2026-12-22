@@ -6085,3 +6085,25 @@ Der Replay-Runner speichert jetzt auch die verfügbaren
 Phasenzeiten und prüft, dass sie in ihre jeweiligen
 Gesamtintervalle passen.
 [Messbericht](xl-fixed-routing-pairs.json)
+
+Drei weitere A/B-Paare für den quellabhängigen
+Rückwärtstransport ergaben eine mediane Gesamtzeit von
+18,332 s vor und 16,708 s nach der Änderung. Die mediane
+Rückwärtsphase sank von 7,292 auf 5,623 s. Verlust und
+Archive waren in allen Paaren exakt gleich. Der
+100-Mio.-Pilot und einzelne andere Profile liefen
+parallel.
+[Messbericht](xl-source-routing-pairs.json)
+
+Der Replay-Runner kann mehrere Updates pro Arm messen
+und unterschiedliche Replay-Segmentlängen vergleichen.
+Bei mehreren Updates prüft er zusätzlich den Verlust
+und das Zieltokenbudget jedes einzelnen Updates.
+Die Fenster werden für diese technische Probe bei
+jedem Update wiederverwendet.
+
+```sh
+python3 docs/benchmarks/tools/replay_pair.py \
+  "$TRAIN_TEXT" "$TRAIN_TEXT" "$CHECKPOINT_512" "$CORPUS/pg11.txt" "$NEW_OUTPUT" \
+  --rounds 1 --segment 12 --candidate-segment 24 --updates 2 400 710
+```

@@ -154,10 +154,16 @@ pub(super) fn train(args: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
-/// Time one checkpointed CUDA update and save its resulting model and training state.
+/// Time checkpointed CUDA updates and save the final model and training state.
 pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
     let [path, document, output, segment, targets, offsets @ ..] = args else {
-        return Err("usage: train_text --profile-cuda-replay CHECKPOINT TRAIN OUTPUT SEGMENT TARGETS OFFSET...".into());
+        return Err("usage: train_text --profile-cuda-replay CHECKPOINT TRAIN OUTPUT SEGMENT TARGETS [--updates=N] OFFSET...".into());
+    };
+    let (updates, offsets) = match offsets.split_first() {
+        Some((arg, rest)) if arg.starts_with("--updates=") => (
+            arg.trim_start_matches("--updates=").parse::<NonZeroUsize>()?, rest,
+        ),
+        _ => (NonZeroUsize::MIN, offsets),
     };
     if offsets.is_empty() {
         return Err("CUDA replay profiling needs at least one window offset".into());
@@ -172,19 +178,35 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
         Ok(tokens.get(start..=end).ok_or("training window exceeds the document")?.to_vec())
     }).collect::<TokenResult<Vec<_>>>()?;
     let expected = offsets.len().checked_mul(targets).ok_or("training target count overflow")?;
+    let total_targets = expected.checked_mul(updates.get()).ok_or("training target count overflow")?;
     model.use_cuda(0)?;
     let start = Instant::now();
-    let (report, profile) = model.train_batch_checkpointed_profiled(&windows, segment)?;
-    let elapsed = start.elapsed().as_secs_f64();
-    if report.tokens != expected || !report.loss.is_finite() {
-        return Err("replay benchmark did not score every target with finite loss".into());
+    let mut profile = nerva_token::CheckpointedTrainingProfile::default();
+    let mut loss = 0.0_f64;
+    for update in 1..=updates.get() {
+        let (report, phases) = model.train_batch_checkpointed_profiled(&windows, segment)?;
+        if report.tokens != expected || !report.loss.is_finite() {
+            return Err("replay benchmark did not score every target with finite loss".into());
+        }
+        loss += f64::from(report.loss);
+        profile.preparation += phases.preparation;
+        profile.accumulation += phases.accumulation;
+        profile.gradient_preparation += phases.gradient_preparation;
+        profile.optimizer += phases.optimizer;
+        profile.initial_forward += phases.initial_forward;
+        profile.replay_forward += phases.replay_forward;
+        profile.replay_backward += phases.replay_backward;
+        if updates.get() > 1 {
+            eprintln!("replay_update={update} targets={} loss={:.9}", report.tokens, report.loss);
+        }
     }
+    let elapsed = start.elapsed().as_secs_f64();
     let output = Path::new(output);
     fs::create_dir(output)?;
     export_model(&model, &tokenizer, output.join("model.nt"))?;
     save_training_file(&model, &tokenizer, output.join("training.nt"))?;
     println!("targets\tloss\tseconds");
-    println!("{}\t{:.9}\t{elapsed:.6}", report.tokens, report.loss);
+    println!("{total_targets}\t{:.9}\t{elapsed:.6}", loss / updates.get() as f64);
     eprintln!(
         "preparation={:.6} accumulation={:.6} gradient_preparation={:.6} optimizer={:.6}",
         profile.preparation.as_secs_f64(), profile.accumulation.as_secs_f64(),

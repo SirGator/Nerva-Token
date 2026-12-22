@@ -42,7 +42,24 @@ def parse_phases(log, seconds):
     return phases
 
 
-def measure(command, directory, expected):
+def update_losses(log, updates, targets):
+    records = [dict(field.split("=", 1) for field in line.split())
+               for line in log.splitlines() if line.startswith("replay_update=")]
+    if not records and updates == 1:
+        return []
+    if len(records) != updates:
+        raise ValueError("incomplete replay update sequence")
+    losses = []
+    for index, record in enumerate(records, 1):
+        loss = float(record["loss"])
+        if (int(record["replay_update"]) != index or int(record["targets"]) != targets
+                or not math.isfinite(loss) or loss < 0):
+            raise ValueError("invalid replay update record")
+        losses.append(loss)
+    return losses
+
+
+def measure(command, directory, expected, updates=1):
     directory.with_suffix(".command.json").write_text(json.dumps(command, indent=2) + "\n")
     with directory.with_suffix(".log").open("w") as log, directory.with_suffix(".err").open("w") as err:
         subprocess.run(command, stdout=log, stderr=err, check=True)
@@ -54,7 +71,11 @@ def measure(command, directory, expected):
         raise ValueError(f"invalid benchmark metrics: {directory}")
     result = {"loss": loss, "seconds": seconds,
               "artifacts": {name: fingerprint(directory / name) for name in ("model.nt", "training.nt")}}
-    phases = parse_phases(directory.with_suffix(".err").read_text(), seconds)
+    log = directory.with_suffix(".err").read_text()
+    losses = update_losses(log, updates, expected // updates)
+    if losses:
+        result["update_losses"] = losses
+    phases = parse_phases(log, seconds)
     if phases:
         result["phases"] = phases
     return result
@@ -66,17 +87,23 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--rounds", default=2, type=int)
     parser.add_argument("--segment", default=12, type=int)
+    parser.add_argument("--candidate-segment", type=int)
+    parser.add_argument("--updates", default=1, type=int)
     parser.add_argument("--targets", default=256, type=int)
     parser.add_argument("offsets", type=int, nargs="+")
     args = parser.parse_args()
-    if min(args.rounds, args.segment, args.targets) <= 0 or min(args.offsets) < 0:
+    candidate_segment = args.segment if args.candidate_segment is None else args.candidate_segment
+    if min(args.rounds, args.segment, candidate_segment, args.targets, args.updates) <= 0 or min(args.offsets) < 0:
         parser.error("use positive rounds, segment and targets, and nonnegative offsets")
     binaries = {"baseline": args.baseline.resolve(), "candidate": args.candidate.resolve()}
     inputs = {"checkpoint": args.checkpoint.resolve(), "document": args.document.resolve(), **binaries}
     hashes = {name: fingerprint(path) for name, path in inputs.items()}
     args.output.mkdir()
     expected = args.targets * len(args.offsets)
-    report = {"status": "running", "inputs_sha256": hashes, "targets_per_update": expected, "pairs": []}
+    segments = {"baseline": args.segment, "candidate": candidate_segment}
+    report = {"status": "running", "inputs_sha256": hashes, "targets_per_update": expected,
+              "updates_per_run": args.updates, "segments": segments, "pairs": []}
+    update_flag = [] if args.updates == 1 else [f"--updates={args.updates}"]
     report_file = args.output / "report.json"
     report_file.write_text(json.dumps(report, indent=2) + "\n")
     for index in range(args.rounds):
@@ -85,17 +112,17 @@ def main():
         for name in names:
             directory = args.output / f"{index + 1}-{name}"
             command = [str(binaries[name]), "--profile-cuda-replay", str(inputs["checkpoint"]),
-                       str(inputs["document"]), str(directory), str(args.segment),
-                       str(args.targets), *map(str, args.offsets)]
+                       str(inputs["document"]), str(directory), str(segments[name]),
+                       str(args.targets), *update_flag, *map(str, args.offsets)]
             try:
-                pair[name] = measure(command, directory, expected)
+                pair[name] = measure(command, directory, expected * args.updates, args.updates)
             except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
                 report.update(status="failed", failed_round=index + 1, failed_arm=name,
                               partial_pair=pair, error=str(error))
                 report_file.write_text(json.dumps(report, indent=2) + "\n")
                 raise SystemExit(f"pair {index + 1} {name} failed, see {report_file}") from error
-        pair["equivalent"] = all(pair["baseline"][key] == pair["candidate"][key]
-                                 for key in ("loss", "artifacts"))
+        pair["equivalent"] = all(pair["baseline"].get(key) == pair["candidate"].get(key)
+                                 for key in ("loss", "update_losses", "artifacts"))
         report["pairs"].append(pair)
         if not pair["equivalent"]:
             report.update(status="failed", failed_round=index + 1)
