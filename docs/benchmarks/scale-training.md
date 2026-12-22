@@ -4133,3 +4133,19 @@ zum Transformer wuchs dabei von 0,319045 auf 0,358220
 Nats pro Token auf Buch 55 und von 0,313341 auf 0,331638
 auf Buch 16. NERVA lag auf beiden Auszügen auch hinter
 dem Bigramm. Der Vergleich gilt für einen Trainingsseed.
+
+Bei Sampling-Seed 73 mit Temperatur 0,8 und Top-p 1
+trafen beide Modelle null der 24 erwarteten Erstwörter.
+NERVA wiederholte 17 von 1.464 Zeichen-Vierergruppen,
+der Transformer 21. Bei beiden Modellen teilten keine
+zwei Fortsetzungen eine Fünfwortfolge.
+
+Ein Codex-Durchgang bewertete dieselben acht Prompts
+wie beim Medium-Checkpoint bei Update 4.096 mit
+verdeckter Modellzuordnung. Alle 16 Fortsetzungen
+erhielten für Verständlichkeit und Zusammenhang 0
+auf der Skala von 0 bis 2. Die Stichprobe umfasst
+einen Sampling-Seed und eine Bewertung.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-2048-seed17-paired-sampling.tsv)
+[Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-2048-seed17-blind-review.tsv)
