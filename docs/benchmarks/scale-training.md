@@ -4187,3 +4187,22 @@ Seeds und betrug nach 512 Updates 0,150293 beziehungsweise
 0,160492 Nats pro Token. Die Tabelle verwendet ausschließlich
 die gepaarte Validierungsvorschau. Der vorab festgelegte
 Testendpunkt für Seed 37 bleibt Update 1.024.
+
+### Large bei Update 2.048 auf den längeren Testabschnitten
+
+Die gepaarten Seed-17-Archive wurden bei Kontext 256
+auf denselben disjunkten Buchabschnitten wie bei Update 1.536
+ausgewertet. Beide Modelle hatten 524.288 Trainingsübergänge
+verarbeitet.
+
+| Abschnitt | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 6,328646 | 5,965009 | 5,991682 |
+| Buch 16, nach dem Auszug | 43.403 | 6,371499 | 6,010963 | 6,082428 |
+
+NERVA verbesserte sich gegenüber Update 1.536 auf beiden
+Abschnitten. Der Rückstand zum Transformer sank auf
+0,363637 beziehungsweise 0,360537 Nats pro Token.
+Der Transformer lag bei Update 2.048 auf beiden Abschnitten
+auch vor dem Bigramm. NERVA lag auf beiden dahinter.
+Die Messung betrifft einen Trainingsseed.
