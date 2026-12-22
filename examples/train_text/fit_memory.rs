@@ -25,7 +25,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         let options = if command == "--fit-memory" {
             " [--retention-lr=RATE] [--slow-retention=VALUE] [--min-slow-retention=VALUE] [--max-slow-retention=VALUE]"
         } else if command == "--fit-associative" {
-            " [--write-rule=delta|normalized-delta] [--read-before-write] [--fixed-retention=VALUE] [--address-rate=RATE] [--gate-rate=RATE]"
+            " [--key-block=N] [--write-rule=delta|normalized-delta] [--read-before-write] [--fixed-retention=VALUE] [--address-rate=RATE] [--gate-rate=RATE]"
         } else {
             ""
         };
@@ -40,6 +40,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let mut address_rate: Option<f32> = None;
     let mut gate_rate: Option<f32> = None;
     let mut fixed_retention: Option<f32> = None;
+    let mut key_block = NonZeroUsize::new(16).expect("positive key block");
     let mut write_rule = AssociativeWriteRule::Delta;
     let mut slow_retention = 0.75;
     let mut min_slow_retention: f32 = 0.0;
@@ -100,6 +101,11 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                 return Err("--read-before-write requires --fit-associative".into());
             }
             read_order = AssociativeReadOrder::BeforeWrite;
+        } else if let Some(value) = option.strip_prefix("--key-block=") {
+            if command != "--fit-associative" {
+                return Err("--key-block requires --fit-associative".into());
+            }
+            key_block = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--write-rule=") {
             if command != "--fit-associative" {
                 return Err("--write-rule requires --fit-associative".into());
@@ -222,7 +228,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             })
         }
         "--fit-associative" => {
-            let block = NonZeroUsize::new(16).expect("positive key block");
+            let block = key_block;
             let projection = AssociativeKeyProjection::BlockMean(block);
             let width = model.config().readout_width;
             let keys = projection.encoded_width(width);
@@ -231,7 +237,9 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                 AssociativeWriteRule::NormalizedDelta => "normalized-delta",
                 AssociativeWriteRule::Additive => unreachable!("unsupported fit rule"),
             };
+            let state_bytes = (keys as u128) * (width as u128) * (std::mem::size_of::<f32>() as u128);
             eprintln!("associative_rule={name} key_block={block} key_width={keys} value_width={width}");
+            eprintln!("associative_matrix_bytes_per_session={state_bytes}");
             let retention = fixed_retention.unwrap_or(0.95);
             eprintln!("retention_lr={retention_rate} initial_retention={retention}");
             if let Some(retention) = fixed_retention {

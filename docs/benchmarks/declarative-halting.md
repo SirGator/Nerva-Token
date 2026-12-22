@@ -1288,3 +1288,13 @@ Benchmark bei aktivem assoziativem Speicher von null
 verschiedene Margen erfassen kann. Das Vorzeichen
 wechselte zwischen den beiden Büchern. Die Large-Probe
 wird separat ausgewertet.
+
+Die optionale Einstellung `--key-block 64` fasst beim
+assoziativen Readout mehr Eingabemerkmale pro Schlüssel
+zusammen. Bei 2.413 Merkmalen sinkt die Schlüsselbreite
+von 151 auf 38. Die FP32-Assoziationsmatrix beansprucht
+dadurch pro Sitzung 366.776 statt 1.457.452 Bytes.
+Diese berechneten Größen meldet der Trainer für jeden
+Lauf. Sie enthalten keine Trainings-Tapes oder temporären
+Kopien. Der Vergleich hält Checkpoints, Trainingsfenster,
+Schreibregel und Anzahl Zieltokens konstant.

@@ -46,6 +46,7 @@ def main():
     parser.add_argument("--prefix-tokens", type=int)
     parser.add_argument("--sample-prefix-tokens", type=int)
     parser.add_argument("--rule", choices=RULES)
+    parser.add_argument("--key-block", type=int)
     parser.add_argument("--address-rate", type=float)
     parser.add_argument("--gate-rate", type=float)
     parser.add_argument("--model", action="append", metavar="SEED=TRAINING_CHECKPOINT",
@@ -62,6 +63,8 @@ def main():
         models[int(seed)] = checkpoint
     if not models:
         models = {seed: args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt" for seed in SEEDS}
+    if args.key_block is not None and args.key_block <= 0:
+        parser.error("--key-block must be positive")
     if args.updates <= 0:
         parser.error("--updates must be positive")
     if args.fixed_retention is not None and not 0 <= args.fixed_retention <= 1:
@@ -91,10 +94,11 @@ def main():
                 fit_flags = [f"--{name}={value}" for name, value in (
                     ("address-rate", args.address_rate), ("gate-rate", args.gate_rate),
                 ) if value is not None] or ["--freeze-backbone"]
+                key_flags = [] if args.key_block is None else [f"--key-block={args.key_block}"]
                 command = [str(args.binary.resolve()), "--fit-associative",
                            str(checkpoint),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
-                           str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, *fit_flags,
+                           str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, *fit_flags, *key_flags,
                            "--prefix-ablation=warm", *prefix_flags, "--train-context=48", "--eval-context=96",
                            "--predictions-per-update=96", *[str(args.corpus / name) for name in TRAIN],
                            "--", *[str(args.corpus / name) for name in TEST]]
