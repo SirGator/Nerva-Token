@@ -747,9 +747,14 @@ impl TokenMemorySession<'_> {
         Ok(step)
     }
 
+    /// Reinitialize the recurrent backbone while preserving the explicit context.
+    pub fn reset_backbone(&mut self) -> TokenResult<()> {
+        self.model.reset_state()
+    }
+
     /// Return the backbone and context to their initial dynamical values.
     pub fn reset(&mut self) -> TokenResult<()> {
-        self.model.reset_state()?;
+        self.reset_backbone()?;
         match &mut self.context {
             Some(MemoryContext::MultiScale(memory, state)) => *state = memory.initial_state()?,
             Some(MemoryContext::Associative {
@@ -854,6 +859,8 @@ mod tests {
             session.forward(token)?;
             assert_eq!(session.keyed_context_values(), Some(written.as_slice()));
         }
+        session.reset_backbone()?;
+        assert_eq!(session.keyed_context_values(), Some(written.as_slice()));
         session.reset()?;
         assert_eq!(session.keyed_context_values(), Some(initial.as_slice()));
         drop(session);

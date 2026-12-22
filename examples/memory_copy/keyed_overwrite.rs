@@ -226,6 +226,7 @@ pub(super) enum Study {
         rewrite_gaps: &'static [usize],
         varied_filler: bool,
         query_marker: bool,
+        reset_backbone: bool,
     },
 }
 
@@ -234,6 +235,7 @@ struct RewriteProbe {
     replace: bool,
     filler_seed: Option<u64>,
     query_marker: bool,
+    reset_backbone: bool,
 }
 
 #[derive(Default)]
@@ -276,6 +278,9 @@ impl UpdateScore {
             for _ in 0..probe.gap {
                 session.forward(FILL)?;
             }
+        }
+        if probe.reset_backbone {
+            session.reset_backbone()?;
         }
         if probe.query_marker {
             session.forward(MARKER)?;
@@ -331,7 +336,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
     };
     if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -443,7 +448,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker } = study {
+                    if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker, reset_backbone } = study {
                         let filler = if varied_filler { "varied" } else { "repeat" };
                         for &rewrite_gap in rewrite_gaps {
                             for (label, replace) in [("same", false), ("changed", true)] {
@@ -459,11 +464,12 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                                             replace,
                                             filler_seed: varied_filler.then_some(93_071 + index as u64),
                                             query_marker,
+                                            reset_backbone,
                                         },
                                     )?;
                                 }
                                 println!(
-                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{label},{},{},{},{},{},{}",
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{label},{},{},{},{},{},{}",
                                     rows.len(),
                                     score.before_exact,
                                     score.after_exact,

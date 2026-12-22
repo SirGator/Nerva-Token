@@ -829,3 +829,34 @@ Zustand kann sich weiterhin ändern und fließt mit dem abgerufenen
 Kontext in die Ausgabe ein. Die Prüfung misst die Unverändertheit
 der Matrix. Wie vollständig der neue Wert unmittelbar beim Schreiben
 in ihr repräsentiert wird, bleibt offen.
+
+### Rekurrenten Zustand vor dem Abruf zurücksetzen
+
+Die Ablation setzt nach den wechselnden Zwischentokens den
+rekurrenten Backbone zurück und verarbeitet anschließend den
+Abfragemarker und den Schlüssel. Die explizite Assoziationsmatrix
+bleibt dabei bis zur Abfrage bitgleich. Gewichte, Schreibzugriff,
+Füllsequenz und Abfrageformat entsprechen der vorigen markierten
+Probe.
+
+| Abstand nach Umschreiben | Neuer Wert korrekt ohne / mit Reset | Ganze Sitzung korrekt ohne / mit Reset |
+| --- | ---: | ---: |
+| 0 | 414 / 410 | 299 / 297 |
+| 64 | 406 / 410 | 295 / 297 |
+| 256 | 405 / 410 | 292 / 297 |
+| 1.024 | 403 / 410 | 292 / 297 |
+
+Jeder Eintrag zählt aus 432 Fällen beim explizit schlüsseladressierten
+Modell und 1.024 Fülltokens vor dem ersten Abruf. Nach dem Reset
+blieben die Abrufzähler über alle getesteten Verzögerungen und Splits
+je Seed gleich. In 11 von 432 Fällen begann die Ausgabe trotzdem
+mit dem alten Wert. Der kontrollierte Reset isoliert den Beitrag
+des fortgesetzten rekurrenten Zustands zum beobachteten
+Abstandseffekt. Ein Reset im regulären Sprachmodell könnte
+Informationen entfernen, die dort für andere Aufgaben nützlich sind.
+[480 geprüfte Messzeilen](benchmarks/keyed-reset-backbone.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study reset-backbone --binary target/release/examples/memory_copy
+```
