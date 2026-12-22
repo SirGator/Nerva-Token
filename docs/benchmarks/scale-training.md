@@ -1991,3 +1991,33 @@ Die Schranke quantifiziert den Einfluss früherer Tokens auf den
 Backbone-Zustand. Sie liefert keine entsprechende Zahl für den
 Testverlust und keinen Nachweis über die nutzbare Historie
 anderer Speichermechanismen.
+
+## Small nach 16.384 Updates
+
+Seed 17 erreichte mit Kontext 256 und 512 vorhergesagten
+Tokens je Update insgesamt 8.388.608 Trainingsübergänge
+pro Modell. NERVA setzte seinen 4.096-Updates-Checkpoint
+fort. Der Transformer trainierte ab seiner Initialisierung
+mit denselben gesampelten Trainingsfenstern. NERVA hat
+994.464 Parameter und der Transformer 994.384.
+
+| Endpunkt | NERVA Buch 55 | Transformer Buch 55 | NERVA Buch 16 | Transformer Buch 16 |
+| ---: | ---: | ---: | ---: | ---: |
+| 4.096 Updates | 5,629258 | 5,744846 | 5,693691 | 5,754632 |
+| 16.384 Updates | 5,527758 | 5,287541 | 5,539038 | 5,362297 |
+
+Beide Modelle verbesserten ihren Testverlust. Beim längeren
+Budget lag der Transformer auf beiden Testbüchern vorn.
+Die Tabelle vergleicht jeweils die letzten Trainingsstände.
+Der beste anhand des vollständigen Validierungsbuchs gewählte
+NERVA-Checkpoint liegt bei Update 13.312 mit einem Verlust
+von 5,640830 Nats pro Token. Der letzte Stand erreichte
+5,671856. Beide NERVA-Modellarchive und ihre Trainingsarchive
+wurden gespeichert.
+
+Die zweite Transformer-Ausführung sichert die Zwischenstände
+für die gesonderte Auswertung des ausgewählten NERVA-Modells.
+Der hier ausgewertete Erstlauf speicherte keinen
+Transformer-Checkpoint. Gepaarte Generierungen für das
+ausgewählte Paar und Wiederholungen mit weiteren Seeds stehen
+aus.
