@@ -1298,3 +1298,13 @@ Diese berechneten Größen meldet der Trainer für jeden
 Lauf. Sie enthalten keine Trainings-Tapes oder temporären
 Kopien. Der Vergleich hält Checkpoints, Trainingsfenster,
 Schreibregel und Anzahl Zieltokens konstant.
+
+Der Schlüsselbreiten-Report prüft die Trainingskommandos
+bis auf Ausgabepfad und Blockgröße sowie die bewerteten
+Zieltokenzahlen. Danach gibt er Matrixgröße, Trainingszeit
+und Verlustdifferenz je Dokument aus.
+
+```sh
+python3 docs/benchmarks/tools/associative_width_report.py \
+  "$BLOCK16_OUTPUT" "$BLOCK64_OUTPUT" 17-normalized-delta 37-normalized-delta
+```
