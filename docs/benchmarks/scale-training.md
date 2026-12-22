@@ -4300,3 +4300,25 @@ bestimmt nur die Zielpositionen. Die zugeführte Historie
 wird weiterhin separat variiert. Argumente und Ergebnisse
 liegen in `matched-history-checkpoints.37697u7r` und
 `heldout-remainder-history._wf5nej0`.
+
+Die CUDA-Wiederholung für Large bewertete dieselben
+128 Übergänge wie CPU. Die größte Abweichung betrug
+0,000000357 Nats pro Token. Auf CUDA blieben die gedruckten
+Ergebnisse ab 16 Historientokens ebenfalls gleich.
+
+Medium bei Update 4.096 wurde anschließend auf insgesamt
+584 Zielübergängen aus den disjunkten Buchresten geprüft.
+Je acht Ziele wurden im Abstand von 1.024 Tokens entnommen.
+Die Übergänge bleiben über die Historienvarianten identisch.
+
+| Abschnitt | Ziele | Historie 0 | Historie 16 | Historie 256 | Historie 2.048 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 256 | 5,185823247 | 5,136751354 | 5,136751354 | 5,136751354 |
+| Buch 16, nach dem Auszug | 328 | 5,548626033 | 5,488712811 | 5,488712811 | 5,488712811 |
+
+Kurze Historie senkte den Loss auf beiden Abschnitten.
+Die Ausweitung von 16 auf 2.048 Historientokens änderte
+den ausgegebenen Loss auf neun Nachkommastellen nicht.
+Der Befund umfasst die gewählten Zielpositionen und
+denselben Medium-Seed. Large wird auf diesen Abschnitten
+ebenfalls mit festgehaltenen Zielpositionen ausgewertet.
