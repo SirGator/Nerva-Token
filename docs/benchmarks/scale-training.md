@@ -5922,3 +5922,19 @@ python3 docs/benchmarks/tools/replay_pair.py \
   "$BASELINE_BINARY" "$CANDIDATE_BINARY" "$CHECKPOINT" \
   "$CORPUS/pg11.txt" "$NEW_OUTPUT" 400 710
 ```
+
+Der automatische Wiederholungslauf verwendete die archivierten
+Binaries und dieselben Checkpoints, Fenster und Segmente wie der
+vorige Vergleich. In allen vier Paaren waren der Verlust und beide
+Archive gleich.
+
+| Modell | Updatezeiten Basis / gebündelt | Median Basis / gebündelt |
+| --- | --- | --- |
+| Medium | 4,598 / 3,359 s · 5,856 / 4,158 s | 5,227 / 3,758 s |
+| XL | 28,074 / 27,075 s · 28,921 / 27,075 s | 28,498 / 27,075 s |
+
+Die beiden Seed-37-Trainings liefen parallel auf derselben Maschine.
+Bei XL sank die beobachtete Updatezeit um 5,0 %. Die Messung
+vergleicht einzelne Updates unter gemeinsamer GPU-Last. Die lokalen
+Berichte liegen in `replay-autopair-1797973290` und
+`replay-autopair-xl-1797973323`.
