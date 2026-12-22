@@ -3167,3 +3167,41 @@ als auch störende Information erhalten kann.
 Die Versuchsreihe verwendet einen Trainingsseed.
 
 [36 Historienmessungen mit Readout-Kontrollen](text-pilot-gutenberg-expanded-medium-fixed-retention-2048-horizons.tsv)
+
+### Generierung mit und ohne das trainierte Medium-Gedächtnis
+
+Der gepaarte Archivvergleich akzeptiert jetzt
+`--generation-only --reference-readout=archived` für das
+gespeicherte Readout und `--reference-readout=backbone`
+für denselben Export ohne dieses Readout. Der
+Transformer bleibt in beiden Aufrufen unverändert.
+Die Option ist auf reine Generierungsvergleiche beschränkt.
+
+Verglichen wurde die per Validierung gewählte feste
+Retention 0,99 mit und ohne Mehrskalen-Gedächtnis.
+Beide NERVA-Arme verwenden dieselben nachtrainierten
+Gewichte. Der Transformer-Referenzstand stammt aus
+Update 2.048 vor den zusätzlichen 65.536 Übergängen
+des NERVA-Readout-Trainings. Diese Referenz dient zur
+Einordnung. Die Speicherablation ist der Vergleich
+zwischen den beiden NERVA-Armen.
+
+| Variante | Greedy: häufigste Fünfwortfolge | Greedy: wiederholte Zeichen-Vierergruppen | Sampling: wiederholte Zeichen-Vierergruppen |
+| --- | ---: | ---: | ---: |
+| NERVA mit Gedächtnis | 24 / 24 | 185 / 1.464 | 25 / 1.464 |
+| Derselbe Export ohne Gedächtnis | 20 / 24 | 155 / 1.464 | 32 / 1.464 |
+| Transformer | 21 / 24 | 307 / 1.464 | 30 / 1.464 |
+
+Das Gedächtnis veränderte 20 der 24 Greedy-Fortsetzungen
+und alle 24 Fortsetzungen mit Sampling-Seed 73.
+Bei Greedy konzentrierten sich die Fortsetzungen
+mit Gedächtnis stärker auf eine gemeinsame Wortfolge.
+In der Sampling-Reihe erreichte bei allen drei
+Varianten jede Fünfwortfolge höchstens eine Fortsetzung.
+Beide NERVA-Arme trafen in keiner Dekodierung das
+erwartete erste Wort, der Transformer jeweils einmal.
+Die Transformer-Ausgaben waren in beiden
+Archivaufrufen exakt gleich.
+
+[Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-medium-fixed-099-update-2048-greedy.tsv)
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-fixed-099-update-2048-sampling.tsv)

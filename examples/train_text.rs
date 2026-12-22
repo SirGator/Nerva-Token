@@ -34,6 +34,7 @@ fn print_comparison(
     tokenizer: &Tokenizer,
     context: usize,
     sample_seed: Option<u64>,
+    readout: &DeclarativeReadout,
 ) -> TokenResult<()> {
     let options = SamplingOptions {
         temperature: 0.8,
@@ -50,7 +51,7 @@ fn print_comparison(
             let seed = seed.wrapping_add(index as u64);
             (
                 model.sample_declarative(
-                    tokens, COMPARISON_CONTINUATION, None, options, &mut SplitMix64::new(seed),
+                    tokens, COMPARISON_CONTINUATION, readout.clone(), options, &mut SplitMix64::new(seed),
                 )?,
                 transformer.sample(
                     tokens, COMPARISON_CONTINUATION, context, options,
@@ -59,7 +60,7 @@ fn print_comparison(
             )
         } else {
             (
-                model.greedy_declarative(tokens, COMPARISON_CONTINUATION, None)?,
+                model.greedy_declarative(tokens, COMPARISON_CONTINUATION, readout.clone())?,
                 transformer.greedy(tokens, COMPARISON_CONTINUATION, context)?,
             )
         };
@@ -620,7 +621,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -631,6 +632,7 @@ fn main() -> TokenResult<()> {
     let mut transformer_checkpoint_every: Option<NonZeroUsize> = None;
     let mut compare_prompts = None;
     let mut generation_only = false;
+    let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
@@ -670,6 +672,12 @@ fn main() -> TokenResult<()> {
             compare_prompts = Some(fs::read_to_string(path)?);
         } else if option == "--generation-only" {
             generation_only = true;
+        } else if let Some(value) = option.strip_prefix("--reference-readout=") {
+            reference_readout = match value {
+                "archived" => EvaluationReadout::Archived,
+                "backbone" => EvaluationReadout::Ablated,
+                _ => return Err("--reference-readout expects archived or backbone".into()),
+            };
         } else if let Some(value) = option.strip_prefix("--compare-sample-seed=") {
             comparison_sample_seed = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
@@ -733,6 +741,9 @@ fn main() -> TokenResult<()> {
         || compare_prompts.is_none() || transformer_checkpoint.is_some())
     {
         return Err("--generation-only requires saved NERVA and Transformer models, prompts, and no checkpoint output".into());
+    }
+    if !matches!(reference_readout, EvaluationReadout::Plain) && !generation_only {
+        return Err("--reference-readout requires --generation-only".into());
     }
     if comparison_sample_seed.is_some() && compare_prompts.is_none() {
         return Err("--compare-sample-seed requires --compare-prompts".into());
@@ -802,7 +813,7 @@ fn main() -> TokenResult<()> {
     }
     let training_documents = &documents[2..test_offset];
     let resume = resume_from.map(load_training_file).transpose()?;
-    let reference_model = reference_from.map(load_exported_model).transpose()?;
+    let reference_model = reference_from.map(|path| reference_readout.load(path)).transpose()?;
     let base = Tokenizer::from_text(ALPHABET);
     if bpe_merges > 0 && vocabulary_target.is_some() {
         return Err("select either --bpe-merges or --vocab-size".into());
@@ -818,7 +829,7 @@ fn main() -> TokenResult<()> {
         } else if let Some(path) = tokenizer_from {
             let (_, vocabulary) = load_exported_model(path)?;
             vocabulary
-        } else if let Some((_, vocabulary)) = &reference_model {
+        } else if let Some((_, vocabulary, _)) = &reference_model {
             vocabulary.clone()
         } else {
             Tokenizer::train_bpe(ALPHABET, training_documents, merges)?
@@ -905,6 +916,7 @@ fn main() -> TokenResult<()> {
         vocabulary_size: tokenizer.vocab_size() as u64,
     };
     let mut completed_updates = 0;
+    let mut inference_readout = DeclarativeReadout::Backbone;
     let mut model = if let Some((model, loaded_tokenizer)) = resume {
         if tokenizer != loaded_tokenizer {
             return Err("training archive must use the pilot tokenizer".into());
@@ -923,10 +935,11 @@ fn main() -> TokenResult<()> {
         }
         println!("resumed_after_update={completed_updates}");
         model
-    } else if let Some((model, loaded_tokenizer)) = reference_model {
+    } else if let Some((model, loaded_tokenizer, readout)) = reference_model {
         if tokenizer != loaded_tokenizer {
             return Err("reference archive must use the pilot vocabulary".into());
         }
+        inference_readout = readout;
         model
     } else {
         let seed = seed.unwrap_or(17);
@@ -1069,7 +1082,7 @@ fn main() -> TokenResult<()> {
             }
             return print_comparison(
                 &mut model, transformer, generation_prompts.ok_or("missing comparison prompts")?,
-                &tokenizer, eval_context.get(), comparison_sample_seed,
+                &tokenizer, eval_context.get(), comparison_sample_seed, &inference_readout,
             );
         }
         println!(
@@ -1233,7 +1246,7 @@ fn main() -> TokenResult<()> {
     }
     if let Some((prompts, transformer)) = generation_prompts.zip(reference.as_ref()) {
         print_comparison(&mut model, transformer, prompts, &tokenizer,
-                         eval_context.get(), comparison_sample_seed)?;
+                         eval_context.get(), comparison_sample_seed, &inference_readout)?;
     }
     if reference_from.is_some() {
         return Ok(());
