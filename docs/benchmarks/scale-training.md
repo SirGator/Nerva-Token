@@ -4243,3 +4243,31 @@ pro Build keinen messbaren Vorteil im Median. Der bereits
 gemessene Auswertungsvorteil lässt sich daraus nicht auf
 den Trainingsdurchsatz übertragen. Messverzeichnis
 `large-gate-index-training.d4n2m2cn`.
+
+### Parallele CPU-Auswertung der Transformer-Referenz
+
+Der gepaarte Large-Checkpoint bei Update 2.048 wurde mit
+beiden bisherigen Testauszügen bei Kontext 256 ausgewertet.
+NERVA verwendete in allen vier Läufen CUDA. Nur die Zahl
+der CPU-Threads für die Fenster der Transformer-Referenz
+wurde gewechselt. Die Messung erfasst die gesamte
+Auswertung mit Laden und Validierung. Die Generierung
+war für diesen Lauf deaktiviert.
+
+| Threads | Gesamtlaufzeiten | Median |
+| --- | ---: | ---: |
+| 1 | 186,914 s und 193,196 s | 190,055 s |
+| 4 | 73,443 s und 75,373 s | 74,408 s |
+
+Die beiden Testdokumentzeilen und die ausgegebenen
+Transformer-Vorschauverluste waren in allen vier Läufen
+byteidentisch. Der Median der Gesamtlaufzeit sank um
+den Faktor 2,55 unter der aufgezeichneten Hintergrundlast.
+Die Messung betrifft die Auswertung. Der Trainingspfad
+wird durch die Einstellung nicht parallelisiert.
+
+Für einen gepaarten Lauf aktiviert
+`NERVA_TRANSFORMER_EVAL_THREADS=4` die vier Threads.
+Standardmäßig läuft die Auswertung seriell.
+Argumente, Logs und Zeiten liegen im lokalen Verzeichnis
+`transformer-parallel-eval.fz2zwaba`.
