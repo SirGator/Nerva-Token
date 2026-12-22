@@ -2953,3 +2953,25 @@ um weniger als 0,000211 Nats pro Token. Die Zahl der
 Top-1-Treffer sank um jeweils einen. Die Messung gilt
 für diesen Checkpoint und belegt weder identische
 Generierung noch einen Geschwindigkeitsgewinn.
+
+### Generierungsdurchsatz der Large-Quantisierung
+
+Der FP32- und der kombinierte INT8-Export generierten
+mit 16 parallelen Anfragen dieselben 512 neuen Tokens
+an Anzahl. Die zugehörigen 16 Startprompts waren
+tokenidentisch. Gemessen wurde nacheinander unter
+gleichzeitiger Trainingslast auf dem Ryzen 9 7900X
+und der GeForce RTX 3060.
+
+| Archiv | CPU, Tokens/s | CUDA, Tokens/s | CPU-Zeit für Vokabularprojektion | CUDA-Zeit für Vokabularprojektion |
+| --- | ---: | ---: | ---: | ---: |
+| FP32 | 179,36 | 175,57 | 0,872 s | 0,918 s |
+| Kombiniert INT8 | 92,96 | 92,55 | 3,226 s | 3,220 s |
+
+CPU und CUDA erzeugten innerhalb jedes Archivtyps
+dieselben Tokens wie seine jeweilige serielle CPU-Referenz.
+Zwischen FP32 und INT8 wurde hier keine Tokengleichheit
+geprüft. Der höhere Zeitbedarf der Vokabularprojektion
+war der größte gemessene Unterschied. Der kleinere
+Export erzielte damit im aktuellen Implementierungspfad
+einen niedrigeren Durchsatz.
