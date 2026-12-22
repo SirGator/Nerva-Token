@@ -70,7 +70,7 @@ Testdaten und verblindete Urteile gehören zur Bewertung weiterer Kandidaten.
 | Lean-Modul | Bewiesene Aussage und Geltungsbereich |
 | --- | --- |
 | `Token.Stability.Contraction` und `Token.Memory.InputSensitivity` | Bei vorausgesetzter Kontraktion gehen Zustandsunterschiede unter einem gemeinsamen Suffix geometrisch zurück. Eine beschränkte Auslese überträgt diese Schranke. Die Voraussetzungen sind für die konkrete Runtime separat zu prüfen. |
-| `Token.Memory.Diagonal` | Der ideale diagonale Speicher bleibt bei Retention zwischen null und eins im Intervall und zeigt geometrischen Gedächtnisverlust. |
+| `Token.Memory.Diagonal` und `memoryStep_fold_retention_error_le` | Der ideale diagonale Speicher bleibt bei Retention zwischen null und eins im Intervall. Bei zwei Retentionen begrenzt die Intervallbreite mal Koeffizientendifferenz die lokale Abweichung. Über die Folge summiert sich diese Abweichung geometrisch. [Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/71bddc1/Token/Memory/InputSensitivity.lean) |
 | `Token.Memory.Delta` und `Token.Memory.DeltaRead` | Die formalisierte Delta-Regel korrigiert die gelesene Komponente des geschriebenen Schlüssels. Orthogonale Abfragen werden unter den Satzvoraussetzungen nicht beeinflusst. Ähnliche gelernte Schlüssel benötigen eine Interferenzmessung. |
 | `Token.Execution.Termination`, `NodeBudget` und `SequenceReplay` | Formale Obergrenzen der begrenzten Ausführung und Eigenschaften deterministischer Neuberechnung. CUDA-Laufzeiten und Gleitkommaeffekte werden separat gemessen. |
 | `Token.Optimization.Pareto` | Formale Dominanzrelation für vorgegebene Messgrößen. Vergleichbarkeit der Messpunkte bleibt eine Eigenschaft des Versuchsaufbaus. |
@@ -112,6 +112,26 @@ frühere Information durch Rückkopplung, Sättigung und Auslese ändern.
 Für die nächste Trainingsvariante sind deshalb gruppenspezifische
 Skalen, ein kontrollierter Abruf mit vertauschtem Präfix und
 Gradientenprüfungen wichtiger als weitere manuelle Verstärkungsraten.
+
+### Erster ausgewerteter Horizont
+
+Bei 64 gemeinsamen Tokens blieb der mittlere Vorsprung des passenden
+Präfixes beim langsamen Zustand auf beiden Buchabschnitten und in
+beiden Seeds sichtbar. Er fiel in allen vier Paarungen kleiner aus
+als bei 16 gemeinsamen Tokens.
+
+| Seed | Testabschnitt | Tausch minus Original bei 16 Tokens | Tausch minus Original bei 64 Tokens |
+| ---: | --- | ---: | ---: |
+| 37 | Buch 55 | +0,000737 | +0,000345 |
+| 37 | Buch 16 | +0,000684 | +0,000170 |
+| 91 | Buch 55 | +0,000720 | +0,000179 |
+| 91 | Buch 16 | +0,000974 | +0,000645 |
+
+Die Differenzen sind in Nats pro Token angegeben. Die normale
+Zustandsweitergabe zeigte in allen 146 Seed-Fenster-Paaren bei 64
+gemeinsamen Tokens bis zur ausgegebenen Genauigkeit identische
+Verluste mit Original und Tausch. Die neuen Aufrufe für 256 und
+1.024 gemeinsame Tokens gehören zum selben laufenden Versuch.
 
 ## Folgemeilensteine
 
