@@ -3198,3 +3198,43 @@ for rate in 0 0.05; do
     "$out/history" --order before --rule delta
 done
 ```
+
+### Trainierbare Schreibstärke bei assoziativem Textkontext
+
+Der Vergleich verwendet Delta, Lesen vor dem Schreiben und
+dieselbe BlockMean-Adressierung in beiden Armen. Ein
+Sigmoid-Gate mit 328 Parametern startet bei konstanter
+Schreibstärke 0,5. Bei Lernrate 0 bleibt es fest, bei
+0,5 werden Gewichte und Bias trainiert. Beide Varianten
+trainieren Backbone, Retention und Ausgabekopf. Je Seed
+sind Startcheckpoint, 256 Präfixtokens, Trainingsfenster
+und 3.072 bewertete Zieltokens gleich.
+
+| Seed | Testverlust fest / trainierbar | Präfixmarge bei 1.024 Verlaufsschritten fest / trainierbar |
+| ---: | ---: | ---: |
+| 17 | 3,648431 / 3,648418 | −0,000666 / −0,000667 |
+| 37 | 3,640527 / 3,640522 | −0,000348 / −0,000348 |
+| 91 | 3,667829 / 3,667841 | +0,000042 / +0,000046 |
+
+In den lernbaren Fits änderten sich alle 328 Koeffizienten.
+Bei einem Nullvektor als Eingabe lag die Schreibstärke am
+Ende zwischen 0,4980 und 0,4994. Dieser Messwert beschreibt
+den Bias und erfasst keine Verteilung über echte Tokens.
+Die Präfixtausche behalten die jüngsten 16 Eingabetokens bei.
+Der kurze Pilot findet weder bei Testverlust noch bei der
+Präfixmarge einen konsistenten Gewinn durch das gelernte
+Gate gegenüber konstanter Schreibstärke.
+[Verluste](text-pilot-associative-gate-fit.csv) ·
+[Präfixtausche](text-pilot-associative-gate-swaps.tsv)
+
+```sh
+for rate in 0 0.5; do
+  out="$OUTPUT/$rate"
+  python3 docs/benchmarks/tools/associative_write_fit.py \
+    target/release/examples/train_text "$CORPUS" "$out" --rule delta \
+    --read-before-write --prefix-tokens 256 --gate-rate "$rate"
+  python3 docs/benchmarks/tools/associative_history_swaps.py \
+    target/release/examples/train_text "$CORPUS" "$out" "$out" \
+    "$out/history" --order before --rule delta
+done
+```
