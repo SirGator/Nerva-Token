@@ -1320,3 +1320,15 @@ messbare Präfixabhängigkeit. Ein reproduzierbarer Vorteil
 des richtigen langen Präfixes über beide Bücher bleibt
 offen.
 [Messwerte](large-associative-history-seed17.tsv)
+
+Für Seed 17 mit Blockgröße 64 betrug die Marge bei
+1.024 Kontexttokens +0,001656 Nats pro Token auf PG55
+und +0,000014 auf PG16. Bei beiden Büchern stimmten
+die Margen für 256 und 1.024 Tokens nahezu überein.
+Der Sprachkopf ohne Speicher blieb in allen Fenstern
+bei null. Die kleinere Matrix erhält damit eine
+messbare Präfixabhängigkeit in diesem Modellseed.
+Die gelernte Retention unterscheidet sich zwischen
+den Blockgrößen. Eine isolierte Wirkung des
+Schlüsselrasters lässt sich daraus nicht ableiten.
+[Messwerte](large-associative-history-block64-seed17.tsv)
