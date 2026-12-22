@@ -3499,3 +3499,41 @@ Hintergrundlast um rund 41 %. Die Komponentenzeit
 enthält die wiederholten Projektionen mit Transfers
 und Greedy-Auswahl. Der einmalige Gewichts-Upload
 ist nur in der Gesamtzeit enthalten.
+
+### Large-Generierungsprofil mit vier und acht Spuren
+
+Der A/B-Test am gleichen FP32-Checkpoint wurde mit
+vier und acht gleichzeitig verarbeiteten Anfragen
+wiederholt. Jede Messung umfasste weiterhin 16 Prompts
+und 512 generierte Tokens. Alle Varianten reproduzierten
+die Tokenfolgen der seriellen CPU-Referenz exakt.
+
+| Spuren | CPU vorher | CPU im neuen Build | CUDA vorher | CUDA mit Projektion |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 194,90 | 192,45 | 195,50 | 253,73 |
+| 8 | 198,74 | 201,02 | 201,14 | 276,88 |
+
+Die Angaben sind Tokens pro Sekunde. Der Gewinn
+gegenüber dem bisherigen CUDA-Pfad betrug etwa
+30 % bei vier und 38 % bei acht Spuren. Gemessen
+wurde sequenziell unter Hintergrundlast.
+
+### Medium-Basisvergleich bei Update 2.816
+
+Am gespeicherten Stand von Seed 91 hatten beide
+Modelle 1.441.792 Trainingsübergänge verarbeitet.
+Für die Auswertung wurden die gepaarten Archive
+geladen und keine weiteren Updates durchgeführt.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 5,629962 | 5,696512 |
+| Transformer | 5,684217 | 5,743562 |
+| Bigramm | 6,021248 | 6,101106 |
+
+Beide trainierten Modelle verbesserten sich auf
+beiden Testbüchern gegenüber Update 2.048. Der
+NERVA-Verlust blieb auf beiden Büchern niedriger.
+Dieser Zwischenstand stammt aus einem Seed. Die
+24 Sampling-Fortsetzungen wurden erzeugt, aber
+für diesen Messpunkt noch nicht blind bewertet.
