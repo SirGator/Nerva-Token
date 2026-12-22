@@ -4362,3 +4362,27 @@ Tokens änderte die ausgegebenen Werte nicht. Die
 Aussage gilt für diese Checkpoints und Zielpositionen.
 
 [Messwerte beider Checkpoints](text-pilot-gutenberg-expanded-extended-history.tsv)
+
+### Kontraktionsschranke der späteren Medium- und Large-Exporte
+
+`continuous_bounds` wurde auf genau die Exporte aus der
+erweiterten Historienmessung angewandt. Die Eingabeschranke
+aus Embedding-Skalierung und Embedding-Grenze beträgt 0,9.
+Beide Exporte verwenden zwei feste interne Schritte pro
+Token. Die Aufrundung der Verstärkung wurde vor dem
+Potenzieren durchgeführt.
+
+| Export | Obere Verstärkung je internem Schritt | Rest nach 16 gemeinsamen Tokens | Rest nach 64 gemeinsamen Tokens |
+| --- | ---: | ---: | ---: |
+| Medium, Seed 91, Update 4.096 | 0,893865 | ≤ 2,76 % | ≤ 0,000058 % |
+| Large, Seed 17, Update 2.048 | 0,836478 | ≤ 0,331 % | ≤ 0,000000012 % |
+
+Bei gemeinsamer Eingabe und gemeinsamem Rauschen beschränkt
+der Wert die Zustandsdifferenz im Backbone in reeller
+Arithmetik. Die Schranke des langsamen Zustands ist in
+beiden Exporten null. Der Faktor erfasst weder einen
+separaten Gedächtnis-Readout noch eine Änderung des
+Sprachmodell-Losses. Die beobachtete Loss-Sättigung bleibt
+ein experimentelles Ergebnis auf den geprüften Zielpositionen.
+
+[Lean-Satz zum gemeinsamen Eingabesuffix](https://github.com/SirGator/NERVA_Math/blob/main/Token/Stability/Contraction.lean)
