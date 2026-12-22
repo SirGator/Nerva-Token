@@ -1482,3 +1482,17 @@ Damit entfällt bei fester Retention auch die Folge der
 Matrix-Snapshots für die Rückwärtsrechnung. Bei
 lernbarer Retention oder gemeinsam trainiertem Backbone
 wird das Tape weiterhin verwendet.
+
+Der vollständige Vorwärtspfad ohne Matrix-Snapshots
+lieferte im selben Vier-Update-Lauf ebenfalls einen
+bytegleichen Export und dieselbe Bewertungsausgabe.
+Die Update-Schleife dauerte 6,20 s. Der Regressionstest
+vergleicht beide Lesereihenfolgen mit dem Tape-Pfad
+und prüft Trainingsbericht, Sprachkopf und Bias
+nach denselben Updates exakt. Für das Large-Archiv
+mit Blockgröße 16 benötigt eine Matrix 1.457.452 Bytes.
+Bei 96 aufgezeichneten Schritten enthält das Tape
+bis zu 97 solcher Zustände pro Sequenz. Die neue
+Vorwärtsrechnung hält während eines Übergangs
+höchstens zwei Matrixzustände. Diese Zählung betrifft
+ausschließlich die Assoziationsmatrizen.

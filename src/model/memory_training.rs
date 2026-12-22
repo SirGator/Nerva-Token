@@ -1173,6 +1173,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fixed_associative_forward_matches_taped_readout_training() -> TokenResult<()> {
+        let size = crate::ModelSize {
+            neurons: 16,
+            layers: 2,
+            degree: 4,
+            steps: 2,
+            context_length: 16,
+            vocabulary_size: 5,
+        };
+        let mut taped = TokenModel::from_size_with_seed(size, 29)?.into_model();
+        let mut forward = TokenModel::from_size_with_seed(size, 29)?.into_model();
+        let mut taped_readout = AssociativeReadout {
+            retention: 0.95,
+            mix: 0.15,
+            write_rule: crate::AssociativeWriteRule::NormalizedDelta,
+        };
+        let mut forward_readout = taped_readout;
+        let batch = [vec![0, 1, 3, 4, 0, 1, 2], vec![1, 4, 2, 0, 3, 1, 4]];
+        let budget = NonZeroUsize::new(6).unwrap();
+        let projection = AssociativeKeyProjection::BlockMean(NonZeroUsize::new(2).unwrap());
+        for order in [AssociativeReadOrder::BeforeWrite, AssociativeReadOrder::AfterWrite] {
+            let expected = taped.train_readout_with_projected_associative_memory_with_order_on_suffix(
+                &batch, &mut taped_readout, (projection, order), Sgd::new(0.01)?, budget, 2,
+            )?;
+            let actual = forward.train_readout_with_projected_associative_memory_with_order_on_suffix(
+                &batch, &mut forward_readout, (projection, order), None, budget, 2,
+            )?;
+            taped_readout.retention = 0.95;
+            assert_eq!(actual, expected);
+            assert_eq!(forward_readout, taped_readout);
+            assert_eq!(forward.head, taped.head);
+            assert_eq!(forward.head_bias, taped.head_bias);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn ordered_association_trains_from_the_same_causal_session_and_resets() -> TokenResult<()> {
         use nerva::framework::mechanism::{OrderedAddresses, OrderedReadOrder};
         let mut model = TokenModel::new(5, TokenConfig::default())?;
