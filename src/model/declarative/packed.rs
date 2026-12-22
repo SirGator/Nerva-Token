@@ -170,6 +170,22 @@ impl TokenModel {
         let (mut prefix_lane, mut backend) =
             self.packed_lanes([self.execution.noise_stream_state()])?;
         let (model, _) = self.sequence_parts();
+        #[cfg(feature = "cuda")]
+        let mut projection = match (&model.cuda, std::num::NonZeroUsize::new(suffixes.len())) {
+            (Some(cuda), Some(capacity))
+                if model.quantized.is_none()
+                    && model.head.len() >= 4_000_000
+                    && capacity.get().saturating_mul(count) >= 128 =>
+            {
+                Some(cuda.prepare_projection(
+                    model.head,
+                    model.head_bias,
+                    std::num::NonZeroUsize::new(model.width).unwrap(),
+                    capacity,
+                )?)
+            }
+            _ => None,
+        };
         let mut registry = PortRegistry::default();
         let (spec, budget) = packed_context(&model, &mut registry, readout)?;
         let plan = registry.compile_bounded::<Vec<f32>, Vec<f32>>(
@@ -199,7 +215,12 @@ impl TokenModel {
             .run(features)
             .map_err(|error| error.to_string())?;
         let prefix_token = if count > 0 && suffixes.iter().any(Vec::is_empty) {
-            model.profiled_readout_tokens(&[prefix_readout], profile.as_deref_mut())?[0]
+            model.profiled_readout_tokens(
+                &[prefix_readout],
+                #[cfg(feature = "cuda")]
+                projection.as_mut(),
+                profile.as_deref_mut(),
+            )?[0]
         } else {
             0
         };
@@ -238,13 +259,20 @@ impl TokenModel {
             let mut readouts = Vec::new();
             for (lane, row) in features.chunks_exact(model.width).enumerate() {
                 let (index, steps, session, _) = &mut active[lane];
-                let mixed = session.run(row.to_vec()).map_err(|error| error.to_string())?;
+                let mixed = session
+                    .run(row.to_vec())
+                    .map_err(|error| error.to_string())?;
                 if *steps != position && position >= suffixes[*index].len() {
                     candidates.push(lane);
                     readouts.push(mixed);
                 }
             }
-            let tokens = model.profiled_readout_tokens(&readouts, profile.as_deref_mut())?;
+            let tokens = model.profiled_readout_tokens(
+                &readouts,
+                #[cfg(feature = "cuda")]
+                projection.as_mut(),
+                profile.as_deref_mut(),
+            )?;
             for (lane, token) in candidates.into_iter().zip(tokens) {
                 active[lane].3 = token;
             }
@@ -300,45 +328,64 @@ impl SequenceModel<'_> {
     fn profiled_readout_tokens(
         &self,
         rows: &[Rc<Vec<f32>>],
+        #[cfg(feature = "cuda")] projection: Option<&mut nerva::compute::cuda::CudaProjection>,
         profile: Option<&mut PackedGenerationProfile>,
     ) -> TokenResult<Vec<usize>> {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
         let start = profile.as_ref().map(|_| Instant::now());
-        let tokens = if self.quantized.is_some() || rows.len() == 1 {
-            rows.iter()
-                .map(|row| self.readout_logits(row).map(|logits| argmax(&logits)))
-                .collect::<TokenResult<_>>()?
-        } else {
-            let features: Vec<&[f32]> = rows.iter().map(|row| row.as_slice()).collect();
-            let head = self.head;
-            let bias = self.head_bias;
-            let width = self.width;
-            let workers = if head.len() >= 4_000_000 && rows.len() >= 4 {
-                std::thread::available_parallelism().map_or(1, |count| count.get().min(4))
+        let cpu = || -> TokenResult<Vec<usize>> {
+            Ok(if self.quantized.is_some() || rows.len() == 1 {
+                rows.iter()
+                    .map(|row| self.readout_logits(row).map(|logits| argmax(&logits)))
+                    .collect::<TokenResult<_>>()?
             } else {
-                1
-            };
-            if workers == 1 {
-                greedy_head_rows(head, bias, width, &features)
-            } else {
-                std::thread::scope(|scope| {
-                    let lanes_per_worker = features.len().div_ceil(workers);
-                    let jobs: Vec<_> = features
-                        .chunks(lanes_per_worker)
-                        .map(|lanes| scope.spawn(move || greedy_head_rows(head, bias, width, lanes)))
-                        .collect();
-                    let mut tokens = Vec::with_capacity(features.len());
-                    for job in jobs {
-                        tokens.extend(
-                            job.join().map_err(|_| "vocabulary projection worker panicked")?,
-                        );
-                    }
-                    Ok::<_, Box<dyn Error>>(tokens)
-                })?
-            }
+                let features: Vec<&[f32]> = rows.iter().map(|row| row.as_slice()).collect();
+                let head = self.head;
+                let bias = self.head_bias;
+                let width = self.width;
+                let workers = if head.len() >= 4_000_000 && rows.len() >= 4 {
+                    std::thread::available_parallelism().map_or(1, |count| count.get().min(4))
+                } else {
+                    1
+                };
+                if workers == 1 {
+                    greedy_head_rows(head, bias, width, &features)
+                } else {
+                    std::thread::scope(|scope| {
+                        let lanes_per_worker = features.len().div_ceil(workers);
+                        let jobs: Vec<_> = features
+                            .chunks(lanes_per_worker)
+                            .map(|lanes| {
+                                scope.spawn(move || greedy_head_rows(head, bias, width, lanes))
+                            })
+                            .collect();
+                        let mut tokens = Vec::with_capacity(features.len());
+                        for job in jobs {
+                            tokens.extend(
+                                job.join()
+                                    .map_err(|_| "vocabulary projection worker panicked")?,
+                            );
+                        }
+                        Ok::<_, Box<dyn Error>>(tokens)
+                    })?
+                }
+            })
         };
+        #[cfg(feature = "cuda")]
+        let tokens = if let Some(projection) = projection {
+            let features: Vec<_> = rows.iter().flat_map(|row| row.iter().copied()).collect();
+            projection
+                .project(&features)?
+                .chunks_exact(self.vocab_size)
+                .map(argmax)
+                .collect()
+        } else {
+            cpu()?
+        };
+        #[cfg(not(feature = "cuda"))]
+        let tokens = cpu()?;
         if let (Some(profile), Some(start)) = (profile, start) {
             profile.output_projections += rows.len();
             profile.output_projection_time += start.elapsed();

@@ -3473,3 +3473,29 @@ Verluste beider Arme über alle drei Historienlängen
 konstant. Die Präfixkontrolle stützt damit einen
 Readout-Effekt in diesem Lauf. Der Nutzen der längeren
 Historie blieb auf diesem Testausschnitt buchabhängig.
+
+### CUDA-Vokabularprojektion für gepackte Greedy-Generierung
+
+Der gepackte FP32-Pfad lädt die Vokabulargewichte
+einmal pro Aufruf in die vorhandene CUDA-Projektion.
+Kleine Projektionen, kurze Aufrufe und quantisierte
+Modelle behalten ihren bisherigen Pfad. Die
+Greedy-Auswahl läuft weiter auf dem Host.
+
+Der direkte A/B-Test nutzte denselben Large-Checkpoint
+bei Update 1.024, 16 Prompts mit je zwölf Tokens
+und je 32 generierte Tokens. Der Gesamtdurchsatz
+enthält den Aufbau der Projektion.
+
+| Build | CPU Tokens/s | CUDA Tokens/s | CUDA-Projektionszeit, ms |
+| --- | ---: | ---: | ---: |
+| Vorher | 203,76 | 205,96 | 791,676 |
+| CUDA-Projektion | 209,02 | 289,77 | 36,395 |
+
+Die CPU- und CUDA-Fortsetzungen hatten in beiden
+Builds keine Tokenabweichungen. Der CUDA-Durchsatz
+stieg in diesem sequenziellen A/B-Test unter
+Hintergrundlast um rund 41 %. Die Komponentenzeit
+enthält die wiederholten Projektionen mit Transfers
+und Greedy-Auswahl. Der einmalige Gewichts-Upload
+ist nur in der Gesamtzeit enthalten.
