@@ -1408,3 +1408,15 @@ des Vorzeichens bei lernbarer Retention zeigt, dass
 die kleinere Matrix den Vorteil des tatsächlichen
 Präfixes über Seeds hinweg nicht reproduziert.
 [Messwerte](large-associative-history-block64-seed37.tsv)
+
+Der vollständige Vergleich mit lernbarer Retention
+zeigt auf beiden Seeds einen höheren Verlust bei
+Blockgröße 64. Auf den beiden Testbüchern beträgt
+der Anstieg 0,0053 bis 0,0085 Nats pro Token. Die
+Matrix ist rund 75 % kleiner. Die Update-Schleife
+war in den Einzelläufen rund 27–28 % kürzer.
+Diese Zeitmessung schließt die anschließende
+Auswertung und den Export aus. Weil die Läufe zeitlich
+überlappten, bedarf der Geschwindigkeitsgewinn
+einer isolierten Wiederholungsmessung.
+[Messwerte](large-associative-key-block.tsv)
