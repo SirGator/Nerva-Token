@@ -4716,3 +4716,36 @@ laufen separat. Für Seed 37 sind die Werte im abgeschlossenen
 Trainingslog unter `large-cuda-1024-37.2_leqz42/run.log`
 aufgeführt. Die erneute Auswertung aus beiden Archiven schreibt
 `evaluation-1024.log` im selben Verzeichnis.
+
+### Medium-Durchsatz am trainierten 5-Millionen-Modell
+
+Der aktuelle gepackte CUDA-Trainingspfad wurde am Medium-Archiv aus
+Update 4.096, Seed 91, mit dem CPU-Pfad verglichen. Jeder Versuch
+lud dasselbe Archiv und trainierte genau ein Update mit den ersten
+disjunkten 257-Token-Fenstern aus Buch 11. Die Messung schließt
+das Laden aus. Je Batchgröße wurden drei CPU-/CUDA-Paare in
+wechselnder Reihenfolge gemessen.
+
+| Sequenzen | CPU, mediane Vorhersagen/s | CUDA, mediane Vorhersagen/s |
+| ---: | ---: | ---: |
+| 2 | 238,50 | 157,20 |
+| 4 | 497,98 | 167,38 |
+| 8 | 767,59 | 173,06 |
+
+Die Verluste stimmten innerhalb jedes Paars bis zur ausgegebenen
+Genauigkeit überein. Bei acht Sequenzen war der CPU-Durchsatz
+unter der gemessenen Hintergrundlast rund 4,44-mal so hoch.
+Die Messung verwendet die jeweilige Batchgröße auch als
+CPU-Arbeiterzahl. Sie vergleicht Trainingspfade auf diesem Host.
+
+Eine separate Stichprobe während der parallelen Versuche ergab in
+41 GPU-Abfragen im Abstand von 500 ms eine mittlere Auslastung
+von 5 % und einen Median von 3 %. Diese Werte sind geräteweit.
+Der gepackte Iterationspfad aggregiert Kanten und sammelt
+Trainingsdaten auf dem Host. Der CUDA-Übergang lädt pro internem
+Schritt vorbereitete Zeilen hoch und liest die nächsten Zustände
+zurück. Die Gerätelast allein quantifiziert die jeweilige Dauer
+dieser Anteile nicht.
+
+Die Rohdaten stehen unter `gpu-concurrency.Ie8Ckh` in
+`medium-training.tsv`, `gpu.csv` und `processes.txt`.
