@@ -1,0 +1,13 @@
+model	training	updates	train_targets	split	document	budget	targets	loss	seconds	steps	aggregated_edges
+seed37	curriculum	32	3072	validation	pg514.txt	archive	256	6.073887348	0.516027	512	4935680
+seed37	curriculum	32	3072	validation	pg514.txt	4	256	6.073887348	0.522835	512	4935680
+seed37	curriculum	32	3072	test	pg55.txt	archive	256	5.684970856	0.521581	512	4935680
+seed37	curriculum	32	3072	test	pg55.txt	4	256	5.684970856	0.529474	512	4935680
+seed37	curriculum	32	3072	test	pg16.txt	archive	256	5.701699257	0.520022	512	4935680
+seed37	curriculum	32	3072	test	pg16.txt	4	256	5.701699257	0.518605	512	4935680
+seed91	curriculum	32	3072	validation	pg514.txt	archive	256	6.190128326	0.515286	512	4935680
+seed91	curriculum	32	3072	validation	pg514.txt	4	256	6.190128326	0.518516	512	4935680
+seed91	curriculum	32	3072	test	pg55.txt	archive	256	5.699951172	0.525056	512	4935680
+seed91	curriculum	32	3072	test	pg55.txt	4	256	5.699951172	0.520604	512	4935680
+seed91	curriculum	32	3072	test	pg16.txt	archive	256	5.620868683	0.520853	512	4935680
+seed91	curriculum	32	3072	test	pg16.txt	4	256	5.620868683	0.520351	512	4935680

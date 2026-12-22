@@ -14,10 +14,11 @@ LIMIT = "4"
 ARMS = ("archive", "budget4")
 
 
-def fit(binary, corpus, checkpoint, output, label, arm, updates):
+def fit(binary, corpus, checkpoint, output, label, arm, updates, schedule):
     stem = output / f"{label}-{arm}"
     model = stem.with_suffix(".nt")
-    flag = [f"--incoming-budget={LIMIT}"] if arm == "budget4" else []
+    budgets = {"archive": None, "budget4": LIMIT, "curriculum": schedule}
+    flag = [f"--incoming-budget={budgets[arm]}"] if budgets[arm] else []
     command = [binary, "--fit-halting-depth", checkpoint, model, str(updates), "full",
                *flag, *(corpus / book for book in TRAIN)]
     stem.with_suffix(".command.txt").write_text("\n".join(map(str, command)) + "\n")
@@ -26,8 +27,14 @@ def fit(binary, corpus, checkpoint, output, label, arm, updates):
         subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=True)
     records = log.read_text().splitlines()
     expected = f"updates={updates} targets={updates * 96} minimum_depth_targets=0 max_steps=2"
-    if expected not in records or (arm == "budget4" and f"incoming_budget={LIMIT}" not in records):
+    if expected not in records or (arm != "archive" and f"incoming_budget={LIMIT}" not in records):
         raise ValueError(f"{label}/{arm}: incorrect training budget")
+    if arm == "curriculum":
+        stages = schedule.split(",")
+        for index, budget in enumerate(stages):
+            start = (index * updates + len(stages) - 1) // len(stages)
+            if f"routing_stage_start={start} incoming_budget={budget}" not in records:
+                raise ValueError(f"{label}: missing curriculum stage {budget}")
     return score(binary, model, corpus, ("archive", LIMIT), (VALIDATION, *TEST),
                  stem.with_suffix(".tsv"))
 
@@ -38,6 +45,7 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("models", nargs="+", metavar="LABEL=CHECKPOINT")
+    parser.add_argument("--curriculum", help="run a decreasing budget curriculum ending at 4")
     args = parser.parse_args()
     models = {}
     for value in args.models:
@@ -47,6 +55,16 @@ def main():
         models[label] = Path(path)
     if args.updates <= 0:
         parser.error("--updates must be positive")
+    if args.curriculum:
+        try:
+            budgets = list(map(int, args.curriculum.split(",")))
+        except ValueError:
+            parser.error("--curriculum requires comma-separated integer budgets")
+        if (len(budgets) < 2 or budgets[-1] != int(LIMIT)
+                or any(a <= b for a, b in zip(budgets, budgets[1:]))
+                or len(budgets) > args.updates):
+            parser.error("--curriculum must decrease to 4, with one or more updates per stage")
+    arms = ("curriculum",) if args.curriculum else ARMS
     args.output.mkdir()
     with ThreadPoolExecutor(max_workers=2) as pool, (args.output / "summary.tsv").open("w") as stream:
         fields = ("model", "training", "updates", "train_targets", "split", "document", "budget",
@@ -54,11 +72,11 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         jobs = {(label, arm): pool.submit(fit, args.binary.resolve(), args.corpus, models[label],
-                                         args.output, label, arm, args.updates)
-                for label, arm in product(models, ARMS)}
+                                         args.output, label, arm, args.updates, args.curriculum)
+                for label, arm in product(models, arms)}
         for (label, arm), job in jobs.items():
             rows = job.result()
-            if arm == "budget4":
+            if arm != "archive":
                 archived = {r["document"]: r for r in rows if r["budget"] == "archive"}
                 for row in rows:
                     if any(row[key] != archived[row["document"]][key]

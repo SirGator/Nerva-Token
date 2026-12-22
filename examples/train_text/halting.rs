@@ -342,15 +342,20 @@ fn fit_policy(mode: &str, update: usize, max_steps: u32) -> TokenResult<HaltingC
     }
 }
 
+fn routing_stage(update: usize, updates: usize, count: usize) -> usize {
+    ((update as u128 * count as u128) / updates as u128) as usize
+}
+
 pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, mode, documents @ ..] = args else {
-        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} [--incoming-budget=N] TRAIN...".into());
+        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} [--incoming-budget=N[,N...]] TRAIN...".into());
     };
     let (incoming, documents) = match documents.split_first() {
         Some((arg, rest)) if arg.starts_with("--incoming-budget=") => (
-            Some(arg.trim_start_matches("--incoming-budget=").parse::<NonZeroUsize>()?), rest,
+            arg.trim_start_matches("--incoming-budget=").split(',')
+                .map(str::parse::<NonZeroUsize>).collect::<Result<Vec<_>, _>>()?, rest,
         ),
-        _ => (None, documents),
+        _ => (Vec::new(), documents),
     };
     const CONTEXT: usize = 48;
     const BATCH: usize = 2;
@@ -358,10 +363,10 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     if documents.is_empty() || Path::new(output).exists() {
         return Err("provide training documents and a new export path".into());
     }
-    let (mut model, tokenizer) = load_training_file(checkpoint)?;
-    if let Some(budget) = incoming {
-        model.use_training_routing_budget(Some(budget))?;
+    if incoming.len() > updates || incoming.windows(2).any(|pair| pair[0] <= pair[1]) {
+        return Err("routing curriculum requires strictly decreasing budgets and at least one update per stage".into());
     }
+    let (mut model, tokenizer) = load_training_file(checkpoint)?;
     let max_steps = model.config().steps;
     fit_policy(mode, 0, max_steps)?;
     let tokens = documents.iter().map(|document| {
@@ -375,7 +380,18 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let mut random = SplitMix64::new(73);
     let mut targets = 0;
     let mut minimum_depth_targets = 0;
+    let mut stage = None;
     for update in 0..updates {
+        if !incoming.is_empty() {
+            let next = routing_stage(update, updates, incoming.len());
+            if stage != Some(next) {
+                stage = Some(next);
+                model.use_training_routing_budget(Some(incoming[next]))?;
+                if incoming.len() > 1 {
+                    println!("routing_stage_start={update} incoming_budget={}", incoming[next]);
+                }
+            }
+        }
         let policy = fit_policy(mode, update, max_steps)?;
         model.use_halting(policy)?;
         let batch = (0..BATCH).map(|_| {
@@ -383,7 +399,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
             training_window(&tokens, CONTEXT, position).expect("sampled window exists").to_vec()
         }).collect::<Vec<_>>();
         let report = model.train_batch_supervised_suffix(&batch, 0)?;
-        if incoming.is_some() && model.execution().config().routing.incoming_budget != incoming {
+        if let Some(current) = stage
+            && model.execution().config().routing.incoming_budget != Some(incoming[current])
+        {
             return Err("training update changed the incoming routing budget".into());
         }
         if report.tokens != BATCH * CONTEXT || !report.loss.is_finite() {
@@ -396,7 +414,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     }
     model.use_halting(HaltingConfig::fixed(max_steps))?;
     export_model(&model, &tokenizer, output)?;
-    if let Some(budget) = incoming {
+    if let Some(&budget) = incoming.last() {
         let (exported, _, _) = EvaluationReadout::Plain.load_on_device(output, None)?;
         if exported.execution().config().routing.incoming_budget != Some(budget) {
             return Err("export changed the incoming routing budget".into());
@@ -410,6 +428,14 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn routing_curriculum_uses_every_stage_and_reaches_the_final_budget() {
+        let stages: Vec<_> = (0..32).map(|update| routing_stage(update, 32, 3)).collect();
+        assert_eq!(stages.iter().filter(|&&stage| stage == 0).count(), 11);
+        assert_eq!(stages.iter().filter(|&&stage| stage == 1).count(), 11);
+        assert_eq!(stages[22..], [2; 10]);
+    }
 
     #[test]
     fn depth_probe_replays_the_full_trace_and_restores_policy() -> TokenResult<()> {

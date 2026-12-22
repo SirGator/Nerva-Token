@@ -707,3 +707,33 @@ python3 docs/benchmarks/tools/routing_budget_fit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
   "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
 ```
+
+### Stufenweise Absenkung des Kantenbudgets
+
+Ein weiterer Lauf verwendet dieselben Medium-Checkpoints,
+Fenster und 3.072 Zieltokens wie das direkte Nachtraining
+mit Budget vier. Das Training verwendet Budget 16 für die
+ersten elf Updates, Budget acht für die nächsten elf und
+Budget vier für die letzten zehn. Optimizer-Zustände bleiben
+beim Wechsel erhalten. Der Audit prüft die drei
+Stufenübergänge und das Endbudget im exportierten Modell.
+
+| Seed | Validierung fest / stufenweise | Test fest / stufenweise |
+| ---: | ---: | ---: |
+| 37 | 6,071330 / 6,073887 | 5,677129 / 5,693335 |
+| 91 | 6,173734 / 6,190128 | 5,635753 / 5,660410 |
+
+In beiden Seeds war der Testverlust beim Stufenplan höher
+als bei sofortigem Budget vier. Beide Varianten führten bei
+der Auswertung 4.935.680 Aggregationen je Buch und Seed aus.
+Dieser Vergleich hält das gesamte Zieltokenbudget konstant.
+Der Stufenplan verbringt dadurch weniger Updates beim
+späteren Inferenzbudget. Andere Zeitaufteilungen wurden hier
+nicht geprüft.
+[Messwerte](medium-routing-curriculum.tsv)
+
+```sh
+python3 docs/benchmarks/tools/routing_budget_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91" --curriculum 16,8,4
+```
