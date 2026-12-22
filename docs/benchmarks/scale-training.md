@@ -3634,3 +3634,21 @@ Die Zählwerte ersetzen keine Bewertung von
 Verständlichkeit und Zusammenhang.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-3072-seed91-paired-sampling.tsv)
+
+### Gepaarte Zwischenauswertung starten
+
+Bei Large-Update 1.536 wurde der erste Auswertungsstart
+durch die Zeile `full_validation_update=1536` ausgelöst,
+bevor das Transformer-Archiv vorlag. Die Auswertung
+brach beim Öffnen ab. Das Trainingspaar lief weiter.
+Das folgende Werkzeug prüft den nummerierten
+Transformer-Checkpoint-Eintrag und beide Archivpfade
+vor dem Start. Es bewahrt bestehende Auswertungslogs
+und setzt ein JSON-Argumentarray voraus, wie es bei den
+Medium- und Large-Läufen gespeichert ist.
+
+```sh
+python3 -B docs/benchmarks/tools/prose_paired_checkpoint.py \
+  "$RUN/evaluation-1536.command.json" "$RUN/run.log" \
+  "$RUN/evaluation-1536-retry.log" --step 1536 --wait-seconds 600
+```
