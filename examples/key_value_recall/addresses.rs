@@ -127,6 +127,76 @@ fn score(
     Ok(())
 }
 
+type ValueKeys = [Vec<f32>; COPY_WIDTH];
+type Payload = [usize; COPY_WIDTH];
+
+fn value_keys(
+    model: &mut TokenModel,
+    projection: &LinearAssociationProjection,
+    order: &[usize],
+) -> TokenResult<(Payload, ValueKeys)> {
+    model.reset_state()?;
+    let mut payload = [0; COPY_WIDTH];
+    let mut keys = std::array::from_fn(|_| Vec::new());
+    for &[key, value] in order[..2 * COPY_WIDTH].as_chunks::<2>().0 {
+        model.forward(key)?;
+        let features = model.forward(value)?.features;
+        payload[key - VALUES] = value;
+        keys[key - VALUES] = projection.forward(&features)?;
+    }
+    Ok((payload, keys))
+}
+
+fn cosine(left: &[f32], right: &[f32]) -> Option<f64> {
+    let (dot, left_norm, right_norm) = left.iter().zip(right).fold(
+        (0.0, 0.0, 0.0),
+        |(dot, lhs, rhs), (&left, &right)| {
+            let (left, right) = (f64::from(left), f64::from(right));
+            (dot + left * right, lhs + left * left, rhs + right * right)
+        },
+    );
+    let norm = (left_norm * right_norm).sqrt();
+    (norm > 0.0).then(|| (dot / norm).clamp(-1.0, 1.0))
+}
+
+fn address_geometry(
+    model: &mut TokenModel,
+    projection: &LinearAssociationProjection,
+    forward: &[Vec<usize>],
+    orders: &[Vec<usize>],
+) -> TokenResult<String> {
+    let reference = forward.iter().step_by(COPY_WIDTH * COPY_WIDTH)
+        .map(|row| value_keys(model, projection, row))
+        .collect::<TokenResult<std::collections::BTreeMap<_, _>>>()?;
+    let mut overlap = 0.0;
+    let mut overlap_pairs = 0;
+    let mut drift = 0.0;
+    let mut drift_pairs = 0;
+    let mut zero_keys = 0;
+    for row in orders.iter().step_by(COPY_WIDTH) {
+        let (payload, keys) = value_keys(model, projection, row)?;
+        let original = &reference[&payload];
+        for (index, key) in keys.iter().enumerate() {
+            zero_keys += usize::from(key.iter().all(|&value| value == 0.0));
+            if let Some(similarity) = cosine(key, &original[index]) {
+                drift += 1.0 - similarity;
+                drift_pairs += 1;
+            }
+            for other in &keys[index + 1..] {
+                if let Some(similarity) = cosine(key, other) {
+                    overlap += similarity.abs();
+                    overlap_pairs += 1;
+                }
+            }
+        }
+    }
+    let mean = |sum: f64, count| {
+        if count == 0 { String::new() } else { format!("{:.9}", sum / f64::from(count)) }
+    };
+    Ok(format!(",{},{overlap_pairs},{},{drift_pairs},{zero_keys}",
+               mean(overlap, overlap_pairs), mean(drift, drift_pairs)))
+}
+
 pub(super) fn run(
     train: &[Vec<usize>],
     alternate_train: Option<&[Vec<usize>]>,
@@ -163,8 +233,11 @@ pub(super) fn run(
         vocabulary_size: (VOCABULARY + COPY_WIDTH) as u64,
     };
     let limit = NonZeroUsize::new(FIRST_TARGET + TRAIN_DELAYS[1] + 1).unwrap();
+    let geometry_columns = held_out.map_or("", |_| {
+        ",mean_abs_key_cosine,key_pairs,mean_key_cosine_distance,matched_keys,zero_keys"
+    });
     println!(
-        "seed,arm,trained_address_coefficients,address_coefficients,state_floats,updates,train_targets,train_seconds,split,delay,nll,correct,targets,query_pair_correct,query_pairs,write_pair_correct,write_pairs,write_swap_margin"
+        "seed,arm,trained_address_coefficients,address_coefficients,state_floats,updates,train_targets,train_seconds,split,delay,nll,correct,targets,query_pair_correct,query_pairs,write_pair_correct,write_pairs,write_swap_margin{geometry_columns}"
     );
     for seed in [11, 37, 91] {
         let checkpoint = TokenModel::from_size_with_seed(size, seed)?
@@ -234,13 +307,28 @@ pub(super) fn run(
             }
             let count = coefficients * (1 + usize::from(separate));
             let trained = count * usize::from(train_addresses);
+            let mut geometry = std::collections::BTreeMap::new();
+            if let Some(held_out) = held_out {
+                let AssociativeAddresses::Linear { key, .. } = &memory.addresses else {
+                    unreachable!("recall benchmark uses linear addresses");
+                };
+                for (name, orders) in [("test", test), ("test-reversed", reverse),
+                                       ("test-held-out-orders", held_out)] {
+                    geometry.insert(name, address_geometry(&mut model, key, test, orders)?);
+                }
+            }
             score(
                 &mut model,
                 &splits,
                 &DeclarativeReadout::AddressedAssociative(memory),
                 |split, delay, metrics| {
+                    let geometry = if delay == TEST_DELAY {
+                        geometry.get(split).map(String::as_str)
+                    } else {
+                        None
+                    }.unwrap_or(if held_out.is_some() { ",,,,," } else { "" });
                     println!(
-                        "{seed},{arm},{trained},{count},{coefficients},{updates},{targets},{seconds:.6},{split},{delay},{:.9},{},{},{},{},{},{},{:.9}",
+                        "{seed},{arm},{trained},{count},{coefficients},{updates},{targets},{seconds:.6},{split},{delay},{:.9},{},{},{},{},{},{},{:.9}{geometry}",
                         metrics.nll,
                         metrics.correct,
                         metrics.targets,
@@ -260,6 +348,13 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn address_cosine_preserves_sign_and_excludes_zero_keys() {
+        assert_eq!(cosine(&[2.0, 0.0], &[0.0, 3.0]), Some(0.0));
+        assert_eq!(cosine(&[2.0, 0.0], &[-3.0, 0.0]), Some(-1.0));
+        assert_eq!(cosine(&[0.0, 0.0], &[0.0, 3.0]), None);
+    }
 
     #[test]
     fn write_substitution_changes_only_the_queried_value_and_target() {

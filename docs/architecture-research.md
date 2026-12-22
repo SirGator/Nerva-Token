@@ -1118,3 +1118,15 @@ verwendet Retention 0,995 und berechnet die Schlüssel aus dem
 rekurrenten Zustand. Orthogonalität und Reihenfolgeunabhängigkeit
 dieser Schlüssel sind dort offene Eigenschaften.
 [Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/6a4e84e)
+
+Die Auswertung mit `--held-out-orders` protokolliert zusätzlich
+die Geometrie der vier Schreibschlüssel an den Werttokens.
+Der mittlere absolute Kosinus misst die Überlappung
+verschiedener Schlüssel innerhalb derselben Sequenz. Der mittlere
+Kosinusabstand vergleicht jeden Schlüssel mit dem Schlüssel
+für dieselbe Nutzlast und Adresse in der kanonischen
+Vorwärtsreihenfolge. Nullschlüssel werden gezählt und aus den
+Kosinusmitteln ausgeschlossen. Die beiden Kennzahlen verwenden
+nur die Werttoken-Schreibvorgänge. Der Versuch speichert auch
+andere Tokenpositionen, deren Schlüssel hier unberücksichtigt
+bleiben. Die Diagnose begleitet alle drei Läufe des Runners.
