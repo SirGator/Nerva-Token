@@ -1047,3 +1047,28 @@ Genauigkeit bei beiden Reihenfolgen. Der Delta-Kontrolllauf
 reproduzierte alle historischen Messwerte bis auf die Laufzeit.
 [Normalisierte Rohdaten](benchmarks/learned-address-normalized-delta.csv) ·
 [Gepaarte Auswertung](benchmarks/learned-address-write-rules.tsv)
+
+Im Folgelauf mit NormalizedDelta wechselte die Trainingsreihenfolge
+nach jeder Epoche zwischen den beiden bereits evaluierbaren
+Reihenfolgen. Trainingsnutzlasten, Initialisierungen, 864 Updates
+und 20.736 Zielübergänge pro Seed blieben gleich. Beide
+Reihenfolgen wurden auf getrennten Testnutzlasten bewertet.
+
+| Training mit getrennten Projektionen, 64 Fülltokens | Korrekte Einzelabfragen vorwärts / rückwärts | Korrekte Schreibpaare vorwärts / rückwärts |
+| --- | ---: | ---: |
+| Nur vorwärts | 580 / 311 | 132 / 8 |
+| Wechselnde Reihenfolge | 385 / 460 | 64 / 92 |
+
+Pro Richtung gab es 720 Einzelabfragen und 192 Schreibpaare
+über die drei Seeds. Wechselndes Training erhöhte die Trefferzahl
+in der schwächeren Richtung und senkte den mittleren Verlust über
+beide Richtungen von 1,179 auf 0,851 Nats. Die kombinierte
+Einzelgenauigkeit fiel von 891 auf 845 von 1.440. Damit
+verbesserte sich die Robustheit gegenüber dem geprüften
+Reihenfolgewechsel auf Kosten der Spitzengenauigkeit.
+Weitere Schreibreihenfolgen bleiben offen.
+[Rohdaten](benchmarks/learned-address-normalized-mixed-order.csv)
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized-mixed-order > normalized-mixed-order.csv
+```

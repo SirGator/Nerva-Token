@@ -158,19 +158,24 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let projected_mode =
         match std::env::args().nth(1).as_deref() {
-            Some("--learned-addresses") => {
-                return addresses::run(&train, &validation, &test, &reverse, AssociativeWriteRule::Delta);
-            }
-            Some("--learned-addresses-normalized") => {
+            Some(mode @ ("--learned-addresses" | "--learned-addresses-normalized"
+                | "--learned-addresses-normalized-mixed-order")) => {
+                let rule = if mode == "--learned-addresses" {
+                    AssociativeWriteRule::Delta
+                } else {
+                    AssociativeWriteRule::NormalizedDelta
+                };
+                let alternate_train = (mode == "--learned-addresses-normalized-mixed-order")
+                    .then(|| queries(&payloads[..TRAIN_END], true));
                 return addresses::run(
-                    &train, &validation, &test, &reverse, AssociativeWriteRule::NormalizedDelta,
+                    &train, alternate_train.as_deref(), &validation, &test, &reverse, rule,
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),
             Some("--projected-overwrite") => Some(projected::Mode::Overwrite),
             Some("--projected-repeat") => Some(projected::Mode::RepeatedOverwrite),
             Some(_) => return Err(
-                "expected --projected, --projected-overwrite, --projected-repeat, --learned-addresses, --learned-addresses-normalized or no argument"
+                "expected --projected, --projected-overwrite, --projected-repeat, --learned-addresses, --learned-addresses-normalized, --learned-addresses-normalized-mixed-order or no argument"
                     .into(),
             ),
             None => None,

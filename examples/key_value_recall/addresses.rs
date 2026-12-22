@@ -129,12 +129,15 @@ fn score(
 
 pub(super) fn run(
     train: &[Vec<usize>],
+    alternate_train: Option<&[Vec<usize>]>,
     validation: &[Vec<usize>],
     test: &[Vec<usize>],
     reverse: &[Vec<usize>],
     write_rule: AssociativeWriteRule,
 ) -> TokenResult<()> {
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
+    let alternate_train_rows =
+        alternate_train.map(|rows| TRAIN_DELAYS.map(|delay| delayed_rows(rows, delay)));
     let validation_rows = TRAIN_DELAYS.map(|delay| delayed_rows(validation, delay));
     let test_rows = [0, 16, TEST_DELAY].map(|delay| delayed_rows(test, delay));
     let reverse_rows = delayed_rows(reverse, TEST_DELAY);
@@ -199,8 +202,13 @@ pub(super) fn run(
             let time = Instant::now();
             let mut updates = 0;
             let mut targets = 0;
-            for _ in 0..EPOCHS {
-                for (short, long) in train_rows[0].chunks(BATCH).zip(train_rows[1].chunks(BATCH)) {
+            for epoch in 0..EPOCHS {
+                let rows = if epoch % 2 == 0 {
+                    &train_rows
+                } else {
+                    alternate_train_rows.as_ref().unwrap_or(&train_rows)
+                };
+                for (short, long) in rows[0].chunks(BATCH).zip(rows[1].chunks(BATCH)) {
                     for (delay, batch) in TRAIN_DELAYS.into_iter().zip([short, long]) {
                         targets += model
                             .train_batch_with_addressed_associative_memory_on_suffix(
