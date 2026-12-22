@@ -3082,3 +3082,38 @@ python3 docs/benchmarks/tools/associative_history_swaps.py \
   target/release/examples/train_text "$CORPUS" \
   "$AFTER_WRITE_FITS" "$BEFORE_WRITE_FITS" "$NEW_OUTPUT"
 ```
+
+### Feste assoziative Retention von 0,99
+
+Die sechs Fits mit Lesen vor dem Schreiben werden mit
+Startretention 0,99 und Projektion auf denselben Wert nach
+jedem Update wiederholt. Beide Regeln verwenden dieselben
+Checkpoints, Eingaben und 3.072 Zieltokens je Seed wie im
+Fit mit lernbarer Retention. Die Auswertung nutzt dieselben
+Testfenster, denselben 16-Token-Endabschnitt und dieselben
+Präfixspender wie der vorherige Langkontextvergleich.
+
+| Regel | Änderung des Testverlusts in Seed 17 / 37 / 91 | Präfixmarge bei 1.024 Schritten in Seed 17 / 37 / 91 |
+| --- | ---: | ---: |
+| Delta | +0,003710 / +0,002574 / +0,003813 | −0,000626 / +0,000389 / +0,000694 |
+| NormalizedDelta | +0,006866 / +0,007880 / +0,008445 | −0,001640 / −0,002456 / −0,001775 |
+
+Die Verluständerung vergleicht feste und lernbare Retention.
+Die Präfixmarge ist der Verlust mit vertauschtem Präfix minus
+der Verlust mit echtem Präfix. Retention 0,99 verändert die Marge
+bei Delta in zwei Seeds zugunsten des echten Präfixes. Der
+Testverlust steigt in allen sechs Fits. Zwischen 256 und 1.024
+Schritten ändert sich die Marge in keinem dieser Fits um mehr
+als 0,000008 Nats pro Zieltoken. Höhere Retention allein lieferte
+hier keinen reproduzierbaren Nutzen für älteren Kontext.
+[Verluste](text-pilot-associative-fixed-retention.csv) ·
+[Präfixtausche](text-pilot-associative-fixed-retention-swaps.tsv)
+
+```sh
+python3 docs/benchmarks/tools/associative_write_fit.py \
+  target/release/examples/train_text "$CORPUS" "$FIXED_FITS" \
+  --read-before-write --fixed-retention 0.99
+python3 docs/benchmarks/tools/associative_history_swaps.py \
+  target/release/examples/train_text "$CORPUS" "$AFTER_WRITE_FITS" \
+  "$FIXED_FITS" "$FIXED_FITS/history" --order before
+```
