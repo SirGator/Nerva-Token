@@ -724,3 +724,30 @@ nach dem Umschreiben.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study delayed-session-update --binary target/release/examples/memory_copy
 ```
+
+### Abruf nach unterschiedlich langer Verzögerung
+
+Ein gemeinsamer Lauf prüft vier Abstände nach dem Umschreiben
+mit denselben trainierten Modellen und Eingaben. Die bisherigen
+Messzeilen für 0 und 256 Fülltokens wurden vollständig reproduziert.
+Bei 1.024 Fülltokens vor dem ersten Abruf ergab sich für den explizit
+schlüsseladressierten Speicher folgendes Bild.
+
+| Fülltokens nach dem Umschreiben | Neuer Wert mit Endtoken korrekt | Alter Wert als erstes Ausgabetoken | Ganze Sitzung korrekt |
+| --- | ---: | ---: | ---: |
+| 0 | 430/432 | 2/432 | 307/432 |
+| 64 | 401/432 | 11/432 | 289/432 |
+| 256 | 401/432 | 11/432 | 289/432 |
+| 1.024 | 401/432 | 11/432 | 289/432 |
+
+Die Kontrolle mit unverändertem Wert erreichte bei allen vier
+Abständen 308 von 432 vollständigen Sitzungen. Der Unterschied
+zum direkten Abruf ist bereits bei 64 Fülltokens sichtbar. Zwischen
+64 und 1.024 Fülltokens bleiben die aggregierten Zähler gleich.
+Kürzere Abstände und variierende Zwischeninhalte bleiben offen.
+[480 geprüfte Messzeilen](benchmarks/keyed-retention-curve.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study retention-curve --binary target/release/examples/memory_copy
+```

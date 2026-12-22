@@ -222,7 +222,7 @@ impl Score {
 pub(super) enum Study {
     Standard,
     QueryOrders,
-    SessionUpdate { rewrite_gap: usize },
+    SessionUpdate { rewrite_gaps: &'static [usize] },
 }
 
 #[derive(Default)]
@@ -413,28 +413,30 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if let Study::SessionUpdate { rewrite_gap } = study {
-                        for (label, replace) in [("same", false), ("changed", true)] {
-                            let mut score = UpdateScore::default();
-                            for &case in rows {
-                                score.evaluate(
-                                    &mut model,
-                                    &readout,
-                                    case,
-                                    gap,
-                                    replace,
-                                    rewrite_gap,
-                                )?;
+                    if let Study::SessionUpdate { rewrite_gaps } = study {
+                        for &rewrite_gap in rewrite_gaps {
+                            for (label, replace) in [("same", false), ("changed", true)] {
+                                let mut score = UpdateScore::default();
+                                for &case in rows {
+                                    score.evaluate(
+                                        &mut model,
+                                        &readout,
+                                        case,
+                                        gap,
+                                        replace,
+                                        rewrite_gap,
+                                    )?;
+                                }
+                                println!(
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{label},{},{},{},{},{},{}",
+                                    rows.len(),
+                                    score.before_exact,
+                                    score.after_exact,
+                                    score.stale,
+                                    score.preserved_exact,
+                                    score.all_exact,
+                                );
                             }
-                            println!(
-                                "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{label},{},{},{},{},{},{}",
-                                rows.len(),
-                                score.before_exact,
-                                score.after_exact,
-                                score.stale,
-                                score.preserved_exact,
-                                score.all_exact,
-                            );
                         }
                         continue;
                     }

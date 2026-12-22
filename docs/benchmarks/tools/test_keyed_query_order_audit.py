@@ -43,6 +43,16 @@ class QueryOrderAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unexpected delay after rewrite"):
                 audit_session_update(results)
             lines = results.read_text().splitlines(keepends=True)
+            delays = (0, 64, 256, 1024)
+            combined = [lines[0]] + [
+                line.replace(",256,", f",{delay},") for delay in delays for line in lines[1:]
+            ]
+            results.write_text("".join(combined))
+            curve = audit_session_update(results, rewrite_gaps=delays)
+            self.assertEqual(curve["keyed", "changed delay=1024"], [10, 10, 10])
+            results.write_text("".join(combined[:-1]))
+            with self.assertRaisesRegex(ValueError, "missing 1 result"):
+                audit_session_update(results, rewrite_gaps=delays)
             lines[-1] = lines[-1].replace(",144,30,", ",144,31,")
             results.write_text("".join(lines))
             with self.assertRaisesRegex(ValueError, "first retrieval differs"):

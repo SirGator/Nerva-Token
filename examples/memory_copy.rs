@@ -53,10 +53,15 @@ fn main() -> TokenResult<()> {
         Some("--keyed-overwrite") => return keyed_overwrite::run(keyed_overwrite::Study::Standard),
         Some("--keyed-overwrite-query-orders") => return keyed_overwrite::run(keyed_overwrite::Study::QueryOrders),
         Some("--keyed-overwrite-session-update") => {
-            return keyed_overwrite::run(keyed_overwrite::Study::SessionUpdate { rewrite_gap: 0 });
+            return keyed_overwrite::run(keyed_overwrite::Study::SessionUpdate { rewrite_gaps: &[0] });
         }
         Some("--keyed-overwrite-delayed-session-update") => {
-            return keyed_overwrite::run(keyed_overwrite::Study::SessionUpdate { rewrite_gap: 256 });
+            return keyed_overwrite::run(keyed_overwrite::Study::SessionUpdate { rewrite_gaps: &[256] });
+        }
+        Some("--keyed-overwrite-retention-curve") => {
+            return keyed_overwrite::run(keyed_overwrite::Study::SessionUpdate {
+                rewrite_gaps: &[0, 64, 256, 1024],
+            });
         }
         Some("--declarative-context-ablation") => {
             return context_ablation::run(context_ablation::Study::Frozen);

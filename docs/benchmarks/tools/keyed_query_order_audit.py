@@ -42,9 +42,10 @@ def audit(source):
 
 
 
-def audit_session_update(source, rewrite_gap=0):
-    expected = {(seed, arm, split, gap, write)
-                for seed, arm, (split, gap), write in product(SEEDS, ARMS, SPLITS, ("same", "changed"))}
+def audit_session_update(source, rewrite_gap=0, *, rewrite_gaps=None):
+    delays = (rewrite_gap,) if rewrite_gaps is None else rewrite_gaps
+    expected = {(seed, arm, split, gap, delay, write)
+                for seed, arm, (split, gap), delay, write in product(SEEDS, ARMS, SPLITS, delays, ("same", "changed"))}
     before_counts = {}
     summary = {}
     with source.open(newline="") as stream:
@@ -52,9 +53,10 @@ def audit_session_update(source, rewrite_gap=0):
             seed, arm, split, gap, write = (
                 int(row["seed"]), row["arm"], row["split"], int(row["gap"]), row["write"]
             )
-            if int(row.get("rewrite_gap", "0")) != rewrite_gap:
+            delay = int(row.get("rewrite_gap", "0"))
+            if delay not in delays:
                 raise ValueError(f"unexpected delay after rewrite for {seed}/{arm}/{split}/{gap}")
-            key = (seed, arm, split, gap, write)
+            key = (seed, arm, split, gap, delay, write)
             if key not in expected:
                 raise ValueError(f"duplicate or unexpected result {key}")
             expected.remove(key)
@@ -69,10 +71,11 @@ def audit_session_update(source, rewrite_gap=0):
                 raise ValueError(f"inconsistent update accuracy counts for {key}")
             if write == "same" and stale:
                 raise ValueError(f"same-value control contains stale errors for {key}")
-            if before_counts.setdefault(key[:-1], before) != before:
+            if before_counts.setdefault(key[:4], before) != before:
                 raise ValueError(f"first retrieval differs before the intervention for {key}")
             if split == "test" and gap == 1024:
-                summary.setdefault((arm, write), []).append(exact)
+                label = write if rewrite_gaps is None else f"{write} delay={delay}"
+                summary.setdefault((arm, label), []).append(exact)
     if expected:
         raise ValueError(f"missing {len(expected)} result rows")
     return summary
@@ -81,11 +84,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("--binary", type=Path, help="run the experiment before auditing it")
-    parser.add_argument("--study", choices=("query-orders", "session-update", "delayed-session-update"), default="query-orders")
+    parser.add_argument("--study", choices=("query-orders", "session-update", "delayed-session-update", "retention-curve"), default="query-orders")
     args = parser.parse_args()
     def validate(source):
         if args.study == "query-orders":
             return audit(source)
+        if args.study == "retention-curve":
+            return audit_session_update(source, rewrite_gaps=(0, 64, 256, 1024))
         return audit_session_update(source, rewrite_gap=256 if args.study == "delayed-session-update" else 0)
 
     if args.binary:
