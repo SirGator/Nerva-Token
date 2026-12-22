@@ -3,6 +3,8 @@
 import argparse
 import csv
 import json
+import random
+from collections import defaultdict
 from pathlib import Path
 
 from prose_blind_review import FIELDS, blind_pairs, score
@@ -36,8 +38,21 @@ def main():
     parser.add_argument("review", type=Path)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--score", action="store_true")
+    parser.add_argument("--sample-per-stratum", type=int,
+                        help="sample this many pairs per book, model seed and sampling seed")
     args = parser.parse_args()
-    cases = blind_pairs(read_pairs(args.continuations), args.seed, arms=ARMS)
+    pairs = read_pairs(args.continuations)
+    if args.sample_per_stratum is not None:
+        strata = defaultdict(list)
+        for key in sorted(pairs):
+            book, _, model, sampling = key
+            strata[book, model, sampling].append(key)
+        count = args.sample_per_stratum
+        if not strata or count < 1 or any(len(keys) < count for keys in strata.values()):
+            parser.error("sample size must fit every stratum")
+        selector = random.Random(args.seed)
+        pairs = {key: pairs[key] for keys in strata.values() for key in selector.sample(keys, count)}
+    cases = blind_pairs(pairs, args.seed, arms=ARMS)
     if args.score:
         print(json.dumps(score(args.review, cases, arms=ARMS), indent=2))
     else:

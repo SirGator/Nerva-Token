@@ -1157,3 +1157,31 @@ Zusammenhang sind noch nicht bewertet.
 python3 docs/benchmarks/tools/pruning_review.py \
   "$GENERATION_OUTPUT/continuations.tsv" "$REVIEW_TSV" --seed 421
 ```
+
+### Verblindete Stichprobe zur Sprachqualität
+
+Für eine erste Sichtung wurde je Testbuch, Modellseed und
+Sampling-Seed ein Paar gezogen, insgesamt acht Paare.
+Der Assistent bewertete die anonymisierten Seiten vor der
+Zuordnung zu den Modellarmen. Bei Lesbarkeit steht 0
+für überwiegend fragmentarischen Text, 1 für einzelne
+verständliche Teilsätze und 2 für überwiegend verständlichen
+Text. Beim Zusammenhang steht 0 für keinen über mehrere
+Teilsätze erkennbaren Anschluss, 1 für einen teilweisen
+und 2 für einen durchgehenden Anschluss an den Prompt.
+
+Bei Lesbarkeit lag Pruning viermal vorne, der Vollgraph
+zweimal. Zwei Fälle waren gleichauf. Beim Zusammenhang
+erhielten beide Varianten in allen acht Fällen 0 Punkte.
+Die kleine Stichprobe eines einzelnen automatisierten
+Bewerters reicht für eine belastbare Rangfolge nicht aus.
+Sie zeigt, dass die knapp beieinanderliegenden Testverluste
+mit schwachen freien Fortsetzungen vereinbar sind.
+[Bewertungen](large-pruning-blind-pilot.tsv)
+
+```sh
+python3 docs/benchmarks/tools/pruning_review.py \
+  docs/benchmarks/large-pruning-generation.tsv \
+  docs/benchmarks/large-pruning-blind-pilot.tsv \
+  --seed 421 --sample-per-stratum 1 --score
+```
