@@ -3272,3 +3272,32 @@ reproduzierte dieselben 260 Tokens aus mehreren
 Abschnitten und nach dem Reset. Am geladenen
 Medium-Archiv wurde auch die getrennte, unabhängige
 Verarbeitung mit `generate-stream` erneut geprüft.
+
+## CUDA-Eingabegradienten mit zeilenweisem Gewichtsformat
+
+Der Large-Updatebenchmark startete erneut aus demselben
+Trainingsarchiv bei Update 512. Das zeitliche Bündeln
+der Gewichtsgradienten in Gruppen von 32 Schritten
+reproduzierte Modell- und Trainingsarchiv bytegenau.
+Es verbesserte die Updatezeit jedoch nicht. Der
+CUDA-Median lag mit zwei Fenstern bei 7,406 s
+gegenüber 7,408 s, mit vier bei 12,609 s gegenüber
+11,516 s. Der Standardpfad verwendet weiterhin die
+ursprüngliche Akkumulation der Gewichtsgradienten.
+
+Für die Eingabegradienten wurde separat die
+Gewichtsmatrix in Zeilenform auf dem Gerät
+bereitgestellt. Benachbarte Threads lesen dadurch
+benachbarte Gewichte. Die Vorwärtsprojektion nutzt
+weiterhin die transponierte Matrix. Die zusätzliche
+Darstellung belegt den Speicher einer weiteren Kopie
+der Gewichtsmatrix auf der GPU.
+
+Im Zweifenster-Benchmark lag der Median ohne zeitliche
+Bündelung bei 6,675 s auf CUDA und 6,812 s auf CPU.
+Der CUDA-Ausgangswert derselben Versuchsreihe war
+7,408 s. Jede Messung umfasst drei Updates bei
+Hintergrundlast. Der protokollierte Verlust blieb
+6,332310677. Beide Archive eines gepaarten Large-
+Updates blieben byteidentisch. Alle 13 ausgeführten
+CUDA-Integrationstests des Frameworks bestanden.
