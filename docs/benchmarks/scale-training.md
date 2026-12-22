@@ -3804,3 +3804,27 @@ Hintergrundlast und umfassen nur das NERVA-Modell.
 train_text --evaluate-characters "$MODEL" \
   --context=256 --cuda-device=0 "$BOOK55" "$BOOK16"
 ```
+
+### Zweiter Large-Trainingsseed und geplante Endpunktauswertungen
+
+Der gepaarte Large-Lauf mit Seed 37 startet mit
+neuen Gewichten und verwendet den gespeicherten
+4.096-Token-BPE-Tokenizer des ersten Large-Laufs.
+Die initiale Skalierung des Heads verwendet erneut
+die Referenzbreite 119. Das Ziel sind 1.024 Updates
+mit 256 Übergängen pro Update, also 262.144
+Trainingsübergänge je Modell. Korpus, Datensplits,
+Kontextlängen, Lernraten und Modellgrößen entsprechen
+dem ersten Large-Vergleich. Der Lauf verwendet den
+aktuellen CUDA-Build. Er ist eine Replikation über
+Trainingsseeds, kein Vergleich identischer Binaries.
+
+Der NERVA-Ausgangscheckpoint erreichte 8,664147351
+Nats pro Token auf dem vollständigen Validierungsbuch.
+Trainingskonfiguration, Journal und Checkpoints liegen
+unter `large-cuda-1024-37.2_leqz42` im Messverzeichnis.
+Für Large mit Seed 37 bei Update 1.024 sowie Medium
+mit Seed 37 bei 2.816 und Seed 91 bei 4.096 ist die
+strikte gepaarte Endpunktauswertung registriert.
+Die NERVA-Auswertung verwendet CUDA. Die
+Transformer-Referenz läuft auf der CPU.
