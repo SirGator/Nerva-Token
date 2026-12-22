@@ -1016,3 +1016,24 @@ python3 docs/benchmarks/tools/pruning_latency.py \
   --document FAQ --document POSIX \
   "seed37=$FULL_37,$PRUNED_37" "seed91=$FULL_91,$PRUNED_91"
 ```
+
+### Pruning von 50 % der Synapsen
+
+Auch bei 28.920 entfernten Synapsen blieben alle Neuronen
+erhalten. Pro Testbuch halbierten sich die aggregierten
+Kantenbeiträge auf 14.807.040.
+
+| Seed | Test Vollgraph | Pruning nach Update 1 | Pruning nach Update 16 | Training früh / spät |
+| ---: | ---: | ---: | ---: | ---: |
+| 37 | 5,507426 | 5,512424 | 5,508826 | 14,93 / 15,75 s |
+| 91 | 5,454538 | 5,457231 | 5,447459 | 14,49 / 15,49 s |
+
+Der mittlere Verlust über zwei Testbücher verschlechterte
+sich bei frühem Pruning in beiden Seeds. Beim späteren
+Zeitpunkt fiel die Änderung je Seed unterschiedlich aus.
+Frühes Pruning reduzierte die mögliche Zahl der
+Kantenbeiträge im Trainingsvorwärtspfad um 31,25 %
+gegenüber spätem Pruning. Die Zeitwerte stammen aus je
+einem Lauf pro Arm. Sie erfassen die gesamte Update-Schleife
+einschließlich Gradienten, Graphumbau und Optimizer.
+[Messwerte](medium-gradient-pruning-50pct.tsv)
