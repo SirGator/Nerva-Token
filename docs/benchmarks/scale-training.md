@@ -2702,3 +2702,27 @@ Im Large-Greedy-Lauf erreichte NERVA 22 von 24 und der
 Transformer 6 von 24 Ausgaben für ihre jeweils häufigste
 Wortfolge. Die Kennzahl misst gemeinsam verwendete Wortfolgen
 und bewertet den Inhalt der Fortsetzungen nicht.
+
+### Gemeinsame Wortfolgen über die archivierten Größenläufe
+
+Die Kennzahl für gemeinsame Fünfwortfolgen wurde auf archivierte
+Fortsetzungen derselben 24 Prompts angewandt. Die Tabelle gibt
+jeweils die Anzahl der Fortsetzungen an, in denen die häufigste
+Wortfolge des Modells vorkommt.
+
+| Archiv | Dekodierung | NERVA | Transformer |
+| --- | --- | ---: | ---: |
+| Small, Update 13.312, Trainingsseed 17 | Greedy | 20 / 24 | 4 / 24 |
+| Small, Update 13.312, Trainingsseed 37 | Greedy | 22 / 24 | 4 / 24 |
+| Large, Update 1.024, Trainingsseed 17 | Greedy | 22 / 24 | 6 / 24 |
+| Small, Update 13.312, Trainingsseed 17 | Sampling, Seed 17 | 1 / 24 | 1 / 24 |
+| Small, Update 13.312, Trainingsseed 37 | Sampling, Seed 73 | 1 / 24 | 1 / 24 |
+| Medium, Update 1.536, Trainingsseed 91 | Sampling, Seed 73 | 1 / 24 | 1 / 24 |
+
+Die Konzentration auf dieselbe Wortfolge bei Greedy trat bei
+NERVA bereits in beiden Small-Trainingsseeds auf. Mit Sampling
+gab es in den hier geprüften Small- und Medium-Ausgaben keine
+gemeinsame Fünfwortfolge über mehrere Prompts. Die begrenzten
+Verständlichkeitsbewertungen der Small-Stichproben zeigen,
+dass größere Vielfalt allein kein Maß für Sprachqualität ist.
+Die Checkpoints wurden mit unterschiedlichen Tokenbudgets trainiert.
