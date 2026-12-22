@@ -41,8 +41,8 @@ def margins(actual, swapped):
     return rows
 
 
-def evaluate(binary, corpus, output, archive, order, rule, seed):
-    command = [str(binary.resolve()), "--score-window-boundaries", str(archive), "--archived-readout",
+def evaluate(binary, corpus, output, archive, order, rule, seed, *, readout=("--archived-readout",)):
+    command = [str(binary.resolve()), "--score-window-boundaries", str(archive), *readout,
                str(STRIDE), str(TARGETS), "--histories=" + ",".join(map(str, HISTORIES)), "--per-boundary"]
     scores = {}
     for control in ("actual", "swapped"):

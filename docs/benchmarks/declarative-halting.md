@@ -1185,3 +1185,21 @@ python3 docs/benchmarks/tools/pruning_review.py \
   docs/benchmarks/large-pruning-blind-pilot.tsv \
   --seed 421 --sample-per-stratum 1 --score
 ```
+
+### Kontextnutzung nach Large-Pruning
+
+Die Kontextprobe vergleicht dieselben Vollgraph- und
+Pruning-Archive wie die Generierungsprobe. Für jedes
+Testfenster werden 16 Tokens bewertet. Die tatsächliche
+Vorgeschichte von 64, 256 oder 1.024 Tokens wird gegen
+einen gleich langen Präfix aus einem disjunkten Fenster
+desselben Buchs verglichen. Die letzten 16 Kontexttokens
+bleiben identisch. Der Runner prüft, dass alle Archive
+dieselben Zielpositionen bewerten. Eine positive Marge
+bedeutet geringeren Verlust mit dem tatsächlichen Präfix.
+
+```sh
+python3 docs/benchmarks/tools/pruning_history.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  "seed17=$FULL_17,$PRUNED_17" "seed37=$FULL_37,$PRUNED_37"
+```
