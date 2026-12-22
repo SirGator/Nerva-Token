@@ -1164,3 +1164,18 @@ und einem Ausdruck in den ursprünglichen Schreibkorrekturen.
 Das Modell im Versuch hat weitere Schreibvorgänge und eine
 Retention von 0,995.
 [Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/aa4e0bc)
+
+Die folgende Ablation ersetzt bei den vier Werttoken-Schreibvorgängen
+die Eingabe der Schlüsselprojektion durch die Backbone-Merkmale des
+jeweils unmittelbar vorangehenden Adresstokens. Gespeicherte Werte,
+Abfragen, übrige Schreibvorgänge und Modellparameter stammen aus
+demselben regulär trainierten Modell. Beide Varianten laufen für
+diese Gegenprobe über denselben skalaren Sitzungspfad. Der Vergleich
+prüft die Empfindlichkeit gegenüber der Quelle der Schreibschlüssel
+bei der Inferenz. Die Schlüsselprojektion wurde für diese geänderte
+Eingabe nicht neu trainiert.
+
+```sh
+cargo build --offline --locked --release --example key_value_recall
+target/release/examples/key_value_recall --learned-addresses-normalized --previous-write-features > address-token-source.csv
+```

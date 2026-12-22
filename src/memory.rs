@@ -663,6 +663,36 @@ impl TokenMemorySession<'_> {
         })
     }
 
+    /// Score a suffix while selected writes use the preceding token's
+    /// unmixed backbone features for the write key. Queries, stored values,
+    /// and all other writes keep their ordinary inputs.
+    pub fn score_suffix_with_previous_write_features(
+        &mut self,
+        tokens: &[usize],
+        first_supervised_prediction: usize,
+        use_previous: &[bool],
+    ) -> TokenResult<(SequenceReport, usize)> {
+        self.model.validate_prediction_suffix(tokens, first_supervised_prediction)?;
+        if use_previous.len() != tokens.len() - 1 || use_previous[0] {
+            return Err("select write positions after the first token and before the final target".into());
+        }
+        let Some(MemoryContext::Associative {
+            addressing: SessionAddressing::Projected { addresses: AssociativeAddresses::Linear { .. }, .. },
+            ..
+        }) = &self.context else {
+            return Err("previous-token write features require a linear associative address map".into());
+        };
+        let mut previous = Vec::new();
+        let mut current = Vec::new();
+        let mut positions = use_previous.iter().copied();
+        score_prediction_suffix(tokens, first_supervised_prediction, |token| {
+            let source = positions.next().expect("one flag per input").then_some(previous.as_slice());
+            let step = self.forward_with_write_features(token, source, Some(&mut current))?;
+            std::mem::swap(&mut previous, &mut current);
+            Ok((step.logits, step.spikes))
+        })
+    }
+
     /// Advance the current session over a prompt and generate a bounded continuation.
     pub fn greedy(&mut self, prompt: &[usize], count: usize) -> TokenResult<Vec<usize>> {
         crate::generation::greedy_from_logits(prompt, count, |token| {
@@ -707,7 +737,19 @@ impl TokenMemorySession<'_> {
     /// Process one token, then interpolate its features with the updated
     /// context and pass them through the existing vocabulary projection.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
+        self.forward_with_write_features(token, None, None)
+    }
+
+    fn forward_with_write_features(
+        &mut self,
+        token: usize,
+        source: Option<&[f32]>,
+        saved: Option<&mut Vec<f32>>,
+    ) -> TokenResult<TokenStep> {
         let mut step = self.model.forward(token)?;
+        if let Some(saved) = saved {
+            saved.clone_from(&step.features);
+        }
         match &mut self.context {
             None => return Ok(step),
             Some(MemoryContext::MultiScale(memory, state)) => {
@@ -735,6 +777,11 @@ impl TokenMemorySession<'_> {
                         let write_enabled = write_mask.as_ref().is_none_or(|mask| mask[token]);
                         let mut projection =
                             associative_input(&step.features, addresses, write_enabled)?;
+                        if let (Some(source), AssociativeAddresses::Linear { key, .. }, Some(write)) =
+                            (source, addresses, &mut projection.input.association.write)
+                        {
+                            write.key = unit_address(&key.forward(source)?).0;
+                        }
                         if write_enabled {
                             projection.input.strength =
                                 gate.as_ref().map(|gate| gate.strength(&step.features));
@@ -889,6 +936,30 @@ mod tests {
         assert_eq!(session.keyed_context_values(), Some(initial.as_slice()));
         drop(session);
         assert!(model.associative_memory_session(options)?.keyed_context_values().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn previous_write_feature_probe_preserves_unselected_predictions() -> TokenResult<()> {
+        let mut model = TokenModel::new(5, crate::TokenConfig::default())?;
+        let width = NonZeroUsize::new(model.config().readout_width).unwrap();
+        let shape = AssociationProjectionShape { input: width, output: width };
+        let key = LinearAssociationProjection::new(shape, (0..shape.coefficient_count()?)
+            .map(|index| f32::from(index / width == index % width)).collect())?;
+        let readout = AddressedAssociativeReadout {
+            options: AssociativeReadout {
+                retention: 0.995, mix: 0.5, write_rule: AssociativeWriteRule::NormalizedDelta,
+            },
+            addresses: AssociativeAddresses::Linear { key, query: None },
+            gate: None,
+        };
+        let tokens = [0, 1, 3, 4, 2];
+        let normal = model.addressed_associative_memory_session(readout.clone())?
+            .score_suffix(&tokens, 1)?;
+        let mut probe = model.addressed_associative_memory_session(readout)?;
+        let unchanged = probe.score_suffix_with_previous_write_features(&tokens, 1, &[false; 4])?;
+        assert_eq!(normal, unchanged);
+        assert!(probe.score_suffix_with_previous_write_features(&tokens, 1, &[true; 4]).is_err());
         Ok(())
     }
 

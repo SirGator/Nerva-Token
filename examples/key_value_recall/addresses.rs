@@ -44,12 +44,34 @@ fn alternate_writes(rows: &[Vec<usize>], delay: usize) -> Vec<(usize, Vec<usize>
     alternatives
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScoringPath {
+    Packed,
+    CurrentToken,
+    PreviousToken,
+}
+
 fn outcomes(
     model: &mut TokenModel,
     readout: &DeclarativeReadout,
     examples: &[Vec<usize>],
     delay: usize,
+    path: ScoringPath,
 ) -> TokenResult<Vec<(f64, bool)>> {
+    if path != ScoringPath::Packed {
+        let DeclarativeReadout::AddressedAssociative(readout) = readout else {
+            return Err("the previous-write intervention requires an addressed readout".into());
+        };
+        return examples.iter().map(|sequence| {
+            let mut select = vec![false; sequence.len() - 1];
+            for index in (1..2 * COPY_WIDTH).step_by(2) {
+                select[index] = path == ScoringPath::PreviousToken;
+            }
+            let (report, correct) = model.addressed_associative_memory_session(readout.clone())?
+                .score_suffix_with_previous_write_features(sequence, FIRST_TARGET + delay, &select)?;
+            Ok((f64::from(report.loss), correct == 1))
+        }).collect();
+    }
     let mut outcomes = Vec::with_capacity(examples.len());
     for batch in examples.chunks(BATCH) {
         for (report, correct) in
@@ -81,10 +103,11 @@ fn score(
     model: &mut TokenModel,
     splits: &[Split<'_>],
     readout: &DeclarativeReadout,
+    path: ScoringPath,
     print: impl Fn(&str, usize, Metrics),
 ) -> TokenResult<()> {
     for &(name, original, examples, delay) in splits {
-        let scores = outcomes(model, readout, examples, delay)?;
+        let scores = outcomes(model, readout, examples, delay, path)?;
         let hits: Vec<_> = scores.iter().map(|&(_, hit)| hit).collect();
         let (query_pair_correct, query_pairs) = contrastive_pairs(original, &hits);
         let (indices, mut alternatives): (Vec<_>, Vec<_>) =
@@ -92,7 +115,7 @@ fn score(
         if indices.is_empty() {
             return Err("each split must include a controlled earlier-write substitution".into());
         }
-        let new_targets = outcomes(model, readout, &alternatives, delay)?;
+        let new_targets = outcomes(model, readout, &alternatives, delay, path)?;
         let write_pair_correct = indices
             .iter()
             .zip(new_targets)
@@ -102,7 +125,7 @@ fn score(
             *alternate.last_mut().expect("target token") =
                 *examples[index].last().expect("target token");
         }
-        let original_targets = outcomes(model, readout, &alternatives, delay)?;
+        let original_targets = outcomes(model, readout, &alternatives, delay, path)?;
         let write_swap_margin = indices
             .iter()
             .zip(original_targets)
@@ -197,15 +220,21 @@ fn address_geometry(
                mean(overlap, overlap_pairs), mean(drift, drift_pairs)))
 }
 
+pub(super) struct RecallData<'a> {
+    pub train: &'a [Vec<usize>],
+    pub alternate_train: Option<&'a [Vec<usize>]>,
+    pub validation: &'a [Vec<usize>],
+    pub test: &'a [Vec<usize>],
+    pub reverse: &'a [Vec<usize>],
+    pub held_out: Option<&'a [Vec<usize>]>,
+}
+
 pub(super) fn run(
-    train: &[Vec<usize>],
-    alternate_train: Option<&[Vec<usize>]>,
-    validation: &[Vec<usize>],
-    test: &[Vec<usize>],
-    reverse: &[Vec<usize>],
-    held_out: Option<&[Vec<usize>]>,
+    data: RecallData<'_>,
     write_rule: AssociativeWriteRule,
+    previous_write_features: bool,
 ) -> TokenResult<()> {
+    let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
     let alternate_train_rows =
         alternate_train.map(|rows| TRAIN_DELAYS.map(|delay| delayed_rows(rows, delay)));
@@ -317,11 +346,7 @@ pub(super) fn run(
                     geometry.insert(name, address_geometry(&mut model, key, test, orders)?);
                 }
             }
-            score(
-                &mut model,
-                &splits,
-                &DeclarativeReadout::AddressedAssociative(memory),
-                |split, delay, metrics| {
+            let print = |split: &str, delay, metrics: Metrics| {
                     let geometry = if delay == TEST_DELAY {
                         geometry.get(split).map(String::as_str)
                     } else {
@@ -338,8 +363,23 @@ pub(super) fn run(
                         metrics.write_pairs,
                         metrics.write_swap_margin,
                     );
-                },
-            )?;
+            };
+            let readout = DeclarativeReadout::AddressedAssociative(memory);
+            score(&mut model, &splits, &readout, ScoringPath::Packed, print)?;
+            if previous_write_features {
+                let sources = splits.iter().filter(|split| split.3 == TEST_DELAY);
+                for (path, names) in [
+                    (ScoringPath::CurrentToken, ["test-value-token", "test-reversed-value-token",
+                                                 "test-held-out-value-token"]),
+                    (ScoringPath::PreviousToken, ["test-address-token", "test-reversed-address-token",
+                                                  "test-held-out-address-token"]),
+                ] {
+                    let matched = sources.clone().zip(names)
+                        .map(|(&(_, original, rows, delay), name)| (name, original, rows, delay))
+                        .collect::<Vec<_>>();
+                    score(&mut model, &matched, &readout, path, print)?;
+                }
+            }
         }
     }
     Ok(())

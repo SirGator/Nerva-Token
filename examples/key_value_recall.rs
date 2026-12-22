@@ -173,12 +173,13 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
-    let hold_out_orders = match (arguments.next().as_deref(), arguments.next()) {
-        (None, None) => false,
-        (Some("--held-out-orders"), None) if mode.as_deref().is_some_and(|mode|
-            mode.starts_with("--learned-addresses")) => true,
-        _ => return Err("only a learned-address study accepts --held-out-orders".into()),
-    };
+    let evaluation = arguments.next();
+    if arguments.next().is_some() || evaluation.as_deref().is_some_and(|flag| {
+        !matches!(flag, "--held-out-orders" | "--previous-write-features")
+            || !mode.as_deref().is_some_and(|mode| mode.starts_with("--learned-addresses"))
+    }) {
+        return Err("only a learned-address study accepts --held-out-orders or --previous-write-features".into());
+    }
     let projected_mode =
         match mode.as_deref() {
             Some(mode @ ("--learned-addresses" | "--learned-addresses-normalized"
@@ -190,9 +191,13 @@ fn main() -> TokenResult<()> {
                 };
                 let alternate_train = (mode == "--learned-addresses-normalized-mixed-order")
                     .then(|| queries(&payloads[..TRAIN_END], true));
-                let held_out = hold_out_orders.then(|| held_out_order_queries(&payloads[VALIDATION_END..]));
+                let held_out = evaluation.is_some().then(|| held_out_order_queries(&payloads[VALIDATION_END..]));
                 return addresses::run(
-                    &train, alternate_train.as_deref(), &validation, &test, &reverse, held_out.as_deref(), rule,
+                    addresses::RecallData {
+                        train: &train, alternate_train: alternate_train.as_deref(), validation: &validation,
+                        test: &test, reverse: &reverse, held_out: held_out.as_deref(),
+                    },
+                    rule, evaluation.as_deref() == Some("--previous-write-features"),
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),
