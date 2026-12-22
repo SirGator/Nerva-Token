@@ -40,7 +40,8 @@ pub use generation::{
 pub use memory::{
     AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection, AssociativeReadout,
     AssociativeTrainingRates, AssociativeWriteGate, AssociativeWriteRule, GatedAssociativeReadout,
-    MultiScaleReadout, OrderedAssociativeReadout, OrderedRecallAddresses, TokenMemorySession,
+    KeyedAssociativeReadout, KeyedRecallAddresses, KeyedRole, MultiScaleReadout,
+    OrderedAssociativeReadout, OrderedRecallAddresses, TokenMemorySession,
 };
 pub use model::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, QuantizationReport, ReadoutNormalization, RmsGateTraining, SequenceReport, SizedTokenModel, SlowRetentionGroup, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint, WindowAttentionSelection};
 pub use rng::SplitMix64;

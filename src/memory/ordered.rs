@@ -1,8 +1,7 @@
-use super::{AssociativeReadout, ProjectedAssociation};
+use super::{AssociativeReadout, ProjectedAssociation, coordinate_association};
 use crate::TokenResult;
 use nerva::framework::mechanism::{
-    AssociativeInput, GatedAssociativeInput, KeyValueRow, Mechanism, OrderedAddressEvent,
-    OrderedAddressState, OrderedAddresses,
+    Mechanism, OrderedAddressEvent, OrderedAddressState, OrderedAddresses,
 };
 
 /// A causal readout whose stored features have discrete, bounded addresses.
@@ -47,29 +46,8 @@ impl OrderedRecallAddresses {
             OrderedAddressEvent::Hold
         };
         let (address, next) = self.order.transition(&event, cursor).unwrap();
-        let basis = |index: Option<usize>| {
-            let mut row = vec![0.0; self.order.capacity.get()];
-            if let Some(index) = index {
-                row[index] = 1.0;
-            }
-            row
-        };
-        let input = GatedAssociativeInput {
-            association: AssociativeInput {
-                query: basis(address.query),
-                write: address.write.map(|index| KeyValueRow {
-                    key: basis(Some(index)),
-                    value: features.to_vec(),
-                }),
-            },
-            strength: None,
-        };
         (
-            ProjectedAssociation {
-                input,
-                norm: 0.0,
-                query_norm: None,
-            },
+            coordinate_association(self.order.capacity, address.write, address.query, features),
             next,
         )
     }

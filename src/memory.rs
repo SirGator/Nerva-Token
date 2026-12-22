@@ -1,6 +1,8 @@
 //! Causal, fixed-size context for the Token readout.
 
+mod keyed;
 mod ordered;
+pub use keyed::{KeyedAssociativeReadout, KeyedRecallAddresses, KeyedRole};
 pub use ordered::{OrderedAssociativeReadout, OrderedRecallAddresses};
 
 use crate::{
@@ -325,6 +327,35 @@ pub(crate) fn mix_associative_features(features: &mut [f32], context: &[f32], mi
     }
 }
 
+fn coordinate_association(
+    capacity: NonZeroUsize,
+    write: Option<usize>,
+    query: Option<usize>,
+    features: &[f32],
+) -> ProjectedAssociation {
+    let basis = |index| {
+        let mut row = vec![0.0; capacity.get()];
+        if let Some(index) = index {
+            row[index] = 1.0;
+        }
+        row
+    };
+    ProjectedAssociation {
+        input: GatedAssociativeInput {
+            association: AssociativeInput {
+                query: basis(query),
+                write: write.map(|index| KeyValueRow {
+                    key: basis(Some(index)),
+                    value: features.to_vec(),
+                }),
+            },
+            strength: None,
+        },
+        norm: 0.0,
+        query_norm: None,
+    }
+}
+
 enum MemoryContext {
     MultiScale(MultiScaleMemory, MemoryState),
     Associative {
@@ -344,6 +375,7 @@ enum SessionAddressing {
         addresses: OrderedRecallAddresses,
         cursor: OrderedAddressState,
     },
+    Keyed(KeyedRecallAddresses),
 }
 
 /// A causal Token session with a fixed-size context state. It borrows the
@@ -457,6 +489,20 @@ impl TokenModel {
                 cursor: OrderedAddressState::default(),
             },
         )
+    }
+
+    /// Begin an isolated session whose vocabulary roles address the context directly.
+    pub fn keyed_associative_memory_session(
+        &mut self,
+        readout: KeyedAssociativeReadout,
+    ) -> TokenResult<TokenMemorySession<'_>> {
+        readout.addresses.validate(self.vocab_size())?;
+        let width = NonZeroUsize::new(self.config().readout_width)
+            .ok_or("memory readout requires a nonzero feature width")?;
+        let memory = GatedAssociativeMemory(
+            readout.options.build_with_key_width(width, readout.addresses.capacity)?,
+        );
+        self.start_associative_session(memory, readout.options.mix, SessionAddressing::Keyed(readout.addresses))
     }
 
     pub(crate) fn validate_associative_write_mask(&self, write_mask: &[bool]) -> TokenResult<()> {
@@ -681,9 +727,12 @@ impl TokenMemorySession<'_> {
                         let (projection, next) = addresses.input(token, &step.features, cursor);
                         (projection, Some(next))
                     }
+                    SessionAddressing::Keyed(addresses) => (addresses.input(token, &step.features), None),
                 };
                 let (context, next) = memory.transition(&projection.input, state)?;
-                if next_cursor.is_none() || projection.input.association.query.contains(&1.0) {
+                if matches!(addressing, SessionAddressing::Projected { .. })
+                    || projection.input.association.query.contains(&1.0)
+                {
                     mix_associative_features(&mut step.features, &context, self.mix);
                     step.logits = self.model.project_readout_features(&step.features)?;
                 }

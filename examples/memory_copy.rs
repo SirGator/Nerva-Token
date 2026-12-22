@@ -13,6 +13,8 @@ mod masked_writes;
 mod ordered_recall;
 #[path = "memory_copy/variable_recall.rs"]
 mod variable_recall;
+#[path = "memory_copy/keyed_overwrite.rs"]
+mod keyed_overwrite;
 
 use copy_data::{COPY_WIDTH, VOCABULARY, shuffled_copy_sequences};
 use nerva::{
@@ -48,6 +50,7 @@ fn main() -> TokenResult<()> {
         Some("--masked-writes") => return masked_writes::run(),
         Some("--ordered-recall") => return ordered_recall::run(),
         Some("--variable-recall") => return variable_recall::run(),
+        Some("--keyed-overwrite") => return keyed_overwrite::run(),
         Some("--declarative-context-ablation") => {
             return context_ablation::run(context_ablation::Study::Frozen);
         }

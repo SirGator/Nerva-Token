@@ -494,6 +494,55 @@ einen getrennten Test für Speicherabruf und Stoppfehler.
 cargo run --offline --locked --release --example memory_copy -- --variable-recall
 ```
 
+### Mehrere Schlüssel mit verzögerter Überschreibung
+
+Eine synthetische Aufgabe speichert drei Schlüssel in wechselnder
+Reihenfolge und überschreibt einen davon. Nach einer Füllstrecke erhält
+jeder Schlüssel eine eigene Abfrage auf demselben Präfix. Das Modell
+erzeugt den Wert und das Endtoken selbst, begrenzt auf vier Ausgabetokens.
+Eine zweite Abfrage verschiebt alle Werte im gespeicherten Präfix
+zyklisch um eins. Fülltokens, Marker und Abfrage bleiben identisch.
+Der gepaarte Inhaltstest verlangt die richtige Antwort auf beide Präfixe.
+
+Die drei Testseeds 7, 29 und 71 trainierten je Arm mit 192 Updates und
+18.432 Zielübergängen, bei vier oder 16 Fülltokens. Die relativen
+Differenzen der drei Ausgangswerte definieren Gruppen für Training,
+Validierung und Test. Eine globale Wertverschiebung bleibt in derselben
+Gruppe. Jeder Testseed prüfte 144 Präfixe mit je drei Abfragen.
+Die Modellarme teilen den 32-Neuronen-Backbone. Ihre Speichergrößen
+und zusätzlichen Adressparameter variieren.
+
+| Arm | Speicherzustand in FP32-Werten | Adressparameter | Wert und Ende exakt / 1.296 | Alle drei exakt / 432 | Aktualisiert richtig / 432 | Alter Wert / 432 | Unverändert richtig / 864 | Beide Präfixe richtig / 1.296 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Backbone | 0 | 0 | 324 | 12 | 108 | 108 | 216 | 0 |
+| Geordnete Adressen | 32 | 0 | 497 | 27 | 63 | 217 | 434 | 331 |
+| Gelernte Schlüssel und Abfragen | 64 | 128 | 831 | 112 | 186 | 204 | 645 | 582 |
+| Explizite Schlüssel | 24 | 0 | 1.181 | 317 | 317 | 115 | 864 | 1.140 |
+
+Die Zähler stimmen bei 16, 64 und 1.024 Fülltokens überein. Mit
+expliziten Schlüsseln trafen alle drei Seeds jeden unveränderten Wert.
+Alle 115 inhaltlichen Fehler dieser Variante bei der ursprünglichen
+Abfrage waren alte Werte. Der explizite Arm erhält die Schlüsseladresse
+aus der Tokenrolle. Der gelernte Arm erhält nur die Schreibmaske und
+lernt getrennte Projektionen für Schlüssel und Abfrage. Der geordnete
+Arm liest nach Position unabhängig von der angefragten Schlüssel-ID.
+
+In Lean liest die Delta-Matrix bei Einheitsretention die Koordinate
+eines Einheitsvektors unabhängig von Schreibvorgängen an fremden
+Koordinaten. Zwei Schreibvorgänge am selben Schlüssel aus leerem
+Zustand hinterlassen ein Viertel des ersten und die Hälfte des
+zweiten Wertmerkmals. Ein Rust-Test prüft diese Gewichtung und die
+rückwärts propagierten Gradienten mit zentralen Differenzen. Der
+Satz gilt für explizite, orthogonale Adressen über den reellen Zahlen.
+Die Auswahl eines diskreten Ausgabetokens bleibt ein empirischer Befund.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/c2b88e7)
+
+```sh
+cargo run --offline --locked --release --example memory_copy -- --keyed-overwrite
+```
+
+[Einzelmessungen und Laufzeiten](benchmarks/keyed-overwrite-recall.csv)
+
 ## Folgemeilensteine
 
 Modellfamilie, Datenbudgets, Ressourcenrechnung und Freigaben bis

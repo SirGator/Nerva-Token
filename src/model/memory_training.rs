@@ -2,7 +2,8 @@ use super::*;
 use crate::{
     AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection,
     AssociativeReadout, AssociativeTrainingRates, AssociativeWriteGate, GatedAssociativeReadout,
-    MultiScaleReadout, OrderedAssociativeReadout, OrderedRecallAddresses,
+    KeyedAssociativeReadout, KeyedRecallAddresses, MultiScaleReadout, OrderedAssociativeReadout,
+    OrderedRecallAddresses,
     memory::{ProjectedAssociation, associative_input, mix_associative_features, mix_features},
 };
 use nerva::framework::mechanism::{
@@ -16,18 +17,20 @@ enum AddressTraining<'a> {
     Block(AssociativeKeyProjection),
     Addressed(&'a mut AssociativeAddresses, Option<Sgd>),
     Ordered(&'a OrderedRecallAddresses),
+    Keyed(&'a KeyedRecallAddresses),
 }
 
 enum TrainingAddresses<'a> {
     Projected(Cow<'a, AssociativeAddresses>),
     Ordered(&'a OrderedRecallAddresses),
+    Keyed(&'a KeyedRecallAddresses),
 }
 
 impl TrainingAddresses<'_> {
     fn projected(&self) -> Option<&AssociativeAddresses> {
         match self {
             Self::Projected(addresses) => Some(addresses.as_ref()),
-            Self::Ordered(_) => None,
+            Self::Ordered(_) | Self::Keyed(_) => None,
         }
     }
 }
@@ -44,6 +47,7 @@ impl AddressTraining<'_> {
                 *rate,
             ),
             Self::Ordered(addresses) => (TrainingAddresses::Ordered(addresses), None),
+            Self::Keyed(addresses) => (TrainingAddresses::Keyed(addresses), None),
         }
     }
 }
@@ -534,6 +538,36 @@ impl TokenModel {
         )
     }
 
+    /// Fit a Token readout while keeping its explicit address roles fixed.
+    pub fn train_batch_with_keyed_associative_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        readout: &mut KeyedAssociativeReadout,
+        retention_optimizer: Option<Sgd>,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
+        if self.execution.continuous_params().is_none() {
+            return Err("joint memory training requires a continuous backbone".into());
+        }
+        readout.addresses.validate(self.vocab_size())?;
+        self.train_memory_batch(
+            sequences,
+            MemoryReadout::Associative(
+                &mut readout.options,
+                AddressTraining::Keyed(&readout.addresses),
+                None,
+            ),
+            retention_optimizer,
+            MemoryTraining {
+                step_limit,
+                supervision_start: first_supervised_prediction,
+                joint: true,
+                write_mask: None,
+            },
+        )
+    }
+
     fn train_addressed_memory(
         &mut self,
         sequences: &[Vec<usize>],
@@ -609,6 +643,11 @@ impl TokenModel {
                         NonZeroUsize::new(width)
                             .ok_or("memory readout requires a nonzero feature width")?,
                         config.order.capacity,
+                    )?,
+                    TrainingAddresses::Keyed(config) => options.build_with_key_width(
+                        NonZeroUsize::new(width)
+                            .ok_or("memory readout requires a nonzero feature width")?,
+                        config.capacity,
                     )?,
                 });
                 (
@@ -735,6 +774,7 @@ impl TokenModel {
                                         cursor = next;
                                         projection
                                     }
+                                    TrainingAddresses::Keyed(addresses) => addresses.input(token, features),
                                 };
                                 Ok::<_, Box<dyn std::error::Error>>(projection)
                             })
@@ -1121,6 +1161,44 @@ mod tests {
             .map(|&token| session.forward(token))
             .collect::<TokenResult<Vec<_>>>()?;
         assert_eq!(observed, repeated);
+        Ok(())
+    }
+
+    #[test]
+    fn keyed_associative_suffix_uses_the_same_session_and_training_path() -> TokenResult<()> {
+        use crate::{KeyedRole::*, ModelSize};
+        let size = ModelSize {
+            neurons: 16,
+            layers: 2,
+            degree: 4,
+            steps: 2,
+            context_length: 16,
+            vocabulary_size: 5,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 29)?.into_model();
+        let mut readout = KeyedAssociativeReadout {
+            options: AssociativeReadout {
+                retention: 1.0, mix: 0.75, write_rule: crate::AssociativeWriteRule::Delta,
+            },
+            addresses: KeyedRecallAddresses {
+                capacity: NonZeroUsize::MIN,
+                roles: vec![Write(0), Write(0), Hold, Read(0), Hold],
+            },
+        };
+        let sequence = vec![0, 2, 1, 2, 3, 1, 4];
+        let expected = model.keyed_associative_memory_session(readout.clone())?
+            .score_suffix(&sequence, 4)?.0;
+        let original_embedding = model.embedding.clone();
+        let report = model.train_batch_with_keyed_associative_memory_on_suffix(
+            std::slice::from_ref(&sequence), &mut readout, None, NonZeroUsize::new(6).unwrap(), 4,
+        )?;
+        assert_eq!(report.tokens, 2);
+        assert!((report.loss - expected.loss).abs() < 0.000002);
+        assert_ne!(model.embedding, original_embedding);
+        let mut session = model.keyed_associative_memory_session(readout)?;
+        let first = session.score_suffix(&sequence, 4)?.0.loss;
+        session.reset()?;
+        assert_eq!(session.score_suffix(&sequence, 4)?.0.loss, first);
         Ok(())
     }
 
