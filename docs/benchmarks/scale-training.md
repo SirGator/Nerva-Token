@@ -4920,3 +4920,26 @@ Archive bei Update 4.096 fort und protokolliert die
 gepaarten Zwischenstände jeweils nach 256 Updates.
 Befehle und Endpunktauswertung liegen unter
 `medium-cuda-8192-37-gpu-head.lvubz_2s`.
+
+### Rekurrente Rückwärtsrechnung mit CUDA-Head
+
+Der instrumentierte Medium-Messbuild erfasste drei CUDA-Updates
+pro Batchgröße. Bezugsgröße ist die Laufzeit der gepackten
+Berechnung einschließlich Aufbau und Auslesen der Projektion,
+vor der anschließenden Zusammenführung und dem Optimizer-Schritt.
+
+| Sequenzen | Backbone vorwärts | CUDA-Head-Aufrufe | Rekurrente Rückwärtsrechnung |
+| ---: | ---: | ---: | ---: |
+| 2 | 23,5 % | 9,5 % | 63,1 % |
+| 8 | 20,0 % | 6,8 % | 69,8 % |
+
+Die Tabelle zeigt je Messpunkt den Median seines Anteils an der
+Laufzeit. Daher müssen sich die Spalten nicht auf eine gemeinsame
+Summe ergänzen. Die rekurrente Rückwärtsrechnung war bei beiden
+Batchgrößen der größte der gemessenen Abschnitte. Sie läuft
+sequenziell innerhalb einer Sequenz. Die getrennten Tapes am Ende
+eines gepackten Aufrufs lassen sich auf CPU-Arbeiter verteilen,
+während die Gradientenreduktion in Sequenzreihenfolge bleibt.
+Der Vergleich eines solchen Builds mit dem seriellen Pfad läuft
+unter `medium-parallel-backward.KRkxSy`. Die Profiling-Rohdaten
+liegen in `gpu-concurrency.Ie8Ckh/wave-medium-cuda-head.log`.
