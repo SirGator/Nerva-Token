@@ -1,0 +1,17 @@
+model	update	seed	document	boundary_stride	targets_per_boundary	predicted_tokens	history_tokens	nats_per_token
+medium	4096	91	pg55-remainder.txt	1024	8	256	0	5.185823247
+medium	4096	91	pg55-remainder.txt	1024	8	256	16	5.136751354
+medium	4096	91	pg55-remainder.txt	1024	8	256	256	5.136751354
+medium	4096	91	pg55-remainder.txt	1024	8	256	2048	5.136751354
+medium	4096	91	pg16-remainder.txt	1024	8	328	0	5.548626033
+medium	4096	91	pg16-remainder.txt	1024	8	328	16	5.488712811
+medium	4096	91	pg16-remainder.txt	1024	8	328	256	5.488712811
+medium	4096	91	pg16-remainder.txt	1024	8	328	2048	5.488712811
+large	2048	17	pg55-remainder.txt	1024	8	256	0	6.030059919
+large	2048	17	pg55-remainder.txt	1024	8	256	16	5.999060169
+large	2048	17	pg55-remainder.txt	1024	8	256	256	5.999060169
+large	2048	17	pg55-remainder.txt	1024	8	256	2048	5.999060169
+large	2048	17	pg16-remainder.txt	1024	8	328	0	6.253860218
+large	2048	17	pg16-remainder.txt	1024	8	328	16	6.216106729
+large	2048	17	pg16-remainder.txt	1024	8	328	256	6.216106729
+large	2048	17	pg16-remainder.txt	1024	8	328	2048	6.216106729

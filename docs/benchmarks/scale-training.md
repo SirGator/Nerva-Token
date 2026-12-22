@@ -4343,3 +4343,22 @@ Die geplante Historienauswertung bei Update 4.224
 prüft dieselben Testpositionen mit 0, 16, 256 und
 2.048 Historientokens. Die Befehle und Logs liegen unter
 `medium-document-state-4096-to-4224.9mwj_6wo`.
+
+### Large-Historienmessung auf den disjunkten Buchresten
+
+Large bei Update 2.048 bewertete dieselben 584 Zielübergänge
+auf CUDA wie Medium. Die Werte verwenden dasselbe
+Abtastschema und dieselben Historienlängen.
+
+| Abschnitt | Ziele | Historie 0 | Historie 16 | Historie 256 | Historie 2.048 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 256 | 6,030059919 | 5,999060169 | 5,999060169 | 5,999060169 |
+| Buch 16, nach dem Auszug | 328 | 6,253860218 | 6,216106729 | 6,216106729 | 6,216106729 |
+
+Der Verlust sank bei beiden Modellen und auf beiden
+Abschnitten beim Übergang von leerem Zustand zu 16
+Historientokens. Die Verlängerung auf 256 oder 2.048
+Tokens änderte die ausgegebenen Werte nicht. Die
+Aussage gilt für diese Checkpoints und Zielpositionen.
+
+[Messwerte beider Checkpoints](text-pilot-gutenberg-expanded-extended-history.tsv)
