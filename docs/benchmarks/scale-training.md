@@ -2670,3 +2670,25 @@ wurden nacheinander unter Hintergrundlast gemessen.
 Die CPU-Zeit änderte sich in ähnlicher Größenordnung wie die
 CUDA-Zeit. Die Messreihe weist keinen Durchsatzgewinn durch
 den eingesparten Upload nach.
+
+### Large-Greedy-Generierung am gemeinsamen Tokenbudget
+
+Die ausgewählten NERVA- und Transformer-Archive von Seed 17
+wurden bei Update 1.024 ohne weitere Updates auf denselben
+24 unbekannten Prompts verglichen. Jedes Modell hatte
+262.144 Trainingsübergänge verarbeitet.
+
+| Modell | Exakte Erstwörter | Zeichen-Vierergruppen mit Wiederholungen |
+| --- | ---: | ---: |
+| NERVA Large | 0 / 24 | 183 / 1.464 |
+| Transformer | 0 / 24 | 681 / 1.464 |
+
+Die kleinere Wiederholungszahl von NERVA erfasst nur
+Wiederholungen innerhalb einer einzelnen Fortsetzung.
+In 22 von 24 vollständigen NERVA-Fortsetzungen erschien
+trotzdem dieselbe Phrase „yes, i said, leaving the“.
+Das ist ein beobachteter Rückfall auf dieselbe Fortsetzung
+bei verschiedenen Prompts. Die getrennte Sampling-Auswertung
+mit denselben Archiven läuft.
+
+[Alle Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1024-seed17-paired-greedy.tsv)
