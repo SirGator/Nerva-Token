@@ -955,3 +955,29 @@ Kantensumme bildet die unterschiedliche Graphgröße pro
 Trainingsphase ab. Sie ist eine Obergrenze für mögliche
 Kantenbeiträge im Vorwärtspfad und enthält keine Kosten
 für Backpropagation, Routing-Auswahl oder Optimizer.
+
+### Wiederholte CPU-Zeitmessung nach 25 % Pruning
+
+Für die Zeitmessung wurde der vorher festgelegte Zeitplan
+mit Pruning nach Update 16 verwendet. Fünf serielle Runden
+je Seed wechseln die Reihenfolge der beiden Archive.
+Jede Messung umfasst beide Testbücher mit je 256
+Zieltokens. Targets, Schritte, Verlust und Kantenbeiträge
+waren pro Archiv über die Wiederholungen identisch.
+
+| Seed | Median Pruning / Vollgraph | Spannweite der Verhältnisse |
+| ---: | ---: | ---: |
+| 37 | 0,972 | 0,969–0,979 |
+| 91 | 0,981 | 0,966–0,985 |
+
+Die 25 % weniger Kantenbeiträge sparen in dieser CPU-Messung
+im Median 2,8 % beziehungsweise 1,9 % Auswertungszeit.
+Gemessen wird der Auswertungspfad mit geladenem Archiv.
+Modellladezeit und GPU-Laufzeit sind nicht enthalten.
+[Messwerte](medium-gradient-pruning-latency.tsv)
+
+```sh
+python3 docs/benchmarks/tools/pruning_latency.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  "seed37=$FULL_37,$PRUNED_37" "seed91=$FULL_91,$PRUNED_91"
+```
