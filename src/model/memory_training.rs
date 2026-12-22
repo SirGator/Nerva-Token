@@ -72,6 +72,7 @@ enum TrainingTape<'a> {
         &'a [ProjectedAssociation],
         RecurrentTape<'a, GatedAssociativeMemory, ProjectedAssociation>,
     ),
+    AssociativeForward(&'a [ProjectedAssociation], Vec<Vec<f32>>),
 }
 
 struct AddressGradients {
@@ -835,16 +836,27 @@ impl TokenModel {
                                 Ok::<_, Box<dyn std::error::Error>>(projection)
                             })
                             .collect::<Result<Vec<_>, _>>()?;
-                        TrainingTape::Associative(
-                            &associative_inputs,
-                            RecurrentTape::record(
-                                memory,
+                        if joint || retention_optimizer.is_some() {
+                            TrainingTape::Associative(
                                 &associative_inputs,
-                                memory.initial_state()?,
-                                ExecutionMode::Research,
-                                step_limit.get(),
-                            )?,
-                        )
+                                RecurrentTape::record(
+                                    memory,
+                                    &associative_inputs,
+                                    memory.initial_state()?,
+                                    ExecutionMode::Research,
+                                    step_limit.get(),
+                                )?,
+                            )
+                        } else {
+                            let mut state = memory.initial_state()?;
+                            let mut outputs = Vec::with_capacity(associative_inputs.len());
+                            for input in &associative_inputs {
+                                let (output, next) = memory.transition(&input.input, &state)?;
+                                outputs.push(output);
+                                state = next;
+                            }
+                            TrainingTape::AssociativeForward(&associative_inputs, outputs)
+                        }
                     }
                 })
             };
@@ -874,18 +886,19 @@ impl TokenModel {
                         TrainingTape::MultiScale(tape) => {
                             mix_features(&mut readout.features, &tape.outputs()[index], mix, scales)
                         }
-                        TrainingTape::Associative(inputs, tape) => {
+                        associative => {
+                            let (inputs, outputs) = match associative {
+                                TrainingTape::Associative(inputs, tape) => (*inputs, tape.outputs()),
+                                TrainingTape::AssociativeForward(inputs, outputs) => (*inputs, outputs.as_slice()),
+                                TrainingTape::MultiScale(_) => unreachable!("multiscale handled above"),
+                            };
                             if projections.is_none()
                                 && !inputs[index].input.association.query.contains(&1.0)
                             {
                                 position_mix = 0.0;
                             }
                             if position_mix != 0.0 {
-                                mix_associative_features(
-                                    &mut readout.features,
-                                    &tape.outputs()[index],
-                                    position_mix,
-                                );
+                                mix_associative_features(&mut readout.features, &outputs[index], position_mix);
                             }
                         }
                     }
@@ -922,6 +935,7 @@ impl TokenModel {
 
             if let Some(tape) = tape.filter(|_| joint || retention_optimizer.is_some()) {
                 match tape {
+                    TrainingTape::AssociativeForward(..) => unreachable!("fixed memory has no backward pass"),
                     TrainingTape::MultiScale(tape) => {
                         let terminal = vec![0.0; tape.final_state().as_ref().len()];
                         let gradients = tape.backward(&cotangents, &terminal)?;

@@ -1465,3 +1465,20 @@ python3 docs/benchmarks/tools/pruning_history.py \
 python3 docs/benchmarks/tools/pruning_history_report.py \
   "$HISTORY_OUTPUT" full pruned --readout-ablation --topology-interaction
 ```
+
+### Training bei fester Retention
+
+Wenn nur der Sprachkopf trainiert wird und die Retention
+feststeht, braucht der assoziative Speicher keine
+Rückwärtsrechnung. In einem Large-Kurzlauf mit vier
+Updates und denselben Trainingsfenstern waren
+Inferenzexport und Bewertungsausgabe bytegleich.
+Die Update-Schleife dauerte vorher 10,05 s und nachher
+6,66 s. Diese Zeitwerte stammen aus je einem Lauf.
+
+Der Vorwärtspfad hält inzwischen nur den aktuellen
+Matrixzustand und die Ausgaben für den Sprachkopf.
+Damit entfällt bei fester Retention auch die Folge der
+Matrix-Snapshots für die Rückwärtsrechnung. Bei
+lernbarer Retention oder gemeinsam trainiertem Backbone
+wird das Tape weiterhin verwendet.
