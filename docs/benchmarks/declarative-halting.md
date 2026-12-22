@@ -1267,3 +1267,24 @@ python3 docs/benchmarks/tools/pruning_history.py \
 python3 docs/benchmarks/tools/pruning_history_report.py \
   "$HISTORY_OUTPUT" seed17 seed37 --readout-ablation
 ```
+
+Mit einem gemeinsamen Token verändert der vertauschte
+Präfix den Verlust auf beiden Seeds und in beiden
+Modellarmen. Der tatsächliche Präfix hilft im Mittel
+bei PG55 und schadet im Mittel bei PG16. Die größten
+absoluten Margen liegen bei rund 0,0112 Nats pro
+Token. Für jedes Buch, jeden Seed und jeden Arm sind
+die Margen bei 64, 256 und 1.024 Kontexttokens bis
+zur ausgegebenen Präzision gleich. Zusammen mit dem
+Nullbefund bei 16 gemeinsamen Tokens zeigt diese
+Kontrolle eine messbare lokale Kontextabhängigkeit
+ohne zusätzlichen gemessenen Nutzen der längeren
+Vorgeschichte.
+[Messwerte](large-pruning-history-tail1.tsv)
+
+Der End-to-End-Kurzlauf der Readout-Ablation auf einem
+vorhandenen kleineren Archiv bestätigte, dass der
+Benchmark bei aktivem assoziativem Speicher von null
+verschiedene Margen erfassen kann. Das Vorzeichen
+wechselte zwischen den beiden Büchern. Die Large-Probe
+wird separat ausgewertet.
