@@ -344,6 +344,9 @@ cargo run --offline --locked --release --example key_value_recall -- --learned-a
 
 ## Folgemeilensteine
 
+Modellfamilie, Datenbudgets, Ressourcenrechnung und Freigaben bis
+zur Milliardenstufe stehen im [Skalierungsplan](scaling-roadmap.md).
+
 1. **P1.** Kontrolliert vollständig unterdrückte Füllwrites gegen
    trainierte Adressen prüfen. Der Nutzen der stärkeren Reaktion
    auf ältere Werte muss sich in korrekten Abrufpaaren und

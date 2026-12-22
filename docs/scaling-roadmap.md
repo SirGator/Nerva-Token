@@ -1,0 +1,132 @@
+# NERVA Token – Skalierungsplan bis zu einer Milliarde Parameter
+
+Die gemeinsame NERVA-Runtime bleibt die Basis. Drei Arbeitsstränge
+laufen parallel. Die Architekturforschung prüft Zeitkonstanten,
+synaptisches Gedächtnis, Routing und adaptive Rechentiefe vorwiegend
+bei 1 bis 5 Mio. Parametern. Die Skalierung validiert erfolgreiche
+Kandidaten ab 20 Mio. Parametern gegen zeitgemäße Decoder-Referenzen.
+Die Rechenoptimierung schafft früh die Voraussetzungen für größere
+Graphen, längere Kontexte und dauerhaftes GPU-Training.
+[Architekturforschung und Versuche](architecture-research.md)
+
+## Modellfamilie und Zielbudgets
+
+| Modell | Parameter | Pilottraining | Pretraining |
+| --- | ---: | ---: | ---: |
+| Micro | 100.000 | 0,2 Mio. | 2 Mio. |
+| Small | 1 Mio. | 2 Mio. | 20 Mio. |
+| Medium | 5 Mio. | 10 Mio. | 100 Mio. |
+| Large | 20 Mio. | 40 Mio. | 400 Mio. |
+| XL | 100 Mio. | 200 Mio. | 2 Mrd. |
+| XXL | 500 Mio. | 1 Mrd. | 10 Mrd. |
+| Ultra | 1 Mrd. | 2 Mrd. | 20 Mrd. |
+| Ultra 7B | 7 Mrd. | 14 Mrd. | 140 Mrd. |
+
+Die Budgets zählen verarbeitete Trainingsziele. Wiederholte Daten
+zählen zum Rechenbudget. Die Menge eindeutiger Daten, die Zahl der
+Wiederholungen, Quellen, Lizenzen und Datensplit-Fingerabdrücke
+werden separat erfasst. Der Plan verwendet als Startwerte zwei
+Zielübergänge pro Parameter im Pilot und zwanzig im Pretraining.
+Die passende Relation für NERVA ist eine empirische Frage. Micro
+folgt derselben Relation als Funktionsprüfung. Der 100-Mio.-Entwurf
+hat einen technischen CUDA-Funktionstest mit Wiederaufnahme bestanden.
+Der gepaarte 100-Mio.-Qualitätslauf ist kürzer als das hier geplante
+XL-Pilotbudget. Für 500 Mio. und darüber gelten Planungsgrößen.
+[Technischer XL-Stand und gepaarte Referenz](benchmarks/scale-training.md#cuda-ausgabekopf-beim-100-mio-checkpoint)
+
+Der Datenpfad wächst vom Buchkorpus zu vielfältigeren, rechtlich
+nutzbaren Quellen. Jede Stufe protokolliert die Datenversion und
+prüft Überschneidungen zwischen Trainings-, Validierungs- und
+Testdaten. NERVA und die Referenz verwenden für gepaarte Vergleiche
+denselben Tokenizer, dieselben Splits und Zielübergänge.
+
+## Entwicklung und Freigabe
+
+| Stufe | Arbeit | Freigabenachweis für die nächste Stufe |
+| --- | --- | --- |
+| 1–5 Mio. | Trainierbare neuronale Zeitkonstanten, synaptisches Gedächtnis, dynamisches Routing und adaptive Rechentiefe einzeln ablatieren | Reproduzierbarer Nutzen erfolgreicher Mechanismen auf getrennten Daten und mehreren Seeds |
+| 20 Mio. | Erfolgreiche Mechanismen kombinieren und gegen moderne Decoder-only-Transformer prüfen | Numerisch stabiles Training und konkurrenzfähige Qualität bei dokumentierten Parameter-, Daten- und Rechenbudgets |
+| 100 Mio. | Sprachqualität, effektiven Kontext, GPU-Auslastung und Skalierungsverhalten messen | Belastbarer Durchsatz inklusive Auswertung und Checkpoints sowie gemessene Host- und GPU-Speicherspitzen für das geplante 500-Mio.-Pilotbudget |
+| 500 Mio. | Einen Pilot mit größerem Korpus, effizientem GPU-Training und verblindeter Bewertung freier Generierung durchführen | Verständliche Textgenerierung und positive Skalierung über mehrere Budgets und Seeds |
+| 1 Mrd. | Basismodell vortrainieren, erst danach Instruction-Tuning und standardisierte Benchmarks | Wirtschaftlichkeit und Qualitätsgewinn weiterer Skalierung anhand reproduzierbarer Vergleiche |
+| 3–7 Mrd. | Externe Rechenleistung und Vergleich mit etablierten Open-Weight-Modellen einplanen | Fortsetzung abhängig von gemessenen Kosten und Nutzen |
+
+Die Freigabe betrifft größere produktive Trainingsbudgets. Begrenzte
+Funktions- und Ressourcenproben liefern die dafür nötigen Messwerte.
+Bei der Entscheidung zählen Validierungs- und Testverlust,
+Generalisierung, freie Sprachqualität, effektiver Kontext,
+Durchsatz, Latenz und Peak-Speicher.
+
+## Rechenpfad und lokales Ressourcenbudget
+
+Der Ryzen 9 7900X mit rund 62 GB Host-RAM und die RTX 3060 mit
+12 GiB VRAM bilden den lokalen Messstand. Das XL-Update mit 512
+Zielübergängen und CUDA-Ausgabekopf dauerte 40,379 Sekunden, rund
+12,68 Ziele pro Sekunde. Eine lineare Umrechnung dieses einzelnen
+Durchsatzes ergibt rund 1.826 Tage für zwei Milliarden Ziele.
+Das Szenario mit 10.000 Zielen pro Sekunde ergibt 2,31 Tage bei
+zwei Milliarden und 23,15 Tage bei zwanzig Milliarden Zielen.
+Die Rechenbeispiele verwenden durchgehendes Training. Für die
+Freigabe zählen nachhaltig gemessene Raten und Spitzenbelegungen
+einschließlich Auswertung, Checkpoints und Datenzufuhr.
+[XL-Update mit CUDA-Ausgabekopf](benchmarks/scale-training.md#cuda-ausgabekopf-beim-100-mio-checkpoint)
+
+| Priorität | Arbeit und Messkriterium |
+| --- | --- |
+| Sehr hoch | Vorwärts- und Rückwärtsrechnung, Routing, Zustände und Optimierer schrittweise GPU-resident halten. Transfers, Synchronisationen und Host-RAM instrumentieren. |
+| Sehr hoch | Parallele Sequenzbatches für gleiche Zieltokenbudgets ausmessen. Nutzdurchsatz, Belegung und Speicher pro aktivem Band berichten. |
+| Sehr hoch | Gemischte Präzision mit expliziter Akkumulationspräzision prüfen. Verluste, Gradienten und Stabilität gegen FP32 messen. |
+| Hoch | Kernel-Fusion, kompakte Graphspeicherung und segmentweise Neuberechnung entlang gemessener Engpässe weiterentwickeln. |
+| Hoch | Bei Sparse Routing ausgeführte Kantenoperationen, Auswahlkosten und reale Laufzeit messen. |
+| Später | Multi-GPU und verteiltes Training mit skalierbaren Daten- und Checkpointpfaden prüfen. |
+
+Eine Milliarde Gewichte entspricht 4 GB in FP32, 2 GB in FP16,
+1 GB als INT8-Nutzlast oder 0,5 GB dicht gepackt als INT4-Nutzlast.
+Skalen und Quantisierungsmetadaten kommen gegebenenfalls hinzu.
+FP32-AdamW mit jeweils einer Kopie von Gewichten, Gradienten und
+beiden Momenten braucht allein 16 GB für eine Milliarde Parameter.
+Das überschreitet 12 GiB schon vor Graphmetadaten, neuronalen
+Zuständen, Aktivierungen und temporären Puffern. Eine lokale
+Milliardenprobe benötigt daher einen anderen Speicherpfad wie
+Offload oder anders repräsentierte Optimizer-Zustände. Für 500 Mio.
+Parameter belegt dieselbe Rechnung 8 GB. Die tatsächliche Eignung
+entscheidet die gemessene Spitzenbelegung.
+
+```sh
+cargo run --offline --locked --example scale_budget -- family 12 512 40.379 10000
+cargo run --offline --locked --example scale_budget -- graph 99998768 48258 1158192 2 256 2 12 1
+```
+
+Der erste Aufruf rechnet die Modellfamilie mit beobachtetem und
+angenommenem Durchsatz durch. Der zweite verwendet die XL-Topologie.
+Er zählt für jede Kantenaggregation im dichten Tape zwei FP32-Felder
+für Gate und Signalabgabe. Bei zwei vollständigen 256-Token-Tapes
+sind das 9.487.908.864 Bytes. Bei einem gleichzeitig rekonstruierten
+12-Token-Segment sind es 222.372.864 Bytes. Restlicher Tape-Inhalt,
+Graph und Pufferspeicher gehen separat in die Laufzeitmessungen ein.
+
+## Mathematische und empirische Skalierung
+
+Die zu messende Antwortgröße ist der Vorhersageverlust
+`ℓ = f(N, S, D, T, C, M)` mit Neuronen `N`, Synapsen `S`, interner
+Tiefe `D`, Trainingszielen `T`, Kontextlänge `C` und neuronalen oder
+synaptischen Zuständen `M`. Vokabular, Daten und Readout werden je
+Versuchsreihe kontrolliert oder als zusätzliche Variablen ausgewiesen.
+Lean sichert die algebraischen Kanten- und Speicherzählungen und
+die Stabilitätsbedingungen der zugrunde liegenden Übergänge ab.
+Empirische Skalierungsfits benötigen mehrere Budgets, Seeds und
+gehaltene Daten. Das Ziel ist eine belastbare Schätzung der günstigen
+Modellgrößen und Mechanismenkombinationen.
+[Formalisierte FP32- und Replay-Budgets](https://github.com/SirGator/NERVA_Math/commit/3ce4ee3)
+
+| Eigenschaft | Kurzfristig | Langfristig |
+| --- | --- | --- |
+| Parameter | 100 Mio. | 1–7 Mrd. |
+| Effektiv genutzter Kontext | 1.024 Tokens | 131.072+ Tokens |
+| Vokabular | 4.096–16.384 | 32.768–65.536 |
+| Interne Rechentiefe | 1–8 Schritte | Adaptiv mit harter Grenze |
+| Synaptisches Gedächtnis | Prototyp | Integriert |
+| Netzwerkstruktur | Überwiegend statisch | Während des Trainings optimierbar |
+
+Effektiver Kontext wird über kontrollierte Präfixtausche und korrekte
+freie Ausgaben gemessen. Die angegebenen Größen sind Entwicklungsziele.
