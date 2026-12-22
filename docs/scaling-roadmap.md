@@ -1,12 +1,31 @@
 # NERVA Token – Skalierungsplan bis zu einer Milliarde Parameter
 
-Die gemeinsame NERVA-Runtime bleibt die Basis. Drei Arbeitsstränge
-laufen parallel. Die Architekturforschung prüft Zeitkonstanten,
-synaptisches Gedächtnis, Routing und adaptive Rechentiefe vorwiegend
-bei 1 bis 5 Mio. Parametern. Die Skalierung validiert erfolgreiche
-Kandidaten ab 20 Mio. Parametern gegen zeitgemäße Decoder-Referenzen.
-Die Rechenoptimierung schafft früh die Voraussetzungen für größere
-Graphen, längere Kontexte und dauerhaftes GPU-Training.
+Beide Forschungspfade nutzen dieselbe NERVA-Runtime.
+
+- **Funktionale Forschung** untersucht Gedächtnis, Lernfähigkeit,
+  Adressierung, neuronale Dynamik und Informationsverarbeitung.
+  Eine neue Fähigkeit wird zuerst in kleinen Modellen mit
+  kontrollierten Aufgaben, Ablationen und mehreren Seeds nachgewiesen.
+- **Technische Skalierungsforschung** überträgt vorhandene Mechanismen
+  auf größere Modelle. Sie misst CUDA-Ausführung, Parallelisierung,
+  Routing-Kosten, Trainingsdurchsatz und Spitzenbelegung von RAM
+  und VRAM. Die 100-Mio.-Stufe dient derzeit primär diesem Nachweis.
+  Qualitätsvergleiche bleiben Teil der Funktionsbewertung.
+
+| Größenordnung | Forschungszweck |
+| --- | --- |
+| 100–1.000 Neuronen | Grundlegende Mechanismen nachweisen |
+| 100.000 Parameter | Zusammenspiel der Mechanismen prüfen |
+| 1 Mio. Parameter | Funktionale Architektur entwickeln |
+| 5–20 Mio. Parameter | Übertragbarkeit und Qualität untersuchen |
+| 100 Mio. Parameter | Technische Skalierbarkeit messen |
+| Ab 1 Mrd. Parameter | Großskalige Leistungsfähigkeit untersuchen |
+
+Die mathematische Arbeit untersucht Speicher- und Rechenkomplexität,
+Gradientenstabilität, neuronale Stabilität sowie Parameterabhängigkeiten
+bei wachsender Netzgröße. Formale Schranken werden mit ihren Annahmen
+dokumentiert. Gemessener Durchsatz, Speicherbedarf und Modellqualität
+werden als empirische Ergebnisse ausgewiesen.
 [Architekturforschung und Versuche](architecture-research.md)
 
 ## Modellfamilie und Zielbudgets
@@ -54,16 +73,20 @@ eigene Skalierungsachse neben Modellgröße und Durchsatz.
 | --- | --- | --- |
 | 1–5 Mio. | Trainierbare neuronale Zeitkonstanten, synaptisches Gedächtnis, dynamisches Routing und adaptive Rechentiefe einzeln ablatieren | Reproduzierbarer Nutzen erfolgreicher Mechanismen auf getrennten Daten und mehreren Seeds |
 | 20 Mio. | Erfolgreiche Mechanismen kombinieren und gegen moderne Decoder-only-Transformer prüfen | Numerisch stabiles Training und konkurrenzfähige Qualität bei dokumentierten Parameter-, Daten- und Rechenbudgets |
-| 100 Mio. | Sprachqualität, effektiven Kontext, GPU-Auslastung und Skalierungsverhalten messen | Belastbarer Durchsatz inklusive Auswertung und Checkpoints sowie gemessene Host- und GPU-Speicherspitzen für das geplante 500-Mio.-Pilotbudget |
+| 100 Mio. | GPU-Auslastung, Durchsatz, Speicherbedarf und Wiederaufnahme messen. Kontext und Sprachqualität separat vergleichen | Belastbarer Durchsatz inklusive Auswertung und Checkpoints sowie gemessene Host- und GPU-Speicherspitzen für das geplante 500-Mio.-Pilotbudget |
 | 500 Mio. | Einen Pilot mit größerem Korpus, effizientem GPU-Training und verblindeter Bewertung freier Generierung durchführen | Verständliche Textgenerierung und positive Skalierung über mehrere Budgets und Seeds |
 | 1 Mrd. | Basismodell vortrainieren, erst danach Instruction-Tuning und standardisierte Benchmarks | Wirtschaftlichkeit und Qualitätsgewinn weiterer Skalierung anhand reproduzierbarer Vergleiche |
 | 3–7 Mrd. | Externe Rechenleistung und Vergleich mit etablierten Open-Weight-Modellen einplanen | Fortsetzung abhängig von gemessenen Kosten und Nutzen |
 
 Die Freigabe betrifft größere produktive Trainingsbudgets. Begrenzte
 Funktions- und Ressourcenproben liefern die dafür nötigen Messwerte.
-Bei der Entscheidung zählen Validierungs- und Testverlust,
-Generalisierung, freie Sprachqualität, effektiver Kontext,
-Durchsatz, Latenz und Peak-Speicher.
+Der Funktionsnachweis verwendet Validierungs- und Testverlust,
+Generalisierung, freie Sprachqualität und effektiven Kontext.
+Die technische Freigabe verwendet Durchsatz, Latenz, Spitzenbelegung
+und numerische Übereinstimmung. Ein technischer XL-Pilot kann bei
+offenen Qualitätsfragen weiterlaufen. Großes Pretraining setzt
+voraus, dass die zu übertragenden Mechanismen ihren Nutzen in
+kleineren Modellen gezeigt haben.
 
 ## Rechenpfad und lokales Ressourcenbudget
 

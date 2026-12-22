@@ -5,6 +5,14 @@ Mechanismen einen reproduzierbaren Vorteil bei vergleichbarer Modellqualität
 erzielen. Qualität umfasst freie Generierung, Generalisierung und
 nachweisbare Nutzung früherer Information.
 
+Funktionsnachweise beginnen bei 100–1.000 Neuronen. Modelle um
+100.000 Parameter prüfen das Zusammenspiel, Modelle um eine Million
+Parameter die integrierte Architektur. Bei 5–20 Mio. Parametern prüfen
+wir, ob erfolgreiche Mechanismen übertragbar sind und Sprachqualität
+gewinnen. Der technische 100-Mio.-Pilot hat eigene Erfolgskriterien
+für Durchsatz, Speicher und Wiederaufnahme.
+[Modellgrößen und Freigaben](scaling-roadmap.md)
+
 ## P0 – Bestandsaufnahme
 
 Dieser Stand bezieht sich auf die versionierten Quellen von NERVA
