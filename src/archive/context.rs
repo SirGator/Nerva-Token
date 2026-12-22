@@ -1,7 +1,7 @@
 use crate::{
-    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
-    DeclarativeReadout, DiscardedMassBudget, MultiScaleReadout, TokenResult,
-    WindowAttentionSelection,
+    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteGate, AssociativeWriteRule,
+    AttentionReadout, DeclarativeReadout, DiscardedMassBudget, GatedAssociativeReadout,
+    MultiScaleReadout, TokenResult, WindowAttentionSelection,
 };
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroUsize;
@@ -16,6 +16,7 @@ pub(super) enum Operation {
     Parallel(f32),
     Conditional(f32),
     SoftGate(f32, f32),
+    GatedAssociative(f32, f32, bool, bool, NonZeroUsize, AssociativeWriteGate),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,6 +55,20 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                     options.write_rule == AssociativeWriteRule::Delta,
                     affine,
                     block,
+                )
+            }
+            DeclarativeReadout::GatedAssociative(readout) => {
+                let (affine, block) = match readout.key_projection {
+                    AssociativeKeyProjection::BlockMean(block) => (false, block),
+                    AssociativeKeyProjection::BlockAffine(block) => (true, block),
+                };
+                Operation::GatedAssociative(
+                    readout.options.retention,
+                    readout.options.mix,
+                    readout.options.write_rule == AssociativeWriteRule::Delta,
+                    affine,
+                    block,
+                    readout.gate.clone(),
                 )
             }
             DeclarativeReadout::Attention { options, selection } => Operation::Attention(
@@ -186,6 +201,25 @@ fn read_node(
                 when_high: Box::new(read_node(operations, next)?),
                 when_low: Box::new(read_node(operations, next)?),
             },
+            Operation::GatedAssociative(retention, mix, delta, affine, block, gate) => {
+                Readout::GatedAssociative(GatedAssociativeReadout {
+                    options: AssociativeReadout {
+                        retention,
+                        mix,
+                        write_rule: if delta {
+                            AssociativeWriteRule::Delta
+                        } else {
+                            AssociativeWriteRule::Additive
+                        },
+                    },
+                    key_projection: if affine {
+                        AssociativeKeyProjection::BlockAffine(block)
+                    } else {
+                        AssociativeKeyProjection::BlockMean(block)
+                    },
+                    gate,
+                })
+            }
         },
     )
 }

@@ -35,7 +35,10 @@ pub use generation::{
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,
     greedy_with_memory, greedy_with_projected_associative_memory, greedy_with_top_k_attention, sample,
 };
-pub use memory::{AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, MultiScaleReadout, TokenMemorySession};
+pub use memory::{
+    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteGate, AssociativeWriteRule,
+    GatedAssociativeReadout, MultiScaleReadout, TokenMemorySession,
+};
 pub use model::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, QuantizationReport, ReadoutNormalization, RmsGateTraining, SequenceReport, SizedTokenModel, SlowRetentionGroup, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint, WindowAttentionSelection};
 pub use rng::SplitMix64;
 pub use scaling::{BackboneCost, Measurement, ModelSize};

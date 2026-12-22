@@ -156,7 +156,7 @@ verteilt die sortierten Neuronen-IDs abwechselnd auf die Gruppen.
 Die Bibliothek unterstützt explizite disjunkte Zuordnungen. Eine
 Gruppe mit derselben Initialisierung liefert die Kontrollbedingung.
 
-Der gepaarte Medium-Versuch ab Update 4.096 läuft unter
+Der gepaarte Medium-Versuch ab Update 4.096 liegt unter
 `medium-grouped-retention-Y1qXkbEU`. Er verwendet Seeds 37 und 91,
 eine und vier Gruppen, Kontext 1.024 und exaktes Replay in Segmenten
 von zwölf Positionen. Jeder Arm erhält 32 Updates mit je 2.048
@@ -167,6 +167,20 @@ Die bisherigen Testabschnitte gehen in diese Entwicklungsentscheidung
 nicht ein. Die Methode prüft zunächst die gelernte Gruppendivergenz
 und den Validierungsverlust. Ein Vorteil beim Abruf alter Information
 benötigt zusätzlich eine kontrollierte Kontextprobe.
+
+| Seed | Validierung vor Training | Eine Gruppe danach | Vier Gruppen danach | Differenz vier minus eins |
+| ---: | ---: | ---: | ---: | ---: |
+| 37 | 5,663929061 | 5,629477494 | 5,629494516 | +0,000017022 |
+| 91 | 5,688932678 | 5,654599539 | 5,654615598 | +0,000016059 |
+
+Die Werte beziehen sich auf 3.458 Validierungstokens und das
+256-Token-Auswertungsfenster. Je Arm liefen 65.536 Trainingsziele
+auf der RTX 3060 in 223 bis 233 Sekunden. Der Endabstand der
+vier Gruppen blieb in beiden Seeds unter 0,000025. Der kleine
+Vorteil aus der synthetischen Ersttoken-Probe setzte sich im
+Validierungsverlust auf Buchtext in diesem Training nicht durch.
+Die Eingabefingerabdrücke und vollständigen Befehle stehen im
+Laufordner in `plan.json` und `seed*-groups*.command.json`.
 
 ### Kontrollierter Abruf mit Retentionsgruppen
 
@@ -215,12 +229,67 @@ Release-Build auf einem Ryzen 9 7900X reproduziert.
 cargo run --offline --locked --release --example memory_copy -- --grouped-retention
 ```
 
+### Selektives Schreiben in den assoziativen Speicher
+
+Das Framework interpoliert zwischen der bisherigen Matrix und dem
+normalisierten Delta-Update mit der Schreibstärke `a`. Bei `a = 0`
+bleibt die Matrix unverändert, bei `a = 1` gilt das bisherige Update.
+Token berechnet `a` kausal als Sigmoid aus den aktuellen
+Backbone-Merkmalen. BPTT leitet die Schreibentscheidung aus dem
+späteren Vorhersagefehler ab. Zwei separat optionale Optimierer
+steuern Retention und Gate. Das Inferenzarchiv speichert die
+Gate-Parameter. Jede Sitzung initialisiert ihren eigenen Matrixzustand.
+[Framework-Implementierung](https://github.com/SirGator/NERVA/commit/335fbcd)
+
+Lean beweist die Endpunkte, die Skalierung orthogonaler Abfragen
+und die Schranke für zwei verschiedene Speicherzustände mit
+gemeinsamem Schlüssel, Wert und Gate. Der Faktor für den quadrierten
+Abstand ist höchstens `(1 - a + a*r)^2`. Dabei liegt `a` in `[0, 1]`
+und `r` ist nichtnegativ. Die Schranke verwendet reelle Arithmetik.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/f79a761)
+
+Der Delayed-Recall-Versuch übernimmt die eindeutigen Nutzlasten,
+die Split- und Modellseeds und das Präfixtauschverfahren des
+Retentionsversuchs. Jede Variante trainiert 64 Updates mit
+insgesamt 13.824 Zielübergängen. Retention `0,995`, Readout-Mix
+`0,5` und die unkomprimierten Schlüssel bleiben gleich. Die
+Kontrollen schreiben immer mit Stärke `1` beziehungsweise `0,5`.
+Das gelernte Gate startet bei `0,5` und trainiert mit SGD und
+Lernrate `0,3`. Jede Variante nutzt 64 temporäre FP32-Matrixwerte.
+Das gelernte Gate hat neun zusätzliche trainierbare Koeffizienten.
+
+| Fülltokens | Schreibstärke | Erstes Token korrekt | Korrekte frei erzeugte Tokens | Exakte Viererfolgen |
+| ---: | --- | ---: | ---: | ---: |
+| 64 | 1 | 12/45 | 51/180 | 0/45 |
+| 64 | 0,5 | 12/45 | 58/180 | 0/45 |
+| 64 | Gelernt | 12/45 | 58/180 | 0/45 |
+| 256 | 1 | 12/45 | 51/180 | 0/45 |
+| 256 | 0,5 | 12/45 | 55/180 | 0/45 |
+| 256 | Gelernt | 12/45 | 52/180 | 0/45 |
+
+Das gelernte Gate schreibt die Nutzlast bei 64 Fülltokens mit
+mittlerer Stärke `0,536` und den Füllabschnitt mit `0,375`. Bei
+256 Fülltokens sind es `0,509` und `0,297`. Der Unterschied zeigt,
+dass das Gate die beiden Arten von Eingabe in dieser Aufgabe
+unterscheidet. Die mittlere Tauschdifferenz beim ersten Ziel
+blieb in jedem einzelnen Testarm betragsmäßig unter `1,2 · 10⁻⁷`
+Nats. Vollständiger freier Abruf und ein Vorteil des gelernten
+Gates gegenüber der festen Halbgewichtung blieben aus. Der
+Befund gilt für diesen 32-Neuronen-Backbone mit gemeinsamem
+Schreibschlüssel und Leseschlüssel. Die Laufzeitdaten stammen
+von einem Ryzen 9 7900X mit parallelen Hintergrundläufen.
+[Validierungs- und Testmesswerte](benchmarks/selective-associative-copy.csv)
+
+```sh
+cargo run --offline --locked --release --example memory_copy -- --selective-writes
+```
+
 ## Folgemeilensteine
 
-1. **P1.** Kontrollierter Vergleich trainierbarer Skalen mit einer
-   verzögerten, überschreibbaren assoziativen Variante. Nutzen älterer
-   Information gegen gleich lange vertauschte Präfixe und Kosten pro
-   Zustandseintrag messen.
+1. **P1.** Die verbleibende Abruflücke mit getrennten Schlüssel-
+   und Abfragepfaden oder kontrolliert vollständig unterdrückten
+   Füllwrites prüfen. Ältere Information über Präfixtausch und
+   vollständigen freien Abruf messen.
 2. **P2.** Feste Tiefe als Qualitäts- und Kostenkontrolle. Bedingtes
    Routing und Halten unter harten Budgets anhand tatsächlich
    ausgeführter Operationen prüfen.

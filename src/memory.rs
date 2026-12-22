@@ -4,8 +4,9 @@ use crate::{
     SequenceReport, TokenModel, TokenResult, TokenStep, generation::argmax, model::cross_entropy,
 };
 use nerva::framework::mechanism::{
-    AssociativeInput, AssociativeState, BlockAffine, BlockMean, CompressionError, KeyValueRow,
-    LinearAssociativeMemory, Mechanism, MemoryState, MultiScaleMemory,
+    AssociativeInput, AssociativeState, BlockAffine, BlockMean, CompressionError,
+    GatedAssociativeInput, GatedAssociativeMemory, KeyValueRow, LinearAssociativeMemory, Mechanism,
+    MemoryState, MultiScaleMemory,
 };
 
 pub use nerva::framework::mechanism::AssociativeWriteRule;
@@ -40,6 +41,62 @@ pub struct AssociativeReadout {
     pub mix: f32,
     /// Framework rule that writes the normalized key and original value.
     pub write_rule: AssociativeWriteRule,
+}
+
+/// A trainable sigmoid of the current backbone features. Its parameters
+/// determine the write strength without storing any session history.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
+pub struct AssociativeWriteGate {
+    pub weights: Vec<f32>,
+    pub bias: f32,
+}
+
+impl AssociativeWriteGate {
+    /// Returns the gate output for a feature row in the same order used by a session.
+    pub fn write_strength(&self, features: &[f32]) -> TokenResult<f32> {
+        self.validate(features.len())?;
+        if features.iter().any(|value| !value.is_finite()) {
+            return Err("write gate features must be finite".into());
+        }
+        Ok(self.strength(features))
+    }
+
+    pub(crate) fn validate(&self, width: usize) -> TokenResult<()> {
+        if self.weights.len() != width
+            || !self.bias.is_finite()
+            || self.weights.iter().any(|value| !value.is_finite())
+        {
+            return Err(
+                "write gate requires one finite coefficient per feature and a finite bias".into(),
+            );
+        }
+        Ok(())
+    }
+
+    pub(crate) fn strength(&self, features: &[f32]) -> f32 {
+        let score = f64::from(self.bias)
+            + self
+                .weights
+                .iter()
+                .zip(features)
+                .map(|(&weight, &feature)| f64::from(weight) * f64::from(feature))
+                .sum::<f64>();
+        if score >= 0.0 {
+            (1.0 / (1.0 + (-score).exp())) as f32
+        } else {
+            let exponent = score.exp();
+            (exponent / (1.0 + exponent)) as f32
+        }
+    }
+}
+
+/// Causal associative readout with selective writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GatedAssociativeReadout {
+    pub options: AssociativeReadout,
+    pub key_projection: AssociativeKeyProjection,
+    pub gate: AssociativeWriteGate,
 }
 
 /// Projection applied to associative keys and queries before normalization.
@@ -110,12 +167,18 @@ pub(crate) fn mix_features(features: &mut [f32], bank: &MemoryState, mix: f32, s
 }
 
 pub(crate) struct ProjectedAssociation {
-    pub(crate) input: AssociativeInput,
+    pub(crate) input: GatedAssociativeInput,
     pub(crate) norm: f64,
 }
 
 impl std::borrow::Borrow<AssociativeInput> for ProjectedAssociation {
     fn borrow(&self) -> &AssociativeInput {
+        &self.input.association
+    }
+}
+
+impl std::borrow::Borrow<GatedAssociativeInput> for ProjectedAssociation {
+    fn borrow(&self) -> &GatedAssociativeInput {
         &self.input
     }
 }
@@ -155,12 +218,15 @@ pub(crate) fn associative_input(
             .collect()
     };
     Ok(ProjectedAssociation {
-        input: AssociativeInput {
-            query: key.clone(),
-            write: Some(KeyValueRow {
-                key,
-                value: features.to_vec(),
-            }),
+        input: GatedAssociativeInput {
+            association: AssociativeInput {
+                query: key.clone(),
+                write: Some(KeyValueRow {
+                    key,
+                    value: features.to_vec(),
+                }),
+            },
+            strength: None,
         },
         norm,
     })
@@ -176,9 +242,10 @@ pub(crate) fn mix_associative_features(features: &mut [f32], context: &[f32], mi
 enum MemoryContext {
     MultiScale(MultiScaleMemory, MemoryState),
     Associative {
-        memory: LinearAssociativeMemory,
+        memory: GatedAssociativeMemory,
         state: AssociativeState,
         key_projection: AssociativeKeyProjection,
+        gate: Option<AssociativeWriteGate>,
     },
 }
 
@@ -227,8 +294,27 @@ impl TokenModel {
         options: AssociativeReadout,
         key_projection: impl Into<AssociativeKeyProjection>,
     ) -> TokenResult<TokenMemorySession<'_>> {
-        let key_projection = key_projection.into();
-        let memory = options.build_with_projection(self.config().readout_width, key_projection)?;
+        self.start_associative_memory(options, key_projection.into(), None)
+    }
+
+    /// Starts a fresh session with fixed write-gate parameters.
+    pub fn gated_associative_memory_session(
+        &mut self,
+        readout: GatedAssociativeReadout,
+    ) -> TokenResult<TokenMemorySession<'_>> {
+        readout.gate.validate(self.config().readout_width)?;
+        self.start_associative_memory(readout.options, readout.key_projection, Some(readout.gate))
+    }
+
+    fn start_associative_memory(
+        &mut self,
+        options: AssociativeReadout,
+        key_projection: AssociativeKeyProjection,
+        gate: Option<AssociativeWriteGate>,
+    ) -> TokenResult<TokenMemorySession<'_>> {
+        let memory = GatedAssociativeMemory(
+            options.build_with_projection(self.config().readout_width, key_projection)?,
+        );
         let context = if options.mix == 0.0 {
             None
         } else {
@@ -237,6 +323,7 @@ impl TokenModel {
                 memory,
                 state,
                 key_projection,
+                gate,
             })
         };
         self.reset_state()?;
@@ -294,6 +381,18 @@ impl TokenModel {
             .score_suffix(tokens, first_supervised_prediction)
     }
 
+    /// Scores a suffix with fresh state and a fixed gated readout.
+    pub fn evaluate_gated_associative_memory_suffix(
+        &mut self,
+        tokens: &[usize],
+        readout: GatedAssociativeReadout,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<(SequenceReport, usize)> {
+        self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
+        self.gated_associative_memory_session(readout)?
+            .score_suffix(tokens, first_supervised_prediction)
+    }
+
     pub(crate) fn validate_prediction_suffix(
         &self,
         tokens: &[usize],
@@ -345,8 +444,10 @@ impl TokenMemorySession<'_> {
                 memory,
                 state,
                 key_projection,
+                gate,
             }) => {
-                let projection = associative_input(&step.features, *key_projection)?;
+                let mut projection = associative_input(&step.features, *key_projection)?;
+                projection.input.strength = gate.as_ref().map(|gate| gate.strength(&step.features));
                 let (context, next) = memory.transition(&projection.input, state)?;
                 mix_associative_features(&mut step.features, &context, self.mix);
                 step.logits = self.model.project_readout_features(&step.features)?;

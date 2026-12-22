@@ -134,6 +134,16 @@ fn train(
                     first,
                 )?;
             }
+            DeclarativeReadout::GatedAssociative(readout) => {
+                model.train_batch_with_gated_associative_memory_on_suffix(
+                    sequences,
+                    readout,
+                    Some(retention),
+                    Some(retention),
+                    tape_budget,
+                    first,
+                )?;
+            }
             DeclarativeReadout::Associative {
                 options,
                 key_projection,

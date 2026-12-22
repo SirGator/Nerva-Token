@@ -1,50 +1,72 @@
 //! Delayed autoregressive recall with a controlled change to slow time constants.
 
-use super::{COPY_WIDTH, TRAIN_ROWS, VALIDATION_ROWS, VOCABULARY, parameter_count, shuffled_copy_sequences};
+use super::{
+    COPY_WIDTH, TRAIN_ROWS, VALIDATION_ROWS, VOCABULARY, parameter_count, shuffled_copy_sequences,
+};
 use nerva::core::continuous::SlowState;
-use nerva_token::{ModelSize, SlowRetentionGroup, TokenModel, TokenResult, greedy};
+use nerva_token::{DeclarativeReadout, ModelSize, SlowRetentionGroup, TokenModel, TokenResult};
 use std::time::Instant;
 
 const SEEDS: [u64; 3] = [7, 29, 71];
 const DELAYS: [usize; 4] = [0, 16, 64, 256];
 const UPDATES: usize = 20;
-const INITIAL: SlowState = SlowState { retention: 0.995, input_gain: 0.1, coupling: 0.4 };
+const INITIAL: SlowState = SlowState {
+    retention: 0.995,
+    input_gain: 0.1,
+    coupling: 0.4,
+};
 
 #[derive(Default)]
-struct Score {
-    exact: usize,
-    first_correct: usize,
-    generated_correct: usize,
-    teacher_forced_correct: usize,
-    swapped_exact: usize,
-    first_loss: f64,
-    swap_margin: f64,
+pub(super) struct Score {
+    pub(super) exact: usize,
+    pub(super) first_correct: usize,
+    pub(super) generated_correct: usize,
+    pub(super) teacher_forced_correct: usize,
+    pub(super) swapped_exact: usize,
+    pub(super) first_loss: f64,
+    pub(super) swap_margin: f64,
 }
 
-fn score(model: &mut TokenModel, data: &[Vec<usize>], prompt_len: usize) -> TokenResult<Score> {
+pub(super) fn score(
+    model: &mut TokenModel,
+    data: &[Vec<usize>],
+    prompt_len: usize,
+    readout: &DeclarativeReadout,
+) -> TokenResult<Score> {
     let mut result = Score::default();
     for (index, sequence) in data.iter().enumerate() {
         let target = &sequence[prompt_len..];
-        let donor = data.iter().cycle().skip(index + 1).take(data.len() - 1)
+        let donor = data
+            .iter()
+            .cycle()
+            .skip(index + 1)
+            .take(data.len() - 1)
             .find(|other| other[prompt_len] != target[0])
             .ok_or("each split needs a donor with a different first target")?;
         let mut swapped = sequence[..=prompt_len].to_vec();
         swapped[..COPY_WIDTH].copy_from_slice(&donor[..COPY_WIDTH]);
-        let output = greedy(model, &sequence[..prompt_len], COPY_WIDTH)?;
-        let counterfactual = greedy(model, &swapped[..prompt_len], COPY_WIDTH)?;
+        let output =
+            model.greedy_declarative(&sequence[..prompt_len], COPY_WIDTH, readout.clone())?;
+        let counterfactual =
+            model.greedy_declarative(&swapped[..prompt_len], COPY_WIDTH, readout.clone())?;
         result.exact += usize::from(output[prompt_len..] == *target);
         result.first_correct += usize::from(output[prompt_len] == target[0]);
-        result.generated_correct += output[prompt_len..].iter().zip(target)
+        result.generated_correct += output[prompt_len..]
+            .iter()
+            .zip(target)
             .filter(|(predicted, expected)| predicted == expected)
             .count();
         result.swapped_exact += usize::from(counterfactual[prompt_len..] == donor[prompt_len..]);
         let (_, conditioned_correct) =
-            model.evaluate_declarative_suffix(sequence, prompt_len - 1, None)?;
+            model.evaluate_declarative_suffix(sequence, prompt_len - 1, readout.clone())?;
         result.teacher_forced_correct += conditioned_correct;
-        let (original, correct) =
-            model.evaluate_declarative_suffix(&sequence[..=prompt_len], prompt_len - 1, None)?;
+        let (original, correct) = model.evaluate_declarative_suffix(
+            &sequence[..=prompt_len],
+            prompt_len - 1,
+            readout.clone(),
+        )?;
         let (replaced, replaced_correct) =
-            model.evaluate_declarative_suffix(&swapped, prompt_len - 1, None)?;
+            model.evaluate_declarative_suffix(&swapped, prompt_len - 1, readout.clone())?;
         if original.tokens != 1 || replaced.tokens != 1 {
             return Err("a prefix contrast must score exactly one prediction".into());
         }
@@ -60,15 +82,21 @@ fn score(model: &mut TokenModel, data: &[Vec<usize>], prompt_len: usize) -> Toke
 }
 
 pub(super) fn run() -> TokenResult<()> {
-    println!("delay,seed,groups,updates,coefficients,state_floats,train_targets,train_seconds,split,examples,exact,first_correct,generated_correct,teacher_forced_correct,swapped_exact,first_loss,swap_margin,min_retention,max_retention");
+    println!(
+        "delay,seed,groups,updates,coefficients,state_floats,train_targets,train_seconds,split,examples,exact,first_correct,generated_correct,teacher_forced_correct,swapped_exact,first_loss,swap_margin,min_retention,max_retention"
+    );
     for delay in DELAYS {
         let data = shuffled_copy_sequences(delay);
         let (train, unseen) = data.split_at(TRAIN_ROWS);
         let (validation, test) = unseen.split_at(VALIDATION_ROWS);
         let prompt_len = COPY_WIDTH + delay + 1;
         let size = ModelSize {
-            neurons: 32, layers: 4, degree: 4, steps: 2,
-            context_length: data[0].len() as u64, vocabulary_size: VOCABULARY as u64,
+            neurons: 32,
+            layers: 4,
+            degree: 4,
+            steps: 2,
+            context_length: data[0].len() as u64,
+            vocabulary_size: VOCABULARY as u64,
         };
         for seed in SEEDS {
             let mut baseline = TokenModel::from_size_with_seed(size, seed)?.into_model();
@@ -77,28 +105,35 @@ pub(super) fn run() -> TokenResult<()> {
             for count in [1, 4] {
                 let mut model = TokenModel::from_checkpoint(&start)?;
                 let groups = SlowRetentionGroup::interleaved(
-                    model.execution().neuron_ids(), &vec![0.0; count],
+                    model.execution().neuron_ids(),
+                    &vec![0.0; count],
                 )?;
                 model.use_slow_retention_groups(groups)?;
                 let began = Instant::now();
                 let mut train_targets = 0;
                 for _ in 0..UPDATES {
-                    train_targets += model.train_batch_supervised_suffix(train, prompt_len - 1)?.tokens;
+                    train_targets += model
+                        .train_batch_supervised_suffix(train, prompt_len - 1)?
+                        .tokens;
                 }
                 let train_seconds = began.elapsed().as_secs_f64();
                 if train_targets != UPDATES * TRAIN_ROWS * COPY_WIDTH {
                     return Err("a recall arm trained on an unexpected number of targets".into());
                 }
-                let retentions = model.slow_retention_groups().iter()
+                let retentions = model
+                    .slow_retention_groups()
+                    .iter()
                     .map(|group| INITIAL.retention + group.offset);
                 let min = retentions.clone().fold(f32::INFINITY, f32::min);
                 let max = retentions.fold(f32::NEG_INFINITY, f32::max);
                 let coefficients = parameter_count(&model, count + 2);
                 let state_floats = 2 * model.execution().neuron_ids().len();
                 for (split, cases) in [("validation", validation), ("test", test)] {
-                    let result = score(&mut model, cases, prompt_len)?;
+                    let result =
+                        score(&mut model, cases, prompt_len, &DeclarativeReadout::Backbone)?;
                     let cases = cases.len();
-                    let (exact, first, swapped) = (result.exact, result.first_correct, result.swapped_exact);
+                    let (exact, first, swapped) =
+                        (result.exact, result.first_correct, result.swapped_exact);
                     let generated = result.generated_correct;
                     let teacher_forced = result.teacher_forced_correct;
                     let loss = result.first_loss / cases as f64;

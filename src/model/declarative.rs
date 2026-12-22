@@ -1,15 +1,16 @@
 mod attention;
 mod gate_training;
 mod packed;
-pub use packed::PackedGenerationProfile;
 pub use gate_training::RmsGateTraining;
+pub use packed::PackedGenerationProfile;
 
 pub use nerva::framework::mechanism::WindowAttentionSelection;
 
 use super::{SequenceModel, TokenModel};
 use crate::{
-    AssociativeKeyProjection, AssociativeReadout, AttentionReadout, MultiScaleReadout,
-    SamplingOptions, SequenceReport, SplitMix64, TokenResult,
+    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteGate, AttentionReadout,
+    GatedAssociativeReadout, MultiScaleReadout, SamplingOptions, SequenceReport, SplitMix64,
+    TokenResult,
     generation::{argmax, extend_greedy, greedy_from_logits, nucleus_draw},
     memory::{
         ProjectedAssociation, associative_input, mix_associative_features, mix_features,
@@ -19,8 +20,9 @@ use crate::{
 use nerva::{
     core::NeuronId,
     framework::mechanism::{
-        ContinuousGraph, Effects, ExecutionMode, GateBranches, MapMechanismError, Mechanism,
-        MemoryState, PlanBudget, PlanRunStats, PlanSpec, PortRegistry, RmsGate, TypedPlan,
+        ContinuousGraph, Effects, ExecutionMode, GateBranches, GatedAssociativeMemory,
+        MapMechanismError, Mechanism, MemoryState, PlanBudget, PlanRunStats, PlanSpec,
+        PortRegistry, RmsGate, TypedPlan,
     },
 };
 use std::{collections::VecDeque, error::Error, rc::Rc};
@@ -61,6 +63,7 @@ pub enum DeclarativeReadout {
         options: AssociativeReadout,
         key_projection: AssociativeKeyProjection,
     },
+    GatedAssociative(GatedAssociativeReadout),
     Attention {
         options: AttentionReadout,
         selection: WindowAttentionSelection,
@@ -96,7 +99,10 @@ impl From<Option<MultiScaleReadout>> for DeclarativeReadout {
     }
 }
 
-struct AssociativeProjection(AssociativeKeyProjection);
+struct AssociativeProjection {
+    key_projection: AssociativeKeyProjection,
+    gate: Option<AssociativeWriteGate>,
+}
 
 impl Mechanism for AssociativeProjection {
     type Input = [f32];
@@ -113,7 +119,9 @@ impl Mechanism for AssociativeProjection {
     }
 
     fn transition(&self, features: &[f32], _: &()) -> TokenResult<(ProjectedAssociation, ())> {
-        Ok((associative_input(features, self.0)?, ()))
+        let mut projection = associative_input(features, self.key_projection)?;
+        projection.input.strength = self.gate.as_ref().map(|gate| gate.strength(features));
+        Ok((projection, ()))
     }
 }
 
@@ -198,7 +206,8 @@ impl TokenModel {
                         for token in tokens {
                             remember(&mut recent, token);
                             features = Some(
-                                session.run(model.token_input(token)?)
+                                session
+                                    .run(model.token_input(token)?)
                                     .map_err(|error| error.to_string())?,
                             );
                         }
@@ -209,14 +218,18 @@ impl TokenModel {
                         for _ in 0..count {
                             let logits = model.readout_logits(&current)?;
                             let next = match &mut sampler {
-                                Some((options, rng)) => {
-                                    nucleus_draw(&logits, recent.make_contiguous(), *options, rng.next_f32())
-                                }
+                                Some((options, rng)) => nucleus_draw(
+                                    &logits,
+                                    recent.make_contiguous(),
+                                    *options,
+                                    rng.next_f32(),
+                                ),
                                 None => argmax(&logits),
                             };
                             continuation.push(next);
                             remember(&mut recent, next);
-                            current = session.run(model.token_input(next)?)
+                            current = session
+                                .run(model.token_input(next)?)
                                 .map_err(|error| error.to_string())?;
                         }
                         features = Some(current);
@@ -249,7 +262,9 @@ impl TokenModel {
 
         self.with_declarative_plan(readout.into(), |model, plan| {
             with_features(model, plan, None, |forward| {
-                greedy_from_logits(prompt, count, |token| model.readout_logits(&forward(token)?))
+                greedy_from_logits(prompt, count, |token| {
+                    model.readout_logits(&forward(token)?)
+                })
             })
         })
     }
@@ -301,7 +316,9 @@ impl TokenModel {
                         if !allowed {
                             *logit = f32::NEG_INFINITY;
                         } else if !logit.is_finite() {
-                            return Err("nonfinite score for the constrained prompt boundary".into());
+                            return Err(
+                                "nonfinite score for the constrained prompt boundary".into()
+                            );
                         }
                     }
                     if !mask.contains(&true) {
@@ -347,7 +364,9 @@ impl TokenModel {
             let mut features = None;
             for &token in prefix {
                 features = Some(
-                    shared.run(model.token_input(token)?).map_err(|error| error.to_string())?,
+                    shared
+                        .run(model.token_input(token)?)
+                        .map_err(|error| error.to_string())?,
                 );
             }
             let prefix_logits = model.readout_logits(&features.ok_or("empty prefix")?)?;
@@ -720,18 +739,31 @@ fn append_context<'a>(
                 },
             )
         }
-        DeclarativeReadout::Associative {
-            options,
-            key_projection,
-        } => {
-            let memory = options.build_with_projection(width, key_projection)?;
+        associative @ (DeclarativeReadout::Associative { .. }
+        | DeclarativeReadout::GatedAssociative(_)) => {
+            let (options, key_projection, gate) = match associative {
+                DeclarativeReadout::Associative {
+                    options,
+                    key_projection,
+                } => (options, key_projection, None),
+                DeclarativeReadout::GatedAssociative(readout) => {
+                    readout.gate.validate(width)?;
+                    (readout.options, readout.key_projection, Some(readout.gate))
+                }
+                _ => unreachable!("only associative readouts reach this arm"),
+            };
+            let memory =
+                GatedAssociativeMemory(options.build_with_projection(width, key_projection)?);
             if options.mix == 0.0 {
                 return Ok(None);
             }
             let projection_name = format!("context/{stage}/projection");
             registry.register_borrowed::<Vec<f32>, _>(
                 projection_name.clone(),
-                AssociativeProjection(key_projection),
+                AssociativeProjection {
+                    key_projection,
+                    gate,
+                },
             )?;
             registry.register_borrowed::<ProjectedAssociation, _>(
                 memory_name.clone(),
