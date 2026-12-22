@@ -1,4 +1,4 @@
-"""Compare early and delayed relay growth with a matched final graph size."""
+"""Compare early and delayed structural changes with a matched final graph size."""
 
 import argparse
 import csv
@@ -12,20 +12,28 @@ from routing_budget_audit import score
 from routing_budget_fit import TARGETS_PER_UPDATE
 
 
-def run(binary, corpus, output, label, checkpoint, at, updates):
-    stem = output / f"{label}-growth{at}"
+def run(binary, corpus, output, label, checkpoint, at, updates, prune):
+    if prune is None:
+        arm = "growth"
+        flag = f"--grow-at={at}"
+        event = f"growth_update={at} added_neurons=1 added_synapses=2"
+    else:
+        arm = "prune"
+        flag = f"--prune-at={at}:{prune}"
+        event = f"prune_update={at} removed_synapses={prune}"
+    stem = output / f"{label}-{arm}{at}"
     model = stem.with_suffix(".nt")
     command = [binary, "--fit-halting-depth", checkpoint, model, str(updates), "full",
-               f"--grow-at={at}", *(corpus / book for book in TRAIN)]
+               flag, *(corpus / book for book in TRAIN)]
     stem.with_suffix(".command.txt").write_text("\n".join(map(str, command)) + "\n")
     log = stem.with_suffix(".log")
     with log.open("w") as stream:
         subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=True)
     records = log.read_text().splitlines()
     targets = updates * TARGETS_PER_UPDATE
-    if (f"growth_update={at} added_neurons=1 added_synapses=2" not in records
+    if (event not in records
             or f"updates={updates} targets={targets} minimum_depth_targets=0 max_steps=2" not in records):
-        raise ValueError(f"{label}: unexpected growth or training budget")
+        raise ValueError(f"{label}: unexpected structural change or training budget")
     return score(binary, model, corpus, ("archive",), (VALIDATION, *TEST), stem.with_suffix(".tsv"))
 
 
@@ -36,7 +44,10 @@ def main():
     parser.add_argument("models", nargs="+", metavar="LABEL=CHECKPOINT")
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("--delayed", type=int, default=16)
+    parser.add_argument("--prune", type=int, help="remove this many synapses instead of adding a relay")
     args = parser.parse_args()
+    if args.prune is not None and args.prune <= 0:
+        parser.error("--prune must be positive")
     models = {}
     for value in args.models:
         label, separator, path = value.partition("=")
@@ -44,15 +55,16 @@ def main():
             parser.error(f"invalid model identity {value!r}")
         models[label] = Path(path)
     if not 1 < args.delayed < args.updates:
-        parser.error("delayed growth must occur after update 1 and before the final update")
+        parser.error("the delayed structural change must occur after update 1 and before the final update")
     args.output.mkdir()
     with ThreadPoolExecutor(max_workers=2) as pool, (args.output / "summary.tsv").open("w") as stream:
-        fields = ("model", "growth_update", "updates", "train_targets", "split", "document",
+        update_field = "growth_update" if args.prune is None else "prune_update"
+        fields = ("model", update_field, "updates", "train_targets", "split", "document",
                   "targets", "steps", "aggregated_edges", "loss", "seconds")
         writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         jobs = {(label, at): pool.submit(run, args.binary.resolve(), args.corpus, args.output, label,
-                                       models[label], at, args.updates)
+                                       models[label], at, args.updates, args.prune)
                 for label, at in product(models, (1, args.delayed))}
         reference = {}
         for (label, at), job in jobs.items():
@@ -60,9 +72,9 @@ def main():
                 key = label, row["document"]
                 work = tuple(row[field] for field in ("targets", "steps", "aggregated_edges"))
                 if reference.setdefault(key, work) != work:
-                    raise ValueError(f"{label}: growth schedules produced different inference work")
+                    raise ValueError(f"{label}: structural schedules produced different inference work")
                 row.pop("budget")
-                writer.writerow(row | {"model": label, "growth_update": at, "updates": args.updates,
+                writer.writerow(row | {"model": label, update_field: at, "updates": args.updates,
                                        "train_targets": args.updates * TARGETS_PER_UPDATE,
                                        "split": "validation" if row["document"] == VALIDATION else "test"})
             stream.flush()

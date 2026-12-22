@@ -897,3 +897,21 @@ Die unvergrößerte Kontrolle stammt aus dem früheren 32-Update-Lauf
 mit denselben Checkpoints und Trainingsfenstern. Sie hat zwei
 Synapsen weniger als die Relaisarme.
 [Messwerte](medium-relay-growth.tsv)
+
+### Zeitpunkt der gradientengesteuerten Konsolidierung
+
+Derselbe Runner kann Synapsen einmalig nach Update 1 oder 16
+entfernen und die verbleibende Topologie bis Update 32
+weitertrainieren. Die Framework-Regel priorisiert Synapsen
+mit kleinem Betrag von Gewicht mal Gewichtsgradient. Der Lauf
+fordert die exakte Anzahl entfernter Synapsen und dieselbe
+Neuronenzahl in beiden Armen. Bei der Auswertung müssen
+Schritte und aggregierte Kantenbeiträge übereinstimmen.
+Vor dem Pruning unterscheiden sich die Trainingskosten je
+nach Anzahl der Updates auf dem ursprünglichen Graphen.
+
+```sh
+python3 docs/benchmarks/tools/relay_growth_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" --prune 5784 \
+  "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
+```
