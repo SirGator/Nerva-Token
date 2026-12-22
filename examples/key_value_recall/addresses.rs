@@ -5,6 +5,10 @@ use std::time::Instant;
 
 const TRAIN_DELAYS: [usize; 2] = [0, 16];
 const TEST_DELAY: usize = 64;
+const VALUE_TOKEN_SPLITS: [&str; 3] =
+    ["test-value-token", "test-reversed-value-token", "test-held-out-value-token"];
+const ADDRESS_TOKEN_SPLITS: [&str; 3] =
+    ["test-address-token", "test-reversed-address-token", "test-held-out-address-token"];
 
 fn delayed_rows(rows: &[Vec<usize>], delay: usize) -> Vec<Vec<usize>> {
     rows.iter()
@@ -157,15 +161,17 @@ fn value_keys(
     model: &mut TokenModel,
     projection: &LinearAssociationProjection,
     order: &[usize],
+    previous: bool,
 ) -> TokenResult<(Payload, ValueKeys)> {
     model.reset_state()?;
     let mut payload = [0; COPY_WIDTH];
     let mut keys = std::array::from_fn(|_| Vec::new());
     for &[key, value] in order[..2 * COPY_WIDTH].as_chunks::<2>().0 {
-        model.forward(key)?;
-        let features = model.forward(value)?.features;
+        let address_features = model.forward(key)?.features;
+        let value_features = model.forward(value)?.features;
+        let source = if previous { &address_features } else { &value_features };
         payload[key - VALUES] = value;
-        keys[key - VALUES] = projection.forward(&features)?;
+        keys[key - VALUES] = projection.forward(source)?;
     }
     Ok((payload, keys))
 }
@@ -187,9 +193,10 @@ fn address_geometry(
     projection: &LinearAssociationProjection,
     forward: &[Vec<usize>],
     orders: &[Vec<usize>],
+    previous: bool,
 ) -> TokenResult<String> {
     let reference = forward.iter().step_by(COPY_WIDTH * COPY_WIDTH)
-        .map(|row| value_keys(model, projection, row))
+        .map(|row| value_keys(model, projection, row, previous))
         .collect::<TokenResult<std::collections::BTreeMap<_, _>>>()?;
     let mut overlap = 0.0;
     let mut overlap_pairs = 0;
@@ -197,7 +204,7 @@ fn address_geometry(
     let mut drift_pairs = 0;
     let mut zero_keys = 0;
     for row in orders.iter().step_by(COPY_WIDTH) {
-        let (payload, keys) = value_keys(model, projection, row)?;
+        let (payload, keys) = value_keys(model, projection, row, previous)?;
         let original = &reference[&payload];
         for (index, key) in keys.iter().enumerate() {
             zero_keys += usize::from(key.iter().all(|&value| value == 0.0));
@@ -341,9 +348,16 @@ pub(super) fn run(
                 let AssociativeAddresses::Linear { key, .. } = &memory.addresses else {
                     unreachable!("recall benchmark uses linear addresses");
                 };
-                for (name, orders) in [("test", test), ("test-reversed", reverse),
-                                       ("test-held-out-orders", held_out)] {
-                    geometry.insert(name, address_geometry(&mut model, key, test, orders)?);
+                let groups = [("test", test), ("test-reversed", reverse),
+                              ("test-held-out-orders", held_out)];
+                for (index, (name, orders)) in groups.into_iter().enumerate() {
+                    let baseline = address_geometry(&mut model, key, test, orders, false)?;
+                    if previous_write_features {
+                        geometry.insert(VALUE_TOKEN_SPLITS[index], baseline.clone());
+                        geometry.insert(ADDRESS_TOKEN_SPLITS[index],
+                                        address_geometry(&mut model, key, test, orders, true)?);
+                    }
+                    geometry.insert(name, baseline);
                 }
             }
             let print = |split: &str, delay, metrics: Metrics| {
@@ -369,10 +383,8 @@ pub(super) fn run(
             if previous_write_features {
                 let sources = splits.iter().filter(|split| split.3 == TEST_DELAY);
                 for (path, names) in [
-                    (ScoringPath::CurrentToken, ["test-value-token", "test-reversed-value-token",
-                                                 "test-held-out-value-token"]),
-                    (ScoringPath::PreviousToken, ["test-address-token", "test-reversed-address-token",
-                                                  "test-held-out-address-token"]),
+                    (ScoringPath::CurrentToken, VALUE_TOKEN_SPLITS),
+                    (ScoringPath::PreviousToken, ADDRESS_TOKEN_SPLITS),
                 ] {
                     let matched = sources.clone().zip(names)
                         .map(|(&(_, original, rows, delay), name)| (name, original, rows, delay))

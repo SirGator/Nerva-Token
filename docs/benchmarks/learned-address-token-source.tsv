@@ -1,0 +1,10 @@
+arm	split	delay	seeds	targets	value_token_correct	address_token_correct	value_token_query_pair_correct	address_token_query_pair_correct	value_token_write_pair_correct	address_token_write_pair_correct	value_token_nll	address_token_nll	nll_change
+identity	test	64	3	720	264	264	76	76	0	0	1.114403355	1.114403356	+0.000000001
+identity	test-held-out-orders	64	3	2880	1056	1056	304	304	0	0	1.114403355	1.114403357	+0.000000002
+identity	test-reversed	64	3	720	264	264	76	76	0	0	1.114403359	1.114403356	-0.000000002
+separate	test	64	3	720	580	217	443	67	132	0	0.493497692	3.212112006	+2.718614314
+separate	test-held-out-orders	64	3	2880	1438	864	466	281	184	6	1.563661269	3.087524201	+1.523862932
+separate	test-reversed	64	3	720	311	222	118	73	8	0	1.864764632	3.011587166	+1.146822534
+shared	test	64	3	720	264	264	76	76	0	0	1.114403319	1.114403320	+0.000000001
+shared	test-held-out-orders	64	3	2880	1056	1056	304	304	0	0	1.114403320	1.114403320	+0.000000000
+shared	test-reversed	64	3	720	264	264	76	76	0	0	1.114403320	1.114403319	-0.000000001

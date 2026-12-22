@@ -1179,3 +1179,21 @@ Eingabe nicht neu trainiert.
 cargo build --offline --locked --release --example key_value_recall
 target/release/examples/key_value_recall --learned-addresses-normalized --previous-write-features > address-token-source.csv
 ```
+
+Bei getrennt gelernten Projektionen fiel die Zahl korrekter
+Abfragen auf ungesehenen Reihenfolgen im Eingriff von 1.438
+auf 864 von 2.880. Der Verlust stieg von 1,564 auf 3,088 Nats
+und die korrekten Schreibpaare fielen von 184 auf 6. Auch
+in der ursprünglichen und umgekehrten Reihenfolge gingen
+die Einzelabrufe zurück. Alle 27 skalaren Kontrollbedingungen
+reproduzierten die Abrufmetriken des gepackten Pfads.
+Der negative Befund betrifft den Austausch zur Inferenzzeit
+bei unveränderter trainierter Projektion. Ein Training
+mit Adresstoken als Schlüsselquelle ist eine eigene Hypothese.
+Die wiederholte Auswertung misst zusätzlich die Schlüsselgeometrie
+in beiden Armen.
+[Gepaarte Auswertung](benchmarks/learned-address-token-source.tsv)
+
+```sh
+python3 docs/benchmarks/tools/address_token_source_report.py address-token-source.csv
+```
