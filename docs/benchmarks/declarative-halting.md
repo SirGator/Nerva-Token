@@ -1373,3 +1373,25 @@ beiden Büchern günstiger als die vertauschte. Die
 Margen ändern sich zwischen 256 und 1.024 Tokens um
 weniger als 0,000001 Nats pro Token.
 [Messwerte](large-associative-history-seed37.tsv)
+
+### Matrixkopie beim assoziativen Schreiben
+
+Das Framework teilt die fertig berechnete Matrix über
+ihren ursprünglichen Vektor. Beim Übergang entfällt
+dadurch eine Kopie der Matrix. Auf dem Large-Archiv
+für Seed 17 mit Blockgröße 16 lieferten beide Builds
+in fünf abwechselnden Runden exakt dieselbe Ausgabe
+für die 12 Fenster aus PG55 mit 64 Kontexttokens.
+Das mediane Verhältnis der Prozesslaufzeiten nach
+und vor der Änderung betrug 0,998, bei einer Spannweite
+von 0,994 bis 1,025. Damit ist in diesem Versuch keine
+belastbare Beschleunigung messbar. Die Zeiten schließen
+Archivladen und Prozessstart ein. Andere Trainings- und
+Auswertungsprozesse liefen parallel.
+[Zeitmessungen](large-associative-state-copy-timing.tsv) ·
+[Framework-Änderung](https://github.com/SirGator/NERVA/commit/854365b)
+
+```sh
+"$TRAIN_TEXT" --score-window-boundaries "$MEMORY_17" --archived-readout \
+  256 16 --histories=64 --per-boundary "$CORPUS/pg55.txt"
+```
