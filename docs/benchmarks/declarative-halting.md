@@ -1100,3 +1100,25 @@ python3 docs/benchmarks/tools/relay_growth_fit.py \
   --prune 115800 --control include \
   "seed17=$LARGE_CHECKPOINT_17" "seed37=$LARGE_CHECKPOINT_37"
 ```
+
+| Seed | Test Vollgraph | Pruning nach Update 1 | Pruning nach Update 16 |
+| ---: | ---: | ---: | ---: |
+| 17 | 5,822046 | 5,835439 | 5,834787 |
+| 37 | 5,830780 | 5,830758 | 5,831520 |
+
+Der automatische Vergleich bestätigt gleiche 3.072
+Trainingszieltokens, Testdokumente, Auswertungsziele und
+interne Schritte. Beide Pruning-Zeitpläne halbieren die
+aggregierten Kantenbeiträge pro Testbuch von 118.579.200
+auf 59.289.600. Der deutlichere Verlustanstieg bei Seed
+17 zeigt, dass die geringe Qualitätseinbuße aus der
+Medium-Probe nicht für jeden Large-Startstand gilt.
+Die einzelne gemessene CPU-Update-Schleife war je nach
+Arm rund 10–17 % kürzer. Die Läufe überlappten zeitlich.
+Wiederholte, isolierte Zeitmessungen stehen aus.
+[Messwerte](large-gradient-pruning-50pct.tsv)
+
+```sh
+python3 docs/benchmarks/tools/structure_fit_report.py \
+  "$CONTROL_OUTPUT/summary.tsv" "$PRUNING_OUTPUT/summary.tsv"
+```
