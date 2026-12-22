@@ -3759,3 +3759,25 @@ in diesem Profil unter der Upload-Schwelle und
 blieben bei etwa 117 Tokens/s. Die Messung
 verwendete kurze Profilfenster. Sie ist kein
 Durchsatzwert für Kontext 256.
+
+### Large-Auswertungsprofil bei Kontext 256
+
+Am gleichen Large-FP32-Checkpoint wurden vier
+Fenster mit je 256 Übergängen auf vier Spuren
+ausgewertet. Die A/B-Messung umfasst je drei
+Wiederholungen nach einem Warmlauf.
+
+| Build | CPU Tokens/s | CUDA Tokens/s | Maximaler CUDA-Verlustabstand zur CPU |
+| --- | ---: | ---: | ---: |
+| Vor der gebündelten CUDA-Projektion | 115,23 | 116,58 | 0,000000954 |
+| Mit gebündelter CUDA-Projektion | 117,38 | 378,99 | 0,000000954 |
+
+Die Trefferzahlen stimmen mit der seriellen CPU
+überein. Das Profil misst die Testauswertung des
+Backbones einschließlich Vokabularprojektion und
+Verlustberechnung, ohne Training oder Decoding.
+
+```sh
+train_text --profile-cuda "$MODEL" "$TEST" \
+  --context=256 --windows=4 --lanes=4 --trials=3
+```

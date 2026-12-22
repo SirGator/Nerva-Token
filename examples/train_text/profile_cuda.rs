@@ -1,4 +1,4 @@
-use super::{full_evaluation_windows, normalize};
+use super::{CONTEXT, normalize, windows_with_context};
 use nerva_token::{
     TokenModel, TokenResult, load_exported_model, load_exported_model_with_expanded_synapses,
     load_training_file,
@@ -9,20 +9,35 @@ const WINDOW_COUNT: usize = 64;
 const TRIALS: usize = 5;
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
-    let [path, document] = args else {
-        return Err("usage: train_text --profile-cuda MODEL TEST".into());
+    let [path, document, flags @ ..] = args else {
+        return Err("usage: train_text --profile-cuda MODEL TEST [--context=N] [--windows=N] [--lanes=N] [--trials=N]".into());
     };
+    let mut context = NonZeroUsize::new(CONTEXT).unwrap();
+    let mut count = WINDOW_COUNT;
+    let mut lanes = None;
+    let mut trials = TRIALS;
+    for flag in flags {
+        let (option, value) = flag.split_once('=').ok_or("expected --option=N")?;
+        let value = value.parse::<NonZeroUsize>()?;
+        match option {
+            "--context" => context = value,
+            "--windows" => count = value.get(),
+            "--lanes" => lanes = Some(value.get()),
+            "--trials" => trials = value.get(),
+            _ => return Err(format!("unknown profile option {option}").into()),
+        }
+    }
     let (mut cpu, tokenizer) = load_exported_model(path)?;
     let (mut gpu, _) = load_exported_model(path)?;
     gpu.use_cuda(0)?;
     let text = normalize(&fs::read_to_string(document)?);
     let tokens = tokenizer.encode(&text)?;
-    let windows: Vec<_> = full_evaluation_windows(&tokens)
-        .take(WINDOW_COUNT)
+    let windows: Vec<_> = windows_with_context(&tokens, context)
+        .take(count)
         .map(<[_]>::to_vec)
         .collect();
-    if windows.len() != WINDOW_COUNT {
-        return Err("CUDA profiling requires 64 evaluation windows".into());
+    if windows.len() != count {
+        return Err(format!("CUDA profiling requires {count} evaluation windows").into());
     }
     let mut backends = [("cpu", &mut cpu), ("cuda", &mut gpu)];
     let predicted: usize = windows.iter().map(|window| window.len() - 1).sum();
@@ -33,8 +48,10 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     println!(
         "lanes\tbackend\tpredictions\tmedian_ms\ttokens_per_second\tmin_ms\tmax_ms\tmax_window_loss_delta\tmax_window_correct_delta"
     );
-    for lanes in [1, 4, 16, 64] {
-        let mut times = [[0.0; 2]; TRIALS];
+    let lanes = lanes.as_slice();
+    let defaults = [1, 4, 16, 64];
+    for &lanes in if lanes.is_empty() { &defaults } else { lanes } {
+        let mut times = vec![[0.0; 2]; trials];
         let mut loss_deltas = [0.0_f32; 2];
         let mut correct_deltas = [0; 2];
         for (_, model) in &mut backends {
@@ -65,15 +82,15 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             }
         }
         for (index, (backend, _)) in backends.iter().enumerate() {
-            let mut timings = times.map(|trial| trial[index]);
+            let mut timings: Vec<_> = times.iter().map(|trial| trial[index]).collect();
             timings.sort_by(f64::total_cmp);
-            let elapsed = timings[TRIALS / 2];
+            let elapsed = timings[trials / 2];
             println!(
                 "{lanes}\t{backend}\t{predicted}\t{:.3}\t{:.2}\t{:.3}\t{:.3}\t{:.9}\t{}",
                 elapsed * 1_000.0,
                 predicted as f64 / elapsed,
                 timings[0] * 1_000.0,
-                timings[TRIALS - 1] * 1_000.0,
+                timings[trials - 1] * 1_000.0,
                 loss_deltas[index],
                 correct_deltas[index]
             );
