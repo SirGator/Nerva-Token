@@ -2592,3 +2592,28 @@ Ein einzelner Erstworttreffer belegt keine
 zusammenhängende Textgenerierung.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1536-seed91-paired-sampling.tsv)
+
+## Small-Replikation bei Update 13.312
+
+Für Seed 37 wurde der bereits für Seed 17 ausgewertete
+Budgetpunkt wiederholt. Beide gespeicherten Modelle hatten
+6.815.744 Trainingsübergänge und wurden ohne weitere Updates
+auf denselben zwei Testbüchern und 24 Prompts ausgewertet.
+
+| Modell | Buch 55 | Buch 16 | Greedy-Wiederholungen | Sampling-Wiederholungen |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Small | 5,496652 | 5,557036 | 100 / 1.464 | 20 / 1.464 |
+| Transformer | 5,333200 | 5,405226 | 325 / 1.464 | 59 / 1.464 |
+| Bigramm | 6,021248 | 6,101106 | – | – |
+
+Der niedrigere Testverlust des Transformers und die geringere
+Zahl wiederholter Zeichen-Vierergruppen bei NERVA traten in
+beiden Trainingsseeds auf. Bei Seed 37 traf Greedy einmal
+das erwartete erste Wort für NERVA und keinmal für den
+Transformer. Im Sampling mit Seed 73, Temperatur 0,8 und
+Top-p 1 gab es für beide null Erstworttreffer. Seed 17
+verwendete auch beim Sampling den Seed 17. Aussagen zur
+Verständlichkeit erfordern eine separate Bewertung.
+
+[Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-seed37-paired-greedy.tsv)
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-seed37-paired-sampling.tsv)
