@@ -2489,3 +2489,19 @@ meldeten 512 Ziele und einen Verlust von 6,332310677
 Nats pro Token. Dieser Check prüft neben dem Verlust
 auch die gespeicherten Gewichte und Optimiererzustände
 für das gewählte Update.
+
+Der GPU-Pfad akkumuliert jetzt zusätzlich die
+Gewichtsgradienten des Ausgabekopfs auf der GPU.
+Die Summen bleiben bis zum Ende der Trainingswelle
+nach Spur getrennt, auch wenn Sequenzen zu
+unterschiedlichen Zeitpunkten enden. Bei Large
+mit zwei Fenstern lag der Median bei 7,984 s,
+gegenüber 9,284 s ohne GPU-Gewichtsgradienten.
+Die CPU erreichte in derselben Messreihe 7,659 s.
+Der vollständige Updatepfad war damit weiterhin
+etwas schneller auf der CPU. Die gemessenen
+Updateverluste und die Large-Modell- und
+Trainingsarchive nach einem gepaarten Update
+blieben gegenüber dem ursprünglichen Host-Pfad
+byteidentisch. Biasgradienten und Optimierer
+laufen weiterhin auf dem Host.

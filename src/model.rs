@@ -3020,6 +3020,22 @@ impl SequenceModel<'_> {
         &self, batch: &mut Batch, report: &mut SequenceReport, step: &TokenStep,
         target: usize, steps: usize, rows: usize,
     ) -> Vec<f32> {
+        let delta = self.accumulate_head_bias_gradient(batch, report, step, target, steps, rows);
+        let head_base = self.vocab_size * self.embedding_dim;
+        let bias_base = head_base + self.head.len();
+        let weights = &mut batch.host.edge_weights_mut()[head_base..bias_base];
+        for (gradient_row, derivative) in weights.chunks_exact_mut(self.width).zip(&delta) {
+            for (gradient, feature) in gradient_row.iter_mut().zip(&step.features) {
+                *gradient += derivative * feature;
+            }
+        }
+        delta
+    }
+
+    fn accumulate_head_bias_gradient(
+        &self, batch: &mut Batch, report: &mut SequenceReport, step: &TokenStep,
+        target: usize, steps: usize, rows: usize,
+    ) -> Vec<f32> {
         let updates = (steps as u64).saturating_mul(rows as u64);
         batch.updates = batch.updates.saturating_add(updates);
         let (mut delta, largest, total) = softmax_exponentials(&step.logits);
@@ -3032,17 +3048,10 @@ impl SequenceModel<'_> {
         }
         delta[target] -= 1.0;
 
-        let head_base = self.vocab_size * self.embedding_dim;
-        let bias_base = head_base + self.vocab_size * self.width;
-        let (weights, bias) = batch.host.edge_weights_mut()[head_base..].split_at_mut(bias_base - head_base);
-        for ((gradient_row, bias), derivative) in weights.chunks_exact_mut(self.width)
-            .zip(bias)
-            .zip(&delta)
-        {
-            for (gradient, feature) in gradient_row.iter_mut().zip(&step.features) {
-                *gradient += derivative * feature;
-            }
-            *bias += derivative;
+        let bias_base = self.vocab_size * self.embedding_dim + self.head.len();
+        let bias = &mut batch.host.edge_weights_mut()[bias_base..];
+        for (gradient, derivative) in bias.iter_mut().zip(&delta) {
+            *gradient += derivative;
         }
         delta
     }
@@ -3184,7 +3193,7 @@ impl SequenceModel<'_> {
                             feature_seeds.extend(std::iter::repeat_n(0.0, self.width));
                         }
                     } else if let Some(logit_seeds) = &mut logit_seeds {
-                        logit_seeds.extend(self.accumulate_head_gradients(
+                        logit_seeds.extend(self.accumulate_head_bias_gradient(
                             batch, report, &step, tokens[position + 1], run.step_reports.len(), rows,
                         ));
                     } else {
@@ -3194,6 +3203,9 @@ impl SequenceModel<'_> {
                     }
                 }
                 if let (Some(projection), Some(logit_seeds)) = (&mut projection, logit_seeds) {
+                    if position >= backpropagation.supervision_start() {
+                        projection.accumulate_weight_gradients(&features, &logit_seeds, &active)?;
+                    }
                     feature_seeds = projection.input_gradients(&logit_seeds)?;
                 }
                 let seeds = self.backward_readout_rows(&raw, feature_seeds)?;
@@ -3236,6 +3248,15 @@ impl SequenceModel<'_> {
                     &kernel, tokens, recorded, batch, report,
                     attention, backpropagation.supervision_start(),
                 )?;
+            }
+        }
+        if let Some(projection) = projection
+            && let Some(weights) = projection.weight_gradients()?
+        {
+            let head_base = self.vocab_size * self.embedding_dim;
+            let bias_base = head_base + self.head.len();
+            for ((batch, _), weights) in results.iter_mut().zip(weights.chunks_exact(self.head.len())) {
+                batch.host.edge_weights_mut()[head_base..bias_base].copy_from_slice(weights);
             }
         }
         Ok(results)
