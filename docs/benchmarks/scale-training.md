@@ -1930,3 +1930,30 @@ Im Greedy-Vergleich wiederholte NERVA bei Seed
 wiederholte weniger (861 statt 979). Diese
 Replikation betrifft die Greedy-Einstellung.
 [Fortsetzungen für Medium mit Seed 37](text-pilot-gutenberg-expanded-medium-update-512-seed37-paired-greedy.tsv)
+
+## Small mit weitergereichtem Zustand im Training
+
+Zwei Fortsetzungen starteten beim selben Small-Checkpoint aus Update
+8.192. Beide verwendeten Seed 17, 128 weitere Updates, einen Batch
+aus zwei 1.024-Token-Fenstern und ein BPTT-Fenster von 256 Tokens.
+Die Auswertung verwendete Kontextlänge 256. Der Vergleich variiert
+die Weitergabe des Zustands zwischen den BPTT-Abschnitten.
+
+| Zustand | Validierung bei 8.192 | Validierung bei 8.320 | Buch 55 | Buch 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Weitergereicht | 5,665514 | 5,556549 | 5,434395 | 5,506983 |
+| Zurückgesetzt | 5,665514 | 5,556467 | 5,434315 | 5,506953 |
+
+Die Verluste unterscheiden sich um höchstens 0,000082 Nats pro
+Token. In der Horizontmessung blieben die erfassten Verluste für
+beide Modelle je Testbuch von 16 bis 2.048 Historientokens
+auf neun Nachkommastellen gleich. Die Messung umfasst 64
+vorhergesagte Tokens pro Testbuch und Horizont. Damit liefert
+dieser einzelne Fortsetzungslauf keinen empirischen Beleg dafür,
+dass die Zustandsweitergabe in dieser Konfiguration längere
+Abhängigkeiten nutzbar macht. Da beide Arme die größere
+Trainingsfenster- und Batch-Konfiguration verwenden, lässt sich
+die Verbesserung seit Update 8.192 nicht der Zustandsweitergabe
+zuschreiben.
+
+[Messwerte der Horizontauswertung](text-pilot-gutenberg-expanded-small-document-state-horizons.tsv)
