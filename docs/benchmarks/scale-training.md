@@ -3020,3 +3020,34 @@ abgeschaltetem Readout verwendet jeweils das gleiche
 trainierte Archiv. So lässt sich der Einfluss des
 aktuellen Readouts vom Nachtraining der gemeinsamen
 Vokabularprojektion unterscheiden.
+
+### Medium-Basisvergleich bei Update 2.048
+
+Das gepaarte Archiv von Seed 91 wurde vor dem
+Gedächtnis-Nachtraining ohne weitere Updates ausgewertet.
+Beide Modelle hatten 1.048.576 Trainingsübergänge
+verarbeitet.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 5,716652 | 5,798289 |
+| Transformer | 5,752199 | 5,840535 |
+| Bigramm | 6,021248 | 6,101106 |
+
+Beide Modelle verbesserten ihren Testverlust gegenüber
+Update 1.792. NERVA lag auf beiden Büchern weiterhin
+unter dem Transformer-Verlust. Im Sampling mit Seed 73
+traf der Transformer eines der 24 erwarteten Erstwörter,
+NERVA keines. NERVA hatte 21 wiederholte Zeichen-
+Vierergruppen gegenüber 30 beim Transformer, jeweils
+von 1.464. Beide Modelle teilten keine Fünfwortfolge
+über verschiedene Fortsetzungen.
+
+Der Basisexport erzielte auf den 64 Zielpositionen
+je Buch bei 16, 256 und 2.048 Historientokens dieselben
+protokollierten Verluste (5,814941108 und 5,903955340).
+Diese zuletzt genannten Werte gelten für die Stichprobe
+zur Historienlänge, die Tabelle für die vollständigen
+Testbücher.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-2048-seed91-paired-sampling.tsv)
