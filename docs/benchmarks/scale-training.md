@@ -4788,3 +4788,24 @@ aus den kurzen Testauszügen für diesen Seed auch auf den
 77.364 zusätzlichen Zielen erhalten. Befehl und Ergebnis
 liegen unter `large-remainder-1024-seed37`. Der Vergleich
 mit Seed 17 bei identischem Updatebudget ist eingereiht.
+
+### Large-Durchsatz am trainierten 20-Millionen-Modell
+
+Dieselbe gepaarte CPU-/CUDA-Methode wurde auf das Large-Archiv
+aus Seed 37 bei Update 1.024 angewandt, mit drei Messpaaren pro
+Batchgröße und je 256 Zielübergängen pro Sequenz aus Buch 11.
+
+| Sequenzen | CPU, mediane Vorhersagen/s | CUDA, mediane Vorhersagen/s |
+| ---: | ---: | ---: |
+| 1 | 34,05 | 60,34 |
+| 2 | 59,28 | 64,33 |
+| 4 | 98,73 | 72,25 |
+
+CUDA war mit einer Sequenz 1,77-mal so schnell wie der CPU-Pfad
+und hatte mit zwei Sequenzen einen kleinen Vorsprung. Bei vier
+Sequenzen erreichte die CPU in dieser Stichprobe den höheren
+Durchsatz. Die größte absolute Differenz zwischen gepaarten
+Trainingsverlusten betrug 0,000000477 Nats pro Token. Die
+Messung erfasst ein einzelnes Update je Archivwiederaufnahme
+unter der laufenden Hintergrundlast. Die Rohwerte stehen in
+`gpu-concurrency.Ie8Ckh/large-training.tsv`.
