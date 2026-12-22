@@ -2078,3 +2078,39 @@ bewerten.
 
 [Sampling-Fortsetzungen für Seed 37](text-pilot-gutenberg-expanded-medium-update-512-seed37-paired-sampling.tsv)
 [Sampling-Fortsetzungen für Seed 91](text-pilot-gutenberg-expanded-medium-update-512-seed91-paired-sampling.tsv)
+
+## Verblindete Stichprobe der Medium-Samplingausgaben
+
+Ein Codex-Durchgang bewertete zwölf Promptpaare aus
+den archivierten Sampling-Ausgaben. Die Stichprobe
+enthält je zwei Paare pro Testbuch und Trainingsseed.
+Die Auswahl erfolgte ohne Sichtung der Fortsetzungen
+mit Zufallsstartwert 243. Die Reihenfolge und A/B-
+Zuordnung wurden mit Startwert 41 gemischt und erst
+nach der Bewertung aufgelöst. Die Skala von 0 bis 2
+entspricht dem früheren Greedy-Vergleich.
+
+| Merkmal | NERVA, Mittelwert | Transformer, Mittelwert | Vorteil NERVA | Vorteil Transformer | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,083 | 0,000 | 1 | 0 | 11 |
+| Zusammenhang | 0,000 | 0,000 | 0 | 0 | 12 |
+
+Nur eine NERVA-Fortsetzung enthielt einen hinreichend
+verständlichen Teilsatz für einen Punkt. Die
+Fortsetzungen beider Modelle enthielten in dieser
+Stichprobe häufig Wortfragmente und Satzbrüche.
+Das seltenere Wiederholen beim Sampling reichte
+in diesen Fällen nicht für einen erkennbaren
+Zusammenhang mit dem Prompt. Die Bewertung ist
+modellgestützt und umfasst eine kleine Stichprobe.
+Eine unabhängige menschliche Bewertung steht aus.
+
+Die Tupel geben Buch, Zielposition und Sampling-Seed an.
+
+| Trainingsseed | Ausgewählte Tupel |
+| ---: | --- |
+| 17 | (55, 6156, 149), (55, 2464, 73), (16, 4926, 149), (16, 7388, 73) |
+| 37 | (55, 14770, 73), (55, 12312, 73), (16, 2467, 223), (16, 9851, 223) |
+| 91 | (55, 3696, 223), (55, 13539, 223), (16, 11077, 223), (16, 8618, 73) |
+
+[Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-medium-sampling-blind-review.tsv)
