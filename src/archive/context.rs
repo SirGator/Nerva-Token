@@ -1,8 +1,10 @@
 use crate::{
-    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteGate, AssociativeWriteRule,
-    AttentionReadout, DeclarativeReadout, DiscardedMassBudget, GatedAssociativeReadout,
-    MultiScaleReadout, TokenResult, WindowAttentionSelection,
+    AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection,
+    AssociativeReadout, AssociativeWriteGate, AssociativeWriteRule, AttentionReadout,
+    DeclarativeReadout, DiscardedMassBudget, GatedAssociativeReadout, MultiScaleReadout,
+    TokenResult, WindowAttentionSelection,
 };
+use nerva::framework::mechanism::{AssociationProjectionShape, LinearAssociationProjection};
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroUsize;
 
@@ -17,6 +19,34 @@ pub(super) enum Operation {
     Conditional(f32),
     SoftGate(f32, f32),
     GatedAssociative(f32, f32, bool, bool, NonZeroUsize, AssociativeWriteGate),
+    AddressedAssociative(f32, f32, bool, Addresses, Option<AssociativeWriteGate>),
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) enum Addresses {
+    BlockMean(NonZeroUsize),
+    BlockAffine(NonZeroUsize),
+    Linear(Projection, Option<Projection>),
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Projection(NonZeroUsize, NonZeroUsize, Vec<f32>);
+
+impl From<&LinearAssociationProjection> for Projection {
+    fn from(map: &LinearAssociationProjection) -> Self {
+        let shape = map.shape();
+        Self(shape.input, shape.output, map.coefficients().to_vec())
+    }
+}
+
+impl Projection {
+    fn decode(self) -> TokenResult<LinearAssociationProjection> {
+        let Self(input, output, weights) = self;
+        Ok(LinearAssociationProjection::new(
+            AssociationProjectionShape { input, output },
+            weights,
+        )?)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -68,6 +98,26 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                     readout.options.write_rule == AssociativeWriteRule::Delta,
                     affine,
                     block,
+                    readout.gate.clone(),
+                )
+            }
+            DeclarativeReadout::AddressedAssociative(readout) => {
+                let addresses = match &readout.addresses {
+                    AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block)) => {
+                        Addresses::BlockMean(*block)
+                    }
+                    AssociativeAddresses::Block(AssociativeKeyProjection::BlockAffine(block)) => {
+                        Addresses::BlockAffine(*block)
+                    }
+                    AssociativeAddresses::Linear { key, query } => {
+                        Addresses::Linear(key.into(), query.as_ref().map(Projection::from))
+                    }
+                };
+                Operation::AddressedAssociative(
+                    readout.options.retention,
+                    readout.options.mix,
+                    readout.options.write_rule == AssociativeWriteRule::Delta,
+                    addresses,
                     readout.gate.clone(),
                 )
             }
@@ -217,6 +267,33 @@ fn read_node(
                     } else {
                         AssociativeKeyProjection::BlockMean(block)
                     },
+                    gate,
+                })
+            }
+            Operation::AddressedAssociative(retention, mix, delta, addresses, gate) => {
+                let addresses = match addresses {
+                    Addresses::BlockMean(block) => {
+                        AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block))
+                    }
+                    Addresses::BlockAffine(block) => {
+                        AssociativeAddresses::Block(AssociativeKeyProjection::BlockAffine(block))
+                    }
+                    Addresses::Linear(key, query) => AssociativeAddresses::Linear {
+                        key: key.decode()?,
+                        query: query.map(Projection::decode).transpose()?,
+                    },
+                };
+                Readout::AddressedAssociative(AddressedAssociativeReadout {
+                    options: AssociativeReadout {
+                        retention,
+                        mix,
+                        write_rule: if delta {
+                            AssociativeWriteRule::Delta
+                        } else {
+                            AssociativeWriteRule::Additive
+                        },
+                    },
+                    addresses,
                     gate,
                 })
             }

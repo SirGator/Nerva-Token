@@ -284,12 +284,70 @@ von einem Ryzen 9 7900X mit parallelen Hintergrundläufen.
 cargo run --offline --locked --release --example memory_copy -- --selective-writes
 ```
 
+### Trainierbare Adressen für Schlüssel und Abfragen
+
+Der bestehende Delta-Speicher kann nun eine gemeinsame trainierbare
+Projektion oder zwei unabhängige Projektionen für Schreibschlüssel
+und Abfragen verwenden. Beide Richtungen werden vor der Verwendung
+normalisiert. Nullvektoren verwenden den festgehaltenen Nullzweig.
+Das Framework stellt die lineare Projektion und ihre Ableitung bereit.
+Token trainiert die Projektionen mit demselben BPTT wie Backbone und
+Schreibgate. Deklarative Trainingsarchive speichern die Projektionen
+und die persistenten Parameter des Readouts zusammen mit dem
+Backbone-Optimierer. Die Lernraten werden beim Fortsetzen wieder
+angegeben. Tests bestätigen dasselbe nächste Update, dieselbe native
+und deklarative Auswertung und dieselben Ergebnisse nach Inferenzexport.
+[Gemeinsame Projektion im Framework](https://github.com/SirGator/NERVA/commit/c50a2bd)
+
+Die Abrufprobe schreibt vier Schlüssel-Wert-Paare und verwendet
+eigene Tokens für Abfragen. Sie trainiert auf 54 Nutzlasten mit
+0 und 16 zusätzlichen Fülltokens, validiert auf zwölf und prüft
+auf 15 anderen Nutzlasten. Rotation und Abfrage werden je Split
+vollständig variiert. Der Abstand 64 und die umgekehrte Reihenfolge
+sind Testbedingungen. Alle Arme verwenden pro Seed dieselben
+20.736 Ziele in 864 Updates, einen 32-Neuronen-Graphen und 64
+temporäre Matrixwerte. Die Adressierung startet als Identität.
+Gemeinsame und getrennte Projektionen trainieren mit SGD `0,3`
+und 64 beziehungsweise 128 zusätzlichen Koeffizienten. Retention
+`0,995` und Readout-Mix `0,5` bleiben für alle Arme fest.
+
+| Adressierung bei 64 zusätzlichen Fülltokens | NLL in Nats | Zieltokens korrekt | Beide Abfragen korrekt | Beide Schreibvarianten korrekt | NLL-Differenz beim Schreibtausch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Feste Identität | 1,041959 | 306/720 | 124/744 | 34/192 | +0,153185 |
+| Gemeinsam trainiert | 1,001937 | 343/720 | 113/744 | 54/192 | +0,329185 |
+| Getrennt trainiert | 0,960376 | 343/720 | 80/744 | 52/192 | +0,614704 |
+
+Eine Abfragepaarung hält die vier Einträge fest und ändert die
+Abfrage zwischen zwei Schlüsseln mit verschiedenen Zielwerten.
+Die zweite Paarung ändert ausschließlich den früher geschriebenen
+Wert des abgefragten Schlüssels. Beide Prompts stammen aus demselben
+Split. Die NLL-Differenz hält bei diesem Eingriff das Bewertungsziel
+fest. Eine größere Differenz zeigt stärkere Abhängigkeit vom alten
+Wert. Korrektheit beider Abfragen oder beider Schreibvarianten
+misst, ob das Modell diese Abhängigkeit zuverlässig verwendet.
+
+Getrennte Projektionen erreichten im Mittel die stärkste Reaktion
+auf frühere Werte, auch bei umgekehrter Schreibreihenfolge. Bei 64
+Fülltokens stieg die Einzelgenauigkeit gegenüber der gemeinsamen
+Projektion nicht, und die Korrektheit beider Abfragen sank. Die
+Ergebnisse gelten für den kontrollierten CPU-Versuch auf einem
+Ryzen 9 7900X mit den Seeds 11, 37 und 91. Lean beweist für den
+idealen Fall, dass sich bei geänderter Nutzlast und festem Schlüssel
+der Abfrageunterschied proportional zur Schlüssel-Abfrage-Überlappung
+verhält. Ein gemeinsamer orthogonaler Schreibsuffix skaliert diesen
+Unterschied allein über die Retention.
+[Rohdaten](benchmarks/learned-address-recall.csv) · [Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/31efbe6)
+
+```sh
+cargo run --offline --locked --release --example key_value_recall -- --learned-addresses
+```
+
 ## Folgemeilensteine
 
-1. **P1.** Die verbleibende Abruflücke mit getrennten Schlüssel-
-   und Abfragepfaden oder kontrolliert vollständig unterdrückten
-   Füllwrites prüfen. Ältere Information über Präfixtausch und
-   vollständigen freien Abruf messen.
+1. **P1.** Kontrolliert vollständig unterdrückte Füllwrites gegen
+   trainierte Adressen prüfen. Der Nutzen der stärkeren Reaktion
+   auf ältere Werte muss sich in korrekten Abrufpaaren und
+   vollständigen freien Fortsetzungen zeigen.
 2. **P2.** Feste Tiefe als Qualitäts- und Kostenkontrolle. Bedingtes
    Routing und Halten unter harten Budgets anhand tatsächlich
    ausgeführter Operationen prüfen. Auf Medium-Buchtext erhöhte

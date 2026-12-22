@@ -1,0 +1,290 @@
+use super::*;
+use nerva::framework::mechanism::{AssociationProjectionShape, LinearAssociationProjection};
+use nerva_token::{AddressedAssociativeReadout, AssociativeAddresses, AssociativeTrainingRates};
+use std::time::Instant;
+
+const TRAIN_DELAYS: [usize; 2] = [0, 16];
+const TEST_DELAY: usize = 64;
+
+fn delayed_rows(rows: &[Vec<usize>], delay: usize) -> Vec<Vec<usize>> {
+    rows.iter()
+        .map(|row| {
+            let mut sequence = row[..FIRST_TARGET - 1].to_vec();
+            sequence.extend(std::iter::repeat_n(VOCABULARY - 1, delay + 1));
+            // Dedicated query symbols force cross-role retrieval from the write symbols.
+            sequence.push(VOCABULARY + row[FIRST_TARGET] - VALUES);
+            sequence.push(row[FIRST_TARGET + 1]);
+            sequence
+        })
+        .collect()
+}
+
+type Splits<'a> = [(&'static str, &'a [Vec<usize>], &'a [Vec<usize>], usize); 6];
+
+fn alternate_writes(rows: &[Vec<usize>], delay: usize) -> Vec<(usize, Vec<usize>)> {
+    let query_at = FIRST_TARGET + delay;
+    let mut alternatives = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        let written_key = VALUES + row[query_at] - VOCABULARY;
+        let value_at = 2 * row[..2 * COPY_WIDTH]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .position(|pair| pair[0] == written_key)
+            .expect("query addresses a written key")
+            + 1;
+        if let Some(alternate) = rows.iter().find(|other| {
+            other[value_at] != row[value_at]
+                && other[..value_at] == row[..value_at]
+                && other[value_at + 1..=query_at] == row[value_at + 1..=query_at]
+        }) {
+            alternatives.push((index, alternate.clone()));
+        }
+    }
+    alternatives
+}
+
+fn outcomes(
+    model: &mut TokenModel,
+    readout: &DeclarativeReadout,
+    examples: &[Vec<usize>],
+    delay: usize,
+) -> TokenResult<Vec<(f64, bool)>> {
+    let mut outcomes = Vec::with_capacity(examples.len());
+    for batch in examples.chunks(BATCH) {
+        for (report, correct) in
+            model.evaluate_declarative_batch_packed(batch, FIRST_TARGET + delay, readout.clone())?
+        {
+            if report.tokens != 1 || correct > 1 {
+                return Err(
+                    "keyed recall requires exactly one supervised target per sequence".into(),
+                );
+            }
+            outcomes.push((f64::from(report.loss), correct == 1));
+        }
+    }
+    Ok(outcomes)
+}
+
+struct Metrics {
+    nll: f64,
+    correct: usize,
+    targets: usize,
+    query_pair_correct: usize,
+    query_pairs: usize,
+    write_pair_correct: usize,
+    write_pairs: usize,
+    write_swap_margin: f64,
+}
+
+fn score(
+    model: &mut TokenModel,
+    splits: Splits<'_>,
+    readout: &DeclarativeReadout,
+    print: impl Fn(&str, usize, Metrics),
+) -> TokenResult<()> {
+    for (name, original, examples, delay) in splits {
+        let scores = outcomes(model, readout, examples, delay)?;
+        let hits: Vec<_> = scores.iter().map(|&(_, hit)| hit).collect();
+        let (query_pair_correct, query_pairs) = contrastive_pairs(original, &hits);
+        let (indices, mut alternatives): (Vec<_>, Vec<_>) =
+            alternate_writes(examples, delay).into_iter().unzip();
+        if indices.is_empty() {
+            return Err("each split must include a controlled earlier-write substitution".into());
+        }
+        let new_targets = outcomes(model, readout, &alternatives, delay)?;
+        let write_pair_correct = indices
+            .iter()
+            .zip(new_targets)
+            .filter(|&(&index, (_, hit))| hits[index] && hit)
+            .count();
+        for (&index, alternate) in indices.iter().zip(&mut alternatives) {
+            *alternate.last_mut().expect("target token") =
+                *examples[index].last().expect("target token");
+        }
+        let original_targets = outcomes(model, readout, &alternatives, delay)?;
+        let write_swap_margin = indices
+            .iter()
+            .zip(original_targets)
+            .map(|(&index, (nll, _))| nll - scores[index].0)
+            .sum::<f64>()
+            / indices.len() as f64;
+        print(
+            name,
+            delay,
+            Metrics {
+                nll: scores.iter().map(|&(nll, _)| nll).sum::<f64>() / scores.len() as f64,
+                correct: hits.iter().filter(|&&hit| hit).count(),
+                targets: scores.len(),
+                query_pair_correct,
+                query_pairs,
+                write_pair_correct,
+                write_pairs: indices.len(),
+                write_swap_margin,
+            },
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn run(
+    train: &[Vec<usize>],
+    validation: &[Vec<usize>],
+    test: &[Vec<usize>],
+    reverse: &[Vec<usize>],
+) -> TokenResult<()> {
+    let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
+    let validation_rows = TRAIN_DELAYS.map(|delay| delayed_rows(validation, delay));
+    let test_rows = [0, 16, TEST_DELAY].map(|delay| delayed_rows(test, delay));
+    let reverse_rows = delayed_rows(reverse, TEST_DELAY);
+    let splits = [
+        ("validation", validation, validation_rows[0].as_slice(), 0),
+        ("validation", validation, &validation_rows[1], 16),
+        ("test", test, &test_rows[0], 0),
+        ("test", test, &test_rows[1], 16),
+        ("test", test, &test_rows[2], TEST_DELAY),
+        ("test-reversed", reverse, &reverse_rows, TEST_DELAY),
+    ];
+    let size = ModelSize {
+        neurons: 32,
+        layers: 4,
+        degree: 4,
+        steps: 4,
+        context_length: (FIRST_TARGET + TEST_DELAY + 2) as u64,
+        vocabulary_size: (VOCABULARY + COPY_WIDTH) as u64,
+    };
+    let limit = NonZeroUsize::new(FIRST_TARGET + TRAIN_DELAYS[1] + 1).unwrap();
+    println!(
+        "seed,arm,trained_address_coefficients,address_coefficients,state_floats,updates,train_targets,train_seconds,split,delay,nll,correct,targets,query_pair_correct,query_pairs,write_pair_correct,write_pairs,write_swap_margin"
+    );
+    for seed in [11, 37, 91] {
+        let checkpoint = TokenModel::from_size_with_seed(size, seed)?
+            .into_model()
+            .training_checkpoint()?;
+        for (arm, train_addresses, separate) in [
+            ("identity", false, false),
+            ("shared", true, false),
+            ("separate", true, true),
+        ] {
+            let mut model = TokenModel::from_checkpoint(&checkpoint)?;
+            let width = NonZeroUsize::new(model.config().readout_width).unwrap();
+            let shape = AssociationProjectionShape {
+                input: width,
+                output: width,
+            };
+            let coefficients = shape.coefficient_count()?;
+            let identity = LinearAssociationProjection::new(
+                shape,
+                (0..coefficients)
+                    .map(|index| f32::from(index / width == index % width))
+                    .collect(),
+            )?;
+            let mut memory = AddressedAssociativeReadout {
+                options: AssociativeReadout {
+                    retention: 0.995,
+                    mix: 0.5,
+                    write_rule: AssociativeWriteRule::Delta,
+                },
+                addresses: AssociativeAddresses::Linear {
+                    query: separate.then(|| identity.clone()),
+                    key: identity,
+                },
+                gate: None,
+            };
+            let rates = AssociativeTrainingRates {
+                addresses: train_addresses.then(|| Sgd::new(0.3)).transpose()?,
+                ..AssociativeTrainingRates::default()
+            };
+            let time = Instant::now();
+            let mut updates = 0;
+            let mut targets = 0;
+            for _ in 0..EPOCHS {
+                for (short, long) in train_rows[0].chunks(BATCH).zip(train_rows[1].chunks(BATCH)) {
+                    for (delay, batch) in TRAIN_DELAYS.into_iter().zip([short, long]) {
+                        targets += model
+                            .train_batch_with_addressed_associative_memory_on_suffix(
+                                batch,
+                                &mut memory,
+                                rates,
+                                limit,
+                                FIRST_TARGET + delay,
+                            )?
+                            .tokens;
+                        updates += 1;
+                    }
+                }
+            }
+            let seconds = time.elapsed().as_secs_f64();
+            if targets != EPOCHS * train.len() * TRAIN_DELAYS.len() {
+                return Err("unequal keyed-recall training budget".into());
+            }
+            let count = coefficients * (1 + usize::from(separate));
+            let trained = count * usize::from(train_addresses);
+            score(
+                &mut model,
+                splits,
+                &DeclarativeReadout::AddressedAssociative(memory),
+                |split, delay, metrics| {
+                    println!(
+                        "{seed},{arm},{trained},{count},{coefficients},{updates},{targets},{seconds:.6},{split},{delay},{:.9},{},{},{},{},{},{},{:.9}",
+                        metrics.nll,
+                        metrics.correct,
+                        metrics.targets,
+                        metrics.query_pair_correct,
+                        metrics.query_pairs,
+                        metrics.write_pair_correct,
+                        metrics.write_pairs,
+                        metrics.write_swap_margin,
+                    );
+                },
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_substitution_changes_only_the_queried_value_and_target() {
+        let rows = delayed_rows(
+            &queries(&[vec![0, 2, 1, 0], vec![0, 2, 0, 0]], false),
+            TEST_DELAY,
+        );
+        let alternates = alternate_writes(&rows, TEST_DELAY);
+        assert_eq!(alternates.len(), 8);
+        for (index, alternate) in alternates {
+            let row = &rows[index];
+            let changes: Vec<_> = row
+                .iter()
+                .zip(&alternate)
+                .enumerate()
+                .filter_map(|(i, (original, changed))| (original != changed).then_some(i))
+                .collect();
+            assert_eq!(changes.len(), 2);
+            assert_eq!(changes[1], row.len() - 1);
+            assert_eq!(row[changes[0]], row[changes[1]]);
+            assert_eq!(alternate[changes[0]], alternate[changes[1]]);
+        }
+    }
+
+    #[test]
+    fn delaying_recall_preserves_writes_and_uses_a_disjoint_query_vocabulary() {
+        let examples = queries(&[vec![0, 2, 1, 0]], false);
+        for (original, delayed) in examples.iter().zip(delayed_rows(&examples, TEST_DELAY)) {
+            assert_eq!(original[..FIRST_TARGET - 1], delayed[..FIRST_TARGET - 1]);
+            assert_eq!(
+                delayed[FIRST_TARGET + TEST_DELAY],
+                VOCABULARY + original[FIRST_TARGET] - VALUES
+            );
+            assert_eq!(delayed.last(), original.last());
+            assert!(
+                delayed[FIRST_TARGET - 1..FIRST_TARGET + TEST_DELAY]
+                    .iter()
+                    .all(|&token| token == VOCABULARY - 1)
+            );
+        }
+    }
+}

@@ -144,6 +144,24 @@ fn train(
                     first,
                 )?;
             }
+            DeclarativeReadout::AddressedAssociative(readout) => {
+                let addresses = matches!(
+                    readout.addresses,
+                    nerva_token::AssociativeAddresses::Linear { .. }
+                );
+                let gate = readout.gate.is_some();
+                model.train_batch_with_addressed_associative_memory_on_suffix(
+                    sequences,
+                    readout,
+                    nerva_token::AssociativeTrainingRates {
+                        retention: Some(retention),
+                        addresses: addresses.then_some(retention),
+                        gate: gate.then_some(retention),
+                    },
+                    tape_budget,
+                    first,
+                )?;
+            }
             DeclarativeReadout::Associative {
                 options,
                 key_projection,

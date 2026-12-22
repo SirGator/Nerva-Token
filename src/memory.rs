@@ -5,9 +5,10 @@ use crate::{
 };
 use nerva::framework::mechanism::{
     AssociativeInput, AssociativeState, BlockAffine, BlockMean, CompressionError,
-    GatedAssociativeInput, GatedAssociativeMemory, KeyValueRow, LinearAssociativeMemory, Mechanism,
-    MemoryState, MultiScaleMemory,
+    GatedAssociativeInput, GatedAssociativeMemory, KeyValueRow, LinearAssociationProjection,
+    LinearAssociativeMemory, Mechanism, MemoryState, MultiScaleMemory,
 };
+use nerva::training::Sgd;
 
 pub use nerva::framework::mechanism::AssociativeWriteRule;
 use std::num::NonZeroUsize;
@@ -99,6 +100,52 @@ pub struct GatedAssociativeReadout {
     pub gate: AssociativeWriteGate,
 }
 
+/// How current backbone features address the same associative matrix for reads and writes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AssociativeAddresses {
+    Block(AssociativeKeyProjection),
+    /// With no query map, the trainable key map is shared by reads and writes.
+    Linear {
+        key: LinearAssociationProjection,
+        query: Option<LinearAssociationProjection>,
+    },
+}
+
+impl AssociativeAddresses {
+    fn key_width(&self, width: NonZeroUsize) -> TokenResult<NonZeroUsize> {
+        match self {
+            Self::Block(projection) => Ok(NonZeroUsize::new(projection.encoded_width(width.get()))
+                .expect("nonzero input width gives at least one key block")),
+            Self::Linear { key, query } => {
+                let shape = key.shape();
+                if shape.input != width
+                    || query.as_ref().is_some_and(|query| query.shape() != shape)
+                {
+                    return Err("associative address maps must share dimensions and match the feature width".into());
+                }
+                Ok(shape.output)
+            }
+        }
+    }
+}
+
+/// A causal readout with optional independent queries and selective writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AddressedAssociativeReadout {
+    pub options: AssociativeReadout,
+    pub addresses: AssociativeAddresses,
+    pub gate: Option<AssociativeWriteGate>,
+}
+
+/// Independent learning rates for an addressed associative readout.
+/// `None` freezes the corresponding parameters.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AssociativeTrainingRates {
+    pub retention: Option<Sgd>,
+    pub addresses: Option<Sgd>,
+    pub gate: Option<Sgd>,
+}
+
 /// Projection applied to associative keys and queries before normalization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssociativeKeyProjection {
@@ -133,18 +180,17 @@ impl AssociativeKeyProjection {
 }
 
 impl AssociativeReadout {
-    pub(crate) fn build_with_projection(
+    pub(crate) fn build_with_addresses(
         self,
         width: usize,
-        key_projection: AssociativeKeyProjection,
+        addresses: &AssociativeAddresses,
     ) -> TokenResult<LinearAssociativeMemory> {
         if !(0.0..=1.0).contains(&self.mix) {
             return Err("memory readout mix must be finite and in [0, 1]".into());
         }
         let width =
             NonZeroUsize::new(width).ok_or("memory readout requires a nonzero feature width")?;
-        let key_width = NonZeroUsize::new(key_projection.encoded_width(width.get()))
-            .expect("nonzero input width gives at least one key block");
+        let key_width = addresses.key_width(width)?;
         Ok(
             LinearAssociativeMemory::new(key_width, width, self.retention)?
                 .with_write_rule(self.write_rule),
@@ -169,12 +215,7 @@ pub(crate) fn mix_features(features: &mut [f32], bank: &MemoryState, mix: f32, s
 pub(crate) struct ProjectedAssociation {
     pub(crate) input: GatedAssociativeInput,
     pub(crate) norm: f64,
-}
-
-impl std::borrow::Borrow<AssociativeInput> for ProjectedAssociation {
-    fn borrow(&self) -> &AssociativeInput {
-        &self.input.association
-    }
+    pub(crate) query_norm: Option<f64>,
 }
 
 impl std::borrow::Borrow<GatedAssociativeInput> for ProjectedAssociation {
@@ -185,42 +226,40 @@ impl std::borrow::Borrow<GatedAssociativeInput> for ProjectedAssociation {
 
 pub(crate) fn associative_input(
     features: &[f32],
-    key_projection: AssociativeKeyProjection,
-) -> Result<ProjectedAssociation, CompressionError> {
+    addresses: &AssociativeAddresses,
+) -> TokenResult<ProjectedAssociation> {
     let mean;
     let affine;
-    let key_features = if key_projection.is_identity() {
-        features
-    } else {
-        match key_projection {
-            AssociativeKeyProjection::BlockMean(block) => {
-                (mean, ()) = BlockMean(block).transition(features, &())?;
-                mean.means()
-            }
-            AssociativeKeyProjection::BlockAffine(block) => {
-                (affine, ()) = BlockAffine(block).transition(features, &())?;
-                affine.coefficients()
-            }
+    let linear;
+    let key_features = match addresses {
+        AssociativeAddresses::Block(projection) if projection.is_identity() => features,
+        AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block)) => {
+            (mean, ()) = BlockMean(*block).transition(features, &())?;
+            mean.means()
+        }
+        AssociativeAddresses::Block(AssociativeKeyProjection::BlockAffine(block)) => {
+            (affine, ()) = BlockAffine(*block).transition(features, &())?;
+            affine.coefficients()
+        }
+        AssociativeAddresses::Linear { key, .. } => {
+            linear = key.forward(features)?;
+            &linear
         }
     };
-    let norm = key_features
-        .iter()
-        .map(|&x| f64::from(x).powi(2))
-        .sum::<f64>()
-        .sqrt();
-    // Unit keys bound the overlap. A zero key applies only retention.
-    let key = if norm == 0.0 {
-        key_features.to_vec()
-    } else {
-        key_features
-            .iter()
-            .map(|&x| (f64::from(x) / norm) as f32)
-            .collect()
+    let (key, norm) = unit_address(key_features);
+    let (query, query_norm) = match addresses {
+        AssociativeAddresses::Linear {
+            query: Some(query), ..
+        } => {
+            let (query, norm) = unit_address(&query.forward(features)?);
+            (query, Some(norm))
+        }
+        _ => (key.clone(), None),
     };
     Ok(ProjectedAssociation {
         input: GatedAssociativeInput {
             association: AssociativeInput {
-                query: key.clone(),
+                query,
                 write: Some(KeyValueRow {
                     key,
                     value: features.to_vec(),
@@ -229,7 +268,26 @@ pub(crate) fn associative_input(
             strength: None,
         },
         norm,
+        query_norm,
     })
+}
+
+fn unit_address(features: &[f32]) -> (Vec<f32>, f64) {
+    let norm = features
+        .iter()
+        .map(|&x| f64::from(x).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    // Unit keys bound the overlap. A zero key applies only retention.
+    let unit = if norm == 0.0 {
+        features.to_vec()
+    } else {
+        features
+            .iter()
+            .map(|&x| (f64::from(x) / norm) as f32)
+            .collect()
+    };
+    (unit, norm)
 }
 
 pub(crate) fn mix_associative_features(features: &mut [f32], context: &[f32], mix: f32) {
@@ -244,7 +302,7 @@ enum MemoryContext {
     Associative {
         memory: GatedAssociativeMemory,
         state: AssociativeState,
-        key_projection: AssociativeKeyProjection,
+        addresses: AssociativeAddresses,
         gate: Option<AssociativeWriteGate>,
     },
 }
@@ -294,7 +352,11 @@ impl TokenModel {
         options: AssociativeReadout,
         key_projection: impl Into<AssociativeKeyProjection>,
     ) -> TokenResult<TokenMemorySession<'_>> {
-        self.start_associative_memory(options, key_projection.into(), None)
+        self.start_associative_memory(
+            options,
+            AssociativeAddresses::Block(key_projection.into()),
+            None,
+        )
     }
 
     /// Starts a fresh session with fixed write-gate parameters.
@@ -302,19 +364,32 @@ impl TokenModel {
         &mut self,
         readout: GatedAssociativeReadout,
     ) -> TokenResult<TokenMemorySession<'_>> {
-        readout.gate.validate(self.config().readout_width)?;
-        self.start_associative_memory(readout.options, readout.key_projection, Some(readout.gate))
+        self.start_associative_memory(
+            readout.options,
+            AssociativeAddresses::Block(readout.key_projection),
+            Some(readout.gate),
+        )
+    }
+
+    /// Starts a fresh session with fixed address maps and optional write gate.
+    pub fn addressed_associative_memory_session(
+        &mut self,
+        readout: AddressedAssociativeReadout,
+    ) -> TokenResult<TokenMemorySession<'_>> {
+        self.start_associative_memory(readout.options, readout.addresses, readout.gate)
     }
 
     fn start_associative_memory(
         &mut self,
         options: AssociativeReadout,
-        key_projection: AssociativeKeyProjection,
+        addresses: AssociativeAddresses,
         gate: Option<AssociativeWriteGate>,
     ) -> TokenResult<TokenMemorySession<'_>> {
-        let memory = GatedAssociativeMemory(
-            options.build_with_projection(self.config().readout_width, key_projection)?,
-        );
+        let width = self.config().readout_width;
+        if let Some(gate) = &gate {
+            gate.validate(width)?;
+        }
+        let memory = GatedAssociativeMemory(options.build_with_addresses(width, &addresses)?);
         let context = if options.mix == 0.0 {
             None
         } else {
@@ -322,7 +397,7 @@ impl TokenModel {
             Some(MemoryContext::Associative {
                 memory,
                 state,
-                key_projection,
+                addresses,
                 gate,
             })
         };
@@ -393,6 +468,18 @@ impl TokenModel {
             .score_suffix(tokens, first_supervised_prediction)
     }
 
+    /// Scores a suffix with fresh state and frozen address maps.
+    pub fn evaluate_addressed_associative_memory_suffix(
+        &mut self,
+        tokens: &[usize],
+        readout: AddressedAssociativeReadout,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<(SequenceReport, usize)> {
+        self.validate_prediction_suffix(tokens, first_supervised_prediction)?;
+        self.addressed_associative_memory_session(readout)?
+            .score_suffix(tokens, first_supervised_prediction)
+    }
+
     pub(crate) fn validate_prediction_suffix(
         &self,
         tokens: &[usize],
@@ -443,10 +530,10 @@ impl TokenMemorySession<'_> {
             Some(MemoryContext::Associative {
                 memory,
                 state,
-                key_projection,
+                addresses,
                 gate,
             }) => {
-                let mut projection = associative_input(&step.features, *key_projection)?;
+                let mut projection = associative_input(&step.features, addresses)?;
                 projection.input.strength = gate.as_ref().map(|gate| gate.strength(&step.features));
                 let (context, next) = memory.transition(&projection.input, state)?;
                 mix_associative_features(&mut step.features, &context, self.mix);

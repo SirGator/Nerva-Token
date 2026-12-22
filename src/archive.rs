@@ -81,6 +81,19 @@ pub fn save_training_file(
     save(model, tokenizer, path.as_ref(), TRAINING, None, None)
 }
 
+/// Saves a training checkpoint and its persistent declarative readout parameters.
+/// The caller supplies the training rates again when resuming.
+pub fn save_declarative_training_file(
+    model: &mut TokenModel,
+    tokenizer: &Tokenizer,
+    readout: &DeclarativeReadout,
+    path: impl AsRef<Path>,
+) -> TokenResult<()> {
+    model.validate_declarative_readout(readout.clone())?;
+    let operations = context::encode(readout)?;
+    save(model, tokenizer, path.as_ref(), TRAINING, None, Some(operations))
+}
+
 /// Exports an inference model with fixed weights and its ordered vocabulary.
 pub fn export_model(
     model: &TokenModel,
@@ -104,6 +117,14 @@ pub fn export_model_with_quantized_synapses(
 /// Loads a training archive and its vocabulary, with fresh sequence activity.
 pub fn load_training_file(path: impl AsRef<Path>) -> TokenResult<(TokenModel, Tokenizer)> {
     load(path.as_ref(), TRAINING, false, SynapseStorage::Compact).map(|(model, tokenizer, _)| (model, tokenizer))
+}
+
+/// Loads a trainable model and its stored declarative readout with fresh activity.
+pub fn load_declarative_training_file(
+    path: impl AsRef<Path>,
+) -> TokenResult<(TokenModel, Tokenizer, DeclarativeReadout)> {
+    let (model, tokenizer, readout) = load(path.as_ref(), TRAINING, true, SynapseStorage::Compact)?;
+    Ok((model, tokenizer, readout.ok_or("missing declarative readout")?))
 }
 
 /// Loads an inference export on the reference CPU backend.

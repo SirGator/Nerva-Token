@@ -89,6 +89,8 @@ fn association_events(sequence: &[usize]) -> Vec<AssociationEvent> {
     events
 }
 
+#[path = "key_value_recall/addresses.rs"]
+mod addresses;
 #[path = "key_value_recall/projected.rs"]
 mod projected;
 
@@ -155,11 +157,12 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let projected_mode =
         match std::env::args().nth(1).as_deref() {
+            Some("--learned-addresses") => return addresses::run(&train, &validation, &test, &reverse),
             Some("--projected") => Some(projected::Mode::Width),
             Some("--projected-overwrite") => Some(projected::Mode::Overwrite),
             Some("--projected-repeat") => Some(projected::Mode::RepeatedOverwrite),
             Some(_) => return Err(
-                "expected --projected, --projected-overwrite, --projected-repeat or no argument"
+                "expected --projected, --projected-overwrite, --projected-repeat, --learned-addresses or no argument"
                     .into(),
             ),
             None => None,

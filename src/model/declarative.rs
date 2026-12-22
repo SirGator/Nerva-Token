@@ -8,9 +8,9 @@ pub use nerva::framework::mechanism::WindowAttentionSelection;
 
 use super::{SequenceModel, TokenModel};
 use crate::{
-    AssociativeKeyProjection, AssociativeReadout, AssociativeWriteGate, AttentionReadout,
-    GatedAssociativeReadout, MultiScaleReadout, SamplingOptions, SequenceReport, SplitMix64,
-    TokenResult,
+    AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection,
+    AssociativeReadout, AssociativeWriteGate, AttentionReadout, GatedAssociativeReadout,
+    MultiScaleReadout, SamplingOptions, SequenceReport, SplitMix64, TokenResult,
     generation::{argmax, extend_greedy, greedy_from_logits, nucleus_draw},
     memory::{
         ProjectedAssociation, associative_input, mix_associative_features, mix_features,
@@ -64,6 +64,7 @@ pub enum DeclarativeReadout {
         key_projection: AssociativeKeyProjection,
     },
     GatedAssociative(GatedAssociativeReadout),
+    AddressedAssociative(AddressedAssociativeReadout),
     Attention {
         options: AttentionReadout,
         selection: WindowAttentionSelection,
@@ -100,7 +101,7 @@ impl From<Option<MultiScaleReadout>> for DeclarativeReadout {
 }
 
 struct AssociativeProjection {
-    key_projection: AssociativeKeyProjection,
+    addresses: AssociativeAddresses,
     gate: Option<AssociativeWriteGate>,
 }
 
@@ -119,7 +120,7 @@ impl Mechanism for AssociativeProjection {
     }
 
     fn transition(&self, features: &[f32], _: &()) -> TokenResult<(ProjectedAssociation, ())> {
-        let mut projection = associative_input(features, self.key_projection)?;
+        let mut projection = associative_input(features, &self.addresses)?;
         projection.input.strength = self.gate.as_ref().map(|gate| gate.strength(features));
         Ok((projection, ()))
     }
@@ -740,30 +741,34 @@ fn append_context<'a>(
             )
         }
         associative @ (DeclarativeReadout::Associative { .. }
-        | DeclarativeReadout::GatedAssociative(_)) => {
-            let (options, key_projection, gate) = match associative {
+        | DeclarativeReadout::GatedAssociative(_)
+        | DeclarativeReadout::AddressedAssociative(_)) => {
+            let (options, addresses, gate) = match associative {
                 DeclarativeReadout::Associative {
                     options,
                     key_projection,
-                } => (options, key_projection, None),
-                DeclarativeReadout::GatedAssociative(readout) => {
-                    readout.gate.validate(width)?;
-                    (readout.options, readout.key_projection, Some(readout.gate))
+                } => (options, AssociativeAddresses::Block(key_projection), None),
+                DeclarativeReadout::GatedAssociative(readout) => (
+                    readout.options,
+                    AssociativeAddresses::Block(readout.key_projection),
+                    Some(readout.gate),
+                ),
+                DeclarativeReadout::AddressedAssociative(readout) => {
+                    (readout.options, readout.addresses, readout.gate)
                 }
                 _ => unreachable!("only associative readouts reach this arm"),
             };
-            let memory =
-                GatedAssociativeMemory(options.build_with_projection(width, key_projection)?);
+            if let Some(gate) = &gate {
+                gate.validate(width)?;
+            }
+            let memory = GatedAssociativeMemory(options.build_with_addresses(width, &addresses)?);
             if options.mix == 0.0 {
                 return Ok(None);
             }
             let projection_name = format!("context/{stage}/projection");
             registry.register_borrowed::<Vec<f32>, _>(
                 projection_name.clone(),
-                AssociativeProjection {
-                    key_projection,
-                    gate,
-                },
+                AssociativeProjection { addresses, gate },
             )?;
             registry.register_borrowed::<ProjectedAssociation, _>(
                 memory_name.clone(),
