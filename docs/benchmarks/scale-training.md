@@ -2505,3 +2505,16 @@ Trainingsarchive nach einem gepaarten Update
 blieben gegenüber dem ursprünglichen Host-Pfad
 byteidentisch. Biasgradienten und Optimierer
 laufen weiterhin auf dem Host.
+
+Mit GPU-Gewichtsgradienten wurde der Large-Batchtest
+über das Trainer-Kommando wiederholt. Bei vier Fenstern
+sank der CUDA-Median gegenüber der früheren Reihe von
+17,928 s auf 12,381 s. Der CPU-Median derselben neuen
+Reihe lag bei 8,774 s. Acht Fenster ergaben 25,175 s
+auf CUDA und 13,019 s auf CPU. Der CUDA-Durchsatz
+lag bei 82,71 beziehungsweise 81,35 Vorhersagen/s und stieg nicht
+weiter, der CPU-Durchsatz dagegen von 116,71 auf
+157,31. Die größte CPU/CUDA-Verlustabweichung betrug
+0,000000477 Nats pro Token. Unter der laufenden
+Hintergrundlast brachte ein größerer Batch auch mit
+GPU-Kopfgradienten keinen CUDA-Durchsatzvorteil.
