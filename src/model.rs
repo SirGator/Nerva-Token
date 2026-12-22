@@ -2304,12 +2304,13 @@ impl TokenModel {
             }
         } else {
             #[cfg(feature = "cuda")]
-            let mut projection = if matches!(backpropagation, Backpropagation::Checkpointed { .. })
+            let mut projection = if let Backpropagation::Checkpointed { segment, .. } = backpropagation
                 && attention.is_none()
             {
                 let predictions = sequences.iter().map(|sequence| sequence.len() - 1).sum();
-                // Serial replay sequences share one gradient slot in token order.
-                model.prepare_training_projection(cuda.as_ref(), NonZeroUsize::MIN, predictions)?
+                let capacity = segment.min(NonZeroUsize::new(replay_head::MAX_CUDA_ROWS).unwrap());
+                // Input gradients are batched within a replay segment. Serial weights still use one slot.
+                model.prepare_training_projection(cuda.as_ref(), capacity, NonZeroUsize::MIN, predictions)?
             } else {
                 None
             };
@@ -3010,6 +3011,10 @@ impl SequenceModel<'_> {
         let mut activity = vec![0.0; rows];
         let mut slow = vec![0.0; rows];
         let mut tapes = Vec::with_capacity(size.min(predictions));
+        #[cfg(feature = "cuda")]
+        let mut projection_tapes = Vec::new();
+        #[cfg(feature = "cuda")]
+        let mut projection_deltas = Vec::new();
         for (start, point) in points.into_iter().rev() {
             execution.restore_continuous_replay_point(&point)?;
             let end = start.saturating_add(size).min(predictions);
@@ -3038,20 +3043,50 @@ impl SequenceModel<'_> {
                         recomputed = delta;
                         &recomputed
                     };
-                    let features = self.head_feature_seed_with_projection(
-                        delta,
-                        #[cfg(feature = "cuda")]
-                        projection.as_deref_mut(),
-                    )?;
                     let tape = Tape::from_run(run, &[]);
+                    #[cfg(feature = "cuda")]
+                    if let Some(projection) = projection.as_deref_mut() {
+                        projection_tapes.push((token, tape));
+                        projection_deltas.extend_from_slice(delta);
+                        if projection_tapes.len() == replay_head::MAX_CUDA_ROWS {
+                            self.finish_replay_projection(projection, &mut projection_tapes, &mut projection_deltas, &mut tapes, rows)?;
+                        }
+                        continue;
+                    }
+                    let features = self.head_feature_seed(delta);
                     let seed = self.readout_seed(features, &tape, rows)?;
                     (tape, seed)
                 };
                 tapes.push((token, tape, seed));
             }
+            #[cfg(feature = "cuda")]
+            if let Some(projection) = projection.as_deref_mut() {
+                self.finish_replay_projection(projection, &mut projection_tapes, &mut projection_deltas, &mut tapes, rows)?;
+            }
             self.backward_segment(&kernel, batch, &mut tapes, &mut activity, &mut slow)?;
         }
         execution.restore_continuous_replay_point(&final_state)?;
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    fn finish_replay_projection(
+        &self,
+        projection: &mut CudaProjection,
+        pending: &mut Vec<(usize, Tape)>,
+        deltas: &mut Vec<f32>,
+        tapes: &mut Vec<(usize, Tape, OutputGradient)>,
+        rows: usize,
+    ) -> TokenResult<()> {
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let features = projection.input_gradients(deltas)?;
+        for ((token, tape), features) in pending.drain(..).zip(features.chunks_exact(self.width)) {
+            let seed = self.readout_seed(features.to_vec(), &tape, rows)?;
+            tapes.push((token, tape, seed));
+        }
+        deltas.clear();
         Ok(())
     }
 
@@ -3159,18 +3194,6 @@ impl SequenceModel<'_> {
         feature_seeds
     }
 
-    fn head_feature_seed_with_projection(
-        &self,
-        delta: &[f32],
-        #[cfg(feature = "cuda")] projection: Option<&mut CudaProjection>,
-    ) -> TokenResult<Vec<f32>> {
-        #[cfg(feature = "cuda")]
-        if let Some(projection) = projection {
-            return Ok(projection.input_gradients(delta)?);
-        }
-        Ok(self.head_feature_seed(delta))
-    }
-
     fn readout_seed(
         &self, feature_seeds: Vec<f32>, tape: &Tape, rows: usize,
     ) -> TokenResult<OutputGradient> {
@@ -3194,7 +3217,8 @@ impl SequenceModel<'_> {
 
     #[cfg(feature = "cuda")]
     fn prepare_training_projection(
-        &self, backend: Option<&CudaCompute>, capacity: NonZeroUsize, predictions: usize,
+        &self, backend: Option<&CudaCompute>, capacity: NonZeroUsize, weight_slots: NonZeroUsize,
+        predictions: usize,
     ) -> TokenResult<Option<CudaProjection>> {
         // Include the measured 603 × 4,096 Medium head while keeping
         // small heads and short batches on the host to avoid upload overhead.
@@ -3202,8 +3226,8 @@ impl SequenceModel<'_> {
             return Ok(None);
         }
         backend.map(|backend| {
-            Ok(backend.prepare_projection(
-                self.head, self.head_bias, NonZeroUsize::new(self.width).unwrap(), capacity,
+            Ok(backend.prepare_projection_with_weight_slots(
+                self.head, self.head_bias, NonZeroUsize::new(self.width).unwrap(), capacity, weight_slots,
             )?)
         }).transpose()
     }
@@ -3235,7 +3259,7 @@ impl SequenceModel<'_> {
         });
         let predictions = jobs.iter().map(|(sequence, _)| sequence.len() - 1).sum();
         let mut projection = if attention.is_none() {
-            self.prepare_training_projection(Some(backend), NonZeroUsize::new(jobs.len()).unwrap(), predictions)?
+            self.prepare_training_projection(Some(backend), NonZeroUsize::new(jobs.len()).unwrap(), NonZeroUsize::new(jobs.len()).unwrap(), predictions)?
         } else {
             None
         };
@@ -4155,7 +4179,8 @@ mod replay_projection_tests {
         host_head.cuda = None;
         let batch = [(0..69).map(|id| 11 * id + 3).collect(),
                      (0..62).map(|id| 7 * id + 4).collect()];
-        let segment = NonZeroUsize::new(13).unwrap();
+        // More than one CUDA input-gradient group in the largest segment.
+        let segment = NonZeroUsize::new(43).unwrap();
         let reference = host_head.train_batch_checkpointed(&batch, segment, None, None)?;
         let actual = cuda_head.train_batch_checkpointed(&batch, segment, None, None)?;
         assert_eq!(reference.tokens, 129);

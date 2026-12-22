@@ -5804,6 +5804,41 @@ Aufrufparameter und Archive liegen lokal unter
 `replay-delta-cache-*` und für den Vorentwurf unter
 `replay-head-cache-*`.
 
+#### Gebündelte CUDA-Rückwärtsprojektion im Segment-Replay
+
+Die Eingabegradienten des Ausgabekopfs werden im Replay je Segment
+in Gruppen von höchstens 32 Zeilen auf die GPU übertragen und
+gemeinsam rückwärtsprojiziert. Im CUDA-Backend lässt sich deren
+Batchkapazität getrennt von den dauerhaften Gewichtsgradienten
+festlegen. Serielles Replay verwendet weiterhin einen einzigen
+Gewichtsgradientenpuffer und sammelt ihn in Tokenreihenfolge.
+Nach der CUDA-Projektion werden die Zeilen der richtigen Position
+zugeordnet, bevor das rekurrente BPTT sie rückwärts verwendet.
+[Gemeinsame CUDA-Projektion](https://github.com/SirGator/NERVA/commit/0080300)
+
+Die zwei gepaarten Wiederholungen pro Modell verwenden dieselben
+Medium- und Large-Checkpoints und Fenster wie der vorherige
+Replay-Benchmark. Ein instrumentierter Lauf bestätigte bei beiden
+Modellen **44 CUDA-Starts für 512 Eingabegradienten**. Die bisherige
+tokeneinzelne Projektion brauchte dafür 512 Starts. Die gemessenen
+Gruppengrößen waren zwölf und vier beim Restsegment. In allen
+Paarungen stimmten Verlust und beide Archive byteweise überein.
+Der gezielte CUDA-Regressionstest prüft zusätzlich ein 43er-Segment,
+das die Gruppengrenze von 32 überschreitet.
+
+| Modell | Median einzeln | Median gebündelt | Paare einzeln / gebündelt |
+| --- | ---: | ---: | --- |
+| Medium | 1,913 s | 1,685 s | 1,641 / 1,632 s · 2,185 / 1,739 s |
+| Large | 5,765 s | 5,886 s | 5,735 / 5,732 s · 5,794 / 6,040 s |
+
+Die CUDA-Starts sind eine direkte Zählung. Auf der parallel
+genutzten RTX 3060 schwankte die Updatezeit. Aus den vier Paarungen
+folgt keine verlässliche End-to-End-Beschleunigung für Large oder XL.
+Die Reproduktion verwendet `--profile-cuda-replay` mit `12 256 400 710`
+wie oben. Binaries, Aufrufparameter und Zähler liegen im lokalen
+Ordner `replay-projection-batches-*`.
+[Messwerte und Archivfingerabdrücke](replay-projection-batches.csv)
+
 #### Lernratenauswahl und Trainingsstart bei 100 Mio.
 
 Die vier Kalibrierungsläufe mit Seed 17 begannen beim selben

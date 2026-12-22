@@ -87,6 +87,13 @@ aus. Die Laufzeitreferenz von 40,379 Sekunden für XL stammt aus
 dem früheren Versuch und bleibt die Eingabe zur Budgetrechnung.
 [Messung der eingesparten Replay-Projektionen](benchmarks/scale-training.md#wiederverwendete-ausgabegradienten-beim-segment-replay)
 
+Die verbleibende Rückwärtsprojektion bündelt Zeilen je Replay-Segment.
+Dadurch sinkt die Zahl ihrer CUDA-Starts im Medium- und Large-Vergleich
+von 512 auf 44 pro Update. Die Projektion behält einen einzigen
+Gewichtsgradientenpuffer. Die Archive stimmen mit dem bisherigen Pfad
+überein. Die Fortschrittsmessung für XL erfolgt separat.
+[CUDA-Bündelung bei gleicher Trainingsarbeit](benchmarks/scale-training.md#geb%C3%BCndelte-cuda-r%C3%BCckw%C3%A4rtsprojektion-im-segment-replay)
+
 | Priorität | Arbeit und Messkriterium |
 | --- | --- |
 | Sehr hoch | Vorwärts- und Rückwärtsrechnung, Routing, Zustände und Optimierer schrittweise GPU-resident halten. Transfers, Synchronisationen und Host-RAM instrumentieren. |
