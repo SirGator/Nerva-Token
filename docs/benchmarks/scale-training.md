@@ -4534,3 +4534,21 @@ vergleicht Loss und Historiennutzen auf denselben Zielen
 bei Update 4.224. Der Lauf wartet auf das Ende des
 Reset-Arms. Befehle und Logs liegen im Verzeichnis
 `medium-slow-backbone-4096-to-4224.4bgrq0tm`.
+
+Der CUDA-Probelauf mit langsamem Zustand schrieb nach
+einem Update ein Modell- und ein Trainingsarchiv.
+`continuous_bounds` ergab für diesen Export eine
+obere Verstärkung von 0,998171 pro internem Schritt
+und eine Schranke von 1,448107 für den absoluten
+langsamen Zustand. Die Werte sind nach oben gerundet.
+
+Bei zwei internen Schritten pro Token bleiben bei
+gleicher Eingabe und gleichem Rauschen nach 16 gemeinsamen
+Tokens höchstens 94,32 % und nach 256 höchstens 39,20 %
+einer anfänglichen Differenz in der Maximalnorm.
+Das ist eine obere Schranke in reeller Arithmetik
+für Aktivität und langsamen Zustand. Sie belegt
+Kontraktion und lässt langsameren Abbau zu als die
+Schranke des Ausgangsexports. Ob der langsame Zustand
+tatsächlich ältere Information für die Vorhersage
+nutzbar macht, prüft die gepaarte Fortsetzung.
