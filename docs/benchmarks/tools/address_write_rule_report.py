@@ -29,7 +29,7 @@ def load(path):
 
 def compare(baseline, candidate):
     if baseline.keys() != candidate.keys():
-        raise ValueError("the two write rules scored different experiment conditions")
+        raise ValueError("the two runs scored different experiment conditions")
     grouped = defaultdict(list)
     for (seed, arm, split, delay), row in baseline.items():
         other = candidate[seed, arm, split, delay]
@@ -48,18 +48,21 @@ def compare(baseline, candidate):
                f"{baseline_nll:.9f}", f"{candidate_nll:.9f}", f"{candidate_nll - baseline_nll:+.9f}")
 
 
+def write_report(stream, baseline, candidate, labels=("delta", "normalized")):
+    rows = list(compare(baseline, candidate))
+    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+    writer.writerow(("arm", "split", "delay", "seeds", "targets",
+                     *(f"{label}_{metric}" for metric in COUNTS for label in labels),
+                     *(f"{label}_nll" for label in labels), "nll_change"))
+    writer.writerows(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("delta", type=Path)
     parser.add_argument("normalized_delta", type=Path)
     args = parser.parse_args()
-    rows = list(compare(load(args.delta), load(args.normalized_delta)))
-    writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
-    writer.writerow(("arm", "split", "delay", "seeds", "targets", "delta_correct",
-                     "normalized_correct", "delta_query_pair_correct", "normalized_query_pair_correct",
-                     "delta_write_pair_correct", "normalized_write_pair_correct",
-                     "delta_nll", "normalized_nll", "nll_change"))
-    writer.writerows(rows)
+    write_report(sys.stdout, load(args.delta), load(args.normalized_delta))
 
 
 if __name__ == "__main__":

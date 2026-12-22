@@ -1083,9 +1083,12 @@ die Schreibreihenfolgen vom Training getrennt. Das Training und
 die bisherigen Auswertungsgruppen bleiben für diesen Vergleich
 gleich.
 
+Der Runner startet alle drei Trainingsvarianten und prüft je
+Seed und Projektionsart das Trainingsbudget sowie die Zahl der
+bewerteten Abfragen. Er schreibt Rohdaten und zwei gepaarte
+Berichte in ein neues Verzeichnis.
+
 ```sh
-target/release/examples/key_value_recall --learned-addresses --held-out-orders > delta.csv
-target/release/examples/key_value_recall --learned-addresses-normalized --held-out-orders > normalized-delta.csv
-target/release/examples/key_value_recall --learned-addresses-normalized-mixed-order --held-out-orders > normalized-mixed-order.csv
-python3 docs/benchmarks/tools/address_write_rule_report.py delta.csv normalized-delta.csv
+cargo build --offline --locked --release --example key_value_recall
+python3 docs/benchmarks/tools/address_order_study.py target/release/examples/key_value_recall "$NEW_OUTPUT"
 ```
