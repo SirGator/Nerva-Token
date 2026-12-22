@@ -2742,3 +2742,33 @@ Am Small-Paar mit Trainingsseed 37 und Update 13.312 waren
 alle 24 Promptzeilen im Greedy- und im Sampling-Vergleich
 mit Seed 73 bytegenau gleich zur vollständigen Auswertung.
 Eine abweichende Transformer-Updatezahl wurde abgewiesen.
+
+## Medium bei 1.792 Updates
+
+Bei 917.504 Trainingsübergängen pro Modell wurden die
+Archivstände von Trainingsseed 91 ohne weitere Updates
+auf der CPU verglichen. Der vollständige NERVA-
+Validierungsverlust sank gegenüber Update 1.536 von
+5,970759 auf 5,910259 Nats pro Token.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 5,777791 | 5,825823 |
+| Transformer | 5,836963 | 5,870138 |
+| Bigramm | 6,021248 | 6,101106 |
+
+Beide Modelle verbesserten sich auf beiden Büchern.
+NERVA blieb auf beiden Testbüchern unter dem
+Transformer-Verlust. Im Sampling mit Seed 73 traf
+NERVA erneut eines von 24 erwarteten Erstwörtern.
+Der Transformer traf keines. Die Wiederholungszahlen
+lagen bei 33 beziehungsweise 30 von 1.464 Zeichen-
+Vierergruppen. Keines der beiden Modelle verwendete
+eine Fünfwortfolge in mehreren Fortsetzungen.
+
+Die Replikation mit Trainingsseed 37 setzt beide
+Archive ab Update 1.024 mit unveränderten Lernraten
+bis zum selben Messpunkt fort. Der NERVA-Arm nutzt
+für diese Fortsetzung CUDA.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1792-seed91-paired-sampling.tsv)
