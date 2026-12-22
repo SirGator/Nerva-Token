@@ -9,7 +9,18 @@ use std::process::{Command, Stdio};
 
 #[test]
 fn generates_from_plain_and_declarative_exports() -> Result<(), Box<dyn std::error::Error>> {
-    let path = std::env::temp_dir().join(format!("nerva-token-cli-{}", std::process::id()));
+    check_generation("cpu", &[])
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC"]
+fn cuda_generation_matches_cpu_and_resets_session_state() -> Result<(), Box<dyn std::error::Error>> {
+    check_generation("cuda", &["--cuda-device=0"])
+}
+
+fn check_generation(label: &str, backend: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    let path = std::env::temp_dir().join(format!("nerva-token-cli-{}-{label}", std::process::id()));
     std::fs::create_dir(&path)?;
     let plain = path.join("plain.nt");
     let stored = path.join("stored.nt");
@@ -38,6 +49,7 @@ fn generates_from_plain_and_declarative_exports() -> Result<(), Box<dyn std::err
             .arg(archive)
             .args(["the ", "8"])
             .args(flags)
+            .args(backend)
             .output()
     };
     let prompt = tokenizer.encode("the ")?;
@@ -79,6 +91,7 @@ fn generates_from_plain_and_declarative_exports() -> Result<(), Box<dyn std::err
             .arg(archive)
             .arg("8")
             .args(options)
+            .args(backend)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -90,6 +103,7 @@ fn generates_from_plain_and_declarative_exports() -> Result<(), Box<dyn std::err
                 .arg(archive)
                 .args([prompt, "8"])
                 .args(options)
+                .args(backend)
                 .output()?;
             assert!(single.status.success(), "{:?}", single.stderr);
             let text = String::from_utf8(single.stdout)?;
@@ -103,6 +117,30 @@ fn generates_from_plain_and_declarative_exports() -> Result<(), Box<dyn std::err
         let output = stream.wait_with_output()?;
         assert!(output.status.success());
         assert_eq!(String::from_utf8(output.stdout)?, expected);
+
+        let session = |device: &[&str]| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_nerva-token"))
+                .arg("generate-session")
+                .arg(archive)
+                .arg("8")
+                .args(options)
+                .args(device)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()?;
+            child.stdin.take().unwrap().write_all(b"the \ntest\n:reset\nthe \ntest\n")?;
+            let result = child.wait_with_output()?;
+            assert!(result.status.success());
+            let text = std::str::from_utf8(&result.stdout)?;
+            let lines: Vec<_> = text.lines().collect();
+            assert_eq!(lines.len(), 4);
+            assert_eq!(lines[..2], lines[2..]);
+            Ok(result.stdout)
+        };
+        let observed = session(backend)?;
+        if !backend.is_empty() {
+            assert_eq!(observed, session(&[])?);
+        }
     }
     assert!(
         !invoke(&stored, &["--archived-readout", "--temperature=0.8"])?
