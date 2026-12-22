@@ -1,8 +1,10 @@
 """Audit paired continuations on the fixed held-out Gutenberg prompts."""
 
 import argparse
+import ast
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 from prose_long_generation import corpus_for, metrics
@@ -74,6 +76,26 @@ def print_totals(rows):
               "repeated 4-grams", sum(row[7] for row in group), sum(row[8] for row in group))
 
 
+def phrase_support(continuations):
+    """Count five-word sequences once per continuation, ignoring punctuation and case."""
+    counts = Counter()
+    for text in continuations:
+        words = WORD.findall(text.lower())
+        counts.update(set(zip(words, words[1:], words[2:], words[3:], words[4:])))
+    return sorted(counts.items(), key=lambda entry: (-entry[1], entry[0]))
+
+
+def print_phrase_support(rows, sample_seed=None):
+    for model in ("nerva", "transformer"):
+        texts = [ast.literal_eval(row[-1]) for row in rows if row[0] == model]
+        phrases = phrase_support(texts)
+        if phrases:
+            phrase, count = phrases[0]
+            label = "greedy" if sample_seed is None else f"sample seed {sample_seed}"
+            print(model, label, "most shared five-word phrase", repr(" ".join(phrase)),
+                  count, len(texts))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", type=Path)
@@ -93,10 +115,13 @@ def main():
         rows = sampled_rows([primary, *(path.read_text() for path in args.sample_log)], prompts, lexicon)
         write_table(args.output, SAMPLED_FIELDS, rows)
         print_totals([row[3:] for row in rows])
+        for seed in sorted({row[0] for row in rows}):
+            print_phrase_support([row[3:] for row in rows if row[0] == seed], seed)
     else:
         rows = paired_rows(primary, prompts, lexicon)
         write_table(args.output, FIELDS, rows)
         print_totals(rows)
+        print_phrase_support(rows)
 
 
 if __name__ == "__main__":

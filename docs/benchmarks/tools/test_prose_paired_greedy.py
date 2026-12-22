@@ -1,10 +1,19 @@
 import json
 import unittest
 
-from prose_paired_greedy import paired_rows, sampled_rows
+from prose_paired_greedy import paired_rows, phrase_support, sampled_rows
 
 
 class PairedGreedyReport(unittest.TestCase):
+    def test_phrase_support_counts_continuations_instead_of_occurrences(self):
+        phrase = ("yes", "i", "said", "leaving", "the")
+        repeated = "Yes, I said, leaving the. " * 4
+        rows = [repeated, "Then yes I said leaving the hall.", "Only four words here."]
+        support = phrase_support(rows)
+        self.assertEqual(support[0], (phrase, 2))
+        self.assertEqual(dict(support)[("i", "said", "leaving", "the", "yes")], 1)
+        self.assertEqual(phrase_support(["only four words here"]), [])
+
     def setUp(self):
         self.prompt = " 'yes', she said. "
         self.prompts = {("55", 42, 48): (self.prompt, "have")}

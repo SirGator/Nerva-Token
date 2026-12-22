@@ -2692,3 +2692,13 @@ bei verschiedenen Prompts. Die getrennte Sampling-Auswertung
 mit denselben Archiven läuft.
 
 [Alle Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1024-seed17-paired-greedy.tsv)
+
+Die Audit-CLI zählt jetzt auch die am weitesten verbreitete
+Fünfwortfolge über die vollständigen Ausgaben jedes Modells.
+Großschreibung und Satzzeichen spielen bei der Zählung keine
+Rolle. Mehrere Vorkommen in einer Ausgabe zählen einmal.
+Für mehrere Sampling-Seeds wird die Kennzahl je Seed berechnet.
+Im Large-Greedy-Lauf erreichte NERVA 22 von 24 und der
+Transformer 6 von 24 Ausgaben für ihre jeweils häufigste
+Wortfolge. Die Kennzahl misst gemeinsam verwendete Wortfolgen
+und bewertet den Inhalt der Fortsetzungen nicht.
