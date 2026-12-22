@@ -666,6 +666,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return halting::generate_token_policy(parameters);
     }
     if let Some((command, parameters)) = args.split_first()
+        && command == "--derive-static-routing"
+    {
+        return routing_budget::derive(parameters);
+    }
+    if let Some((command, parameters)) = args.split_first()
         && command == "--score-routing-budget"
     {
         return routing_budget::run(parameters);

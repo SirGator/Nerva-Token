@@ -74,9 +74,104 @@ impl TokenModel {
     }
 }
 
+impl TokenModel {
+    /// Build two fixed topologies with equal incoming limits from a trainable checkpoint.
+    /// The first ranks by amplitude and the second by gate selection frequency.
+    pub fn static_routing_candidates(
+        &self,
+        calibration: &[Vec<usize>],
+        budget: NonZeroUsize,
+    ) -> TokenResult<(Self, Self)> {
+        use nerva::{runtime::structure::StructuralPlan, training::ParameterBuffers};
+        if self.inference || self.quantized.is_some() || calibration.is_empty()
+            || self.execution.continuous_params().is_none_or(|params| params.noise.is_some())
+        {
+            return Err("static routing calibration requires a deterministic trainable model and windows".into());
+        }
+        for window in calibration {
+            self.validate_sequence(window)?;
+        }
+        let checkpoint = self.training_checkpoint()?;
+        let mut calibration_model = Self::from_checkpoint(&checkpoint)?;
+        calibration_model.use_training_routing_budget(Some(budget))?;
+        let mut selected = vec![0_u64; calibration_model.execution.edges().len()];
+        for window in calibration {
+            calibration_model.reset_state()?;
+            for &token in &window[..window.len() - 1] {
+                let (model, execution) = calibration_model.sequence_parts();
+                let run = execution.run(&model.token_input(token)?)?;
+                for step in run.step_reports {
+                    for (count, gate) in selected.iter_mut().zip(step.gates) {
+                        *count += u64::from(gate > 0.0);
+                    }
+                }
+            }
+        }
+        let edges = self.execution.edges();
+        let mut incoming = vec![Vec::new(); edges.rows()];
+        for (index, (&target, &channel)) in edges.targets().iter().zip(edges.channels()).enumerate() {
+            if channel.carries_amplitude() {
+                incoming[target as usize].push(index);
+            }
+        }
+        let build = |frequency: bool| -> TokenResult<Self> {
+            let mut retained = vec![false; edges.len()];
+            let amplitudes = edges.amplitudes();
+            let ids = edges.synapse_ids();
+            for row in &incoming {
+                let mut enabled: Vec<_> = row.iter().copied().filter(|&edge| edges.enabled()[edge]).collect();
+                enabled.sort_unstable_by(|&a, &b| {
+                    let usage = if frequency { selected[b].cmp(&selected[a]) } else { std::cmp::Ordering::Equal };
+                    usage.then_with(|| amplitudes[b].abs().total_cmp(&amplitudes[a].abs()))
+                        .then_with(|| ids[a].cmp(&ids[b]))
+                });
+                for edge in enabled.into_iter().take(budget.get()) {
+                    retained[edge] = true;
+                }
+            }
+            let removed_synapses = ids.iter().enumerate()
+                .filter(|&(edge, _)| edges.channels()[edge].carries_amplitude() && !retained[edge])
+                .map(|(_, &id)| id).collect();
+            let plan = StructuralPlan { removed_synapses, ..StructuralPlan::default() };
+            let mut model = Self::from_checkpoint(&checkpoint)?;
+            plan.apply(&mut model.execution)?;
+            model.use_training_routing_budget(None)?;
+            model.template = model.execution.network().clone();
+            let parameters = ParameterBuffers::from_execution(
+                model.execution.network(), model.execution.edges(), &model.routing,
+            )?;
+            model.graph_optimizer.align(&parameters);
+            Ok(model)
+        };
+        Ok((build(false)?, build(true)?))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn static_routing_preserves_source_and_restores_both_pruned_topologies() -> TokenResult<()> {
+        let size = crate::ModelSize {
+            neurons: 16, layers: 4, degree: 4, steps: 2, context_length: 6, vocabulary_size: 4,
+        };
+        let model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        let original = model.execution().edges().len();
+        let (amplitude, usage) = model.static_routing_candidates(&[vec![1, 2, 1, 3]], NonZeroUsize::MIN)?;
+        assert_eq!(model.execution().edges().len(), original);
+        for candidate in [amplitude, usage] {
+            assert!(candidate.execution().edges().len() < original);
+            assert_eq!(candidate.execution().config().routing.incoming_budget, None);
+            for edge in candidate.execution().network().synapses() {
+                let previous = model.execution().network().synapse(edge.id()).unwrap();
+                assert_eq!(edge.weight(), previous.weight());
+            }
+            let restored = TokenModel::from_checkpoint(&candidate.training_checkpoint()?)?;
+            assert_eq!(restored.execution().edges().synapse_ids(), candidate.execution().edges().synapse_ids());
+        }
+        Ok(())
+    }
 
     #[test]
     fn training_budget_survives_optimizer_rebuild_and_checkpoint_restore() -> TokenResult<()> {

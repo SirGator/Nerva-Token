@@ -737,3 +737,40 @@ python3 docs/benchmarks/tools/routing_budget_fit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
   "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91" --curriculum 16,8,4
 ```
+
+### Kompakter Graph aus häufig ausgewählten Kanten
+
+Die statischen Kandidaten behalten je Ziel vier eingehende
+Amplitudenkanten. Ein Kandidat priorisiert die mittlere
+Auswahlhäufigkeit im dynamischen Budget-4-Routing auf
+768 Übergängen aus PG11, PG12 und PG76. Der Kontrollkandidat
+ordnet nach Betrag der wirksamen Amplitude. Beide verwenden
+denselben Framework-Topologieplan zum Entfernen übriger
+Kanten. Die verbleibenden Identitäten, Gewichte und
+Optimizer-Einträge bleiben erhalten. Die statischen Archive
+verwenden kein nachgeschaltetes Kantenlimit.
+
+| Seed | Original, Testverlust / Zeit | Dynamisch 4 | Statisch nach Amplitude | Statisch nach Nutzung |
+| ---: | ---: | ---: | ---: | ---: |
+| 37 | 5,3504 / 0,410 s | 5,7111 / 0,512 s | 7,8435 / 0,373 s | 6,1190 / 0,372 s |
+| 91 | 5,3188 / 0,403 s | 5,6820 / 0,515 s | 7,7893 / 0,373 s | 6,1700 / 0,369 s |
+
+Die Werte mitteln die beiden Testbücher mit je 256
+Zieltokens. Die statischen Graphen haben 9.640 statt
+57.840 Synapsen. Sie aggregieren je Buch dieselben
+4.935.680 Beiträge wie dynamisches Budget vier.
+Die Auswahl nach Nutzung senkt den Verlust gegenüber
+Amplitudenpruning deutlich, bleibt jedoch hinter dem
+dynamischen Routing. Die statische Variante war auf
+der CPU rund 27–28 % schneller als dynamisches Budget
+vier und rund 9 % schneller als das Original. Die
+Messung erfasst direkte Topologieübertragung ohne
+anschließendes Fine-Tuning und je einen Zeitlauf pro
+Buch und Modell.
+[Messwerte](medium-static-routing.tsv)
+
+```sh
+python3 docs/benchmarks/tools/static_routing_probe.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
+```

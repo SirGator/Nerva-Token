@@ -33,3 +33,32 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     }
     Ok(())
 }
+
+pub(super) fn derive(args: &[String]) -> TokenResult<()> {
+    use nerva_token::{export_model, load_training_file, save_training_file};
+    use std::path::Path;
+    let [path, output, budget, calibration @ ..] = args else {
+        return Err("usage: train_text --derive-static-routing CHECKPOINT NEW_OUTPUT BUDGET CALIBRATION...".into());
+    };
+    if calibration.is_empty() {
+        return Err("static routing needs calibration documents".into());
+    }
+    let budget = budget.parse::<NonZeroUsize>()?;
+    let (model, tokenizer) = load_training_file(path)?;
+    let mut windows = Vec::new();
+    for document in calibration {
+        let tokens = tokenizer.encode(&super::normalize(&fs::read_to_string(document)?))?;
+        let tokens = tokens.get(..=256).ok_or("calibration document needs 256 targets")?;
+        windows.push(tokens.to_vec());
+    }
+    let (amplitude, usage) = model.static_routing_candidates(&windows, budget)?;
+    let output = Path::new(output);
+    fs::create_dir(output)?;
+    println!("original_edges={}", model.execution().edges().len());
+    for (name, model) in [("amplitude", amplitude), ("usage", usage)] {
+        save_training_file(&model, &tokenizer, output.join(format!("{name}-training.nt")))?;
+        export_model(&model, &tokenizer, output.join(format!("{name}.nt")))?;
+        println!("{name}_edges={}", model.execution().edges().len());
+    }
+    Ok(())
+}
