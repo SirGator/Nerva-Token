@@ -774,3 +774,30 @@ python3 docs/benchmarks/tools/static_routing_probe.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
   "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
 ```
+
+### Fine-Tuning der kompakten Graphen
+
+Der automatisierte Runner setzt beide statischen Topologien je Seed
+für 32 Updates mit insgesamt 3.072 Zieltokens fort. Er verwendet
+dieselben Trainingsfenster wie die dynamischen Kontrollen und prüft
+pro Auswertung, dass Zieltokens, interne Schritte und aggregierte
+Kantenbeiträge gegenüber dem Startarchiv gleich bleiben.
+
+| Seed | Amplitude vorher → nachher | Nutzung vorher → nachher | Dynamisch 4, trainiert | Vollgraph, trainiert |
+| ---: | ---: | ---: | ---: | ---: |
+| 37 | 7,8435 → 7,6005 | 6,1190 → 5,8219 | 5,6771 | 5,5074 |
+| 91 | 7,7893 → 7,5670 | 6,1700 → 5,8972 | 5,6358 | 5,4545 |
+
+Die Werte mitteln die beiden Testbücher mit je 256 Zieltokens.
+Das Fine-Tuning verbessert beide kompakten Graphen auf beiden
+Seeds. Die nach Nutzung ausgewählte Topologie erreicht den
+geringeren Verlust unter den statischen Varianten. Die dynamische
+Kontrolle behält im selben kurzen Trainingsbudget einen
+Qualitätsvorsprung. Längeres Fine-Tuning bleibt offen.
+[Messwerte](medium-static-routing-fit.tsv)
+
+```sh
+python3 docs/benchmarks/tools/static_routing_fit.py \
+  target/release/examples/train_text "$CORPUS" "$STATIC_OUTPUT" \
+  "$NEW_OUTPUT" seed37 seed91
+```
