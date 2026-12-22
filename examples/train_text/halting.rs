@@ -163,7 +163,13 @@ fn score_packed(
 
 pub(super) fn probe_depth(args: &[String]) -> TokenResult<()> {
     let [path, context, count, documents @ ..] = args else {
-        return Err("usage: train_text --probe-halting-depth MODEL CONTEXT TARGETS DOCUMENT...".into());
+        return Err("usage: train_text --probe-halting-depth MODEL CONTEXT TARGETS [--followup=N] DOCUMENT...".into());
+    };
+    let (followup, documents) = match documents.split_first() {
+        Some((arg, rest)) if arg.starts_with("--followup=") => (
+            arg.trim_start_matches("--followup=").parse::<usize>()?, rest,
+        ),
+        _ => (0, documents),
     };
     if documents.is_empty() {
         return Err("at least one document is required".into());
@@ -174,25 +180,30 @@ pub(super) fn probe_depth(args: &[String]) -> TokenResult<()> {
     if model.vocab_size() < 2 {
         return Err("confidence margin requires at least two vocabulary tokens".into());
     }
-    println!("document\tposition\tshallow_margin\tshallow_loss\tfull_loss");
+    println!("document\tposition\tshallow_margin\tshallow_loss\tfull_loss\tfollowup_tokens\tfollowup_loss_delta");
     for path in documents {
         let tokens = tokenizer.encode(&fs::read_to_string(path)?)?;
         let tokens = tokens.get(..=count).ok_or("document has insufficient targets")?;
         let mut start = 0;
         for window in windows_with_context(tokens, context) {
-            model.visit_depth_comparison(window, |position, shallow, full| {
-                let target = window[position + 1];
+            model.visit_depth_followup(window, followup, |position, shallow, full, short_tail, full_tail| {
                 let (top, second) = shallow.logits.iter().copied().fold(
                     (f32::NEG_INFINITY, f32::NEG_INFINITY),
                     |(top, second), value| if value > top { (value, top) } else { (top, second.max(value)) },
                 );
-                let loss = |logits: &[f32]| {
+                let loss = |logits: &[f32], target: usize| {
                     let top = f64::from(logits.iter().copied().fold(f32::NEG_INFINITY, f32::max));
                     let sum: f64 = logits.iter().map(|&value| (f64::from(value) - top).exp()).sum();
                     top + sum.ln() - f64::from(logits[target])
                 };
-                println!("{path:?}\t{}\t{:.9}\t{:.9}\t{:.9}",
-                         start + position, top - second, loss(&shallow.logits), loss(&full.logits));
+                let target = window[position + 1];
+                let delta: f64 = short_tail.iter().zip(full_tail).enumerate().map(|(index, (short, full))| {
+                    let target = window[position + index + 2];
+                    loss(&short.logits, target) - loss(&full.logits, target)
+                }).sum();
+                println!("{path:?}\t{}\t{:.9}\t{:.9}\t{:.9}\t{}\t{delta:.9}",
+                         start + position, top - second, loss(&shallow.logits, target),
+                         loss(&full.logits, target), full_tail.len());
                 Ok(())
             })?;
             start += window.len() - 1;
@@ -274,6 +285,15 @@ mod tests {
         model.visit_depth_comparison(&sequence, |index, shallow, deep| {
             assert_eq!(shallow.steps, 1);
             assert_eq!(deep.logits, reference[index].logits);
+            Ok(())
+        })?;
+        assert_eq!(model.execution().config().halting, short);
+        model.visit_depth_followup(&sequence, 2, |index, _, deep, short_tail, full_tail| {
+            assert_eq!(deep.logits, reference[index].logits);
+            assert_eq!(short_tail.len(), reference.len() - index - 1);
+            for (step, expected) in full_tail.iter().zip(&reference[index + 1..]) {
+                assert_eq!(step.logits, expected.logits);
+            }
             Ok(())
         })?;
         assert_eq!(model.execution().config().halting, short);

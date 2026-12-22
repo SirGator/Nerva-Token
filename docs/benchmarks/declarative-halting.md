@@ -449,3 +449,33 @@ Auswahl.
 python3 docs/benchmarks/tools/halting_depth_probe.py \
   target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT"
 ```
+
+### Folgen eines einzelnen frühen Stopps
+
+Die Probe lässt je Vergleich genau den zweiten Schritt einer
+Vorhersage aus und führt anschließend acht Schritte auf Tokenebene
+mit voller interner Tiefe aus. Die Referenz bleibt auf voller
+Tiefe. Beide Spuren erhalten dieselben tatsächlichen Eingabetokens.
+Vergleiche, denen am Fensterrand weniger als acht Folgetokens zur
+Verfügung stehen, zählen bei der Folgebewertung nicht mit.
+
+| Nachtraining | Lokaler Verlust gleich oder niedriger | Vorteil nach acht Folgetokens verloren |
+| --- | ---: | ---: |
+| Volle Tiefe | 662 | 43 |
+| Wechselnde Tiefe | 967 | 47 |
+
+Jede Trainingsart umfasst 5.088 Positionen mit vollständigem
+Folgehorizont auf PG55 und PG16 über die drei Seeds. In 90 von
+1.629 lokal günstigen Fällen dreht sich das Vorzeichen, wenn der
+Verlust am Eingriff und an den acht Folgepositionen addiert wird.
+Die unmittelbaren Messwerte aus der bisherigen Probe wurden
+unverändert reproduziert. Der Versuch isoliert einen Eingriff
+pro Vergleich und misst Eingaben aus dem Buchtext. Mehrere
+aufeinanderfolgende Stopps und frei generierte Fortsetzungen
+sind darin nicht enthalten.
+[Messwerte](text-pilot-halting-followup.tsv)
+
+```sh
+python3 docs/benchmarks/tools/halting_depth_probe.py \
+  target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT" --followup 8
+```

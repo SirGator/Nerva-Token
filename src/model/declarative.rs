@@ -163,6 +163,18 @@ impl TokenModel {
         tokens: &[usize],
         mut visit: impl FnMut(usize, &crate::TokenStep, &crate::TokenStep) -> TokenResult<()>,
     ) -> TokenResult<()> {
+        self.visit_depth_followup(tokens, 0, |position, shallow, full, _, _| visit(position, shallow, full))
+    }
+
+    /// Compare a one-step intervention followed by full-depth execution
+    /// against an unchanged full-depth trace. Follow-up slices end at the
+    /// sequence boundary and contain scores for subsequent positions.
+    pub fn visit_depth_followup(
+        &mut self,
+        tokens: &[usize],
+        followup: usize,
+        mut visit: impl FnMut(usize, &crate::TokenStep, &crate::TokenStep, &[crate::TokenStep], &[crate::TokenStep]) -> TokenResult<()>,
+    ) -> TokenResult<()> {
         use nerva::runtime::iterative::HaltingConfig;
         self.validate_sequence(tokens)?;
         let limit = self.config.steps;
@@ -180,9 +192,20 @@ impl TokenModel {
                 self.use_halting(short)?;
                 let shallow = self.forward(token)?;
                 self.use_halting(full)?;
+                let tail = &tokens[position + 1..tokens.len() - 1];
+                let tail = &tail[..tail.len().min(followup)];
+                let shallow_tail = tail.iter().map(|&token| self.forward(token)).collect::<TokenResult<Vec<_>>>()?;
                 self.execution.restore_continuous_replay_point(&boundary)?;
                 let deep = self.forward(token)?;
-                visit(position, &shallow, &deep)?;
+                let mut deep_tail = Vec::new();
+                if !tail.is_empty() {
+                    let resume = self.execution.continuous_replay_point()?;
+                    for &token in tail {
+                        deep_tail.push(self.forward(token)?);
+                    }
+                    self.execution.restore_continuous_replay_point(&resume)?;
+                }
+                visit(position, &shallow, &deep, &shallow_tail, &deep_tail)?;
             }
             Ok(())
         })();
