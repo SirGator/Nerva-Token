@@ -5474,17 +5474,15 @@ Der Grad beträgt 24, die Schichtzahl vier und die interne Tiefe zwei.
 Für die ersten drei Stufen stammen die Werte aus Trainerläufen.
 Für den 100-Mio.-Entwurf wurde die Parameteranpassung vor der
 Modellallokation berechnet. Die NERVA-Konfiguration erreicht bis
-zu 2.316.384 Kantenbesuche pro Token. Trainingsspeicher und
-Durchsatz dieser Stufe sind offen.
+zu 2.316.384 Kantenbesuche pro Token. Der später unten beschriebene
+Resume-Test prüft Trainingsspeicher und Zeitbedarf einzelner Updates.
 
-#### Vorläufiger Small-Vergleich mit der SwiGLU-Referenz
+#### Small-Vergleich mit der SwiGLU-Referenz
 
 Seed 17 erreichte bei Update 1.536 je 786.432 vorhergesagte
 Trainingstokens mit Kontext 256. Die Validierungsverluste in
 Nats pro Token lagen bei 5,965177 für NERVA und 6,033841 für
-die Referenz. Beide Arme laufen auf den festgelegten Endpunkt
-bei Update 4.096 zu. Die Auswertung der separaten Testtexte und
-die Wiederholung mit Seed 37 stehen für diesen Vergleich aus.
+die Referenz.
 
 Im weiteren Verlauf drehte sich die Rangfolge im selben
 Validierungssatz. Nach je 1.572.864 Trainingsübergängen bei
@@ -5517,10 +5515,31 @@ keinem der 24 Prompts das im Buch folgende Erstwort. In den
 ersten 64 Zeichen je Fortsetzung wiederholte NERVA 28 von
 1.464 Zeichen-Vierergruppen, die Referenz 38. Innerhalb des
 jeweiligen Modells trat keine Fünfwortfolge in mehreren
-Fortsetzungen auf. Diese Metriken erfassen Worttreffer und
-Wiederholungen. Die Replikation mit Trainingsseed 37 läuft.
-Rohwerte und Samples liegen in `small-seed17.verified.json`
+Fortsetzungen auf. Rohwerte und Samples liegen in `small-seed17.verified.json`
 und `paired-4096-seed17-sampled.tsv` bei den jeweiligen Läufen.
+
+##### Small-Endpunkt mit Seed 37
+
+Der zweite Trainingsseed erreichte dasselbe Budget von 4.096 Updates
+und 2.097.152 Zielübergängen pro Modell. Die Validierungsverluste
+lagen bei 5,808892 für NERVA und 5,690946 für die SwiGLU-Referenz.
+Beide Endarchive wurden auf denselben separaten Buchabschnitten
+mit null Trainingsupdates ausgewertet.
+
+| Testabschnitt | Ziele | NERVA | SwiGLU-Referenz | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 5,598437 | 5,515254 | 5,991682 |
+| Buch 16, nach dem Auszug | 43.403 | 5,708187 | 5,584815 | 6,082428 |
+
+Die SwiGLU-Referenz erreichte in beiden Trainingsseeds auf
+beiden Testabschnitten den niedrigeren Verlust. Beim Sampling
+mit Seed 73 trafen beide Modelle auch hier auf 0 von 24 Prompts
+das folgende Wort im Buch. Die ersten 64 Zeichen je Fortsetzung
+enthielten 36 wiederholte Zeichen-Vierergruppen für NERVA und
+17 für den Transformer unter jeweils 1.464 Gruppen. Bei
+Trainingsseed 17 fiel dieses Wiederholungsmaß umgekehrt aus.
+Rohwerte und Samples liegen in `small-seed37.verified.json`
+und `paired-4096-seed37-sampled.tsv`.
 
 #### Laufzeitmessung der CUDA-Projektionen
 
