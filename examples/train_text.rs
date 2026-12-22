@@ -320,6 +320,23 @@ impl EvaluationReadout {
             }
         }
     }
+
+    fn load_on_device(
+        self, path: &str, cuda_device: Option<usize>,
+    ) -> TokenResult<(TokenModel, Tokenizer, DeclarativeReadout)> {
+        #[cfg(not(feature = "cuda"))]
+        if cuda_device.is_some() {
+            return Err("--cuda-device requires the cuda feature".into());
+        }
+        let loaded = self.load(path)?;
+        #[cfg(feature = "cuda")]
+        if let Some(device) = cuda_device {
+            let (mut model, tokenizer, readout) = loaded;
+            model.use_cuda(device)?;
+            return Ok((model, tokenizer, readout));
+        }
+        Ok(loaded)
+    }
 }
 
 fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> {
@@ -339,15 +356,7 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
     if documents.is_empty() {
         return Err("character evaluation needs at least one test document".into());
     }
-    #[cfg(not(feature = "cuda"))]
-    if cuda_device.is_some() {
-        return Err("--cuda-device requires the cuda feature".into());
-    }
-    let (mut model, tokenizer, readout) = selection.load(path)?;
-    #[cfg(feature = "cuda")]
-    if let Some(device) = cuda_device {
-        model.use_cuda(device)?;
-    }
+    let (mut model, tokenizer, readout) = selection.load_on_device(path, cuda_device)?;
     println!("document\tpredicted_tokens\tpredicted_characters\tnats_per_token\tnats_per_character");
     for document in documents {
         let text = normalize(&fs::read_to_string(document)?);
@@ -391,10 +400,17 @@ fn boundary_windows(
 fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     let (selection, args) = EvaluationReadout::parse(args);
     let [context, targets, documents @ ..] = args else {
-        return Err("usage: train_text --score-window-boundaries MODEL CONTEXT TARGETS [--histories=0,256,512] DOCUMENT...".into());
+        return Err("usage: train_text --score-window-boundaries MODEL CONTEXT TARGETS [--cuda-device=N] [--histories=0,256,512] DOCUMENT...".into());
     };
     let context = context.parse::<NonZeroUsize>()?;
     let targets = targets.parse::<NonZeroUsize>()?;
+    let (cuda_device, documents) = if let Some((option, remaining)) = documents.split_first()
+        && let Some(device) = option.strip_prefix("--cuda-device=")
+    {
+        (Some(device.parse()?), remaining)
+    } else {
+        (None, documents)
+    };
     let (histories, documents) = if let Some((option, remaining)) = documents.split_first()
         && let Some(value) = option.strip_prefix("--histories=")
     {
@@ -409,7 +425,7 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     if documents.is_empty() || targets > context {
         return Err("boundary scoring requires documents and targets no larger than the context".into());
     }
-    let (mut model, tokenizer, readout) = selection.load(path)?;
+    let (mut model, tokenizer, readout) = selection.load_on_device(path, cuda_device)?;
     let legacy = [0, context.get()];
     let horizons = histories.as_deref().unwrap_or(&legacy);
     let longest = horizons.last().copied().unwrap_or(0);
