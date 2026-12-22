@@ -4691,3 +4691,28 @@ große Kontraktionsschranken pro internem Schritt
 Die Befehle und Rohdaten liegen als `carry-history.tsv` und
 `reset-history.tsv` bei den Archiven im Messverzeichnis
 `medium-document-state-4096-to-4224.9mwj_6wo`.
+
+### Large nach 262.144 Trainingsübergängen in zwei Seeds
+
+Seed 37 hat Update 1.024 mit 20.002.992 NERVA- und
+20.002.816 Transformer-Parametern abgeschlossen. Die Tabelle
+verwendet das erweiterte Korpus, Kontext 256 und dieselben
+beiden Testauszüge wie der Größenvergleich mit Seed 17.
+Der vollständige BPE-Tokenizer in beiden NERVA-Endarchiven
+wurde verglichen und ist identisch (4.096 Einträge).
+
+| Seed | Buch 55 NERVA | Buch 55 Transformer | Buch 16 NERVA | Buch 16 Transformer |
+| --- | ---: | ---: | ---: | ---: |
+| 17 | 6,791845 | 6,449754 | 6,728199 | 6,446758 |
+| 37 | 6,775488 | 6,460800 | 6,713596 | 6,430872 |
+
+Die Bigramm-Referenz erreichte 6,021248 bzw. 6,101106
+Nats pro Token. Die Rangfolge blieb auf beiden Auszügen in
+beiden Seeds gleich. Der NERVA-Rückstand zum Transformer war
+bei Seed 37 mit 0,314688 und 0,282724 Nats pro Token kleiner
+bzw. fast gleich groß. Die Fortsetzung von Seed 17 bei höherem
+Budget und die Auswertung auf den längeren Testabschnitten
+laufen separat. Für Seed 37 sind die Werte im abgeschlossenen
+Trainingslog unter `large-cuda-1024-37.2_leqz42/run.log`
+aufgeführt. Die erneute Auswertung aus beiden Archiven schreibt
+`evaluation-1024.log` im selben Verzeichnis.
