@@ -857,3 +857,26 @@ höhere Verluste als nach 32 Updates. Das längere Trainingsbudget
 allein verbessert damit unter diesem Fortsetzungsprotokoll
 keinen der drei priorisierten Ansätze auf der Validierung.
 [Messwerte](medium-routing-budget-fit-128.tsv)
+
+### Zeitpunkt einer gradientengesteuerten Relaisbildung
+
+Der Strukturlauf vergleicht eine frühe Geburt nach Update 1
+mit einer verzögerten Geburt nach Update 16. Beide Arme
+starten beim selben gespeicherten Trainingsstand und verwenden
+dieselben 32 Updates mit je 96 Zieltokens. Die Relaisbildung
+verwendet den gemeinsamen Framework-Plan. Sie fügt einmal
+genau ein Neuron und zwei Kanten hinzu. Danach läuft die
+Gewichtsoptimierung mit fester Topologie weiter.
+
+Der Runner prüft das Ereignis sowie gleiche Schritt- und
+Kantenbeitragszahlen bei der Auswertung. Der frühe Arm nutzt
+das Relais für 31 Trainingsupdates, der verzögerte für 16.
+Der Vergleich hält das Endbudget und die Trainingszieltokenzahl
+konstant. Die Pfadauswahl und der Trainingsaufwand können sich
+durch den unterschiedlichen Zeitpunkt unterscheiden.
+
+```sh
+python3 docs/benchmarks/tools/relay_growth_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  "seed37=$CHECKPOINT_37" "seed91=$CHECKPOINT_91"
+```

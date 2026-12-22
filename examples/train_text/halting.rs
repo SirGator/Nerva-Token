@@ -1,5 +1,5 @@
 use super::{EvaluationReadout, normalize, training_window, windows_with_context};
-use nerva::runtime::iterative::HaltingConfig;
+use nerva::{primitives::Weight, runtime::iterative::HaltingConfig, training::GradientGrowth};
 use nerva_token::{SplitMix64, TokenModel, TokenResult, export_model, load_training_file};
 use std::{fs, num::NonZeroUsize, path::Path, time::Instant};
 
@@ -348,7 +348,13 @@ fn routing_stage(update: usize, updates: usize, count: usize) -> usize {
 
 pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, mode, documents @ ..] = args else {
-        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} [--incoming-budget=N[,N...]] TRAIN...".into());
+        return Err("usage: train_text --fit-halting-depth CHECKPOINT EXPORT UPDATES {full|alternating} [--incoming-budget=N[,N...]|--grow-at=UPDATE] TRAIN...".into());
+    };
+    let (grow_at, documents) = match documents.split_first() {
+        Some((arg, rest)) if arg.starts_with("--grow-at=") => (
+            Some(arg.trim_start_matches("--grow-at=").parse::<NonZeroUsize>()?.get()), rest,
+        ),
+        _ => (None, documents),
     };
     let (incoming, documents) = match documents.split_first() {
         Some((arg, rest)) if arg.starts_with("--incoming-budget=") => (
@@ -366,7 +372,22 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     if incoming.len() > updates || incoming.windows(2).any(|pair| pair[0] <= pair[1]) {
         return Err("routing curriculum requires strictly decreasing budgets and at least one update per stage".into());
     }
+    if let Some(at) = grow_at
+        && (at >= updates || mode != "full" || !incoming.is_empty())
+    {
+        return Err("growth requires full depth, archive routing and at least one later update".into());
+    }
     let (mut model, tokenizer) = load_training_file(checkpoint)?;
+    let growth = if grow_at.is_some() {
+        Some(GradientGrowth {
+            minimum_descent: 0.0,
+            max_neurons: model.execution().network().neuron_count().checked_add(1)
+                .ok_or("relay exceeds neuron capacity")?,
+            initial_weight: Weight::new(0.01)?,
+        })
+    } else {
+        None
+    };
     let max_steps = model.config().steps;
     fit_policy(mode, 0, max_steps)?;
     let tokens = documents.iter().map(|document| {
@@ -398,7 +419,16 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
             let position = (random.next_u64() % windows as u64) as usize;
             training_window(&tokens, CONTEXT, position).expect("sampled window exists").to_vec()
         }).collect::<Vec<_>>();
-        let report = model.train_batch_supervised_suffix(&batch, 0)?;
+        let report = if grow_at == Some(update + 1) {
+            let (report, plan) = model.train_batch_through_sequence_with_structure_plan(&batch, growth, None)?;
+            if plan.neurons.len() != 1 || plan.synapses.len() != 2 {
+                return Err("expected exactly one relay with two connections".into());
+            }
+            println!("growth_update={} added_neurons=1 added_synapses=2", update + 1);
+            report
+        } else {
+            model.train_batch_supervised_suffix(&batch, 0)?
+        };
         if let Some(current) = stage
             && model.execution().config().routing.incoming_budget != Some(incoming[current])
         {
