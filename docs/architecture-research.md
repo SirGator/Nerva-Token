@@ -1092,3 +1092,29 @@ Berichte in ein neues Verzeichnis.
 cargo build --offline --locked --release --example key_value_recall
 python3 docs/benchmarks/tools/address_order_study.py target/release/examples/key_value_recall "$NEW_OUTPUT"
 ```
+
+| Getrennt gelernte Adressen bei 16 ungesehenen Reihenfolgen | Einzelabfragen korrekt | Abfragepaare korrekt | Schreibpaare korrekt | NLL in Nats |
+| --- | ---: | ---: | ---: | ---: |
+| Delta | 1.356 / 2.880 | 289 | 202 | 0,964145 |
+| NormalizedDelta | 1.438 / 2.880 | 466 | 184 | 1,563661 |
+| NormalizedDelta, wechselndes Training | 1.410 / 2.880 | 517 | 194 | 1,065247 |
+
+Unter den ungesehenen Reihenfolgen erzielte NormalizedDelta
+mehr korrekte Einzelabfragen und kontrastive Abfragepaare als
+Delta. Gleichzeitig stieg der Verlust bei allen drei Seeds.
+Wechselndes Training senkte den Verlust in allen drei Seeds
+gegenüber NormalizedDelta mit reiner Vorwärtsreihenfolge und
+verbesserte beide Paarmetriken im Aggregat. Delta blieb beim
+Verlust und bei Schreibpaaren vorn. Die drei Varianten wurden
+über je 63 Kombinationen aus Seed, Projektion, Split und
+Verzögerung auf vollständige und gleiche Budgets geprüft.
+[Schreibregeln](benchmarks/learned-address-held-out-rules.tsv) ·
+[Trainingsreihenfolge](benchmarks/learned-address-held-out-mixed-order.tsv)
+
+Lean beweist, dass zwei vollständige NormalizedDelta-Schreibvorgänge
+bei orthogonalen Schlüsseln und Retention 1 vertauschbar sind.
+Der Satz gilt für feste Schlüssel und Werte. Die Funktionsprobe
+verwendet Retention 0,995 und berechnet die Schlüssel aus dem
+rekurrenten Zustand. Orthogonalität und Reihenfolgeunabhängigkeit
+dieser Schlüssel sind dort offene Eigenschaften.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/6a4e84e)
