@@ -4514,3 +4514,23 @@ wichen aufgrund der Ausgabe-Rundung um weniger als
 0,000000001 Nats pro Token von der direkten Ausgabe ab.
 
 [Fensterwerte mit Zielpositionen](text-pilot-gutenberg-expanded-extended-history-windows.tsv)
+
+### Medium-Fortsetzung mit langsamem Backbone-Zustand
+
+Die eigenständige Trainings-CLI unterstützt
+`--slow-state=RETENTION,INPUT_GAIN,COUPLING`. Die Option
+setzt den vorhandenen langsamen Zustand der kontinuierlichen
+Framework-Dynamik. Graph, geladene Gewichte und
+Optimizerzustand werden beim Aktivieren übernommen.
+Der Zustand wird mit dem Modell archiviert.
+
+Die Gegenprobe startet bei Medium Seed 91 aus Update
+4.096 und verwendet dieselbe Fensterfolge, dasselbe
+Trainingsbudget und dieselbe BPTT-Konfiguration wie
+der Arm mit Zustandsweitergabe. Sie aktiviert zusätzlich
+`--slow-state=0.995,0.005,0.02`. Die Werte sind als
+Testkonfiguration gewählt. Die geplante Endpunktauswertung
+vergleicht Loss und Historiennutzen auf denselben Zielen
+bei Update 4.224. Der Lauf wartet auf das Ende des
+Reset-Arms. Befehle und Logs liegen im Verzeichnis
+`medium-slow-backbone-4096-to-4224.4bgrq0tm`.
