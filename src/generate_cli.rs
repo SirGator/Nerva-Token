@@ -7,11 +7,7 @@ use std::io::Write;
 pub(super) fn session(mut args: impl Iterator<Item = String>) -> TokenResult<()> {
     let path = args.next().ok_or("generate-session requires an inference export path")?;
     let count = args.next().ok_or("generate-session requires a token count")?.parse()?;
-    let archived = match args.next().as_deref() {
-        None => false,
-        Some("--archived-readout") if args.next().is_none() => true,
-        _ => return Err("generate-session accepts only --archived-readout".into()),
-    };
+    let (archived, seed, options) = generation_options(args)?;
     let (mut model, tokenizer, readout) = if archived {
         load_declarative_model(path)?
     } else {
@@ -35,11 +31,16 @@ pub(super) fn session(mut args: impl Iterator<Item = String>) -> TokenResult<()>
         }
     });
     let mut stdout = std::io::stdout().lock();
-    model.run_greedy_session(readout, commands, |tokens| {
+    let emit = |tokens: &[usize]| -> TokenResult<()> {
         writeln!(stdout, "{:?}", tokenizer.decode(tokens)?)?;
         stdout.flush()?;
         Ok(())
-    })
+    };
+    if let Some(seed) = seed {
+        model.run_sampled_session(readout, commands, options, seed, emit)
+    } else {
+        model.run_greedy_session(readout, commands, emit)
+    }
 }
 
 pub(super) fn run(mut args: impl Iterator<Item = String>, stream: bool) -> TokenResult<()> {
@@ -55,27 +56,7 @@ pub(super) fn run(mut args: impl Iterator<Item = String>, stream: bool) -> Token
         .next()
         .ok_or("generate requires a token count")?
         .parse()?;
-    let mut archived = false;
-    let mut seed = None;
-    let mut options = SamplingOptions::default();
-    for arg in args {
-        if arg == "--archived-readout" {
-            archived = true;
-        } else if let Some(value) = arg.strip_prefix("--sample-seed=") {
-            seed = Some(value.parse()?);
-        } else if let Some(value) = arg.strip_prefix("--temperature=") {
-            options.temperature = value.parse()?;
-        } else if let Some(value) = arg.strip_prefix("--repetition-penalty=") {
-            options.repetition_penalty = value.parse()?;
-            options.repetition_window = 24;
-        } else {
-            return Err(format!("unknown generate option {arg}").into());
-        }
-    }
-
-    if seed.is_none() && options != SamplingOptions::default() {
-        return Err("sampling options require --sample-seed".into());
-    }
+    let (archived, seed, options) = generation_options(args)?;
     let (mut model, tokenizer, readout) = if archived {
         load_declarative_model(path)?
     } else {
@@ -116,4 +97,31 @@ pub(super) fn run(mut args: impl Iterator<Item = String>, stream: bool) -> Token
         }
     }
     Ok(())
+}
+
+fn generation_options(
+    args: impl Iterator<Item = String>,
+) -> TokenResult<(bool, Option<u64>, SamplingOptions)> {
+    let mut archived = false;
+    let mut seed = None;
+    let mut options = SamplingOptions::default();
+    for arg in args {
+        if arg == "--archived-readout" {
+            archived = true;
+        } else if let Some(value) = arg.strip_prefix("--sample-seed=") {
+            seed = Some(value.parse()?);
+        } else if let Some(value) = arg.strip_prefix("--temperature=") {
+            options.temperature = value.parse()?;
+        } else if let Some(value) = arg.strip_prefix("--repetition-penalty=") {
+            options.repetition_penalty = value.parse()?;
+            options.repetition_window = 24;
+        } else {
+            return Err(format!("unknown generate option {arg}").into());
+        }
+    }
+
+    if seed.is_none() && options != SamplingOptions::default() {
+        return Err("sampling options require --sample-seed".into());
+    }
+    Ok((archived, seed, options))
 }

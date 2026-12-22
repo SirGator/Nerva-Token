@@ -40,6 +40,41 @@ fn greedy_session_carries_context_across_chunks_and_resets_it() -> TokenResult<(
 }
 
 #[test]
+fn sampled_session_preserves_rng_and_repetition_history_until_reset() -> TokenResult<()> {
+    use nerva_token::GenerationSessionCommand::{Append, Generate, Reset};
+
+    let mut model = TokenModel::new(4, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let readout = Some(MultiScaleReadout { mix: 0.3, retentions: vec![0.25, 0.99] });
+    let options = SamplingOptions {
+        temperature: 0.8,
+        top_p: 0.85,
+        repetition_penalty: 1.35,
+        repetition_window: 7,
+    };
+    let prompt = vec![1, 0, 2, 1, 0, 2, 3, 1, 2];
+    let expected = model.sample_declarative(
+        &prompt, 260, readout.clone(), options, &mut SplitMix64::new(73),
+    )?;
+    let noise = model.execution().noise_stream_state();
+    let mut actual = Vec::new();
+    model.run_sampled_session(
+        readout,
+        [
+            Append(prompt[..3].to_vec()), Append(prompt[3..].to_vec()),
+            Generate(256), Generate(4), Reset, Append(prompt.clone()), Generate(260),
+        ].into_iter().map(Ok),
+        options, 73,
+        |chunk| { actual.push(chunk.to_vec()); Ok(()) },
+    )?;
+    assert_eq!(actual[0], expected[prompt.len()..prompt.len()+256]);
+    assert_eq!(actual[1], expected[prompt.len()+256..]);
+    assert_eq!(actual[2], expected[prompt.len()..]);
+    assert_eq!(model.execution().noise_stream_state(), noise);
+    Ok(())
+}
+
+#[test]
 fn space_boundary_keeps_the_prompt_and_sampling_state_isolated() -> TokenResult<()> {
     let tokenizer = Tokenizer::train_bpe(" ab", &[" ab ab ab ab"], 3)?;
     let mut model = TokenModel::new(tokenizer.vocab_size(), TokenConfig::default())?;

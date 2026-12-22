@@ -3260,3 +3260,15 @@ jeweils 1.464 Zeichen-Vierergruppen. Die Replikation
 läuft bis Update 1.792 weiter.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1536-seed37-paired-sampling.tsv)
+
+Die sitzungsbasierte Generierung unterstützt jetzt auch
+`--sample-seed`, `--temperature` und `--repetition-penalty`.
+Sie hält den Zufallszustand und das begrenzte Fenster
+der zuletzt eingegebenen und erzeugten Tokens über
+die angeforderten Abschnitte hinweg. `:reset` setzt
+beide zusammen mit dem neuronalen Zustand zurück.
+Ein Test mit aktivem Sampling und Wiederholungskosten
+reproduzierte dieselben 260 Tokens aus mehreren
+Abschnitten und nach dem Reset. Am geladenen
+Medium-Archiv wurde auch die getrennte, unabhängige
+Verarbeitung mit `generate-stream` erneut geprüft.

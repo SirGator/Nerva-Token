@@ -23,18 +23,20 @@ use nerva::{
         MemoryState, PlanBudget, PlanRunStats, PlanSpec, PortRegistry, RmsGate, TypedPlan,
     },
 };
-use std::{error::Error, rc::Rc};
+use std::{collections::VecDeque, error::Error, rc::Rc};
 
 type Drive = Vec<(NeuronId, f32)>;
 type TokenPlan<'r, 'a> = TypedPlan<'r, 'a, Drive, Vec<f32>, Box<dyn Error>>;
 type Scores = (SequenceReport, usize);
 
-/// One explicit operation in an isolated greedy inference session.
-pub enum GreedySessionCommand {
+/// One explicit operation in an isolated inference session.
+pub enum GenerationSessionCommand {
     Append(Vec<usize>),
     Generate(usize),
     Reset,
 }
+
+pub use GenerationSessionCommand as GreedySessionCommand;
 
 /// Result and interpreter diagnostics for one independent evaluation sequence.
 #[derive(Clone, Debug, PartialEq)]
@@ -145,40 +147,86 @@ impl TokenModel {
         &mut self,
         readout: impl Into<DeclarativeReadout>,
         commands: impl IntoIterator<Item = TokenResult<GreedySessionCommand>>,
+        emit: impl FnMut(&[usize]) -> TokenResult<()>,
+    ) -> TokenResult<()> {
+        self.run_generation_session(readout.into(), commands, None, emit)
+    }
+
+    /// Samples in one isolated inference session. Recent input and generated
+    /// tokens count toward the repetition window. Reset also restores the seed.
+    pub fn run_sampled_session(
+        &mut self,
+        readout: impl Into<DeclarativeReadout>,
+        commands: impl IntoIterator<Item = TokenResult<GenerationSessionCommand>>,
+        options: SamplingOptions,
+        seed: u64,
+        emit: impl FnMut(&[usize]) -> TokenResult<()>,
+    ) -> TokenResult<()> {
+        options.validate()?;
+        self.run_generation_session(readout.into(), commands, Some((options, seed)), emit)
+    }
+
+    fn run_generation_session(
+        &mut self,
+        readout: DeclarativeReadout,
+        commands: impl IntoIterator<Item = TokenResult<GenerationSessionCommand>>,
+        sampling: Option<(SamplingOptions, u64)>,
         mut emit: impl FnMut(&[usize]) -> TokenResult<()>,
     ) -> TokenResult<()> {
         let vocabulary = self.vocab_size();
-        self.with_declarative_plan(readout.into(), |model, plan| {
+        self.with_declarative_plan(readout, |model, plan| {
             let mut session = plan.session().map_err(|error| error.to_string())?;
             let mut features = None;
+            let decoder = || sampling.map(|(options, seed)| (options, SplitMix64::new(seed)));
+            let mut sampler = decoder();
+            let mut recent = VecDeque::new();
+            let window = sampling.map_or(0, |(options, _)| options.repetition_window);
+            let remember = |recent: &mut VecDeque<usize>, token| {
+                if window > 0 {
+                    if recent.len() == window {
+                        recent.pop_front();
+                    }
+                    recent.push_back(token);
+                }
+            };
             for command in commands {
                 match command? {
-                    GreedySessionCommand::Append(tokens) => {
+                    GenerationSessionCommand::Append(tokens) => {
                         if tokens.iter().any(|&token| token >= vocabulary) {
                             return Err("session append requires vocabulary tokens".into());
                         }
                         for token in tokens {
+                            remember(&mut recent, token);
                             features = Some(
                                 session.run(model.token_input(token)?)
                                     .map_err(|error| error.to_string())?,
                             );
                         }
                     }
-                    GreedySessionCommand::Generate(count) => {
+                    GenerationSessionCommand::Generate(count) => {
                         let mut current = features.take().ok_or("session requires a prompt")?;
                         let mut continuation = Vec::new();
                         for _ in 0..count {
-                            let next = argmax(&model.readout_logits(&current)?);
+                            let logits = model.readout_logits(&current)?;
+                            let next = match &mut sampler {
+                                Some((options, rng)) => {
+                                    nucleus_draw(&logits, recent.make_contiguous(), *options, rng.next_f32())
+                                }
+                                None => argmax(&logits),
+                            };
                             continuation.push(next);
+                            remember(&mut recent, next);
                             current = session.run(model.token_input(next)?)
                                 .map_err(|error| error.to_string())?;
                         }
                         features = Some(current);
                         emit(&continuation)?;
                     }
-                    GreedySessionCommand::Reset => {
+                    GenerationSessionCommand::Reset => {
                         session.reset().map_err(|error| error.to_string())?;
                         features = None;
+                        recent.clear();
+                        sampler = decoder();
                     }
                 }
             }

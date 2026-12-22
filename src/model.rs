@@ -5,7 +5,7 @@
 //! head and the next-token objective.
 
 mod declarative;
-pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
+pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
 
 use std::{collections::{BTreeMap, BTreeSet}, num::NonZeroUsize};
