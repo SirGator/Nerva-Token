@@ -5336,3 +5336,35 @@ jeweils aufgerundet. Sie setzen gleiche Eingaben und gleiches
 Rauschen während der gemeinsamen Fortsetzung voraus.
 Rohdaten und `extended-comparison.json` liegen unter
 `medium-slow-state-seed37-4096-to-4224.yoq89ce7`.
+
+### Passender und vertauschter Langpräfix bei identischer Länge
+
+Bei den vier Medium-Exporten aus Update 4.224 wurden dieselben
+73 Fenster mit je 2.048 Präfix-Tokens erneut ausgewertet. Für
+jedes Ziel blieb der jüngste Eingabeabschnitt von 16 Tokens
+unverändert. Der ältere Inhalt stammte im Tauscharm aus einem
+nicht überlappenden Fenster desselben Buchabschnitts. Die
+Zielpositionen und die Anzahl der Vorhersagen waren identisch.
+
+| Seed | Abschnitt | Langsamer Zustand, Tausch minus Original | Weitergabe, Tausch minus Original | Fenster schlechter / gleich / besser im langsamen Tauscharm |
+| --- | --- | ---: | ---: | ---: |
+| 37 | Buch 55 | +0,000737 | 0,000000 | 20 / 0 / 12 |
+| 37 | Buch 16 | +0,000684 | 0,000000 | 26 / 0 / 15 |
+| 91 | Buch 55 | +0,000720 | 0,000000 | 19 / 0 / 13 |
+| 91 | Buch 16 | +0,000974 | 0,000000 | 25 / 0 / 16 |
+
+Der passende ältere Text war mit langsamem Zustand in beiden
+Seeds und auf beiden Buchabschnitten im Mittel leicht besser.
+Der Tausch erhöhte den Verlust in 90 von 146
+Seed-Fenster-Paaren. Beim normalen Zustand waren alle
+Fensterverluste bis zur ausgegebenen Genauigkeit identisch.
+Auch der vertauschte Langpräfix senkte im langsamen Arm
+gegenüber der vorigen 16-Token-Auswertung den mittleren
+Verlust auf allen vier Seed-Buch-Kombinationen. Der
+Inhaltstausch erklärt damit nur einen Teil des Effekts
+längerer Präfixe in dieser Stichprobe.
+
+Die unverändert übernommenen Originalwerte und die Tauschwerte
+sind in der [Fenstertabelle](medium-update-4224-true-swapped-prefixes.csv)
+abgelegt. Die vier Befehlsmanifeste liegen unter
+`medium-swapped-long-prefix.cawr505o`.
