@@ -4091,3 +4091,26 @@ Der Abstand zugunsten von NERVA betrug 0,083170 und 0,096028 Nats
 pro Token. Die Rangfolge aus Update 3.072 blieb auf beiden Auszügen
 erhalten. Die Ergebnisse beziehen sich auf Seed 91. Die Auswertung
 der disjunkten Buchabschnitte mit denselben Archiven läuft separat.
+
+Bei Sampling-Seed 73 mit Temperatur 0,8 und Top-p 1
+trafen beide Modelle null der 24 erwarteten Erstwörter.
+NERVA wiederholte 30 von 1.464 Zeichen-Vierergruppen,
+der Transformer 34. Bei beiden Modellen teilten keine
+zwei Fortsetzungen eine Fünfwortfolge.
+
+Ein Codex-Durchgang bewertete acht Paare mit verdeckter
+Modellzuordnung auf der Skala 0 bis 2. Die Auswahl
+umfasste vier Paare je Buch und verwendete Startwert 243
+für die Auswahl sowie 41 für die Reihenfolge und
+Seitenzuordnung. Drei NERVA-Ausgaben enthielten
+verständliche Teilpassagen. Die Verständlichkeit lag im
+Mittel bei 0,375 für NERVA und 0 für den Transformer.
+Alle 16 Fortsetzungen erhielten für Zusammenhang 0.
+Die Stichprobe umfasst einen Sampling-Seed und eine Bewertung.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-4096-seed91-paired-sampling.tsv)
+[Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-4096-seed91-blind-review.tsv)
+
+Die Fortsetzung auf 8.192 Updates startete aus den
+beiden Archiven von Update 4.096. Das Startprotokoll
+bestätigt den Wiederaufnahmepunkt für beide Modelle.
