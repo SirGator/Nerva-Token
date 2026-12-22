@@ -588,6 +588,43 @@ fn token_continuous_training_matches_cuda_across_rebuild_and_restore() -> TokenR
     Ok(())
 }
 
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC; run explicitly with --ignored --nocapture"]
+fn medium_sized_cuda_head_training_matches_cpu() -> TokenResult<()> {
+    use nerva::core::continuous::ContinuousParams;
+    use std::num::NonZeroUsize;
+
+    let config = TokenConfig {
+        readout_width: 603,
+        connections_per_neuron: Some(4),
+        ..TokenConfig::default()
+    };
+    let mut cpu = TokenModel::new(4096, config)?;
+    cpu.use_continuous_backbone(ContinuousParams::default())?;
+    let mut gpu = TokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+    gpu.use_cuda(0)?;
+
+    let batch = [
+        (0..=64).collect::<Vec<_>>(),
+        (32..=96).collect::<Vec<_>>(),
+    ];
+    let workers = NonZeroUsize::new(2).unwrap();
+    for _ in 0..2 {
+        let reference = cpu.train_batch_through_sequence_parallel(&batch, workers, None, None)?;
+        let device = gpu.train_batch_through_sequence_parallel(&batch, workers, None, None)?;
+        assert_eq!((reference.tokens, device.tokens), (128, 128));
+        assert!((reference.loss - device.loss).abs() < 2e-5);
+    }
+    let reference = cpu.evaluate_batch_packed(&batch)?;
+    let device = gpu.evaluate_batch_packed(&batch)?;
+    for (reference, device) in reference.into_iter().zip(device) {
+        assert_eq!(reference.tokens, device.tokens);
+        assert!((reference.loss - device.loss).abs() < 2e-5);
+    }
+    Ok(())
+}
+
 #[test]
 fn parallel_batches_replay_across_worker_counts_and_checkpoint_restore() -> TokenResult<()> {
     use std::num::NonZeroUsize;

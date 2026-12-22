@@ -3115,10 +3115,11 @@ impl SequenceModel<'_> {
                 .collect::<Vec<_>>()
         });
         // A wave uses fixed weights until its accumulated gradients are applied.
-        // Leave small heads and short waves on the host to avoid upload overhead.
+        // Include the measured 603 × 4,096 Medium head while keeping
+        // small heads and short waves on the host to avoid upload overhead.
         let predictions: usize = jobs.iter().map(|(sequence, _)| sequence.len() - 1).sum();
         let mut projection = if attention.is_none() && self.quantized.is_none()
-            && self.head.len() >= 4_000_000 && predictions >= 128
+            && self.head.len() >= 2_400_000 && predictions >= 128
         {
             Some(backend.prepare_projection(
                 self.head,
