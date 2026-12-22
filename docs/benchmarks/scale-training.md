@@ -6297,3 +6297,14 @@ und 48 bewerteten Positionen reduziert das die gespeicherten
 Gedächtnisausgaben pro Fenster von 1.072 auf 48. Der Vergleich
 mit der vollständigen Aufzeichnung prüft identischen Verlust
 und dieselben Ausgabeparameter für beide Leseordnungen.
+
+Mit 1.024 Trainingspräfixtokens und Retention 0,9995
+sank der Testverlust durch warmes Training auf beiden Büchern
+bei beiden Seeds um 0,000033 bis 0,000758 Nats pro Token.
+Der Validierungsverlust stieg bei beiden Seeds um 0,000546
+bis 0,000625. Die warme Variante benötigte in diesem Lauf
+25,90 bis 27,56 Sekunden reine Trainingszeit. Die kalte
+Variante benötigte jeweils rund 8,97 Sekunden. Die Laufzeiten
+wurden bei parallel laufendem XL-Training erhoben.
+Der Kontextnutzen wird separat über die Präfixtauschmessung geprüft.
+[Messwerte](medium-long-prefix-retention9995-training.tsv)
