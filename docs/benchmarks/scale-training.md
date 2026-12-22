@@ -6308,3 +6308,12 @@ Variante benötigte jeweils rund 8,97 Sekunden. Die Laufzeiten
 wurden bei parallel laufendem XL-Training erhoben.
 Der Kontextnutzen wird separat über die Präfixtauschmessung geprüft.
 [Messwerte](medium-long-prefix-retention9995-training.tsv)
+
+Im technischen A/B-Kurztest mit Medium, Seed 37 und 1.024
+Präfixtokens waren das Exportarchiv und alle Verlustzeilen
+nach vier Updates bytegleich. Die reine Trainingszeit betrug
+3,240 Sekunden im Ausgangspfad und 3,216 Sekunden ohne
+Präfixabfragen. Der einzelne Durchlauf bei parallelem
+XL-Training reicht für eine belastbare Durchsatzaussage
+nicht aus. Die Zahl gespeicherter Gedächtnisausgaben ergibt
+sich direkt aus den beiden Ausführungspfaden.
