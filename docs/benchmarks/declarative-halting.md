@@ -930,3 +930,20 @@ Der günstigere Zeitpunkt hängt vom Seed ab. Die einzelnen
 CPU-Zeitmessungen unterscheiden sich zu wenig für eine
 belastbare Aussage zur Beschleunigung.
 [Messwerte](medium-gradient-pruning-10pct.tsv)
+
+Mit 14.460 entfernten Synapsen sinken die aggregierten
+Kantenbeiträge pro Testbuch um 25 % auf 22.210.560.
+
+| Seed | Ohne Pruning | 25 % nach Update 1 | 25 % nach Update 16 |
+| ---: | ---: | ---: | ---: |
+| 37 | 5,507426 | 5,508468 | 5,507849 |
+| 91 | 5,454538 | 5,454750 | 5,453133 |
+
+Der Testverlust weicht um weniger als 0,0015 Nats pro Token
+von der Vollgraph-Kontrolle ab. Die mittlere Auswertungszeit
+der beiden Testbücher liegt je nach Seed und Arm zwischen
+0,400 und 0,406 Sekunden, beim Vollgraphen zwischen 0,411
+und 0,416 Sekunden. Pro Buch und Modell liegt ein Zeitlauf
+vor. Wiederholte Zeitmessungen und eine unabhängige
+Datenquelle stehen aus.
+[Messwerte](medium-gradient-pruning-25pct.tsv)
