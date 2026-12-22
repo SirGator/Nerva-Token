@@ -1,0 +1,131 @@
+# NERVA Token – Forschungsprogramm
+
+Ziel ist ein autoregressives Sprachmodell, dessen neuronale und synaptische
+Mechanismen einen reproduzierbaren Vorteil bei vergleichbarer Modellqualität
+erzielen. Qualität umfasst freie Generierung, Generalisierung und
+nachweisbare Nutzung früherer Information.
+
+## P0 – Bestandsaufnahme
+
+Dieser Stand bezieht sich auf die versionierten Quellen von NERVA
+`00697b1`, Token `fcd1aed`, Math `0d6dd57` und dem Sensory-Bericht
+`0d84c89`. Experimente haben eigene Quellstände und Manifeste.
+Die [Framework-Bestandsaufnahme](https://github.com/SirGator/NERVA/blob/00697b1/docs/framework-2-inventory.md)
+beschreibt die gemeinsame Graph- und Runtime-Architektur. Der
+[Framework-Fortschritt](https://github.com/SirGator/NERVA/blob/00697b1/docs/framework-2-roadmap.md)
+führt typisierte Mechanismen, deklarative Komposition und die ergänzten
+Speicherfamilien weiter.
+
+| Bereich | Implementierter Pfad | Offene Prüfung |
+| --- | --- | --- |
+| Autoregressives Modell | Zeichenvokabular mit optionalem BPE, Embedding, gemeinsamer kontinuierlicher Graph, wählbares Readout und Vokabularprojektion. `train_text` verwendet Cross-Entropy, AdamW für Graph- und Projektionsparameter, SGD für kontinuierliche Zellkoeffizienten sowie exakte segmentweise Neuberechnung im Skalierungsprogramm. | Zusammenhang und semantische Präfixnutzung bei trainierten Modellen gemeinsam messen. |
+| Zellzustand | Schnelle Aktivität mit trainierbaren Zellkoeffizienten und optionalen neuronenspezifischen Memory- und Bias-Offsets. `SlowState` ergänzt einen Zustand je Neuron. Das gemeinsame BPTT leitet die drei globalen Slow-State-Koeffizienten ab. Der Mehrskalen-Readout kann eine Retention pro Skala trainieren. | Neuronen- oder gruppenspezifische langsame Zeitkonstanten und selektive Aufnahme im kontinuierlichen Backbone. |
+| Synaptischer Zustand | Der gemeinsame Ereignispfad besitzt Kurzzeitplastizität und Lernspuren. Der iterative Token-Graph berechnet Kantenamplituden aus Gewichten, Routing und Zellaktivität. Der assoziative Readout besitzt einen eigenen Sitzungszustand mit additiver oder Delta-Aktualisierung und optionaler Schlüsselprojektion. | Kurzzeitiger Zustand als optionaler iterativer Übertragungsmechanismus. Pro Kante, pro Quell- oder Zielgruppe und faktorisiert bei vergleichbarem Speicherbudget prüfen. |
+| Routing und Tiefe | Statische, Soft-, Sparse- und zielabhängige Gates, Eingangsbudgets und Halteregeln mit harter Schrittgrenze. Trainingsableitungen verwenden aufgezeichnete Pfade. | Übersprungene Aggregationen, Auswahlkosten und aktive Pfade zusammen messen. Trainierbares Halten gegen feste Tiefe und vernachlässigbare Qualitätseinbußen prüfen. |
+| Struktur | Trainingsphasen, lokale Regeln, gradientenbasierte Relaisbildung, Pruning und stabile Synapsen-IDs. | Dynamische und statische Varianten bei gleichem Endbudget und dokumentiertem Gesamtaufwand. |
+| Speicher und Kontext | Zellinterner Slow State, diagonale Skalen, Fenster-KV, assoziative Matrix und Delta-Schreiben für deklarative oder Token-spezifische Readouts. Tests decken unter anderem verzögertes Kopieren, mehrere Abfragen und wiederholtes Überschreiben ab. | Kontextwechsel, langfristige Referenzen und gezielt benötigte Information über längere Spannen auf getrennten Daten prüfen. |
+| Ressourcen | CPU, CUDA, Sparse-Graph, Tensorpfade, Replay, getrennte Archive und INT8-Pfade. Das 20-Mio.-Archiv reproduzierte bitgleich ein beschleunigtes Training mit gemeinsam genutzten Routing-Ableitungen. | Rechen-, Zeit- und Speicherbudgets auch zwischen Architekturen angleichen. |
+| Forschungsausführung | Mathematische Zulässigkeitsfilter, deklarative Architektursuche, Pareto-Kriterien und kontrollierte Ablationen existieren im Framework. | Vergleichsmanifeste für zusammengeführte Sprachmodellentscheidungen und gestufte Auswahl mit mehreren Seeds. |
+
+Ein Token-Inferenzexport enthält trainierte Gewichte und Graphstruktur.
+Generierung verwendet ein explizites Ausgabelimit und die obere Schrittgrenze
+der Runtime. Aktivität, langsame Zustände und Readout-Speicher gehören der
+Sitzung und lassen sich zurücksetzen. Optimierer und plastische
+Trainingszustände gehören ins Trainingsarchiv. Die
+[Medium-Sitzungsprüfung](benchmarks/scale-training.md#langsamer-modellzustand-in-getrennten-generierungssitzungen)
+prüfte Reset, Fortsetzung und unveränderte Archive auf CPU und CUDA für
+die Seeds 37 und 91. Sensory verwendet denselben Graphkern über die
+Ereignisruntime mit lokalen Lernregeln.
+
+## Referenzen und Ausgangsdaten
+
+Der historische Referenztransformer und die aktuelle SwiGLU-Variante
+stehen in `examples/compare/transformer.rs`. Die SwiGLU-Variante ist ein
+Decoder mit einem Block, kausaler Self-Attention, RoPE auf Queries und
+Keys, Residualpfaden, RMSNorm mit fester Skala und AdamW mit Warmup und
+Cosine-Schedule. Die aktuellen Paare teilen BPE-4096, Buchkorpus, Splits,
+Kontext 256 und 512 Zielübergänge pro Update. Die Einblockarchitektur
+und die feste Normskala begrenzen die Aussagekraft als Referenz für
+tiefere Decoder. Ein trainierter rekurrenter oder State-Space-Referenzlauf
+im selben Sprachvergleich steht aus.
+
+| Register | Beobachtung und Einschränkung |
+| --- | --- |
+| [SwiGLU bei Small](benchmarks/scale-training.md#small-vergleich-mit-der-swiglu-referenz) | Bei 994.464 NERVA- und 994.488 Transformer-Koeffizienten gewann die Referenz nach 4.096 Updates in beiden Seeds auf beiden Testbuchabschnitten. Der Verlustabstand lag zwischen 0,071 und 0,133 Nats pro Token. Die Stichprobe zur Generierung zeigte keinen reproduzierten Vorteil bei Zeichenwiederholungen. |
+| [Medium mit langsamem Zustand](benchmarks/scale-training.md#passender-und-vertauschter-langpräfix-bei-identischer-länge) | Bei gleicher Länge und gleichem 16-Token-Suffix lag der passende ältere Text für zwei Seeds auf beiden Abschnitten leicht vorn. Die vier mittleren Differenzen lagen bei 0,000684 bis 0,000974 Nats pro Token. Normale Zustandsweitergabe zeigte in diesem Vergleich keine sichtbare Differenz. |
+| [Medium-Readout-Ablation](benchmarks/scale-training.md#medium-mit-adaptiver-und-fester-langsamer-retention) | Die adaptive langsame Skala fiel in diesem Versuch auf 0,7017424. Feste längere Skalen erhöhten die Abhängigkeit von älteren Tokens je nach Buch in günstiger oder ungünstiger Richtung. |
+| [XL-Kalibrierung](benchmarks/scale-training.md#lernratenwahl-und-trainingsstart-bei-100-mio) | Vier Läufe bis 128 Updates bestimmten 0,0003 aus der Validierung für die 99.994.968-Parameter-Referenz. Die gepaarte 99.998.768-Koeffizienten-NERVA-Variante und der Transformer trainieren mit Seed 17. Seed 37 ist eingereiht. |
+
+Parameterabgleich und gleiches Zieltokenbudget sind bereits abgedeckt.
+Gleiche Trainingszeit, tatsächliche Operationen, gleiches Inferenzbudget
+und gleicher maximaler Speicher bleiben eigene Vergleichsachsen. Ein
+Modellstand bleibt für die jeweilige Bewertung eingefroren. Änderungen
+an Architektur und Lernraten werden über separate Validierungsdaten
+gewählt. Die bisherige Buchauswertung und die 24 Promptpaare liefern
+begrenzte Aussagen zur freien Sprachqualität. Größere unabhängige
+Testdaten und verblindete Urteile gehören zur Bewertung weiterer Kandidaten.
+
+## Mathematische Zuordnung
+
+| Lean-Modul | Bewiesene Aussage und Geltungsbereich |
+| --- | --- |
+| `Token.Stability.Contraction` und `Token.Memory.InputSensitivity` | Bei vorausgesetzter Kontraktion gehen Zustandsunterschiede unter einem gemeinsamen Suffix geometrisch zurück. Eine beschränkte Auslese überträgt diese Schranke. Die Voraussetzungen sind für die konkrete Runtime separat zu prüfen. |
+| `Token.Memory.Diagonal` | Der ideale diagonale Speicher bleibt bei Retention zwischen null und eins im Intervall und zeigt geometrischen Gedächtnisverlust. |
+| `Token.Memory.Delta` und `Token.Memory.DeltaRead` | Die formalisierte Delta-Regel korrigiert die gelesene Komponente des geschriebenen Schlüssels. Orthogonale Abfragen werden unter den Satzvoraussetzungen nicht beeinflusst. Ähnliche gelernte Schlüssel benötigen eine Interferenzmessung. |
+| `Token.Execution.Termination`, `NodeBudget` und `SequenceReplay` | Formale Obergrenzen der begrenzten Ausführung und Eigenschaften deterministischer Neuberechnung. CUDA-Laufzeiten und Gleitkommaeffekte werden separat gemessen. |
+| `Token.Optimization.Pareto` | Formale Dominanzrelation für vorgegebene Messgrößen. Vergleichbarkeit der Messpunkte bleibt eine Eigenschaft des Versuchsaufbaus. |
+
+## P1 – Erster Folgeversuch
+
+Die prüfbare Frage ist, wie lange der replizierte Vorteil des passenden
+älteren Präfixes im bereits trainierten Medium-Slow-State beobachtbar
+bleibt. Der Versuch friert die vier Exporte von Update 4.224 ein
+und verlängert nur den gemeinsamen jüngsten Suffix auf 64, 256 und
+1.024 Tokens. Die vorhandenen 16-Token-Werte dienen als Referenz.
+Präfixlänge 2.048, 73 Zielgrenzen, die zwei disjunkten Buchabschnitte,
+die Seeds 37 und 91 sowie die Tauschzuordnung bleiben gleich.
+Zieltokengewichtete Verluste und die Richtung pro Fenster werden
+gegen die Zustandsweitergabe ohne Slow State geprüft. Das ist eine
+Diagnose vorhandener Gewichte auf bereits verwendeten Testabschnitten.
+Sie dient als Grundlage für eine getrennte kontrollierte Probe mit
+trainierbaren Zeitkonstanten auf Entwicklungsdaten.
+
+Das laufende Experiment liegt unter `medium-shared-suffix-rMqo3MV9`.
+`plan.json` enthält die SHA-256-Fingerabdrücke der Exporte,
+Buchabschnitte, Ausgangstabelle und des Ausführungsprogramms.
+Die CSV der bisherigen 16-Token-Probe liefert die exakt zugeordneten
+Originalwerte. Die neuen Aufrufe verwenden dieselbe RTX 3060 und
+das bereits für den Tauschversuch verwendete Programm.
+
+```sh
+"$TRAIN_TEXT" --score-window-boundaries "$MODEL" 1024 8 \
+  --cuda-device=0 --histories=2048 --per-boundary \
+  --swap-prefix-before-tail="$TAIL" "$BOOK_55" "$BOOK_16"
+```
+
+Für den isolierten Übergang `s' = r*s + u` mit gemeinsamem Eingang
+gilt nach `K` internen Schritten pro Token und `L` gemeinsamen Tokens
+der Retentionsfaktor `r^(K L)`. Bei zwei Schritten pro Token erfordert
+eine Halbwertszeit von 4.096 Tokens `r ≈ 0,99991539`. Diese Rechnung
+beschreibt den isolierten Speicher. Der gekoppelte Backbone kann
+frühere Information durch Rückkopplung, Sättigung und Auslese ändern.
+Für die nächste Trainingsvariante sind deshalb gruppenspezifische
+Skalen, ein kontrollierter Abruf mit vertauschtem Präfix und
+Gradientenprüfungen wichtiger als weitere manuelle Verstärkungsraten.
+
+## Folgemeilensteine
+
+1. **P1.** Kontrollierter Vergleich trainierbarer Skalen mit einer
+   verzögerten, überschreibbaren assoziativen Variante. Nutzen älterer
+   Information gegen gleich lange vertauschte Präfixe und Kosten pro
+   Zustandseintrag messen.
+2. **P2.** Feste Tiefe als Qualitäts- und Kostenkontrolle. Bedingtes
+   Routing und Halten unter harten Budgets anhand tatsächlich
+   ausgeführter Operationen prüfen.
+3. **P3.** Entwicklung, Konsolidierung und Fine-Tuning gegen eine
+   statische Referenz mit gleichem Endbudget testen.
+4. **P4.** Mechanismen auf Wechselwirkungen prüfen und nur
+   reproduzierbare Varianten in die Skalierung übernehmen.
+5. **P5.** Medium als primäre Plattform, dann Large und XL.
+   Micro zur Funktionsprüfung und XXL erst nach verifiziertem
+   Qualitäts- und Ressourcenpfad.
