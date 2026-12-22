@@ -2518,3 +2518,25 @@ weiter, der CPU-Durchsatz dagegen von 116,71 auf
 0,000000477 Nats pro Token. Unter der laufenden
 Hintergrundlast brachte ein größerer Batch auch mit
 GPU-Kopfgradienten keinen CUDA-Durchsatzvorteil.
+
+## Medium-Replikation mit Seed 37
+
+Die Replikation setzt NERVA und den kalibrierten Transformer
+ab Update 512 fort. Bei Update 1.024 hatten beide Modelle
+524.288 Zielübergänge verarbeitet. Der vollständige
+NERVA-Validierungsverlust betrug 6,135048 Nats pro Token.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 6,034636 | 6,004246 |
+| Transformer | 6,017354 | 6,040940 |
+| Bigramm | 6,021248 | 6,101106 |
+
+Der NERVA-Vorsprung gegenüber beiden Referenzen aus
+Seed 91 wiederholte sich auf Buch 16. Auf Buch 55 hatte
+der Transformer den niedrigsten Verlust. Im Sampling
+mit Seed 73 verfehlten beide Modelle alle 24 erwarteten
+Erstwörter. NERVA wiederholte 25 von 1.464 Zeichen-Vierergruppen,
+der Transformer 13.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1024-seed37-paired-sampling.tsv)
