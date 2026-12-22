@@ -3587,3 +3587,25 @@ als Wiederaufnahmepunkt im bisherigen Laufverzeichnis.
 Der neue Lauf speichert seine Konfiguration,
 Zwischenstände und das Journal getrennt unter
 `medium-cuda-2816-37.yiuny4bo` im Messverzeichnis.
+
+### CUDA-Greedy-Projektion mit einem Gewichtslayout
+
+Die gepackte FP32-Generierung verwendet die
+Vorwärtsprojektion aus NERVA `4d05e47`. Sie hält
+nur das für die Vorwärtsrechnung transponierte
+Gewichtslayout auf der GPU. Damit entfällt für
+diese Inferenzprojektion ein Puffer von vier Bytes
+pro Vokabulargewicht und dessen einmaliger Upload.
+Die Trainingsprojektion behält beide Layouts.
+
+Im A/B-Test am Large-Checkpoint bei Update 1.024
+wurden 16 Anfragen mit vier Spuren und insgesamt
+512 generierten Tokens verarbeitet. Der CUDA-
+Durchsatz betrug 243,07 Tokens/s mit beiden
+Layouts und 238,90 Tokens/s mit einem Layout.
+Die Tokenfolgen stimmten in beiden Builds exakt
+mit der seriellen CPU-Referenz überein. Dieser
+Test zeigt keinen Durchsatzgewinn. Erfasst ist
+die Reduktion des Projektionspuffers anhand
+der Allokationen im Code, keine Messung des
+gesamten GPU-Spitzenspeichers.

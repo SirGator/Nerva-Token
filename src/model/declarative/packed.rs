@@ -177,7 +177,7 @@ impl TokenModel {
                     && model.head.len() >= 4_000_000
                     && capacity.get().saturating_mul(count) >= 128 =>
             {
-                Some(cuda.prepare_projection(
+                Some(cuda.prepare_inference_projection(
                     model.head,
                     model.head_bias,
                     std::num::NonZeroUsize::new(model.width).unwrap(),
@@ -328,7 +328,7 @@ impl SequenceModel<'_> {
     fn profiled_readout_tokens(
         &self,
         rows: &[Rc<Vec<f32>>],
-        #[cfg(feature = "cuda")] projection: Option<&mut nerva::compute::cuda::CudaProjection>,
+        #[cfg(feature = "cuda")] projection: Option<&mut nerva::compute::cuda::CudaInferenceProjection>,
         profile: Option<&mut PackedGenerationProfile>,
     ) -> TokenResult<Vec<usize>> {
         if rows.is_empty() {
