@@ -3662,3 +3662,27 @@ Beim wiederholten Medium-Audit bei Update 3.072
 stimmten beide Vorschauverluste, beide vollständigen
 Testbuchzeilen und alle 24 Fortsetzungspaare exakt
 mit dem früheren Lauf überein.
+
+### Large-Zwischenstand bei 393.216 Trainingsübergängen
+
+Die gepaarten Large-Archive von Seed 17 bei Update
+1.536 wurden auf denselben vollständigen Testbüchern
+wie bei Update 1.280 ohne weitere Updates bewertet.
+
+| Modell | Buch 55, 1.280 | Buch 55, 1.536 | Buch 16, 1.280 | Buch 16, 1.536 |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Large | 6,640169 | 6,531470 | 6,601074 | 6,484826 |
+| Transformer | 6,241544 | 6,166420 | 6,268553 | 6,145131 |
+| Bigramm | 6,021248 | 6,021248 | 6,101106 | 6,101106 |
+
+Beide trainierten Modelle verbesserten sich auf
+beiden Büchern. Die Reihenfolge blieb erhalten.
+Mit Sampling-Seed 73 traf keines der Modelle das
+erwartete Erstwort in den 24 Prompts. NERVA
+wiederholte 29 von 1.464 Zeichen-Vierergruppen,
+der Transformer 15. Eine Fünfwortfolge kam bei
+NERVA in zwei Fortsetzungen vor, beim Transformer
+keine in mehr als einer. Die Ausgaben dieses
+Messpunkts wurden nicht verblindet bewertet.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1536-seed17-paired-sampling.tsv)
