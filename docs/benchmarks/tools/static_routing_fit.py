@@ -8,7 +8,7 @@ from pathlib import Path
 
 from associative_write_fit import TEST, VALIDATION
 from routing_budget_audit import score
-from routing_budget_fit import fit
+from routing_budget_fit import TARGETS_PER_UPDATE, fit
 
 TOPOLOGIES = ("amplitude", "usage")
 
@@ -17,7 +17,8 @@ def measure(binary, corpus, source, output, label, topology, updates):
     checkpoint = source / label / f"{topology}-training.nt"
     original = score(binary, source / label / f"{topology}.nt", corpus, ("archive",),
                      (VALIDATION, *TEST), output / f"{label}-{topology}-before.tsv")
-    trained = fit(binary, corpus, checkpoint, output, f"{label}-{topology}", "archive", updates, None)
+    trained = fit(binary, corpus, checkpoint, output, f"{label}-{topology}", "archive", updates, None,
+                  evaluation_budgets=("archive",))
     after = {row["document"]: row for row in trained if row["budget"] == "archive"}
     paired = []
     for row in original:
@@ -51,7 +52,7 @@ def main():
         for (label, topology), job in jobs.items():
             for before, after in job.result():
                 split = "validation" if after["document"] == VALIDATION else "test"
-                writer.writerow((label, topology, args.updates, args.updates * 96, split, after["document"],
+                writer.writerow((label, topology, args.updates, args.updates * TARGETS_PER_UPDATE, split, after["document"],
                                  after["targets"], after["steps"], after["aggregated_edges"],
                                  before["loss"], after["loss"], after["seconds"]))
             stream.flush()

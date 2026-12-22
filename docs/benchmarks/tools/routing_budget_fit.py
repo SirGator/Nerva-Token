@@ -12,9 +12,11 @@ from routing_budget_audit import score
 
 LIMIT = "4"
 ARMS = ("archive", "budget4")
+TARGETS_PER_UPDATE = 96
 
 
-def fit(binary, corpus, checkpoint, output, label, arm, updates, schedule):
+def fit(binary, corpus, checkpoint, output, label, arm, updates, schedule, *,
+        evaluation_budgets=("archive", LIMIT)):
     stem = output / f"{label}-{arm}"
     model = stem.with_suffix(".nt")
     budgets = {"archive": None, "budget4": LIMIT, "curriculum": schedule}
@@ -26,7 +28,7 @@ def fit(binary, corpus, checkpoint, output, label, arm, updates, schedule):
     with log.open("w") as stream:
         subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=True)
     records = log.read_text().splitlines()
-    expected = f"updates={updates} targets={updates * 96} minimum_depth_targets=0 max_steps=2"
+    expected = f"updates={updates} targets={updates * TARGETS_PER_UPDATE} minimum_depth_targets=0 max_steps=2"
     if expected not in records or (arm != "archive" and f"incoming_budget={LIMIT}" not in records):
         raise ValueError(f"{label}/{arm}: incorrect training budget")
     if arm == "curriculum":
@@ -35,7 +37,7 @@ def fit(binary, corpus, checkpoint, output, label, arm, updates, schedule):
             start = (index * updates + len(stages) - 1) // len(stages)
             if f"routing_stage_start={start} incoming_budget={budget}" not in records:
                 raise ValueError(f"{label}: missing curriculum stage {budget}")
-    return score(binary, model, corpus, ("archive", LIMIT), (VALIDATION, *TEST),
+    return score(binary, model, corpus, evaluation_budgets, (VALIDATION, *TEST),
                  stem.with_suffix(".tsv"))
 
 
@@ -85,7 +87,7 @@ def main():
             for row in rows:
                 split = "validation" if row["document"] == VALIDATION else "test"
                 writer.writerow(row | {"model": label, "training": arm, "updates": args.updates,
-                                       "train_targets": args.updates * 96, "split": split})
+                                       "train_targets": args.updates * TARGETS_PER_UPDATE, "split": split})
             stream.flush()
 
 
