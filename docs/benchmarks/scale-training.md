@@ -2865,3 +2865,27 @@ betrug am Ende 5,664224. Das Validierungsbuch wählte
 Update 15.360 mit 5,650323 Nats pro Token.
 Die gepaarte Auswertung mit den bei Update 15.360
 gespeicherten Referenzgewichten läuft separat.
+
+### Small, Seed 37, am ausgewählten Validierungscheckpoint
+
+Die Archivstände bei Update 15.360 wurden bei gleicher
+Trainingsmenge von 7.864.320 Zielübergängen pro Modell
+ohne weitere Updates ausgewertet.
+
+| Modell | Buch 55 | Buch 16 | Greedy-Wiederholungen | Sampling-Wiederholungen |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Small | 5,465548 | 5,571668 | 150 / 1.464 | 18 / 1.464 |
+| Transformer | 5,282284 | 5,400370 | 240 / 1.464 | 35 / 1.464 |
+
+Beide Modelle verfehlten in beiden Dekodierungen
+alle 24 erwarteten Erstwörter. Bei Greedy trat die
+häufigste Fünfwortfolge von NERVA in 12 Fortsetzungen auf,
+beim Transformer in acht. Im Sampling mit Seed 73
+lagen die Werte bei eins und zwei. Der ausgewählte
+NERVA-Checkpoint erzielte gegenüber dem letzten Stand
+einen niedrigeren Verlust auf Buch 55 und einen höheren
+auf Buch 16. Der Transformer blieb auf beiden Büchern
+vorn.
+
+[Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-15360-seed37-paired-greedy.tsv)
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-15360-seed37-paired-sampling.tsv)
