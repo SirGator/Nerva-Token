@@ -585,8 +585,20 @@ zur Milliardenstufe stehen im [Skalierungsplan](scaling-roadmap.md).
    nennenswert Schritte einsparte. Die nächste Variante muss
    den Vorhersagenutzen zusätzlicher Schritte berücksichtigen.
    [Validierung mit zwei eingefrorenen Medium-Modellen](benchmarks/declarative-halting.md#konvergenzbasierte-tiefe-auf-buchtext)
+   Dynamisches Routing mit vier eingehenden Kanten pro Ziel senkte
+   die Zahl der Kantenbeiträge, erhöhte aber die CPU-Laufzeit.
+   Die statische Auswahl nach Routennutzung sparte in der CPU-Probe
+   Laufzeit, lag nach 32 Updates bei gleichem Aggregationsbudget
+   aber im Testverlust hinter der trainierten dynamischen Auswahl.
+   Bei 128 Updates stieg der Validierungsverlust der statischen
+   Variante für beide Seeds.
+   [Routing-Vergleiche](benchmarks/declarative-halting.md#kompakter-graph-aus-häufig-ausgewählten-kanten)
 3. **P3.** Entwicklung, Konsolidierung und Fine-Tuning gegen eine
-   statische Referenz mit gleichem Endbudget testen.
+   statische Referenz mit gleichem Endbudget testen. Der kompakte
+   Graph nach Routennutzung dient als statische Kontrolle. Beim
+   Vergleich auch die Zieltokenzahl und den Rechenaufwand vor der
+   Konsolidierung erfassen, damit ein früherer dichter Trainingsabschnitt
+   in das Gesamtbudget eingeht.
 4. **P4.** Mechanismen auf Wechselwirkungen prüfen und nur
    reproduzierbare Varianten in die Skalierung übernehmen.
 5. **P5.** Medium als primäre Plattform, dann Large und XL.
