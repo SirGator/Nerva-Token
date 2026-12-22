@@ -1238,3 +1238,19 @@ eine Prüfung auf kürzere Kontextabhängigkeiten. Die
 Zielpositionen und Präfixlängen bleiben dieselben wie
 bei 16 gemeinsamen Tokens. Die geteilte Länge steht
 in der automatisch erzeugten `summary.tsv`.
+
+### Assoziativer Readout auf dem Large-Checkpoint
+
+Für die Gedächtnisprobe akzeptiert der bestehende Runner
+explizite Training-Checkpoints. Der Large-Pilot verwendet
+Normalized Delta mit Lesen vor Schreiben, 32 Updates und
+eingefrorenem Backbone. Die anschließende Präfixprobe
+soll den gespeicherten Readout gegen denselben exportierten
+Sprachkopf mit deaktiviertem Speicher vergleichen.
+
+```sh
+python3 docs/benchmarks/tools/associative_write_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  --rule normalized-delta --read-before-write --updates 32 \
+  --model "17=$LARGE_CHECKPOINT_17" --model "37=$LARGE_CHECKPOINT_37"
+```

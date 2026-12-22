@@ -48,7 +48,20 @@ def main():
     parser.add_argument("--rule", choices=RULES)
     parser.add_argument("--address-rate", type=float)
     parser.add_argument("--gate-rate", type=float)
+    parser.add_argument("--model", action="append", metavar="SEED=TRAINING_CHECKPOINT",
+                        help="replace the default model set with the specified checkpoints")
     args = parser.parse_args()
+    models = {}
+    for value in args.model or ():
+        seed, separator, path = value.partition("=")
+        if not separator or not seed.isascii() or not seed.isdecimal() or not path or int(seed) in models:
+            parser.error(f"invalid model identity {value!r}")
+        checkpoint = Path(path)
+        if not checkpoint.is_file():
+            parser.error(f"checkpoint does not exist: {checkpoint}")
+        models[int(seed)] = checkpoint
+    if not models:
+        models = {seed: args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt" for seed in SEEDS}
     if args.updates <= 0:
         parser.error("--updates must be positive")
     if args.fixed_retention is not None and not 0 <= args.fixed_retention <= 1:
@@ -65,7 +78,7 @@ def main():
         table = csv.writer(stream, lineterminator="\n")
         table.writerow(("seed", "rule", "updates", "targets", "split", "document",
                         "predictions", "correct", "loss", "retention"))
-        for seed in SEEDS:
+        for seed, checkpoint in models.items():
             baseline = None
             for rule in (args.rule,) if args.rule else RULES:
                 output = args.output / f"{seed}-{rule}"
@@ -79,7 +92,7 @@ def main():
                     ("address-rate", args.address_rate), ("gate-rate", args.gate_rate),
                 ) if value is not None] or ["--freeze-backbone"]
                 command = [str(args.binary.resolve()), "--fit-associative",
-                           str(args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt"),
+                           str(checkpoint),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
                            str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, *fit_flags,
                            "--prefix-ablation=warm", *prefix_flags, "--train-context=48", "--eval-context=96",
