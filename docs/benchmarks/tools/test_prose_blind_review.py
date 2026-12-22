@@ -39,3 +39,19 @@ class BlindReview(unittest.TestCase):
             write_table(review, FIELDS, rows)
             with self.assertRaisesRegex(ValueError, "text changed"):
                 score(review, cases)
+
+    def test_stratified_selection_is_reproducible_and_balanced(self):
+        with tempfile.TemporaryDirectory() as work:
+            pairs = Path(work) / "pairs.tsv"
+            write_table(pairs, ("model", "ebook", "target_offset", "prompt", "continuation"), [
+                (model, book, offset, repr(f"{book} prompt {offset}"), repr(model))
+                for book in ("16", "55")
+                for offset in range(6)
+                for model in ("nerva", "transformer")
+            ])
+            cases = cases_from(pairs, 41, sample_per_book=2, selection_seed=243)
+            self.assertEqual(cases, cases_from(pairs, 41, sample_per_book=2, selection_seed=243))
+            for book in ("16", "55"):
+                self.assertEqual(sum(texts[0].startswith(f"'{book} ") for texts, _ in cases.values()), 2)
+            with self.assertRaisesRegex(ValueError, "fewer than"):
+                cases_from(pairs, 41, sample_per_book=7)

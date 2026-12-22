@@ -16,7 +16,7 @@ FIELDS = ("case", "prompt", "continuation_a", "continuation_b",
           *(f"{criterion}_{side}" for side in ("a", "b") for criterion in CRITERIA))
 
 
-def cases_from(path, seed):
+def cases_from(path, seed, *, sample_per_book=None, selection_seed=243):
     pairs = {}
     with path.open(newline="") as stream:
         for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
@@ -26,8 +26,20 @@ def cases_from(path, seed):
             check(model in MODELS and model not in pair, f"{key}: duplicate or unknown model")
             pair[model] = (ast.literal_eval(row["prompt"]), ast.literal_eval(row["continuation"]))
     check(bool(pairs), "no prompt pairs")
-    rng = random.Random(seed)
     keys = sorted(pairs)
+    if sample_per_book is not None:
+        check(sample_per_book > 0, "sample size per book must be positive")
+        by_book = {}
+        for key in keys:
+            by_book.setdefault(key[0], []).append(key)
+        selection = random.Random(selection_seed)
+        chosen = []
+        for book, book_keys in by_book.items():
+            check(len(book_keys) >= sample_per_book,
+                  f"book {book}: fewer than {sample_per_book} prompt pairs")
+            chosen.extend(selection.sample(book_keys, sample_per_book))
+        keys = sorted(chosen)
+    rng = random.Random(seed)
     rng.shuffle(keys)
     orientations = [index % 2 for index in range(len(keys))]
     if rng.randrange(2):
@@ -86,9 +98,13 @@ def main():
     parser.add_argument("paired", type=Path)
     parser.add_argument("review", type=Path)
     parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--sample-per-book", type=int, help="sample this many pairs per book")
+    parser.add_argument("--selection-seed", type=int, default=243,
+                        help="seed for prompt selection before blinding (default: 243)")
     parser.add_argument("--score", action="store_true")
     args = parser.parse_args()
-    cases = cases_from(args.paired, args.seed)
+    cases = cases_from(args.paired, args.seed, sample_per_book=args.sample_per_book,
+                       selection_seed=args.selection_seed)
     if args.score:
         print(json.dumps(score(args.review, cases), indent=2))
     else:
