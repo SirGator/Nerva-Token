@@ -44,7 +44,7 @@ def main():
         parser.error("--updates must be positive")
     args.output.mkdir()
     with (args.output / "summary.csv").open("w", newline="") as stream:
-        table = csv.writer(stream)
+        table = csv.writer(stream, lineterminator="\n")
         table.writerow(("seed", "rule", "updates", "targets", "split", "document",
                         "predictions", "correct", "loss", "retention"))
         for seed in SEEDS:

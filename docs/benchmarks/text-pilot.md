@@ -2943,3 +2943,40 @@ Messwerte beschreiben unterschiedliche Eigenschaften
 der Fortsetzungen. Kohärenz wurde nicht bewertet.
 
 [Einzelmessungen und Fortsetzungen mit Faktor 1,4](text-pilot-gutenberg-10240-mixture-generation-penalty-1.4.tsv)
+
+### Normalisierte Delta-Regel auf Gutenberg-Text
+
+Der Vergleich verwendet die BPE-128-Checkpoints von Seed 17, 37
+und 91 und drei Trainingsdokumente (PG11, PG12, PG76). PG514
+liefert die Validierung, PG55 und PG16 den Test. Pro Regel und
+Seed wurden bei eingefrorenem Backbone 32 Updates mit je
+96 Zieltokens ausgeführt. Der Trainingskontext umfasst 48
+Präfix- und 48 Zielübergänge pro Fenster. Der Evaluationskontext
+beträgt 96. BlockMean mit Blockbreite 16 projiziert denselben
+Schlüssel für Lesen und Schreiben. Beide Fits beginnen mit
+Mischung 0,15 und Retention 0,95. Die Exportarchive wurden
+geladen und gegen dieselben Bewertungsergebnisse geprüft.
+
+| Seed | Validierung Delta / NormalizedDelta | Test Delta / NormalizedDelta |
+| ---: | ---: | ---: |
+| 17 | 3,619400 / 3,632746 | 3,602243 / 3,616389 |
+| 37 | 3,620301 / 3,636916 | 3,597411 / 3,614783 |
+| 91 | 3,621498 / 3,640561 | 3,605656 / 3,624871 |
+
+Testverluste sind nach Zieltokenanzahl gewichtet. Die normalisierte
+Regel erhöhte den Testverlust in allen drei Seeds. Ihre Retention
+blieb bei 0,95, während Delta auf 0,9376 bis 0,9403 sank.
+Bei vollem Schreiben mit demselben Einheitsschlüssel liest der
+normalisierte Übergang im reellen Modell direkt den soeben
+geschriebenen Merkmalswert. In diesem Aufbau lässt das Auslesen
+unmittelbar nach dem Schreiben daher frühere Werte entlang der
+Abfragerichtung verschwinden. Das legt nahe, die Rolle der
+Ausführungsreihenfolge und getrennter Lese- und Schreibadressen
+gezielt zu prüfen.
+[Messwerte](text-pilot-associative-write-rules.csv)
+
+```sh
+cargo build --offline --locked --release --features checkpoint --example train_text
+python3 docs/benchmarks/tools/associative_write_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT"
+```
