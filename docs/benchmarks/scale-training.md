@@ -5667,3 +5667,31 @@ bereits im gepackten Trainingspfad genutzten CUDA-Ausgabekopfs
 auf das Segmenttraining. Diese Messung umfasst ein Update.
 Quelle und Rohwerte liegen unter
 `nerva-replay-profile.GFcT6y3p/replay_cuda_profile.log`.
+
+#### CUDA-Ausgabekopf beim exakten Segmenttraining
+
+Der Replay-Pfad verwendet für geeignete dichte Ausgabeköpfe
+dieselbe CUDA-Projektion wie das gepackte Training. Er lädt die
+Gewichte einmal pro Batch. Die erste Vorwärtsrechnung sammelt
+die Gewichtsgradienten auf der GPU in Tokenreihenfolge. Beim
+Replay liefert die Projektion die Gradienten für die Eingabe
+des Ausgabekopfs. Der rekurrente Backward reicht die Gradienten
+weiterhin über die Segmentgrenzen weiter. Der CPU-Optimizer
+übernimmt die aufsummierten Gewichtsgradienten einmal je Batch.
+Der CUDA-Pfad greift ab 2.400.000 Kopfkoeffizienten und 128
+Zielübergängen pro Batch beim linearen Readout.
+
+Die folgenden Mediane stammen aus je zwei Läufen in wechselnder
+Reihenfolge. Beide Varianten verwenden CUDA für die Zellübergänge
+und trainieren ab demselben Archiv auf denselben zwei Fenstern
+mit je 256 Zielübergängen und Segmentlänge zwölf.
+
+| Modell | Update mit CPU-Kopf | Update mit CUDA-Kopf | Beschleunigung |
+| --- | ---: | ---: | ---: |
+| Medium, Seed 91 bei Update 5.632 | 4,778 s | 2,425 s | 1,97× |
+| Large, Seed 17 bei Update 2.560 | 18,774 s | 8,639 s | 2,17× |
+
+Die Modell- und Trainingsarchive waren in allen vier Paaren
+bytegleich. Die Befehle und Rohdaten liegen unter
+`replay-cuda-head-pair-_tdct44s`. Ein GPU-Regressionstest prüft
+zusätzlich zwei Sequenzen mit unterschiedlich langen Restsegmenten.

@@ -10,6 +10,8 @@ mod memory_training;
 
 use std::{collections::{BTreeMap, BTreeSet}, num::NonZeroUsize};
 
+#[cfg(feature = "cuda")]
+use nerva::compute::{CudaCompute, cuda::CudaProjection};
 use nerva::{
     compute::tensor::{
         normalization::Normalization,
@@ -2289,11 +2291,23 @@ impl TokenModel {
                 next_noise_state = Some(rng.next_u64());
             }
         } else {
+            #[cfg(feature = "cuda")]
+            let mut projection = if matches!(backpropagation, Backpropagation::Checkpointed { .. })
+                && attention.is_none()
+            {
+                let predictions = sequences.iter().map(|sequence| sequence.len() - 1).sum();
+                // Serial replay sequences share one gradient slot in token order.
+                model.prepare_training_projection(cuda.as_ref(), NonZeroUsize::MIN, predictions)?
+            } else {
+                None
+            };
             for sequence in sequences {
                 if let Backpropagation::Checkpointed { segment, supervision_start } = backpropagation {
                     model.accumulate_checkpointed(
                         execution, sequence, &mut batch, &mut report,
                         segment, supervision_start, attention,
+                        #[cfg(feature = "cuda")]
+                        projection.as_mut(),
                     )?;
                 } else if let Some(attention) = attention {
                     model.accumulate_attention(
@@ -2303,6 +2317,12 @@ impl TokenModel {
                 } else {
                     model.accumulate(execution, sequence, &mut batch, &mut report, backpropagation)?;
                 }
+            }
+            #[cfg(feature = "cuda")]
+            if let Some(projection) = projection
+                && let Some(weights) = projection.weight_gradients()?
+            {
+                model.head_weight_gradients(&mut batch).copy_from_slice(&weights);
             }
         }
         report.loss /= report.tokens as f32;
@@ -2904,6 +2924,7 @@ impl SequenceModel<'_> {
         segment: NonZeroUsize,
         supervision_start: usize,
         attention: Option<AttentionTraining>,
+        #[cfg(feature = "cuda")] mut projection: Option<&mut CudaProjection>,
     ) -> TokenResult<()> {
         execution.reset()?;
         let kernel = StraightThroughBackward::from_execution(execution);
@@ -2924,8 +2945,19 @@ impl SequenceModel<'_> {
                     raw.extend(self.readout_rows.iter().map(|&row| execution.outputs()[row]));
                     stats.push((steps, summary.spikes));
                 } else if index >= supervision_start {
-                    let step = self.project(execution.outputs(), summary.steps, summary.spikes)?;
-                    self.accumulate_head_gradients(batch, report, &step, tokens[index + 1], steps, rows);
+                    let step = self.project_readout(
+                        execution.outputs(), summary.steps, summary.spikes,
+                        #[cfg(feature = "cuda")]
+                        projection.as_deref_mut(),
+                    )?;
+                    let target = tokens[index + 1];
+                    #[cfg(feature = "cuda")]
+                    if let Some(projection) = projection.as_deref_mut() {
+                        let delta = self.accumulate_head_bias_gradient(batch, report, &step, target, steps, rows);
+                        projection.accumulate_weight_gradients(&step.features, &delta, &[0])?;
+                        continue;
+                    }
+                    self.accumulate_head_gradients(batch, report, &step, target, steps, rows);
                 } else {
                     batch.count_unscored(report, summary.spikes, steps, rows);
                 }
@@ -2953,10 +2985,19 @@ impl SequenceModel<'_> {
                     let run = execution.run(&self.token_input(token)?)?;
                     (Tape::from_run(run, &[]), OutputGradient::new(vec![0.0; rows]))
                 } else {
-                    let (step, tape) = self.run_token(execution, token)?;
+                    let (step, tape) = self.run_token_with_projection(
+                        execution, token,
+                        #[cfg(feature = "cuda")]
+                        projection.as_deref_mut(),
+                    )?;
                     let mut delta = softmax(&step.logits);
                     delta[tokens[index + 1]] -= 1.0;
-                    let seed = self.readout_seed(self.head_feature_seed(&delta), &tape, rows)?;
+                    let features = self.head_feature_seed_with_projection(
+                        &delta,
+                        #[cfg(feature = "cuda")]
+                        projection.as_deref_mut(),
+                    )?;
+                    let seed = self.readout_seed(features, &tape, rows)?;
                     (tape, seed)
                 };
                 tapes.push((token, tape, seed));
@@ -3021,15 +3062,18 @@ impl SequenceModel<'_> {
         target: usize, steps: usize, rows: usize,
     ) -> Vec<f32> {
         let delta = self.accumulate_head_bias_gradient(batch, report, step, target, steps, rows);
-        let head_base = self.vocab_size * self.embedding_dim;
-        let bias_base = head_base + self.head.len();
-        let weights = &mut batch.host.edge_weights_mut()[head_base..bias_base];
+        let weights = self.head_weight_gradients(batch);
         for (gradient_row, derivative) in weights.chunks_exact_mut(self.width).zip(&delta) {
             for (gradient, feature) in gradient_row.iter_mut().zip(&step.features) {
                 *gradient += derivative * feature;
             }
         }
         delta
+    }
+
+    fn head_weight_gradients<'a>(&self, batch: &'a mut Batch) -> &'a mut [f32] {
+        let start = self.vocab_size * self.embedding_dim;
+        &mut batch.host.edge_weights_mut()[start..start + self.head.len()]
     }
 
     fn accumulate_head_bias_gradient(
@@ -3068,6 +3112,18 @@ impl SequenceModel<'_> {
         feature_seeds
     }
 
+    fn head_feature_seed_with_projection(
+        &self,
+        delta: &[f32],
+        #[cfg(feature = "cuda")] projection: Option<&mut CudaProjection>,
+    ) -> TokenResult<Vec<f32>> {
+        #[cfg(feature = "cuda")]
+        if let Some(projection) = projection {
+            return Ok(projection.input_gradients(delta)?);
+        }
+        Ok(self.head_feature_seed(delta))
+    }
+
     fn readout_seed(
         &self, feature_seeds: Vec<f32>, tape: &Tape, rows: usize,
     ) -> TokenResult<OutputGradient> {
@@ -3087,6 +3143,22 @@ impl SequenceModel<'_> {
             seed_rows[row] = seed;
         }
         OutputGradient::new(seed_rows)
+    }
+
+    #[cfg(feature = "cuda")]
+    fn prepare_training_projection(
+        &self, backend: Option<&CudaCompute>, capacity: NonZeroUsize, predictions: usize,
+    ) -> TokenResult<Option<CudaProjection>> {
+        // Include the measured 603 × 4,096 Medium head while keeping
+        // small heads and short batches on the host to avoid upload overhead.
+        if self.quantized.is_some() || self.head.len() < 2_400_000 || predictions < 128 {
+            return Ok(None);
+        }
+        backend.map(|backend| {
+            Ok(backend.prepare_projection(
+                self.head, self.head_bias, NonZeroUsize::new(self.width).unwrap(), capacity,
+            )?)
+        }).transpose()
     }
 
     #[cfg(feature = "cuda")]
@@ -3114,19 +3186,9 @@ impl SequenceModel<'_> {
                 .map(|(sequence, _)| Vec::with_capacity(sequence.len() - 1))
                 .collect::<Vec<_>>()
         });
-        // A wave uses fixed weights until its accumulated gradients are applied.
-        // Include the measured 603 × 4,096 Medium head while keeping
-        // small heads and short waves on the host to avoid upload overhead.
-        let predictions: usize = jobs.iter().map(|(sequence, _)| sequence.len() - 1).sum();
-        let mut projection = if attention.is_none() && self.quantized.is_none()
-            && self.head.len() >= 2_400_000 && predictions >= 128
-        {
-            Some(backend.prepare_projection(
-                self.head,
-                self.head_bias,
-                NonZeroUsize::new(self.width).unwrap(),
-                NonZeroUsize::new(jobs.len()).unwrap(),
-            )?)
+        let predictions = jobs.iter().map(|(sequence, _)| sequence.len() - 1).sum();
+        let mut projection = if attention.is_none() {
+            self.prepare_training_projection(Some(backend), NonZeroUsize::new(jobs.len()).unwrap(), predictions)?
         } else {
             None
         };
@@ -3253,10 +3315,8 @@ impl SequenceModel<'_> {
         if let Some(projection) = projection
             && let Some(weights) = projection.weight_gradients()?
         {
-            let head_base = self.vocab_size * self.embedding_dim;
-            let bias_base = head_base + self.head.len();
             for ((batch, _), weights) in results.iter_mut().zip(weights.chunks_exact(self.head.len())) {
-                batch.host.edge_weights_mut()[head_base..bias_base].copy_from_slice(weights);
+                self.head_weight_gradients(batch).copy_from_slice(weights);
             }
         }
         Ok(results)
@@ -3314,6 +3374,15 @@ impl SequenceModel<'_> {
     }
 
     fn run_token(&self, execution: &mut IterativeExecution, token: usize) -> TokenResult<(TokenStep, Tape)> {
+        self.run_token_with_projection(execution, token, #[cfg(feature = "cuda")] None)
+    }
+
+    fn run_token_with_projection(
+        &self,
+        execution: &mut IterativeExecution,
+        token: usize,
+        #[cfg(feature = "cuda")] projection: Option<&mut CudaProjection>,
+    ) -> TokenResult<(TokenStep, Tape)> {
         let external = self.token_input(token)?;
         let initial = if execution.continuous_params().is_none() {
             execution.outputs().to_vec()
@@ -3322,7 +3391,11 @@ impl SequenceModel<'_> {
         };
         let report = execution.run(&external)?;
         let spikes = report.step_reports.iter().map(|step| step.spikes.len()).sum();
-        let prediction = self.project(&report.outputs, report.steps, spikes)?;
+        let prediction = self.project_readout(
+            &report.outputs, report.steps, spikes,
+            #[cfg(feature = "cuda")]
+            projection,
+        )?;
         Ok((prediction, Tape::from_run(report, &initial)))
     }
 
@@ -3343,8 +3416,23 @@ impl SequenceModel<'_> {
     }
 
     fn project(&self, outputs: &[f32], steps: u32, spikes: usize) -> TokenResult<TokenStep> {
+        self.project_readout(outputs, steps, spikes, #[cfg(feature = "cuda")] None)
+    }
+
+    fn project_readout(
+        &self,
+        outputs: &[f32],
+        steps: u32,
+        spikes: usize,
+        #[cfg(feature = "cuda")] projection: Option<&mut CudaProjection>,
+    ) -> TokenResult<TokenStep> {
         let raw = self.gather_readout(std::iter::once(outputs));
         let features = self.normalize_readout_rows(&raw)?;
+        #[cfg(feature = "cuda")]
+        if let Some(projection) = projection {
+            let logits = projection.project(&features)?;
+            return Ok(TokenStep { logits, features, spikes, steps });
+        }
         let logits = self.readout_logits(&features)?;
         Ok(TokenStep { logits, features, spikes, steps })
     }
@@ -3981,6 +4069,42 @@ pub(crate) fn cross_entropy(logits: &[f32], target: usize) -> f32 {
             .sum::<f32>()
             .ln();
     log_sum - logits[target]
+}
+
+#[cfg(all(test, feature = "cuda"))]
+mod replay_projection_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC; run explicitly with --ignored"]
+    fn replay_cuda_head_preserves_updates_across_sequences() -> TokenResult<()> {
+        let vocabulary_size = 25_000;
+        let mut host_head = TokenModel::from_size(scaling::ModelSize {
+            neurons: 384, layers: 4, degree: 8, steps: 2, context_length: 69, vocabulary_size,
+        })?.into_model();
+        assert_eq!(host_head.head.len(), 2_400_000);
+        let initial = host_head.training_checkpoint()?;
+        let mut cuda_head = TokenModel::from_checkpoint(&initial)?;
+        host_head.use_cuda(0)?;
+        cuda_head.use_cuda(0)?;
+        // Both models use CUDA for the replayed cell transitions. Only the
+        // reference keeps the original host readout and its gradients.
+        host_head.cuda = None;
+        let batch = [(0..69).map(|id| 11 * id + 3).collect(),
+                     (0..62).map(|id| 7 * id + 4).collect()];
+        let segment = NonZeroUsize::new(13).unwrap();
+        let reference = host_head.train_batch_checkpointed(&batch, segment, None, None)?;
+        let actual = cuda_head.train_batch_checkpointed(&batch, segment, None, None)?;
+        assert_eq!(reference.tokens, 129);
+        assert_eq!(reference, actual);
+        let original = TokenModel::from_checkpoint(&initial)?;
+        assert_ne!(original.head, host_head.head);
+        assert_eq!(host_head.head, cuda_head.head);
+        assert_eq!(host_head.head_bias, cuda_head.head_bias);
+        assert_eq!(host_head.embedding, cuda_head.embedding);
+        assert_eq!(host_head.execution.edges().amplitudes(), cuda_head.execution.edges().amplitudes());
+        Ok(())
+    }
 }
 
 #[cfg(test)]
