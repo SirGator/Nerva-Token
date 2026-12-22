@@ -2190,3 +2190,25 @@ lagen zwischen 12,013 s und 12,326 s. Bei Medium lag
 der Median bei 3,056 s gegenüber 3,036 s. Die
 protokollierten Verluste blieben unverändert. Die
 Messungen liefen erneut unter Hintergrundlast.
+
+## Fortsetzung nach einem Validierungsrückschritt
+
+Bei langen Vergleichsläufen kann
+`--keep-validation-checkpoints` zusammen mit
+`--best-validation-every=N` gesetzt werden. Der
+Trainer prüft und speichert dann an jedem
+Validierungspunkt sowohl `training.nt` als auch
+`model.nt` im Verzeichnis `validation-UPDATE`.
+Die Auswahl des niedrigsten Validierungsverlusts
+bleibt davon unabhängig. Bei Gleichstand gewinnt
+weiterhin der frühere Stand.
+
+Mit demselben Intervall für
+`--transformer-checkpoint-every=N` und einem
+`--transformer-checkpoint=PATH` lässt sich nach einer
+Unterbrechung das jüngste vollständig gespeicherte
+Archivpaar laden. Beide Archive müssen dieselbe
+Updatezahl haben, damit die Weiterführung dasselbe
+Trainingsbudget behält. Ohne
+`--keep-validation-checkpoints` bleiben wie bisher
+nur verbesserte Validierungsstände erhalten.

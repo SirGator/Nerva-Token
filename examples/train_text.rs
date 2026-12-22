@@ -148,6 +148,7 @@ struct BestValidation {
     #[cfg(feature = "cuda")]
     cuda_device: Option<usize>,
     every: NonZeroUsize,
+    keep_all: bool,
     windows: Vec<Vec<usize>>,
     best: Option<(usize, f64)>,
 }
@@ -165,7 +166,8 @@ impl BestValidation {
             return Err("nonfinite full validation loss".into());
         }
         println!("full_validation_update={update} loss={loss:.9}");
-        if self.best.is_some_and(|(_, best_loss)| loss >= best_loss) {
+        let improves = self.best.is_none_or(|(_, best_loss)| loss < best_loss);
+        if !improves && !self.keep_all {
             return Ok(());
         }
 
@@ -185,8 +187,12 @@ impl BestValidation {
             return Err("validation checkpoint export changed tokenizer or loss".into());
         }
         fs::rename(&pending, &candidate)?;
-        self.best = Some((update, loss));
-        println!("validation_candidate={candidate:?}");
+        if improves {
+            self.best = Some((update, loss));
+            println!("validation_candidate={candidate:?}");
+        } else {
+            println!("validation_checkpoint={candidate:?}");
+        }
         Ok(())
     }
 }
@@ -547,7 +553,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--compare-sample-seed=N] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -578,6 +584,7 @@ fn main() -> TokenResult<()> {
     let mut resume_from = None;
     let mut extra_tests = Vec::new();
     let mut best_validation_every = None;
+    let mut keep_validation_checkpoints = false;
     let mut training_paths = vec![train.as_str()];
     for option in options {
         if let Some(value) = option.strip_prefix("--seed=") {
@@ -632,6 +639,8 @@ fn main() -> TokenResult<()> {
             resume_from = Some(path);
         } else if let Some(interval) = option.strip_prefix("--best-validation-every=") {
             best_validation_every = Some(interval.parse::<NonZeroUsize>()?);
+        } else if option == "--keep-validation-checkpoints" {
+            keep_validation_checkpoints = true;
         } else if let Some(path) = option.strip_prefix("--test-extra=") {
             extra_tests.push(path);
         } else if option == "--train-memory" {
@@ -681,6 +690,9 @@ fn main() -> TokenResult<()> {
     }
     if reset_training_every.is_some_and(|window| window.get() > training_context) {
         return Err("--reset-training-every cannot exceed the training context".into());
+    }
+    if keep_validation_checkpoints && best_validation_every.is_none() {
+        return Err("--keep-validation-checkpoints requires --best-validation-every".into());
     }
     if best_validation_every.is_some() && reference_from.is_some() {
         return Err("--best-validation-every requires NERVA training".into());
@@ -909,6 +921,7 @@ fn main() -> TokenResult<()> {
         #[cfg(feature = "cuda")]
         cuda_device,
         every,
+        keep_all: keep_validation_checkpoints,
         windows: windows_with_context(&validation_tokens, eval_context)
             .map(<[_]>::to_vec)
             .collect(),
@@ -1273,6 +1286,7 @@ mod tests {
                 #[cfg(feature = "cuda")]
                 cuda_device: None,
                 every: NonZeroUsize::MIN,
+                keep_all: false,
                 windows: full_evaluation_windows(&tokens).map(<[_]>::to_vec).collect(),
                 best: None,
             };
@@ -1285,6 +1299,13 @@ mod tests {
             assert_eq!(vocabulary, tokenizer);
             assert!(archived.join("model.nt").is_file());
             assert!(!directory.join("validation-1").exists());
+            selected.keep_all = true;
+            selected.observe(&mut model, &tokenizer, &directory, 2)?;
+            assert_eq!(selected.best.unwrap().0, 0);
+            let retained = directory.join("validation-2");
+            let (_, vocabulary) = load_training_file(retained.join("training.nt"))?;
+            assert_eq!(vocabulary, tokenizer);
+            assert!(retained.join("model.nt").is_file());
             assert!(!directory.join(".validation-0.pending").exists());
             Ok(())
         })();
