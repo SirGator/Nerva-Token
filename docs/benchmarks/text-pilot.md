@@ -3013,3 +3013,36 @@ Vergleich mit vertauschten, gleich langen Präfixen.
 python3 docs/benchmarks/tools/associative_write_fit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" --read-before-write
 ```
+
+### Kontrollierte Präfixtausche für beide Lesereihenfolgen
+
+Auf PG55 und PG16 werden disjunkte Promptpaare mit denselben
+letzten zwei Tokens gebildet. Für jede Fortsetzung wird jeweils
+das tatsächliche oder das gleich lange vertauschte Präfix verwendet.
+Alle zwölf Archive erhalten dieselben 172 Fälle pro Kombination
+aus Präfixlänge und Zielhorizont. Die positive Marge bedeutet,
+dass das tatsächliche Präfix einen niedrigeren Verlust ergibt.
+
+| Regel und Reihenfolge | Seed 17 | Seed 37 | Seed 91 |
+| --- | ---: | ---: | ---: |
+| Delta, nach Schreiben | +0,000394 | +0,000085 | −0,000346 |
+| Delta, vor Schreiben | +0,000968 | −0,000110 | −0,000739 |
+| NormalizedDelta, nach Schreiben | −0,000093 | +0,000317 | +0,000141 |
+| NormalizedDelta, vor Schreiben | +0,002321 | +0,000721 | −0,000521 |
+
+Die Tabelle misst Nats pro Zieltoken bei 48 Präfix- und 16
+Zieltokens. Die normalisierte Regel reagiert vor dem Schreiben
+stärker auf das ältere Präfix. Das Vorzeichen bleibt über die
+Seeds uneinheitlich. Für die Zieltokens fünf bis 16 beträgt ihre
+Marge bei Lesen vor dem Schreiben +0,000692, −0,001191 und
++0,000716. Der im vorigen Vergleich gemessene niedrigere mittlere
+Testverlust belegt damit keine über alle Seeds reproduzierte
+Nutzung älteren Kontexts. Die 8.256 Einzelmessungen liegen im
+lokalen Messordner `associative-swaps-yvgWzi`.
+[Zusammenfassung nach Seed, Präfix und Zielhorizont](text-pilot-associative-context-swaps-summary.tsv)
+
+```sh
+python3 docs/benchmarks/tools/prose_context_swaps.py \
+  "$CORPUS" target/release/examples/train_text "$OUTPUT" \
+  --associative-fits "$AFTER_WRITE_FITS" "$BEFORE_WRITE_FITS"
+```
