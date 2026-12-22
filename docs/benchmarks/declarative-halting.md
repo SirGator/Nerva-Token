@@ -1363,3 +1363,13 @@ Variante. Sie führt für beide Large-Seeds dieselben
 Die Parameter für die Kontrolle sind
 `--fixed-retention 0.95 --key-block 16` beziehungsweise
 `--fixed-retention 0.95 --key-block 64`.
+
+Bei Blockgröße 16 bestätigt Seed 37 das Muster beim
+absoluten Verlust aus Seed 17. Mit 1.024 Kontexttokens
+senkt der Speicher den Verlust auf PG16 um 0,032250
+Nats pro Token. Auf PG55 steigt er um 0,021624.
+Die tatsächliche Vorgeschichte ist bei Seed 37 auf
+beiden Büchern günstiger als die vertauschte. Die
+Margen ändern sich zwischen 256 und 1.024 Tokens um
+weniger als 0,000001 Nats pro Token.
+[Messwerte](large-associative-history-seed37.tsv)
