@@ -4629,3 +4629,14 @@ Kohärenz. Das Laufprotokoll und das Befehlsmanifest liegen unter
 `medium-cuda-8192-91.r1jo5khh`.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-4864-seed91-paired-sampling.tsv)
+
+Der Bewertungsbogen enthielt erneut vier Paare je Buch
+(Auswahl-Seed 243, Zuordnungs-Seed 41). Der Codex-Durchgang
+verwendete dieselbe Skala von 0 bis 2. Je eine Ausgabe pro
+Modell erhielt für einen verständlichen Teilabschnitt einen
+Punkt. Das ergibt je 0,125 Punkte im Mittel, bei sechs
+Gleichständen und je einem höheren Wert pro Modell.
+Alle 16 Fortsetzungen erhielten für Zusammenhang 0.
+Die Stichprobe umfasst einen Sampling-Seed und eine Bewertung.
+
+[Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-4864-seed91-blind-review.tsv)
