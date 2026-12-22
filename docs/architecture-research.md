@@ -1130,3 +1130,8 @@ Kosinusmitteln ausgeschlossen. Die beiden Kennzahlen verwenden
 nur die Werttoken-Schreibvorgänge. Der Versuch speichert auch
 andere Tokenpositionen, deren Schlüssel hier unberücksichtigt
 bleiben. Die Diagnose begleitet alle drei Läufe des Runners.
+
+Der Runner schreibt die validierten Schlüsselstatistiken je
+Seed, Projektionsart und Schreibreihenfolge in `geometry.tsv`.
+Im Delta-Kontrolllauf reproduzierte die ergänzte Diagnose
+sämtliche Abrufmetriken über 63 Versuchsbedingungen.

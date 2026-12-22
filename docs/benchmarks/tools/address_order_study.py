@@ -1,7 +1,9 @@
 """Run and audit the three Token recall experiments on unseen write orders."""
 
 import argparse
+import csv
 from itertools import product
+import math
 from pathlib import Path
 import subprocess
 
@@ -32,6 +34,38 @@ def audit(rows):
     return rows
 
 
+GEOMETRY = ("mean_abs_key_cosine", "key_pairs", "mean_key_cosine_distance", "matched_keys", "zero_keys")
+
+
+def geometry_rows(results):
+    for mode, rows in results.items():
+        for key, row in sorted(rows.items()):
+            if key[3] != "64":
+                continue
+            overlap, pairs, distance, matched, zero = (row[column] for column in GEOMETRY)
+            keys = int(row["targets"])
+            pairs, matched, zero = int(pairs), int(matched), int(zero)
+            if not (0 <= zero <= keys and 0 <= matched <= keys - zero
+                    and 0 <= pairs <= 3 * keys // 2):
+                raise ValueError(f"{mode}/{key}: invalid key geometry counts")
+            if zero == 0 and pairs != 3 * keys // 2:
+                raise ValueError(f"{mode}/{key}: missing key pairs")
+            for value, count, upper in ((overlap, pairs, 1.0), (distance, matched, 2.0)):
+                if count:
+                    if not 0 <= float(value) <= upper or not math.isfinite(float(value)):
+                        raise ValueError(f"{mode}/{key}: invalid cosine statistic")
+                elif value:
+                    raise ValueError(f"{mode}/{key}: cosine statistic without observations")
+            yield (mode, *key, overlap, pairs, distance, matched, zero)
+
+
+def write_geometry_report(stream, results):
+    rows = list(geometry_rows(results))
+    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+    writer.writerow(("mode", "seed", "arm", "split", "delay", *GEOMETRY))
+    writer.writerows(rows)
+
+
 def run(binary, output):
     output.mkdir()
     results = {}
@@ -43,6 +77,8 @@ def run(binary, output):
     for baseline, candidate in (("delta", "normalized"), ("normalized", "mixed_order")):
         with (output / f"{baseline}-vs-{candidate}.tsv").open("w") as stream:
             write_report(stream, results[baseline], results[candidate], (baseline, candidate))
+    with (output / "geometry.tsv").open("w") as stream:
+        write_geometry_report(stream, results)
 
 
 def main():
