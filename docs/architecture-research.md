@@ -946,3 +946,39 @@ erreichte beim längsten Abstand 292 vollständige Sitzungen.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study mixed-training --binary target/release/examples/memory_copy
 ```
+
+### Exaktes Ersetzen explizit adressierter Werte
+
+Die gemeinsame Framework-Variante `NormalizedDelta` teilt die
+Korrektur durch `max(1, ||key||²)`. Bei voller Schreibstärke
+und einem Einheitsvektor als Schlüssel setzt sie den adressierten
+Wert direkt. Mit Retention 1 bleiben orthogonale Adressen
+erhalten. Am Übergang der Begrenzung verwendet der Pullback
+die Ableitung der konstanten Seite.
+[Framework-Implementierung](https://github.com/SirGator/NERVA/commit/8b8aa5d)
+
+Nur das schlüsseladressierte Modell verwendet die neue Regel,
+sowohl beim Training als auch bei der Auswertung. Die drei
+Vergleichsarme reproduzierten ihre bisherigen Messzeilen.
+Beide Schlüsselvarianten erhielten Erstabruftraining mit 192
+Updates und 18.432 Zieltokens pro Seed.
+
+| Schreibregel | Erster Abruf | Neuer Wert beim zweiten Abruf | Alter Wert beim zweiten Abruf | Ganze Sitzung korrekt |
+| --- | ---: | ---: | ---: | ---: |
+| Delta | 317 | 403 | 16 | 292 |
+| NormalizedDelta | 432 | 432 | 0 | 428 |
+
+Gezählt wird unter 432 Fällen mit 1.024 Fülltokens vor dem
+ersten Abruf und 1.024 wechselnden Zwischentokens nach dem
+Umschreiben. Die vollständigen Sitzungen verteilen sich bei
+NormalizedDelta auf 140, 144 und 144 über die drei Seeds.
+Bei allen vier getesteten Abständen waren 428 vollständige
+Sitzungen korrekt. Die Probe verwendet vorgegebene diskrete
+Adressrollen und synthetische Eingaben. Sie misst keinen
+Qualitätsgewinn bei freier Textgenerierung.
+[480 geprüfte Messzeilen](benchmarks/keyed-exact-write.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study exact-write --binary target/release/examples/memory_copy
+```

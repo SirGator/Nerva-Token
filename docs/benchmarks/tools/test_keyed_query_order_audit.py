@@ -60,6 +60,8 @@ class QueryOrderAuditTests(unittest.TestCase):
                 audit_session_update(results, rewrite_gaps=delays, memory_only=True)
             with self.assertRaisesRegex(ValueError, "unexpected rewrite training"):
                 audit_session_update(results, rewrite_gaps=delays, train_rewrites=True)
+            with self.assertRaisesRegex(ValueError, "unexpected write rule"):
+                audit_session_update(results, rewrite_gaps=delays, exact_write=True)
             mixed = [combined[0].rstrip() + ",train_rewrites,rewrite_targets\n"] + [
                 line.rstrip() + ",true,9216\n" for line in combined[1:]
             ]

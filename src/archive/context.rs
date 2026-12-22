@@ -12,14 +12,14 @@ use std::num::NonZeroUsize;
 pub(super) enum Operation {
     Backbone,
     MultiScale(Vec<f32>, f32),
-    Associative(f32, f32, bool, bool, NonZeroUsize),
+    Associative(f32, f32, u8, bool, NonZeroUsize),
     Attention(NonZeroUsize, f32, Option<f64>, Selection),
     Cascade(usize),
     Parallel(f32),
     Conditional(f32),
     SoftGate(f32, f32),
-    GatedAssociative(f32, f32, bool, bool, NonZeroUsize, AssociativeWriteGate),
-    AddressedAssociative(f32, f32, bool, Addresses, Option<AssociativeWriteGate>),
+    GatedAssociative(f32, f32, u8, bool, NonZeroUsize, AssociativeWriteGate),
+    AddressedAssociative(f32, f32, u8, Addresses, Option<AssociativeWriteGate>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -56,6 +56,24 @@ pub(super) enum Selection {
     Mass(f64),
 }
 
+// Postcard encoded the former bool as one byte, so tags 0 and 1 retain the old format.
+fn encode_write_rule(rule: AssociativeWriteRule) -> u8 {
+    match rule {
+        AssociativeWriteRule::Additive => 0,
+        AssociativeWriteRule::Delta => 1,
+        AssociativeWriteRule::NormalizedDelta => 2,
+    }
+}
+
+fn decode_write_rule(tag: u8) -> TokenResult<AssociativeWriteRule> {
+    match tag {
+        0 => Ok(AssociativeWriteRule::Additive),
+        1 => Ok(AssociativeWriteRule::Delta),
+        2 => Ok(AssociativeWriteRule::NormalizedDelta),
+        _ => Err("unknown associative memory write rule".into()),
+    }
+}
+
 const MAX_DEPTH: usize = 64;
 
 pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>> {
@@ -82,7 +100,7 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                 Operation::Associative(
                     options.retention,
                     options.mix,
-                    options.write_rule == AssociativeWriteRule::Delta,
+                    encode_write_rule(options.write_rule),
                     affine,
                     block,
                 )
@@ -95,7 +113,7 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                 Operation::GatedAssociative(
                     readout.options.retention,
                     readout.options.mix,
-                    readout.options.write_rule == AssociativeWriteRule::Delta,
+                    encode_write_rule(readout.options.write_rule),
                     affine,
                     block,
                     readout.gate.clone(),
@@ -116,7 +134,7 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                 Operation::AddressedAssociative(
                     readout.options.retention,
                     readout.options.mix,
-                    readout.options.write_rule == AssociativeWriteRule::Delta,
+                    encode_write_rule(readout.options.write_rule),
                     addresses,
                     readout.gate.clone(),
                 )
@@ -194,15 +212,11 @@ fn read_node(
             Operation::MultiScale(retentions, mix) => {
                 Readout::MultiScale(MultiScaleReadout { retentions, mix })
             }
-            Operation::Associative(retention, mix, delta, affine, block) => Readout::Associative {
+            Operation::Associative(retention, mix, rule, affine, block) => Readout::Associative {
                 options: AssociativeReadout {
                     retention,
                     mix,
-                    write_rule: if delta {
-                        AssociativeWriteRule::Delta
-                    } else {
-                        AssociativeWriteRule::Additive
-                    },
+                    write_rule: decode_write_rule(rule)?,
                 },
                 key_projection: if affine {
                     AssociativeKeyProjection::BlockAffine(block)
@@ -251,16 +265,12 @@ fn read_node(
                 when_high: Box::new(read_node(operations, next)?),
                 when_low: Box::new(read_node(operations, next)?),
             },
-            Operation::GatedAssociative(retention, mix, delta, affine, block, gate) => {
+            Operation::GatedAssociative(retention, mix, rule, affine, block, gate) => {
                 Readout::GatedAssociative(GatedAssociativeReadout {
                     options: AssociativeReadout {
                         retention,
                         mix,
-                        write_rule: if delta {
-                            AssociativeWriteRule::Delta
-                        } else {
-                            AssociativeWriteRule::Additive
-                        },
+                        write_rule: decode_write_rule(rule)?,
                     },
                     key_projection: if affine {
                         AssociativeKeyProjection::BlockAffine(block)
@@ -270,7 +280,7 @@ fn read_node(
                     gate,
                 })
             }
-            Operation::AddressedAssociative(retention, mix, delta, addresses, gate) => {
+            Operation::AddressedAssociative(retention, mix, rule, addresses, gate) => {
                 let addresses = match addresses {
                     Addresses::BlockMean(block) => {
                         AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block))
@@ -287,11 +297,7 @@ fn read_node(
                     options: AssociativeReadout {
                         retention,
                         mix,
-                        write_rule: if delta {
-                            AssociativeWriteRule::Delta
-                        } else {
-                            AssociativeWriteRule::Additive
-                        },
+                        write_rule: decode_write_rule(rule)?,
                     },
                     addresses,
                     gate,
@@ -321,5 +327,38 @@ mod tests {
             )])
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod write_rule_tests {
+    use super::*;
+
+    #[test]
+    fn write_rule_tags_preserve_legacy_bytes_and_round_trip_normalized_delta() -> TokenResult<()> {
+        for (legacy, rule) in [
+            (false, AssociativeWriteRule::Additive),
+            (true, AssociativeWriteRule::Delta),
+        ] {
+            let bytes = postcard::to_stdvec(&legacy)?;
+            assert_eq!(bytes, postcard::to_stdvec(&encode_write_rule(rule))?);
+            assert_eq!(decode_write_rule(postcard::from_bytes(&bytes)?)?, rule);
+        }
+        let readout = DeclarativeReadout::Associative {
+            options: AssociativeReadout {
+                retention: 1.0,
+                mix: 0.75,
+                write_rule: AssociativeWriteRule::NormalizedDelta,
+            },
+            key_projection: AssociativeKeyProjection::BlockMean(NonZeroUsize::MIN),
+        };
+        let bytes = postcard::to_stdvec(&encode(&readout)?)?;
+        let decoded = decode(postcard::from_bytes(&bytes)?)?;
+        let DeclarativeReadout::Associative { options, .. } = decoded else {
+            panic!("expected associative readout");
+        };
+        assert_eq!(options.write_rule, AssociativeWriteRule::NormalizedDelta);
+        assert!(decode_write_rule(3).is_err());
+        Ok(())
     }
 }

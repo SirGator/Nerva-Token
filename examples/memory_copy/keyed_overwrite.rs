@@ -243,6 +243,7 @@ pub(super) enum Study {
         reset_backbone: bool,
         memory_only: bool,
         training: Training,
+        exact_write: bool,
     },
 }
 
@@ -348,6 +349,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
         _ => Training::FirstRead,
     };
     let train_rewrites = training != Training::FirstRead;
+    let exact_write = matches!(study, Study::SessionUpdate { exact_write: true, .. });
     let maximum_gap = TRAIN_GAPS[1];
     let limit = NonZeroUsize::new(if train_rewrites {
         KEYS + 2 * maximum_gap + 9
@@ -365,7 +367,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
     };
     if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,memory_only,train_rewrites,rewrite_targets,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,filler,query_marker,reset_backbone,memory_only,train_rewrites,rewrite_targets,exact_write,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -411,7 +413,10 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
             gate: None,
         });
         let keyed = Readout::Keyed(KeyedAssociativeReadout {
-            options,
+            options: AssociativeReadout {
+                write_rule: if exact_write { AssociativeWriteRule::NormalizedDelta } else { options.write_rule },
+                ..options
+            },
             addresses: KeyedRecallAddresses {
                 capacity: NonZeroUsize::new(KEYS).unwrap(),
                 roles: (0..VOCABULARY)
@@ -497,7 +502,9 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
             ] {
                 for &gap in delays {
                     if let Study::SessionUpdate { rewrite_gaps, varied_filler, query_marker, reset_backbone, memory_only, .. } = study {
-                        let memory_only = memory_only && matches!(readout, Readout::Keyed(_));
+                        let keyed = matches!(readout, Readout::Keyed(_));
+                        let memory_only = memory_only && keyed;
+                        let exact_write = exact_write && keyed;
                         let filler = if varied_filler { "varied" } else { "repeat" };
                         for &rewrite_gap in rewrite_gaps {
                             for (label, replace) in [("same", false), ("changed", true)] {
@@ -519,7 +526,7 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                                     )?;
                                 }
                                 println!(
-                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{memory_only},{train_rewrites},{rewrite_targets},{label},{},{},{},{},{},{}",
+                                    "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{filler},{query_marker},{reset_backbone},{memory_only},{train_rewrites},{rewrite_targets},{exact_write},{label},{},{},{},{},{},{}",
                                     rows.len(),
                                     score.before_exact,
                                     score.after_exact,
