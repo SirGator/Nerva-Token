@@ -838,3 +838,22 @@ python3 docs/benchmarks/tools/static_routing_fit.py \
   target/release/examples/train_text "$CORPUS" "$STATIC_OUTPUT" \
   "$NEW_OUTPUT" --updates 128 seed37 seed91
 ```
+
+Die trainierten Kontrollen mit demselben 128-Update-Budget
+bestätigen den Qualitätsabstand auf beiden Seeds.
+
+| Seed | Vollgraph | Dynamisch 4 | Statisch nach Nutzung |
+| ---: | ---: | ---: | ---: |
+| 37 | 5,6565 | 5,7041 | 5,9007 |
+| 91 | 5,5935 | 5,6524 | 5,8845 |
+
+Der automatische Report bestätigt übereinstimmende Trainingsbudgets,
+Auswertungsdokumente, Zieltokens und Schrittzahlen. Die beiden
+Budget-4-Varianten aggregieren je Testbuch gleich viele Kantenbeiträge.
+Ihre tatsächlichen Laufzeiten unterscheiden sich durch die dynamische
+Auswahl und die Größe des zugrunde liegenden Graphen. Auch die
+beiden Kontrollen erzielen nach 128 Updates auf der Validierung
+höhere Verluste als nach 32 Updates. Das längere Trainingsbudget
+allein verbessert damit unter diesem Fortsetzungsprotokoll
+keinen der drei priorisierten Ansätze auf der Validierung.
+[Messwerte](medium-routing-budget-fit-128.tsv)
