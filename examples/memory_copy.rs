@@ -9,6 +9,8 @@ mod grouped_retention;
 mod selective_writes;
 #[path = "memory_copy/masked_writes.rs"]
 mod masked_writes;
+#[path = "memory_copy/ordered_recall.rs"]
+mod ordered_recall;
 
 use copy_data::{COPY_WIDTH, VOCABULARY, shuffled_copy_sequences};
 use nerva::{
@@ -42,6 +44,7 @@ fn main() -> TokenResult<()> {
         Some("--grouped-retention") => return grouped_retention::run(),
         Some("--selective-writes") => return selective_writes::run(),
         Some("--masked-writes") => return masked_writes::run(),
+        Some("--ordered-recall") => return ordered_recall::run(),
         Some("--declarative-context-ablation") => {
             return context_ablation::run(context_ablation::Study::Frozen);
         }

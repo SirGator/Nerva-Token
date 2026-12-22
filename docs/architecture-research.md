@@ -395,16 +395,71 @@ gilt für ein bekanntes Füllsymbol.
 cargo run --offline --locked --release --example memory_copy -- --masked-writes
 ```
 
+### Geordneter Abruf aus assoziativen Speicherplätzen
+
+Der gemeinsame Adresscursor vergibt beim Schreiben aufsteigende,
+begrenzte Speicherplätze. Im Token-Versuch schließt ein sichtbarer
+Marker die Schreibphase und fragt den ersten Eintrag ab. Bei jedem
+weiteren Token rückt der Cursor vor, unabhängig von dessen Inhalt.
+Nach dem letzten Eintrag endet der Speicherabruf. Der Backbone
+kann weiter generieren. Eine neue Sitzung oder ein Reset setzt
+Matrix und Cursor gemeinsam zurück. Der bestehende Delta-Speicher
+verarbeitet die Einheitsvektoren als Schlüssel und Abfragen. BPTT
+leitet den Fehler zu den Merkmalen der ursprünglichen Schreibpositionen.
+[Gemeinsamer Adresscursor](https://github.com/SirGator/NERVA/commit/27f0b30)
+
+Alle vier Arme verwenden denselben Graphen mit 32 Neuronen, denselben
+Marker, dieselben drei Seeds und dieselben disjunkten Nutzlastsplits
+wie in der vorherigen Kopierprobe. Fülllängen 0 und 16 wechseln im
+Training. Jeder Arm verarbeitet 25.920 Ziele in 120 Updates. Die
+drei Speicherarme nutzen 32 temporäre Matrixwerte und den gleichen
+Readout-Mix. Die Inhaltskontrolle projiziert die Backbone-Merkmale
+auf vier Adresskoordinaten. Die feste und fortlaufende Kontrolle
+verwenden dieselben Schreibadressen und unterscheiden sich nur in
+der Abfrage. Die feste Kontrolle wiederholt den ersten Speicherplatz.
+
+| Methode | Exakte Viererfolgen bei 0 Fülltokens | Bei 16 | Bei 64 | Bei 256 | Bei 1.024 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Backbone | 0/45 | 0/45 | 0/45 | 0/45 | 0/45 |
+| Inhaltsabfrage | 0/45 | 0/45 | 0/45 | 0/45 | 0/45 |
+| Erster Platz | 0/45 | 0/45 | 0/45 | 0/45 | 0/45 |
+| Fortlaufend | 30/45 | 31/45 | 31/45 | 31/45 | 31/45 |
+
+Bei 1.024 Fülltokens erkannten feste und fortlaufende Abfrage das
+erste Token jeweils in 45 von 45 Fällen. Die fortlaufende Abfrage
+generierte 164 von 180 Einzelpositionen richtig und kopierte in
+32 von 45 Fällen auch die vier Tokens eines getauschten Präfixes
+exakt. Der Verlauf von 16 bis 1.024 war in den geprüften Läufen
+gleich. Die Erklärung dafür umfasst die Getrenntheit der
+Schreibkoordinaten. Lean beweist, dass ein einzelner Delta-Write
+bei Retention eins genau seine Koordinate aktualisiert. Aus dem
+Nullzustand ergibt sich pro belegtem Platz der gespeicherte Wert
+mit Faktor `1/2`. Spätere Writes auf andere Koordinaten lassen ihn
+in diesem Modell unverändert.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/afda02a)
+
+Die Markierung und die erlaubten Schreibtokens gehören zur
+Versuchskonfiguration. Die Aufgabe liefert dem Modell damit den
+Start und die Reihenfolge der Abfragen. Der Versuch misst, ob
+ein Modell die gespeicherten Werte über eine ungesehene Verzögerung
+frei reproduziert. Relevanzwahl und Kontextstruktur in Buchtext
+sind weitere Experimente. Ein zweiter CPU-Lauf auf dem Ryzen 9
+7900X reproduzierte alle 84 Messzeilen außer den Laufzeiten.
+[Rohdaten](benchmarks/ordered-associative-copy.csv)
+
+```sh
+cargo run --offline --locked --release --example memory_copy -- --ordered-recall
+```
+
 ## Folgemeilensteine
 
 Modellfamilie, Datenbudgets, Ressourcenrechnung und Freigaben bis
 zur Milliardenstufe stehen im [Skalierungsplan](scaling-roadmap.md).
 
-1. **P1.** Schreibunterdrückung erhält bei sichtbaren Fülltokens
-   ältere Information. Prüfe getrennt, wie eine adressierte
-   Leseabfrage die vollständige Reihenfolge aus dieser Information
-   abruft und wie gut eine erlernte Auswahl das sichtbare Füllbit
-   ersetzt.
+1. **P1.** Die fortlaufende Adressierung auf variable Nutzlastlängen
+   und mehrere gelernte Abrufentscheidungen übertragen. Danach
+   prüfen, wie gut gelernte Auswahl des Schreibzeitpunkts und des
+   nächsten Speicherplatzes Marker und feste Adressfolge ersetzen.
 2. **P2.** Feste Tiefe als Qualitäts- und Kostenkontrolle. Bedingtes
    Routing und Halten unter harten Budgets anhand tatsächlich
    ausgeführter Operationen prüfen. Auf Medium-Buchtext erhöhte

@@ -1,12 +1,15 @@
 //! Causal, fixed-size context for the Token readout.
 
+mod ordered;
+pub use ordered::{OrderedAssociativeReadout, OrderedRecallAddresses};
+
 use crate::{
     SequenceReport, TokenModel, TokenResult, TokenStep, generation::argmax, model::cross_entropy,
 };
 use nerva::framework::mechanism::{
     AssociativeInput, AssociativeState, BlockAffine, BlockMean, CompressionError,
     GatedAssociativeInput, GatedAssociativeMemory, KeyValueRow, LinearAssociationProjection,
-    LinearAssociativeMemory, Mechanism, MemoryState, MultiScaleMemory,
+    LinearAssociativeMemory, Mechanism, MemoryState, MultiScaleMemory, OrderedAddressState,
 };
 use nerva::training::Sgd;
 
@@ -185,12 +188,20 @@ impl AssociativeReadout {
         width: usize,
         addresses: &AssociativeAddresses,
     ) -> TokenResult<LinearAssociativeMemory> {
-        if !(0.0..=1.0).contains(&self.mix) {
-            return Err("memory readout mix must be finite and in [0, 1]".into());
-        }
         let width =
             NonZeroUsize::new(width).ok_or("memory readout requires a nonzero feature width")?;
         let key_width = addresses.key_width(width)?;
+        self.build_with_key_width(width, key_width)
+    }
+
+    pub(crate) fn build_with_key_width(
+        self,
+        width: NonZeroUsize,
+        key_width: NonZeroUsize,
+    ) -> TokenResult<LinearAssociativeMemory> {
+        if !(0.0..=1.0).contains(&self.mix) {
+            return Err("memory readout mix must be finite and in [0, 1]".into());
+        }
         Ok(
             LinearAssociativeMemory::new(key_width, width, self.retention)?
                 .with_write_rule(self.write_rule),
@@ -319,9 +330,19 @@ enum MemoryContext {
     Associative {
         memory: GatedAssociativeMemory,
         state: AssociativeState,
+        addressing: SessionAddressing,
+    },
+}
+
+enum SessionAddressing {
+    Projected {
         addresses: AssociativeAddresses,
         gate: Option<AssociativeWriteGate>,
         write_mask: Option<Box<[bool]>>,
+    },
+    Ordered {
+        addresses: OrderedRecallAddresses,
+        cursor: OrderedAddressState,
     },
 }
 
@@ -415,6 +436,29 @@ impl TokenModel {
         )
     }
 
+    /// Begin an isolated association session with finite, ordered write and read addresses.
+    pub fn ordered_associative_memory_session(
+        &mut self,
+        readout: OrderedAssociativeReadout,
+    ) -> TokenResult<TokenMemorySession<'_>> {
+        readout.addresses.validate(self.vocab_size())?;
+        let width = NonZeroUsize::new(self.config().readout_width)
+            .ok_or("memory readout requires a nonzero feature width")?;
+        let memory = GatedAssociativeMemory(
+            readout
+                .options
+                .build_with_key_width(width, readout.addresses.order.capacity)?,
+        );
+        self.start_associative_session(
+            memory,
+            readout.options.mix,
+            SessionAddressing::Ordered {
+                addresses: readout.addresses,
+                cursor: OrderedAddressState::default(),
+            },
+        )
+    }
+
     pub(crate) fn validate_associative_write_mask(&self, write_mask: &[bool]) -> TokenResult<()> {
         if write_mask.len() != self.vocab_size() {
             return Err("associative write mask requires one flag per vocabulary token".into());
@@ -434,23 +478,38 @@ impl TokenModel {
             gate.validate(width)?;
         }
         let memory = GatedAssociativeMemory(options.build_with_addresses(width, &addresses)?);
-        let context = if options.mix == 0.0 {
+        self.start_associative_session(
+            memory,
+            options.mix,
+            SessionAddressing::Projected {
+                addresses,
+                gate,
+                write_mask,
+            },
+        )
+    }
+
+    fn start_associative_session(
+        &mut self,
+        memory: GatedAssociativeMemory,
+        mix: f32,
+        addressing: SessionAddressing,
+    ) -> TokenResult<TokenMemorySession<'_>> {
+        let context = if mix == 0.0 {
             None
         } else {
             let state = memory.initial_state()?;
             Some(MemoryContext::Associative {
                 memory,
                 state,
-                addresses,
-                gate,
-                write_mask,
+                addressing,
             })
         };
         self.reset_state()?;
         Ok(TokenMemorySession {
             model: self,
             context,
-            mix: options.mix,
+            mix,
         })
     }
 
@@ -585,20 +644,39 @@ impl TokenMemorySession<'_> {
             Some(MemoryContext::Associative {
                 memory,
                 state,
-                addresses,
-                gate,
-                write_mask,
+                addressing,
             }) => {
-                let write_enabled = write_mask.as_ref().is_none_or(|mask| mask[token]);
-                let mut projection = associative_input(&step.features, addresses, write_enabled)?;
-                if write_enabled {
-                    projection.input.strength =
-                        gate.as_ref().map(|gate| gate.strength(&step.features));
-                }
+                let (projection, next_cursor) = match addressing {
+                    SessionAddressing::Projected {
+                        addresses,
+                        gate,
+                        write_mask,
+                    } => {
+                        let write_enabled = write_mask.as_ref().is_none_or(|mask| mask[token]);
+                        let mut projection =
+                            associative_input(&step.features, addresses, write_enabled)?;
+                        if write_enabled {
+                            projection.input.strength =
+                                gate.as_ref().map(|gate| gate.strength(&step.features));
+                        }
+                        (projection, None)
+                    }
+                    SessionAddressing::Ordered { addresses, cursor } => {
+                        let (projection, next) = addresses.input(token, &step.features, cursor);
+                        (projection, Some(next))
+                    }
+                };
                 let (context, next) = memory.transition(&projection.input, state)?;
-                mix_associative_features(&mut step.features, &context, self.mix);
-                step.logits = self.model.project_readout_features(&step.features)?;
+                if next_cursor.is_none() || projection.input.association.query.contains(&1.0) {
+                    mix_associative_features(&mut step.features, &context, self.mix);
+                    step.logits = self.model.project_readout_features(&step.features)?;
+                }
                 *state = next;
+                if let (SessionAddressing::Ordered { cursor, .. }, Some(next)) =
+                    (addressing, next_cursor)
+                {
+                    *cursor = next;
+                }
             }
         }
         Ok(step)
@@ -609,8 +687,15 @@ impl TokenMemorySession<'_> {
         self.model.reset_state()?;
         match &mut self.context {
             Some(MemoryContext::MultiScale(memory, state)) => *state = memory.initial_state()?,
-            Some(MemoryContext::Associative { memory, state, .. }) => {
-                *state = memory.initial_state()?
+            Some(MemoryContext::Associative {
+                memory,
+                state,
+                addressing,
+            }) => {
+                *state = memory.initial_state()?;
+                if let SessionAddressing::Ordered { cursor, .. } = addressing {
+                    *cursor = OrderedAddressState::default();
+                }
             }
             None => {}
         }
