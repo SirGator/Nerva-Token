@@ -5118,3 +5118,37 @@ aus Seed 37 erreichte 5,659953556 Nats pro Token in der vollen
 NERVA-Validierung. Die gepaarte Testauswertung läuft aus
 beiden veröffentlichten Archiven unter
 `medium-cuda-8192-37-gpu-head.lvubz_2s`.
+
+### Medium nach dem regulären CUDA-Head-Segment
+
+Der gepaarte Seed-37-Checkpoint bei Update 4.352 lag nach je
+2.228.224 vorhergesagten Trainingstokens auf beiden Auszügen
+vor der Transformer-Referenz.
+
+| Testauszug | Übergänge | NERVA | Transformer |
+| --- | ---: | ---: | ---: |
+| Buch 55 | 3.961 | 5,573005 | 5,653337 |
+| Buch 16 | 4.096 | 5,579548 | 5,684761 |
+
+Der Vorsprung betrug 0,080332 und 0,105214 Nats pro Token.
+Bei Sampling-Seed 73 traf keines der Modelle das erwartete
+Erstwort in den 24 Prompts. NERVA wiederholte 15 von 1.464
+Zeichen-Vierergruppen, der Transformer 27.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-4352-seed37-paired-sampling.tsv)
+
+### Drei Sampling-Seeds für Medium bei Update 5.120
+
+Die Medium- und Transformer-Archive von Trainingsseed 91
+wurden auf den 24 festen Prompts mit den Sampling-Seeds
+73, 149 und 223 ausgewertet. Für alle Ausgaben galten
+Temperatur 0,8 und Top-p 1. Unter 72 Fortsetzungen pro
+Modell traf NERVA null erwartete Erstwörter, der Transformer
+eines. NERVA wiederholte 75 von 4.392 Zeichen-Vierergruppen,
+der Transformer 115. Innerhalb jedes Sampling-Seeds
+kam in keinem Modell eine gemeinsame Fünfwortfolge zwischen
+verschiedenen Fortsetzungen vor. Die Codex-Stichprobe zur
+Verständlichkeit und zum Zusammenhang betraf weiterhin
+Seed 73. Die Wiederholungszahlen bewerten keinen Zusammenhang.
+
+[Alle 144 Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-5120-seed91-three-sampling-seeds.tsv)
