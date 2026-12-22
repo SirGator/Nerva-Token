@@ -3828,3 +3828,38 @@ mit Seed 37 bei 2.816 und Seed 91 bei 4.096 ist die
 strikte gepaarte Endpunktauswertung registriert.
 Die NERVA-Auswertung verwendet CUDA. Die
 Transformer-Referenz läuft auf der CPU.
+
+### Zusätzliche Testabschnitte außerhalb der bisherigen Auszüge
+
+Die bisherigen Tabellen mit vollständiger Auswertung
+beziehen sich auf die festen Testdateien mit rund
+16.000 Zeichen je Buch. Für eine breitere Prüfung
+werden jetzt jeweils die verbleibenden Buchtexte
+nach diesen Auszügen bewertet. Die Vorbereitung
+nutzt `normalized_body` aus `prepare_gutenberg.py`.
+Sie prüft zuerst die exakte Übereinstimmung des
+ursprünglichen Ausschnitts und startet den neuen
+Abschnitt an der nächsten Wortgrenze.
+
+| Buch | Startposition im normalisierten Buch | Zeichen im neuen Abschnitt |
+| --- | ---: | ---: |
+| 55 | 67.104 | 137.269 |
+| 16 | 78.716 | 172.088 |
+
+Die Testabschnitte bleiben innerhalb derselben
+gehaltenen Bücher. Sie messen Generalisierung auf
+weiteren Abschnitten dieser Bücher. Verwendet
+werden die vorab festgehaltenen Paare Medium
+(Seed 91, Update 3.072) und Large (Seed 17,
+Update 1.536). Beide Modelle pro Paar verwenden
+denselben BPE-Tokenizer und Kontext 256.
+`--paired-evaluation-only` erzwingt die gespeicherte
+Transformer-Updatezahl. Die Modellgewichte werden
+bei der Auswertung nicht verändert.
+
+Die lokalen Dokument-Hashes, Kommandozeilen und
+Ausgaben liegen im Messverzeichnis
+`paired-heldout-remainder.p7jj5vj_`. Maßgeblich
+für den neuen Abschnitt sind die Zeilen
+`full_document`, die sämtliche Fenster des
+jeweiligen Abschnitts erfassen.
