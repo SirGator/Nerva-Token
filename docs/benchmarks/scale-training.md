@@ -3364,3 +3364,26 @@ frühere Prozess beendet. Der alte Standort enthält
 weiterhin beide Archive. Die Fensterfolge, Lernraten
 und das Ziel von Update 2.048 bleiben für die
 Fortsetzung gleich.
+
+### Large-Zwischenstand bei 327.680 Trainingsübergängen
+
+Beide Large-Archive von Seed 17 wurden bei Update 1.280
+ohne weitere Updates ausgewertet. Das vollständige
+NERVA-Validierungsbuch ergab 6,695822 Nats pro Token.
+
+| Modell | Buch 55, 1.024 | Buch 55, 1.280 | Buch 16, 1.024 | Buch 16, 1.280 |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Large | 6,791845 | 6,640169 | 6,728199 | 6,601074 |
+| Transformer | 6,449754 | 6,241544 | 6,446758 | 6,268553 |
+| Bigramm | 6,021248 | 6,021248 | 6,101106 | 6,101106 |
+
+Beide trainierten Modelle verbesserten sich auf beiden
+Testbüchern. NERVA blieb hinter dem Transformer und
+beide blieben hinter der Bigramm-Referenz. Im Sampling
+mit Seed 73 verfehlten beide alle 24 erwarteten
+Erstwörter. NERVA wiederholte 30 und der Transformer
+21 von 1.464 Zeichen-Vierergruppen. Keines der
+beiden Modelle verwendete eine Fünfwortfolge über
+mehrere Fortsetzungen hinweg.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1280-seed17-paired-sampling.tsv)
