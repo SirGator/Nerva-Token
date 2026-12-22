@@ -10,8 +10,10 @@ from associative_write_fit import SEEDS, TEST
 from halting_depth_fit import TARGETS
 
 
-def measure(binary, model, corpus, packed):
-    flags = ["--packed=8"] if packed else []
+def measure(binary, model, corpus, backend, cuda_device):
+    flags = ["--packed=8"] if backend != "serial" else []
+    if backend == "cuda":
+        flags.append(f"--cuda-device={cuda_device}")
     output = subprocess.check_output(
         [binary, "--score-halting", model, "48", str(TARGETS), "1.05",
          *flags, *(corpus / name for name in TEST)],
@@ -52,7 +54,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("binary", "corpus", "fits", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--cuda-device", type=int)
     args = parser.parse_args()
+    if args.cuda_device is not None and args.cuda_device < 0:
+        parser.error("--cuda-device must be nonnegative")
     args.binary = args.binary.resolve()
     with args.output.open("x", newline="") as stream:
         fields = ("seed", "round", "backend", "document", "policy", "tolerance", "targets", "loss",
@@ -63,13 +68,20 @@ def main():
         for seed in SEEDS:
             model = args.fits / f"alternating-{seed}.nt"
             for repeat in range(5):
-                order = (False, True) if repeat % 2 == 0 else (True, False)
-                rows = {packed: measure(args.binary, model, args.corpus, packed) for packed in order}
-                verify(rows[False], rows[True])
-                for packed in order:
-                    for row in rows[packed].values():
-                        writer.writerow(row | {"seed": seed, "round": repeat + 1,
-                                               "backend": "packed" if packed else "serial"})
+                backends = ("serial", "packed") if args.cuda_device is None else ("serial", "packed", "cuda")
+                order = backends if repeat % 2 == 0 else reversed(backends)
+                rows = {backend: measure(args.binary, model, args.corpus, backend, args.cuda_device)
+                        for backend in order}
+                if "cuda" in rows:
+                    work = ("packed_iterations", "neuron_updates", "peak_lanes")
+                    for key, row in rows["cuda"].items():
+                        if any(row[field] != rows["packed"][key][field] for field in work):
+                            raise ValueError(f"{key}: CUDA and CPU packed work differ")
+                for backend, results in rows.items():
+                    if backend != "serial":
+                        verify(rows["serial"], results)
+                    for row in results.values():
+                        writer.writerow(row | {"seed": seed, "round": repeat + 1, "backend": backend})
                 stream.flush()
 
 

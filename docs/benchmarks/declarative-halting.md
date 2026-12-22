@@ -390,3 +390,28 @@ und hat den zuvor gemessenen deutlich höheren Testverlust.
 python3 docs/benchmarks/tools/halting_packing.py \
   target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_REPORT"
 ```
+
+### Wiederholung auf der RTX 3060
+
+Die CUDA-Wiederholung ergänzt den seriellen und den gepackten
+CPU-Lauf um gepackte CUDA-Ausführung mit bis zu acht Sequenzen.
+Alle 270 Messzeilen verwenden dieselben drei Archive, Bücher,
+Fenster und Regeln wie die CPU-Probe. Die Reihenfolge der
+drei Ausführungsvarianten wechselt zwischen Wiederholungen.
+
+CUDA und CPU lieferten in jeder gepaarten Messung genau
+dieselben Schritt- und Neuronenupdatezahlen. Der größte
+Unterschied im Verlust gegenüber der seriellen CPU-Ausführung
+betrug 0,000000134 Nats pro Token. Die gepaarten CUDA-Zeiten
+für Konvergenz lagen im Median 0,75 % unter der festen Tiefe
+zwei und schwankten von 28,58 % schneller bis 50,37 %
+langsamer. Auf der gleichzeitig genutzten RTX 3060 lässt
+sich daraus kein stabiler Laufzeitvorteil ableiten. Die
+Messung erfasst kleine BPE-128-Modelle.
+[CUDA- und CPU-Messwerte](text-pilot-halting-cuda.tsv)
+
+```sh
+cargo build --offline --locked --release --features checkpoint,cuda --example train_text
+python3 docs/benchmarks/tools/halting_packing.py \
+  target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_REPORT" --cuda-device 0
+```

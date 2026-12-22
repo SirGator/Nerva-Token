@@ -1,6 +1,6 @@
-use super::{normalize, training_window, windows_with_context};
+use super::{EvaluationReadout, normalize, training_window, windows_with_context};
 use nerva::runtime::iterative::HaltingConfig;
-use nerva_token::{SplitMix64, TokenModel, TokenResult, export_model, load_exported_model, load_training_file};
+use nerva_token::{SplitMix64, TokenModel, TokenResult, export_model, load_training_file};
 use std::{fs, num::NonZeroUsize, path::Path, time::Instant};
 
 const TOLERANCES: [f32; 7] = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0];
@@ -52,11 +52,17 @@ fn depth_counts(
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [path, context, target_budget, selection, documents @ ..] = args else {
-        return Err("usage: train_text --score-halting MODEL CONTEXT TARGETS {sweep|sweep-large|fixed|TOLERANCE} [--packed=LANES] DOCUMENT...".into());
+        return Err("usage: train_text --score-halting MODEL CONTEXT TARGETS {sweep|sweep-large|fixed|TOLERANCE} [--packed=LANES] [--cuda-device=N] DOCUMENT...".into());
     };
     let (packed, documents) = match documents.split_first() {
         Some((arg, rest)) if arg.starts_with("--packed=") => (
             Some(arg.trim_start_matches("--packed=").parse::<NonZeroUsize>()?.get()), rest,
+        ),
+        _ => (None, documents),
+    };
+    let (cuda_device, documents) = match documents.split_first() {
+        Some((arg, rest)) if arg.starts_with("--cuda-device=") => (
+            Some(arg.trim_start_matches("--cuda-device=").parse::<usize>()?), rest,
         ),
         _ => (None, documents),
     };
@@ -65,7 +71,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     }
     let context = context.parse::<NonZeroUsize>()?;
     let targets = target_budget.parse::<NonZeroUsize>()?.get();
-    let (mut model, tokenizer) = load_exported_model(path)?;
+    let (mut model, tokenizer, _) = EvaluationReadout::Plain.load_on_device(path, cuda_device)?;
     let max_steps = model.config().steps;
     let policies = policies(max_steps, selection)?;
     if packed.is_some() {
