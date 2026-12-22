@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 enum Context {
     Mix(f32),
+    BaseBackbone,
     Archived { backbone_only: bool },
     SpaceBoundary { archived: bool },
 }
@@ -14,7 +15,7 @@ fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [path, prompts @ ..] = args.as_slice() else {
         return Err(
-            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --archived-backbone | --space-boundary | --archived-space-boundary) [--sample-seed=N] [--characters=N] [--repetition-penalty=FACTOR]] PROMPT [PROMPT ...]".into(),
+            "usage: compare_decoding MODEL [(--memory-mix=WEIGHT | --archived-readout | --archived-backbone | --base-backbone | --space-boundary | --archived-space-boundary) [--sample-seed=N] [--characters=N] [--repetition-penalty=FACTOR]] PROMPT [PROMPT ...]".into(),
         );
     };
     let mut context = None;
@@ -26,6 +27,9 @@ fn main() -> TokenResult<()> {
                 return Err("memory mix must be in [0, 1]".into());
             }
             context = Some(Context::Mix(mix));
+            remaining = rest;
+        } else if option == "--base-backbone" {
+            context = Some(Context::BaseBackbone);
             remaining = rest;
         } else if matches!(option.as_str(), "--archived-readout" | "--archived-backbone") {
             context = Some(Context::Archived { backbone_only: option == "--archived-backbone" });
@@ -89,6 +93,10 @@ fn main() -> TokenResult<()> {
     println!("prompt\tpolicy\trepeated_4grams\ttotal_4grams\tcontinuation");
     if let Some(context) = context {
         let (mut model, tokenizer, readouts) = match context {
+            Context::BaseBackbone => {
+                let (model, tokenizer) = load_exported_model(path)?;
+                (model, tokenizer, vec![("base-backbone", DeclarativeReadout::Backbone)])
+            }
             Context::Mix(mix) => {
                 let (model, tokenizer) = load_exported_model(path)?;
                 let memory = DeclarativeReadout::MultiScale(MultiScaleReadout {

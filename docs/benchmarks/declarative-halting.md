@@ -1122,3 +1122,20 @@ Wiederholte, isolierte Zeitmessungen stehen aus.
 python3 docs/benchmarks/tools/structure_fit_report.py \
   "$CONTROL_OUTPUT/summary.tsv" "$PRUNING_OUTPUT/summary.tsv"
 ```
+
+### Freie Fortsetzungen nach Large-Pruning
+
+Die Generierungsprobe verwendet die Vollgraphkontrollen
+und die Archive mit 50 % Pruning nach Update 16.
+Je Modellseed werden 20 feste Prompts aus den beiden
+Testbüchern und zwei gemeinsame Sampling-Seeds verwendet.
+Der Runner speichert 128 Zeichen je Fortsetzung und
+vergleicht Wiederholungen und bekannten Wortschatz.
+Diese automatischen Maße erfassen keine Kohärenzbewertung.
+
+```sh
+cargo build --release --features checkpoint --example compare_decoding
+python3 docs/benchmarks/tools/pruning_generation.py \
+  target/release/examples/compare_decoding "$CORPUS" "$NEW_OUTPUT" \
+  "seed17=$FULL_17,$PRUNED_17" "seed37=$FULL_37,$PRUNED_37"
+```
