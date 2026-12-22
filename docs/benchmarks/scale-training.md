@@ -6107,3 +6107,19 @@ python3 docs/benchmarks/tools/replay_pair.py \
   "$TRAIN_TEXT" "$TRAIN_TEXT" "$CHECKPOINT_512" "$CORPUS/pg11.txt" "$NEW_OUTPUT" \
   --rounds 1 --segment 12 --candidate-segment 24 --updates 2 400 710
 ```
+
+Der erste Zwei-Update-Vergleich am Seed-37-Checkpoint
+lieferte bei Segmentlängen 12 und 24 dieselben
+Einzelverluste von 6,699350357 und 6,404612541 Nats
+pro Token und bytegleiche Endarchive. Die Gesamtzeit
+für 1.024 Zieltokens lag bei 33,804 s mit Segmentlänge
+12 und bei 31,914 s mit Segmentlänge 24. Das ist
+ein Paar mit wiederverwendeten Fenstern.
+
+Der Replay-Runner erfasst auf Linux zusätzlich den
+maximalen residenten Hostspeicher jedes gemessenen
+Prozesses über `wait4`. Der Wert enthält Laden und
+Exportieren des Archivs sowie die Update-Schleife.
+Er ist daher eine Gesamtprozessmessung. Eine
+Wiederholung mit drei abwechselnden Paaren prüft den
+Zeit- und Speichertrade-off zwischen beiden Längen.

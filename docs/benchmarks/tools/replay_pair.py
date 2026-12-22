@@ -6,9 +6,11 @@ import hashlib
 import io
 import json
 import math
+import os
 from pathlib import Path
 import statistics
 import subprocess
+import sys
 
 
 def fingerprint(path):
@@ -61,8 +63,17 @@ def update_losses(log, updates, targets):
 
 def measure(command, directory, expected, updates=1):
     directory.with_suffix(".command.json").write_text(json.dumps(command, indent=2) + "\n")
+    peak_rss = None
     with directory.with_suffix(".log").open("w") as log, directory.with_suffix(".err").open("w") as err:
-        subprocess.run(command, stdout=log, stderr=err, check=True)
+        with subprocess.Popen(command, stdout=log, stderr=err) as process:
+            if sys.platform.startswith("linux"):
+                _, status, usage = os.wait4(process.pid, 0)
+                process.returncode = os.waitstatus_to_exitcode(status)
+                peak_rss = usage.ru_maxrss * 1024
+            else:
+                process.wait()
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, command)
     rows = list(csv.DictReader(io.StringIO(directory.with_suffix(".log").read_text()), delimiter="\t"))
     if len(rows) != 1 or int(rows[0]["targets"]) != expected:
         raise ValueError(f"invalid target budget: {directory}")
@@ -71,6 +82,8 @@ def measure(command, directory, expected, updates=1):
         raise ValueError(f"invalid benchmark metrics: {directory}")
     result = {"loss": loss, "seconds": seconds,
               "artifacts": {name: fingerprint(directory / name) for name in ("model.nt", "training.nt")}}
+    if peak_rss is not None:
+        result["peak_host_rss_bytes"] = peak_rss
     log = directory.with_suffix(".err").read_text()
     losses = update_losses(log, updates, expected // updates)
     if losses:
@@ -134,6 +147,9 @@ def main():
         name: statistics.median(pair[name]["seconds"] for pair in report["pairs"]) for name in binaries
     }
     for name in binaries:
+        memory = [pair[name].get("peak_host_rss_bytes") for pair in report["pairs"]]
+        if all(value is not None for value in memory):
+            report.setdefault("median_peak_host_rss_bytes", {})[name] = statistics.median(memory)
         phases = [pair[name].get("phases", {}) for pair in report["pairs"]]
         common = set.intersection(*(set(phase) for phase in phases))
         if common:

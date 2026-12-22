@@ -24,6 +24,8 @@ print("512\t1.5\t0.5")
 """, str(output)]
             result = measure(command, output, 512)
             self.assertEqual(result["loss"], 1.5)
+            if sys.platform.startswith("linux"):
+                self.assertGreater(result["peak_host_rss_bytes"], 0)
             self.assertNotEqual(result["artifacts"]["model.nt"], result["artifacts"]["training.nt"])
             wrong_output = output.with_name("wrong")
             command[-1] = str(wrong_output)
