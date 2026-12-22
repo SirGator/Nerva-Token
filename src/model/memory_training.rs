@@ -76,6 +76,18 @@ struct MemoryTraining {
 }
 
 impl TokenModel {
+    /// Enables the existing continuous backbone's slow state without
+    /// rebuilding the graph or resetting the optimizer.
+    pub fn use_backbone_slow_state(
+        &mut self, slow: nerva::core::continuous::SlowState,
+    ) -> TokenResult<()> {
+        let mut params = self.execution.continuous_params()
+            .ok_or("slow state requires a continuous backbone")?;
+        params.slow = Some(slow);
+        self.execution.set_continuous_params(params)?;
+        Ok(())
+    }
+
     /// Train the vocabulary projection and the shared memory retentions on
     /// next-token loss. The embedding, backbone and topology are frozen.
     /// Each sequence starts from zero memory and must fit the tape budget.

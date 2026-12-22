@@ -1,3 +1,4 @@
+use nerva::core::continuous::SlowState;
 #[path = "compare/transformer.rs"]
 mod transformer;
 
@@ -85,6 +86,17 @@ fn normalize(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn parse_slow_state(value: &str) -> TokenResult<SlowState> {
+    let values = value.split(',').map(str::parse::<f32>).collect::<Result<Vec<_>, _>>()?;
+    let [retention, input_gain, coupling] = values.as_slice() else {
+        return Err("--slow-state requires RETENTION,INPUT_GAIN,COUPLING".into());
+    };
+    if !(0.0..1.0).contains(retention) || !input_gain.is_finite() || !coupling.is_finite() {
+        return Err("--slow-state requires retention in [0, 1) and finite gains".into());
+    }
+    Ok(SlowState { retention: *retention, input_gain: *input_gain, coupling: *coupling })
 }
 
 fn evaluation_windows(tokens: &[usize]) -> impl ExactSizeIterator<Item = &[usize; CONTEXT + 1]> {
@@ -653,7 +665,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -675,6 +687,7 @@ fn main() -> TokenResult<()> {
     let mut evaluation_context: Option<NonZeroUsize> = None;
     let mut cuda_device: Option<usize> = None;
     let mut train_memory = false;
+    let mut slow_state = None;
     let mut preview = true;
     let mut backbone_rate = None;
     let mut head_rate = None;
@@ -759,6 +772,8 @@ fn main() -> TokenResult<()> {
             keep_validation_checkpoints = true;
         } else if let Some(path) = option.strip_prefix("--test-extra=") {
             extra_tests.push(path);
+        } else if let Some(value) = option.strip_prefix("--slow-state=") {
+            slow_state = Some(parse_slow_state(value)?);
         } else if option == "--train-memory" {
             train_memory = true;
         } else if option == "--no-preview" {
@@ -815,6 +830,9 @@ fn main() -> TokenResult<()> {
     }
     if head_reference_width.is_some() && (resume_from.is_some() || reference_from.is_some()) {
         return Err("--head-init-reference-width applies only to a new NERVA model".into());
+    }
+    if slow_state.is_some() && (reference_from.is_some() || compare) {
+        return Err("--slow-state applies to standalone NERVA training".into());
     }
     if train_memory && reference_from.is_some() {
         return Err("--train-memory applies only when training a new NERVA model".into());
@@ -1012,6 +1030,12 @@ fn main() -> TokenResult<()> {
     if neurons.is_some_and(|count| count != model.execution().neuron_ids().len() as u64) {
         return Err("neuron count does not match the loaded model".into());
     }
+    if let Some(slow) = slow_state {
+        model.use_backbone_slow_state(slow)?;
+        println!("slow_state_retention={} input_gain={} coupling={}",
+                 slow.retention, slow.input_gain, slow.coupling);
+    }
+
     #[cfg(feature = "cuda")]
     if let Some(device) = cuda_device {
         model.use_cuda(device)?;
@@ -1489,6 +1513,17 @@ mod tests {
             let windows = boundary_windows(&tokens, context, targets, history, longest);
             let suffixes: Vec<_> = windows.iter().map(|window| &window[history..]).collect();
             assert_eq!(suffixes, [&[8, 9, 10][..], &[12, 13, 14][..]]);
+        }
+    }
+
+    #[test]
+    fn slow_state_requires_finite_gains_and_a_decaying_retention() {
+        assert_eq!(
+            parse_slow_state("0.995,0.005,0.02").unwrap(),
+            SlowState { retention: 0.995, input_gain: 0.005, coupling: 0.02 },
+        );
+        for value in ["1,0.01,0.02", "-1,0.01,0.02", "0.995,NaN,0.02", "0.995,0.01"] {
+            assert!(parse_slow_state(value).is_err());
         }
     }
 
