@@ -10,6 +10,32 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
+#[cfg(feature = "cuda")]
+use {nerva::compute::cuda::CudaInferenceProjection, std::num::NonZeroUsize};
+
+fn score_readout((report, hits): &mut Scores, logits: &[f32], target: usize) {
+    report.loss += cross_entropy(logits, target);
+    report.tokens += 1;
+    *hits += usize::from(argmax(logits) == target);
+}
+
+#[cfg(feature = "cuda")]
+fn score_projected_rows(
+    projection: &mut CudaInferenceProjection,
+    width: usize,
+    features: &mut Vec<f32>,
+    targets: &mut Vec<(usize, usize)>,
+    reports: &mut [Scores],
+) -> TokenResult<()> {
+    if !targets.is_empty() {
+        let logits = projection.project(features)?;
+        for ((index, target), row) in targets.drain(..).zip(logits.chunks_exact(width)) {
+            score_readout(&mut reports[index], row, target);
+        }
+        features.clear();
+    }
+    Ok(())
+}
 
 /// Work observed during packed generation, including the shared prefix.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -68,6 +94,15 @@ impl TokenModel {
         let (lanes, mut backend) =
             self.packed_lanes(std::iter::repeat_n(noise_seed, sequences.len()))?;
         let (model, _) = self.sequence_parts();
+        #[cfg(feature = "cuda")]
+        let capacity = NonZeroUsize::new(32).unwrap();
+        #[cfg(feature = "cuda")]
+        let mut projection = model.packed_inference_projection(
+            capacity,
+            sequences.iter().map(|sequence| sequence.len() - 1 - first_supervised_prediction).sum(),
+        )?;
+        #[cfg(feature = "cuda")]
+        let (mut pending_features, mut pending_targets) = (Vec::new(), Vec::new());
         let mut registry: PortRegistry<'_, Box<dyn Error>> = PortRegistry::default();
         let (spec, budget) = packed_context(&model, &mut registry, readout.into())?;
         let plan = registry.compile_bounded::<Vec<f32>, Vec<f32>>(
@@ -97,18 +132,29 @@ impl TokenModel {
                 let mixed = sessions[index]
                     .run(features.to_vec())
                     .map_err(|error| error.to_string())?;
-                let (report, hits) = &mut reports[index];
-                report.spikes += spikes;
+                reports[index].0.spikes += spikes;
                 if position >= first_supervised_prediction {
-                    let logits = model.readout_logits(&mixed)?;
                     let target = sequences[index][position + 1];
-                    report.loss += cross_entropy(&logits, target);
-                    report.tokens += 1;
-                    *hits += usize::from(argmax(&logits) == target);
+                    #[cfg(feature = "cuda")]
+                    if let Some(projection) = &mut projection {
+                        pending_features.extend_from_slice(&mixed);
+                        pending_targets.push((index, target));
+                        if pending_targets.len() == capacity.get() {
+                            score_projected_rows(projection, model.vocab_size, &mut pending_features,
+                                                 &mut pending_targets, &mut reports)?;
+                        }
+                        return Ok(());
+                    }
+                    score_readout(&mut reports[index], &model.readout_logits(&mixed)?, target);
                 }
                 Ok(())
             },
         )?;
+        #[cfg(feature = "cuda")]
+        if let Some(projection) = &mut projection {
+            score_projected_rows(projection, model.vocab_size, &mut pending_features,
+                                 &mut pending_targets, &mut reports)?;
+        }
         for (report, _) in &mut reports {
             report.loss /= report.tokens as f32;
         }
@@ -171,20 +217,11 @@ impl TokenModel {
             self.packed_lanes([self.execution.noise_stream_state()])?;
         let (model, _) = self.sequence_parts();
         #[cfg(feature = "cuda")]
-        let mut projection = match (&model.cuda, std::num::NonZeroUsize::new(suffixes.len())) {
-            (Some(cuda), Some(capacity))
-                if model.quantized.is_none()
-                    && model.head.len() >= 4_000_000
-                    && capacity.get().saturating_mul(count) >= 128 =>
-            {
-                Some(cuda.prepare_inference_projection(
-                    model.head,
-                    model.head_bias,
-                    std::num::NonZeroUsize::new(model.width).unwrap(),
-                    capacity,
-                )?)
-            }
-            _ => None,
+        let mut projection = match NonZeroUsize::new(suffixes.len()) {
+            Some(capacity) => model.packed_inference_projection(
+                capacity, suffixes.len().saturating_mul(count),
+            )?,
+            None => None,
         };
         let mut registry = PortRegistry::default();
         let (spec, budget) = packed_context(&model, &mut registry, readout)?;
@@ -325,10 +362,28 @@ fn packed_context<'a>(
 }
 
 impl SequenceModel<'_> {
+    #[cfg(feature = "cuda")]
+    fn packed_inference_projection(
+        &self,
+        capacity: NonZeroUsize,
+        predictions: usize,
+    ) -> TokenResult<Option<CudaInferenceProjection>> {
+        if let Some(cuda) = self.cuda
+            && self.quantized.is_none()
+            && self.head.len() >= 4_000_000
+            && predictions >= 128
+        {
+            return Ok(Some(cuda.prepare_inference_projection(
+                self.head, self.head_bias, NonZeroUsize::new(self.width).unwrap(), capacity,
+            )?));
+        }
+        Ok(None)
+    }
+
     fn profiled_readout_tokens(
         &self,
         rows: &[Rc<Vec<f32>>],
-        #[cfg(feature = "cuda")] projection: Option<&mut nerva::compute::cuda::CudaInferenceProjection>,
+        #[cfg(feature = "cuda")] projection: Option<&mut CudaInferenceProjection>,
         profile: Option<&mut PackedGenerationProfile>,
     ) -> TokenResult<Vec<usize>> {
         if rows.is_empty() {

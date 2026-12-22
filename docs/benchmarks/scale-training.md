@@ -3737,3 +3737,25 @@ python3 -B docs/benchmarks/tools/prose_paired_checkpoint.py \
   "$RUN/evaluation-2048.command.json" "$RUN/run.log" \
   "$RUN/evaluation-2048.log" --step 2048 --final --wait-seconds 14400
 ```
+
+### CUDA-Vokabularprojektion für gepackte Testfenster
+
+Die gepackte Auswertung bündelt überwachte
+Zwischenzustände für die Vorwärtsprojektion in
+Gruppen von bis zu 32. Die Verlustsummen und Treffer
+werden pro Sequenz in derselben Reihenfolge erfasst.
+Kleine und quantisierte Vokabularprojektionen
+behalten den Hostpfad.
+
+Der A/B-Test am FP32-Large-Checkpoint von Update
+1.024 verwendete 16 Fenster mit je 24 Übergängen
+und drei Messwiederholungen. Bei 16 Spuren stieg
+der CUDA-Durchsatz von 116,96 auf 359,81 bewertete
+Tokens/s. Der maximale Verlustabstand zur seriellen
+CPU-Referenz blieb in beiden Builds bei
+0,000000954 Nats pro Token. Alle Trefferzahlen
+stimmten überein. Vier Spuren je Aufruf lagen
+in diesem Profil unter der Upload-Schwelle und
+blieben bei etwa 117 Tokens/s. Die Messung
+verwendete kurze Profilfenster. Sie ist kein
+Durchsatzwert für Kontext 256.
