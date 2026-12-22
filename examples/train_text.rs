@@ -617,7 +617,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -628,6 +628,7 @@ fn main() -> TokenResult<()> {
     let mut transformer_checkpoint_every: Option<NonZeroUsize> = None;
     let mut compare_prompts = None;
     let mut generation_only = false;
+    let mut paired_evaluation_only = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_repetition_penalty: Option<f32> = None;
@@ -669,6 +670,8 @@ fn main() -> TokenResult<()> {
             compare_prompts = Some(fs::read_to_string(path)?);
         } else if option == "--generation-only" {
             generation_only = true;
+        } else if option == "--paired-evaluation-only" {
+            paired_evaluation_only = true;
         } else if let Some(value) = option.strip_prefix("--reference-readout=") {
             reference_readout = match value {
                 "archived" => EvaluationReadout::Archived,
@@ -740,6 +743,11 @@ fn main() -> TokenResult<()> {
         || compare_prompts.is_none() || transformer_checkpoint.is_some())
     {
         return Err("--generation-only requires saved NERVA and Transformer models, prompts, and no checkpoint output".into());
+    }
+    if paired_evaluation_only && (reference_from.is_none() || transformer_resume.is_none()
+        || transformer_checkpoint.is_some() || generation_only)
+    {
+        return Err("--paired-evaluation-only requires both saved models and no checkpoint output".into());
     }
     if !matches!(reference_readout, EvaluationReadout::Plain) && !generation_only {
         return Err("--reference-readout requires --generation-only".into());
@@ -1071,6 +1079,9 @@ fn main() -> TokenResult<()> {
         .map(|model| usize::try_from(model.checkpoint_parts().1.steps()))
         .transpose()?
         .unwrap_or(0);
+    if paired_evaluation_only && reference_updates != updates.get() {
+        return Err("--paired-evaluation-only requires the archived Transformer update count".into());
+    }
     if transformer_resume.is_some() {
         if reference_updates > updates.get() {
             return Err(

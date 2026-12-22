@@ -3721,3 +3721,19 @@ keinem Modell kam dieselbe Fünfwortfolge in mehreren
 Fortsetzungen vor.
 
 [Sampling-Fortsetzungen für Seed 37](text-pilot-gutenberg-expanded-medium-update-2048-seed37-paired-sampling.tsv)
+
+Am Trainingsendpunkt schreibt der Trainer den
+Transformer unter dem unnummerierten Zielpfad.
+Für diesen Fall prüft `--final` den publizierten
+Zielpfad und den vollständigen Validierungsstand
+des angeforderten Updates. Die gespeicherte
+Kommandozeile muss `--paired-evaluation-only`
+enthalten. Der Rust-Trainer weist dann ein
+Transformer-Archiv mit abweichender Updatezahl
+vor jedem Trainingsschritt zurück.
+
+```sh
+python3 -B docs/benchmarks/tools/prose_paired_checkpoint.py \
+  "$RUN/evaluation-2048.command.json" "$RUN/run.log" \
+  "$RUN/evaluation-2048.log" --step 2048 --final --wait-seconds 14400
+```
