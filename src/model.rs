@@ -3203,10 +3203,11 @@ impl SequenceModel<'_> {
                     }
                 }
                 if let (Some(projection), Some(logit_seeds)) = (&mut projection, logit_seeds) {
-                    if position >= backpropagation.supervision_start() {
-                        projection.accumulate_weight_gradients(&features, &logit_seeds, &active)?;
-                    }
-                    feature_seeds = projection.input_gradients(&logit_seeds)?;
+                    feature_seeds = if position >= backpropagation.supervision_start() {
+                        projection.backward(&features, &logit_seeds, &active)?
+                    } else {
+                        projection.input_gradients(&logit_seeds)?
+                    };
                 }
                 let seeds = self.backward_readout_rows(&raw, feature_seeds)?;
                 for ((&index, run), seed) in active.iter().zip(runs).zip(seeds.chunks_exact(self.width)) {
