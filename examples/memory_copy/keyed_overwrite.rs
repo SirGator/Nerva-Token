@@ -128,6 +128,9 @@ struct Score {
     stopped_at_two: usize,
     counterfactual_correct: usize,
     counterfactual_both: usize,
+    session_joint_exact: usize,
+    session_replaced_correct: usize,
+    session_preserved_correct: usize,
 }
 
 impl Score {
@@ -169,6 +172,39 @@ impl Score {
             }
         }
         self.joint_exact += usize::from(joint);
+        self.score_continuing_session(model, readout, case, gap)?;
+        Ok(())
+    }
+
+    fn score_continuing_session(
+        &mut self,
+        model: &mut TokenModel,
+        readout: &Readout,
+        case: Case,
+        gap: usize,
+    ) -> TokenResult<()> {
+        let order = (1..=KEYS).map(|offset| (case.replaced + offset) % KEYS);
+        let first = case.prompt((case.replaced + 1) % KEYS, gap, 0);
+        let mut session = readout.session(model)?;
+        let mut joint = true;
+        for (position, key) in order.enumerate() {
+            let query = [QUERY + key];
+            let prompt = if position == 0 {
+                first.as_slice()
+            } else {
+                &query
+            };
+            let all = session.greedy_until(prompt, MAX_GENERATED, STOP)?;
+            let answer = &all[prompt.len()..];
+            let value = case.value(key);
+            joint &= answer == [value, STOP];
+            if key == case.replaced {
+                self.session_replaced_correct += usize::from(answer.first() == Some(&value));
+            } else {
+                self.session_preserved_correct += usize::from(answer.first() == Some(&value));
+            }
+        }
+        self.session_joint_exact += usize::from(joint);
         Ok(())
     }
 }
@@ -201,7 +237,7 @@ pub(super) fn run() -> TokenResult<()> {
         ..AssociativeTrainingRates::default()
     };
     println!(
-        "seed,arm,updates,train_targets,train_seconds,state_floats,address_coefficients,split,gap,cases,answers,exact,joint_exact,replaced_correct,stale,preserved_correct,stopped_at_two,counterfactual_correct,counterfactual_both"
+        "seed,arm,updates,train_targets,train_seconds,state_floats,address_coefficients,split,gap,cases,answers,exact,joint_exact,replaced_correct,stale,preserved_correct,stopped_at_two,counterfactual_correct,counterfactual_both,session_joint_exact,session_replaced_correct,session_preserved_correct"
     );
     for seed in [7, 29, 71] {
         let backbone = TokenModel::from_size_with_seed(size, seed)?.into_model();
@@ -309,7 +345,7 @@ pub(super) fn run() -> TokenResult<()> {
                         score.update(&mut model, &readout, case, gap)?;
                     }
                     println!(
-                        "{seed},{arm},{UPDATES},{targets},{elapsed:.6},{state},{address_params},{split},{gap},{},{},{},{},{},{},{},{},{},{}",
+                        "{seed},{arm},{UPDATES},{targets},{elapsed:.6},{state},{address_params},{split},{gap},{},{},{},{},{},{},{},{},{},{},{},{},{}",
                         rows.len(),
                         score.answer_count,
                         score.exact,
@@ -320,6 +356,9 @@ pub(super) fn run() -> TokenResult<()> {
                         score.stopped_at_two,
                         score.counterfactual_correct,
                         score.counterfactual_both,
+                        score.session_joint_exact,
+                        score.session_replaced_correct,
+                        score.session_preserved_correct,
                     );
                 }
             }

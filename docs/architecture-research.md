@@ -543,6 +543,31 @@ cargo run --offline --locked --release --example memory_copy -- --keyed-overwrit
 
 [Einzelmessungen und Laufzeiten](benchmarks/keyed-overwrite-recall.csv)
 
+#### Drei Abfragen in einer fortgesetzten Sitzung
+
+Eine zusätzliche Auswertung startet den Speicher einmal pro Fall.
+Anschließend folgen die drei Abfragen ohne erneute Eingabe des
+Schreibpräfixes. Jede frei generierte Antwort wird einschließlich
+ihres Endtokens in der Sitzung verarbeitet. Der überschriebene
+Schlüssel wird zuletzt abgefragt. Im Training enthielt jede Sequenz
+genau eine Abfrage.
+
+| Arm | Alle drei Antworten und Enden exakt / 432 | Aktualisiert zuletzt richtig / 432 | Unverändert richtig / 864 |
+| --- | ---: | ---: | ---: |
+| Backbone | 0 | 0 | 108 |
+| Geordnete Adressen | 15 | 108 | 325 |
+| Gelernte Schlüssel und Abfragen | 0 | 22 | 339 |
+| Explizite Schlüssel | 295 | 298 | 858 |
+
+Die drei Testdistanzen liefern dieselben Zähler. Die Variante mit
+gelernten Adressen erreichte bei separaten Sitzungen 112 vollständige
+Fälle und verliert diese Leistung bei fortgesetzter Sitzung.
+Zwischenzeitlich erzeugte Tokens, längere Abfragesequenzen und die
+feste Reihenfolge mit der überschriebenen Abfrage zuletzt ändern
+sich dabei gemeinsam. Der beobachtete Rückgang begründet eine
+Gegenprobe, die frühere Antworten und die Abfragereihenfolge separat
+variiert.
+
 ## Folgemeilensteine
 
 Modellfamilie, Datenbudgets, Ressourcenrechnung und Freigaben bis
