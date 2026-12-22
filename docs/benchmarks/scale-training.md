@@ -3781,3 +3781,26 @@ Verlustberechnung, ohne Training oder Decoding.
 train_text --profile-cuda "$MODEL" "$TEST" \
   --context=256 --windows=4 --lanes=4 --trials=3
 ```
+
+### Vollständige Large-Testbücher mit CUDA
+
+Der reguläre CLI-Aufruf `--evaluate-characters`
+bewertete die beiden vollständigen Testbücher
+am Large-Archiv von Update 1.536 mit Kontext 256.
+Es wurden insgesamt 8.057 Übergänge ausgewertet.
+
+| Backend | Laufzeit inklusive Laden, s | Buch 55, Nats/Token | Buch 16, Nats/Token |
+| --- | ---: | ---: | ---: |
+| CPU | 68,716 | 6,531470492 | 6,484825999 |
+| CUDA | 20,795 | 6,531470568 | 6,484825939 |
+
+Die Token- und Zeichenzähler stimmten exakt überein.
+Der größte absolute Unterschied lag bei
+0,000000076 Nats pro Token. Die Laufzeiten stammen
+aus je einem vollständigen Aufruf unter
+Hintergrundlast und umfassen nur das NERVA-Modell.
+
+```sh
+train_text --evaluate-characters "$MODEL" \
+  --context=256 --cuda-device=0 "$BOOK55" "$BOOK16"
+```
