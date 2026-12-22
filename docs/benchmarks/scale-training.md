@@ -6123,3 +6123,19 @@ Exportieren des Archivs sowie die Update-Schleife.
 Er ist daher eine Gesamtprozessmessung. Eine
 Wiederholung mit drei abwechselnden Paaren prüft den
 Zeit- und Speichertrade-off zwischen beiden Längen.
+
+#### Freie Generierung aus einem gepaarten Zwischenstand
+
+Der Runner für Zwischenstände lädt die NERVA- und
+Transformer-Archive desselben gespeicherten Updates.
+Er übernimmt die hinterlegten Vergleichsprompts aus
+dem Trainingskommando, entfernt die Optionen für
+Neuinitialisierung, Training und Checkpoint-Ausgabe
+und prüft die vollständige Ausgabe aller Promptpaare.
+Dadurch kann die freie Generierung eines Zwischenstands
+während des weiteren Trainings geprüft werden.
+
+```sh
+python3 docs/benchmarks/tools/paired_snapshot_generation.py \
+  "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" --update 512 --sample-seed 149
+```
