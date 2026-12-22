@@ -3997,3 +3997,35 @@ Fensterfolge von Update 1.537 erzeugte nach
 Wiederaufnahme in beiden Builds byteidentische
 Modell- und Trainingsarchive. Die Ergebnisse
 liegen lokal unter `large-routing-training.wvt5pnun`.
+
+### Abschluss der Medium-Replikation bei Update 2.816
+
+Der gepaarte Seed-37-Lauf erreichte Update 2.816
+mit 1.441.792 Trainingsübergängen pro Modell.
+Eine separate Auswertung der Endpunktarchive mit
+dem aktuellen CUDA-Build reproduzierte beide
+Testbuchverluste exakt auf neun Nachkommastellen.
+
+| Trainingsseed | Buch 55, NERVA | Buch 55, Transformer | Buch 16, NERVA | Buch 16, Transformer |
+| ---: | ---: | ---: | ---: | ---: |
+| 37 | 5,640828 | 5,685777 | 5,681563 | 5,745125 |
+| 91 | 5,629962 | 5,684217 | 5,696512 | 5,743562 |
+
+NERVA erzielte bei diesem Budget in beiden Seeds
+und auf beiden Testdateien den niedrigeren Verlust.
+Bei Sampling-Seed 73 traf in der Seed-37-Replikation
+keines der Modelle das erwartete Erstwort.
+NERVA wiederholte 23 von 1.464 Zeichen-Vierergruppen,
+der Transformer 30. Keine Fünfwortfolge kam bei
+einem Modell in mehreren Fortsetzungen vor.
+
+Für die 1.024 zusätzlichen Updates von 1.792
+bis 2.816 protokollierte der Trainer 2.875 s
+für die NERVA-Updates und 1.430 s für die
+Transformer-Updates. NERVA nutzte CUDA, der
+Transformer die CPU. Die Zeiten stammen aus dem
+gemeinsamen Lauf unter Hintergrundlast, messen
+die Update-Abschnitte und sind kein Vergleich
+auf einem gemeinsamen Compute-Backend.
+
+[Sampling-Fortsetzungen für Seed 37](text-pilot-gutenberg-expanded-medium-update-2816-seed37-paired-sampling.tsv)
