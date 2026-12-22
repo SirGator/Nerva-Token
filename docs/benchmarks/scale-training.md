@@ -5756,6 +5756,54 @@ residenten Hostspeicher. Die Messung umfasst ein Update.
 Die Rohdaten liegen in `100m-resumed-2.result.json` im
 Verzeichnis `replay-cuda-head-pair-_tdct44s`.
 
+#### Wiederverwendete Ausgabegradienten beim Segment-Replay
+
+Beim ersten Vorwärtsdurchgang entstehen die bereits für die
+Gewichtsgradienten benötigten Ausgabegradienten. Der lineare
+Readout speichert sie zusammen mit den normalisierten Merkmalen
+für bis zu 32 MiB Nutzdaten je Sequenz im Hostspeicher. Stimmen
+die normalisierten Merkmale beim Replay bitweise überein, verwendet
+die Rückwärtsprojektion den gespeicherten Ausgabegradienten. Bei
+Abweichungen und außerhalb des Caches berechnet der bisherige Pfad
+die Vorhersage erneut. Die rekurrente Neuberechnung und der
+Gradientenfluss über Segmentgrenzen bleiben erhalten.
+
+Die A/B-Paare verwenden den Medium-Checkpoint nach Update 5.632
+mit Seed 91 und den Large-Checkpoint nach Update 2.560 mit Seed 17.
+Beide Varianten trainieren mit CUDA auf zwei 256-Token-Fenstern aus
+Buch 11 und 12er-Replaysegmenten. Für jedes Modell wurden zwei
+Paarungen in wechselnder Reihenfolge gemessen. Die Zahl der Ziele,
+der gemeldete Verlust sowie die Modell- und Trainingsarchive waren
+in allen Paaren gleich. Eine separate instrumentierte Ausführung
+zählte je Modell 512 wiederverwendete Ausgabegradienten und null
+erneute Vorhersageprojektionen im Replay. Ihre Archive stimmten
+ebenfalls byteweise überein.
+
+| Modell | Median ohne Cache | Median mit Cache | Paare ohne / mit Cache |
+| --- | ---: | ---: | --- |
+| Medium | 1,690 s | 1,647 s | 1,554 / 1,713 s · 1,825 / 1,580 s |
+| Large | 6,781 s | 6,618 s | 6,107 / 6,004 s · 7,454 / 7,231 s |
+
+Eine zuerst getestete Variante berechnete die Eingabegradienten
+bereits im ersten Durchlauf. Sie war in beiden Medium-Paarungen
+schneller und in beiden Large-Paarungen langsamer. Der ausgelieferte
+Cache vermeidet diese vorgezogene Projektion und spart erneute
+Vorhersagen. Die RTX 3060 war bei beiden Versuchsreihen durch
+parallele Läufe belegt. Aus den je zwei Paarungen lässt sich die
+isolierte Beschleunigung daher nicht zuverlässig bestimmen.
+[Laufzeiten, Verluste und Archivfingerabdrücke beider Entwürfe](replay-head-cache.csv)
+
+```sh
+cargo build --offline --locked --release --features cuda,checkpoint --example train_text
+target/release/examples/train_text --profile-cuda-replay \
+  "$CHECKPOINT" "$CORPUS/pg11.txt" "$OUTPUT" 12 256 400 710
+```
+
+`OUTPUT` ist ein neues Verzeichnis. Die Vergleichsbinaries,
+Aufrufparameter und Archive liegen lokal unter
+`replay-delta-cache-*` und für den Vorentwurf unter
+`replay-head-cache-*`.
+
 #### Lernratenauswahl und Trainingsstart bei 100 Mio.
 
 Die vier Kalibrierungsläufe mit Seed 17 begannen beim selben

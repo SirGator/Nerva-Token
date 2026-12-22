@@ -1,9 +1,9 @@
 use super::{CONTEXT, normalize, windows_with_context};
 use nerva_token::{
-    TokenModel, TokenResult, load_exported_model, load_exported_model_with_expanded_synapses,
-    load_training_file,
+    TokenModel, TokenResult, export_model, load_exported_model, load_exported_model_with_expanded_synapses,
+    load_training_file, save_training_file,
 };
-use std::{collections::BTreeMap, fs, num::NonZeroUsize, time::Instant};
+use std::{collections::BTreeMap, fs, num::NonZeroUsize, path::Path, time::Instant};
 
 const WINDOW_COUNT: usize = 64;
 const TRIALS: usize = 5;
@@ -151,6 +151,40 @@ pub(super) fn train(args: &[String]) -> TokenResult<()> {
             }
         }
     }
+    Ok(())
+}
+
+/// Time one checkpointed CUDA update and save its resulting model and training state.
+pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
+    let [path, document, output, segment, targets, offsets @ ..] = args else {
+        return Err("usage: train_text --profile-cuda-replay CHECKPOINT TRAIN OUTPUT SEGMENT TARGETS OFFSET...".into());
+    };
+    if offsets.is_empty() {
+        return Err("CUDA replay profiling needs at least one window offset".into());
+    }
+    let segment = segment.parse::<NonZeroUsize>()?;
+    let targets = targets.parse::<NonZeroUsize>()?.get();
+    let (mut model, tokenizer) = load_training_file(path)?;
+    let tokens = tokenizer.encode(&normalize(&fs::read_to_string(document)?))?;
+    let windows = offsets.iter().map(|offset| -> TokenResult<_> {
+        let start = offset.parse::<usize>()?;
+        let end = start.checked_add(targets).ok_or("training window overflow")?;
+        Ok(tokens.get(start..=end).ok_or("training window exceeds the document")?.to_vec())
+    }).collect::<TokenResult<Vec<_>>>()?;
+    let expected = offsets.len().checked_mul(targets).ok_or("training target count overflow")?;
+    model.use_cuda(0)?;
+    let start = Instant::now();
+    let report = model.train_batch_checkpointed(&windows, segment, None, None)?;
+    let elapsed = start.elapsed().as_secs_f64();
+    if report.tokens != expected || !report.loss.is_finite() {
+        return Err("replay benchmark did not score every target with finite loss".into());
+    }
+    let output = Path::new(output);
+    fs::create_dir(output)?;
+    export_model(&model, &tokenizer, output.join("model.nt"))?;
+    save_training_file(&model, &tokenizer, output.join("training.nt"))?;
+    println!("targets\tloss\tseconds");
+    println!("{}\t{:.9}\t{elapsed:.6}", report.tokens, report.loss);
     Ok(())
 }
 

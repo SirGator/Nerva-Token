@@ -7,6 +7,7 @@
 mod declarative;
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
+mod replay_head;
 mod slow_retention;
 pub use slow_retention::SlowRetentionGroup;
 
@@ -2959,6 +2960,12 @@ impl SequenceModel<'_> {
         let mut points = Vec::new();
         let mut raw = Vec::new();
         let mut stats = Vec::new();
+        let cached_targets = if attention.is_none() {
+            predictions.saturating_sub(supervision_start)
+        } else {
+            0
+        };
+        let mut head_cache = replay_head::HeadDeltas::new(self.width, self.vocab_size, cached_targets);
         for start in (0..predictions).step_by(size) {
             points.push((start, execution.continuous_replay_point()?));
             let end = start.saturating_add(size).min(predictions);
@@ -2980,9 +2987,15 @@ impl SequenceModel<'_> {
                     if let Some(projection) = projection.as_deref_mut() {
                         let delta = self.accumulate_head_bias_gradient(batch, report, &step, target, steps, rows);
                         projection.accumulate_weight_gradients(&step.features, &delta, &[0])?;
+                        if head_cache.has_space() {
+                            head_cache.push(&step.features, &delta);
+                        }
                         continue;
                     }
-                    self.accumulate_head_gradients(batch, report, &step, target, steps, rows);
+                    let delta = self.accumulate_head_gradients(batch, report, &step, target, steps, rows);
+                    if head_cache.has_space() {
+                        head_cache.push(&step.features, &delta);
+                    }
                 } else {
                     batch.count_unscored(report, summary.spikes, steps, rows);
                 }
@@ -3002,26 +3015,35 @@ impl SequenceModel<'_> {
             let end = start.saturating_add(size).min(predictions);
             for index in start..end {
                 let token = tokens[index];
+                let run = execution.run(&self.token_input(token)?)?;
                 let (tape, seed) = if let Some(seeds) = &attention_seeds {
-                    let run = execution.run(&self.token_input(token)?)?;
                     let features = &seeds[index * self.width..(index + 1) * self.width];
                     (Tape::from_run(run, &[]), self.output_seed(features, rows))
                 } else if index < supervision_start {
-                    let run = execution.run(&self.token_input(token)?)?;
                     (Tape::from_run(run, &[]), OutputGradient::new(vec![0.0; rows]))
                 } else {
-                    let (step, tape) = self.run_token_with_projection(
-                        execution, token,
-                        #[cfg(feature = "cuda")]
-                        projection.as_deref_mut(),
-                    )?;
-                    let mut delta = softmax(&step.logits);
-                    delta[tokens[index + 1]] -= 1.0;
+                    let raw = self.gather_readout(std::iter::once(run.outputs.as_slice()));
+                    let readout = self.normalize_readout_rows(&raw)?;
+                    let recomputed;
+                    let delta = if let Some(cached) = head_cache.matching_delta(index - supervision_start, &readout) {
+                        cached
+                    } else {
+                        let logits = self.project_logits(
+                            &readout,
+                            #[cfg(feature = "cuda")]
+                            projection.as_deref_mut(),
+                        )?;
+                        let mut delta = softmax(&logits);
+                        delta[tokens[index + 1]] -= 1.0;
+                        recomputed = delta;
+                        &recomputed
+                    };
                     let features = self.head_feature_seed_with_projection(
-                        &delta,
+                        delta,
                         #[cfg(feature = "cuda")]
                         projection.as_deref_mut(),
                     )?;
+                    let tape = Tape::from_run(run, &[]);
                     let seed = self.readout_seed(features, &tape, rows)?;
                     (tape, seed)
                 };
@@ -3399,15 +3421,6 @@ impl SequenceModel<'_> {
     }
 
     fn run_token(&self, execution: &mut IterativeExecution, token: usize) -> TokenResult<(TokenStep, Tape)> {
-        self.run_token_with_projection(execution, token, #[cfg(feature = "cuda")] None)
-    }
-
-    fn run_token_with_projection(
-        &self,
-        execution: &mut IterativeExecution,
-        token: usize,
-        #[cfg(feature = "cuda")] projection: Option<&mut CudaProjection>,
-    ) -> TokenResult<(TokenStep, Tape)> {
         let external = self.token_input(token)?;
         let initial = if execution.continuous_params().is_none() {
             execution.outputs().to_vec()
@@ -3416,11 +3429,7 @@ impl SequenceModel<'_> {
         };
         let report = execution.run(&external)?;
         let spikes = report.step_reports.iter().map(|step| step.spikes.len()).sum();
-        let prediction = self.project_readout(
-            &report.outputs, report.steps, spikes,
-            #[cfg(feature = "cuda")]
-            projection,
-        )?;
+        let prediction = self.project(&report.outputs, report.steps, spikes)?;
         Ok((prediction, Tape::from_run(report, &initial)))
     }
 
@@ -3453,13 +3462,20 @@ impl SequenceModel<'_> {
     ) -> TokenResult<TokenStep> {
         let raw = self.gather_readout(std::iter::once(outputs));
         let features = self.normalize_readout_rows(&raw)?;
+        let logits = self.project_logits(&features, #[cfg(feature = "cuda")] projection)?;
+        Ok(TokenStep { logits, features, spikes, steps })
+    }
+
+    fn project_logits(
+        &self,
+        features: &[f32],
+        #[cfg(feature = "cuda")] projection: Option<&mut CudaProjection>,
+    ) -> TokenResult<Vec<f32>> {
         #[cfg(feature = "cuda")]
         if let Some(projection) = projection {
-            let logits = projection.project(&features)?;
-            return Ok(TokenStep { logits, features, spikes, steps });
+            return Ok(projection.project(features)?);
         }
-        let logits = self.readout_logits(&features)?;
-        Ok(TokenStep { logits, features, spikes, steps })
+        self.readout_logits(features)
     }
 
     fn gather_readout<'a>(&self, outputs: impl Iterator<Item = &'a [f32]>) -> Vec<f32> {

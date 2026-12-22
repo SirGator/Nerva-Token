@@ -79,6 +79,14 @@ Freigabe zählen nachhaltig gemessene Raten und Spitzenbelegungen
 einschließlich Auswertung, Checkpoints und Datenzufuhr.
 [XL-Update mit CUDA-Ausgabekopf](benchmarks/scale-training.md#cuda-ausgabekopf-beim-100-mio-checkpoint)
 
+Bei Medium und Large entfällt im geprüften Segment-Replay je eine
+zusätzliche Vorhersageprojektion für alle 512 Zielübergänge. Die
+gepaarten Trainingsarchive sind bytegleich. Die gemessenen
+Laufzeitunterschiede fallen auf der parallel genutzten GPU klein
+aus. Die Laufzeitreferenz von 40,379 Sekunden für XL stammt aus
+dem früheren Versuch und bleibt die Eingabe zur Budgetrechnung.
+[Messung der eingesparten Replay-Projektionen](benchmarks/scale-training.md#wiederverwendete-ausgabegradienten-beim-segment-replay)
+
 | Priorität | Arbeit und Messkriterium |
 | --- | --- |
 | Sehr hoch | Vorwärts- und Rückwärtsrechnung, Routing, Zustände und Optimierer schrittweise GPU-resident halten. Transfers, Synchronisationen und Host-RAM instrumentieren. |

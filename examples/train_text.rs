@@ -637,13 +637,14 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     if let Some((command, parameters)) = args.split_first()
         && matches!(
             command.as_str(),
-            "--profile-cuda" | "--profile-cuda-generate" | "--profile-cuda-train"
+            "--profile-cuda" | "--profile-cuda-generate" | "--profile-cuda-train" | "--profile-cuda-replay"
         )
     {
         #[cfg(feature = "cuda")]
         return match command.as_str() {
             "--profile-cuda-generate" => profile_cuda::generate(parameters),
             "--profile-cuda-train" => profile_cuda::train(parameters),
+            "--profile-cuda-replay" => profile_cuda::train_replay(parameters),
             _ => profile_cuda::run(parameters),
         };
         #[cfg(not(feature = "cuda"))]
