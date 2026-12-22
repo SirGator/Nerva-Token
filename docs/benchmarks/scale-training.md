@@ -4073,3 +4073,21 @@ Der aus beiden Archiven wiederaufgenommene Lauf
 meldete bei Update 2 den Startwert 1 und ebenfalls
 je 48 neue Ziele. Alle 17 Tests des Trainingsbeispiels
 bestanden.
+
+### Medium bei Update 4.096
+
+Die beiden Archive aus Seed 91 wurden beim selben Trainingsstand
+ausgewertet. NERVA hat 5.001.712 Parameter, der Transformer 5.001.536.
+Beide verarbeiteten 2.097.152 vorhergesagte Trainingstokens bei Kontext
+256 und gemeinsamem BPE-Vokabular mit 4.096 Einträgen. Der Vergleich
+verwendet die bisherigen zurückgehaltenen Buchauszüge.
+
+| Testauszug | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55 | 3.961 | 5,576909 | 5,660079 | 6,021248 |
+| Buch 16 | 4.096 | 5,601054 | 5,697082 | 6,101106 |
+
+Der Abstand zugunsten von NERVA betrug 0,083170 und 0,096028 Nats
+pro Token. Die Rangfolge aus Update 3.072 blieb auf beiden Auszügen
+erhalten. Die Ergebnisse beziehen sich auf Seed 91. Die Auswertung
+der disjunkten Buchabschnitte mit denselben Archiven läuft separat.
