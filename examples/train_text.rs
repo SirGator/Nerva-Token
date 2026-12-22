@@ -715,6 +715,7 @@ fn main() -> TokenResult<()> {
     }
     let training_documents = &documents[2..test_offset];
     let resume = resume_from.map(load_training_file).transpose()?;
+    let reference_model = reference_from.map(load_exported_model).transpose()?;
     let base = Tokenizer::from_text(ALPHABET);
     if bpe_merges > 0 && vocabulary_target.is_some() {
         return Err("select either --bpe-merges or --vocab-size".into());
@@ -730,6 +731,8 @@ fn main() -> TokenResult<()> {
         } else if let Some(path) = tokenizer_from {
             let (_, vocabulary) = load_exported_model(path)?;
             vocabulary
+        } else if let Some((_, vocabulary)) = &reference_model {
+            vocabulary.clone()
         } else {
             Tokenizer::train_bpe(ALPHABET, training_documents, merges)?
         };
@@ -833,8 +836,7 @@ fn main() -> TokenResult<()> {
         }
         println!("resumed_after_update={completed_updates}");
         model
-    } else if let Some(path) = reference_from {
-        let (model, loaded_tokenizer) = load_exported_model(path)?;
+    } else if let Some((model, loaded_tokenizer)) = reference_model {
         if tokenizer != loaded_tokenizer {
             return Err("reference archive must use the pilot vocabulary".into());
         }

@@ -1197,6 +1197,10 @@ in das gemeinsame Auswertungsfenster passen.
 Ein Start mit `--reference-from` verwendet
 das gespeicherte NERVA-Modell und trainiert
 ausschließlich die Transformer-Referenz.
+Mit `--vocab-size` übernimmt der Referenzlauf
+den archivierten Tokenizer und prüft die angegebene
+Vokabulargröße. Ein ausdrücklich angegebener
+Tokenizer muss mit dem archivierten übereinstimmen.
 
 Der erste Vergleich verwendet den finalen
 Small-Export bei Update 4.096, Seed 17,
