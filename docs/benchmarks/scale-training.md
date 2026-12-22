@@ -3076,3 +3076,38 @@ beziehungsweise numerisch gleich.
 Die Zeiten stammen aus jeweils einem Update unter
 Hintergrundlast. Der bereits gestartete vollständige
 Trainingsvergleich verwendet den ursprünglichen Build.
+
+### Ergebnis des Medium-Gedächtnisvergleichs
+
+Alle drei Arme trainierten 65.536 zusätzliche Zielübergänge.
+Die Evaluation bestätigte identische Ergebnisse vor und
+nach dem Laden der Exporte.
+
+| Variante | Validierung | Buch 55 | Buch 16 |
+| --- | ---: | ---: | ---: |
+| Medium-Basisexport | 5,878657 | 5,716652 | 5,798289 |
+| Nullmix | 5,846366 | 5,676593 | 5,771598 |
+| Mehrskalen-Gedächtnis | 5,834281 | 5,673231 | 5,758895 |
+| Assoziativer Speicher | 5,833204 | 5,670233 | 5,758240 |
+
+Beide Readouts verbesserten den Verlust gegenüber der
+Nullmix-Kontrolle. Auf den festen Historien-Zielpositionen
+verbesserte längere Historie den Verlust jedoch nicht
+konsistent. Beim Mehrskalen-Readout änderte sich der
+Verlust von 16 auf 256 Historientokens um +0,000025
+und −0,000014. Beim assoziativen Readout stieg er um
+0,002293 und 0,002580. Die langsame Mehrskalen-
+Retention sank von 0,99 auf 0,7017424. Der
+Verlustvorsprung der Readouts über ganze Testbücher
+zeigt daher keinen Vorteil für die längeren Historien
+dieser Stichprobe.
+
+Der nachfolgende Vergleich hält die langsame Retention
+bei 0,99 beziehungsweise 0,999 fest und wiederholt den
+adaptiven Arm mit demselben Build. Die neue Untergrenze
+`--min-slow-retention` erlaubt zusammen mit der bisherigen
+Obergrenze eine feste Retention der langsamen Skala.
+Die schnelle Skala und die Vokabularprojektion bleiben
+in diesen Versuchen trainierbar.
+
+[42 gepaarte Historienmessungen](text-pilot-gutenberg-expanded-medium-frozen-readouts-2048-horizons.tsv)

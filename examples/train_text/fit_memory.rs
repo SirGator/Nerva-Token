@@ -18,7 +18,7 @@ enum FitReadout {
 pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
         let options = if command == "--fit-memory" {
-            " [--retention-lr=RATE] [--slow-retention=VALUE] [--max-slow-retention=VALUE]"
+            " [--retention-lr=RATE] [--slow-retention=VALUE] [--min-slow-retention=VALUE] [--max-slow-retention=VALUE]"
         } else {
             ""
         };
@@ -30,6 +30,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         0.1
     };
     let mut slow_retention = 0.75;
+    let mut min_slow_retention: f32 = 0.0;
     let mut max_slow_retention: f32 = 1.0;
     let mut prefix_ablation = None;
     let mut freeze_backbone = false;
@@ -55,6 +56,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             retention_rate = rate.parse()?;
         } else if let Some(retention) = option.strip_prefix("--slow-retention=") {
             slow_retention = retention.parse()?;
+        } else if let Some(retention) = option.strip_prefix("--min-slow-retention=") {
+            min_slow_retention = retention.parse()?;
         } else if let Some(retention) = option.strip_prefix("--max-slow-retention=") {
             max_slow_retention = retention.parse()?;
         } else {
@@ -67,6 +70,9 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     }
     if !(0.0..=1.0).contains(&slow_retention) {
         return Err("slow retention must be in [0, 1]".into());
+    }
+    if !(0.0..=slow_retention).contains(&min_slow_retention) {
+        return Err("minimum slow retention must be between zero and its initial value".into());
     }
     if !(slow_retention..=1.0).contains(&max_slow_retention) {
         return Err("maximum slow retention must be between its initial value and one".into());
@@ -167,6 +173,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         "--fit-memory" => {
             eprintln!("retention_lr={retention_rate}");
             eprintln!("initial_retentions=0.25,{slow_retention}");
+            eprintln!("min_slow_retention={min_slow_retention}");
             eprintln!("max_slow_retention={max_slow_retention}");
             FitReadout::Memory(MultiScaleReadout {
                 mix,
@@ -196,7 +203,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                         &batch, memory, optimizer, tape_budget, supervision_start,
                     )?
                 };
-                memory.retentions[1] = memory.retentions[1].min(max_slow_retention);
+                memory.retentions[1] =
+                    memory.retentions[1].clamp(min_slow_retention, max_slow_retention);
                 report
             }
             FitReadout::Attention(attention) if supervision_start > 0 => {
@@ -320,6 +328,14 @@ mod tests {
                     if context != CONTEXT && command != "--fit-attention" {
                         args.push("--freeze-backbone".into());
                     }
+                    let fixed_slow = context == 12 && command == "--fit-memory";
+                    if fixed_slow {
+                        args.extend([
+                            "--slow-retention=0.99".into(),
+                            "--min-slow-retention=0.99".into(),
+                            "--max-slow-retention=0.99".into(),
+                        ]);
+                    }
                     args.extend([training.display().to_string(), "--".into(), test.display().to_string()]);
                     run(&args, command)?;
                     let (_, restored, readout) = load_declarative_model(output)?;
@@ -332,7 +348,12 @@ mod tests {
                         DeclarativeReadout::Associative { .. } => {
                             assert_eq!(command, "--fit-associative");
                         }
-                        DeclarativeReadout::MultiScale(_) => assert_eq!(command, "--fit-memory"),
+                        DeclarativeReadout::MultiScale(options) => {
+                            assert_eq!(command, "--fit-memory");
+                            if fixed_slow {
+                                assert_eq!(options.retentions[1], 0.99);
+                            }
+                        }
                         _ => panic!("unexpected readout in prefix fit export"),
                     }
                 }
