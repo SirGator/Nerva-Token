@@ -4386,3 +4386,28 @@ Sprachmodell-Losses. Die beobachtete Loss-Sättigung bleibt
 ein experimentelles Ergebnis auf den geprüften Zielpositionen.
 
 [Lean-Satz zum gemeinsamen Eingabesuffix](https://github.com/SirGator/NERVA_Math/blob/main/Token/Stability/Contraction.lean)
+
+### Interaktive Generierung mit CUDA und überprüftem Reset
+
+Die CLI akzeptiert `--cuda-device=0` für `generate`,
+`generate-stream` und `generate-session`, wenn sie mit
+`checkpoint,cuda` gebaut wurde. Der Standard bleibt CPU.
+Eine interaktive Sitzung verwendet dasselbe archivierte
+Modell über die Eingabezeilen hinweg. `:reset` setzt den
+Sitzungszustand zurück.
+
+```sh
+cargo run --release --features checkpoint,cuda -- \
+  generate-session model.nt 16 --cuda-device=0 --sample-seed=73
+```
+
+Der Medium-Export aus Update 4.096 wurde mit einem
+2.400 Zeichen langen Ausschnitt aus Buch 55 und einer
+zweiten Eingabe aus Buch 16 geprüft. Jede Eingabe
+erzeugte 16 Tokens. Die Eingabefolge wurde nach
+`:reset` in demselben Prozess wiederholt. Greedy und
+Sampling mit Startwert 73, Temperatur 0,8 und
+Wiederholungsfaktor 1,2 lieferten nach dem Reset
+jeweils dieselben Fortsetzungen. Die Texte waren
+für diesen Versuch auch zwischen CPU und CUDA
+identisch. Das Exportarchiv blieb bytegleich.

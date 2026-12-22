@@ -1,5 +1,5 @@
 use nerva_token::{
-    DeclarativeReadout, GreedySessionCommand, SamplingOptions, SplitMix64, TokenResult, greedy, load_declarative_model,
+    DeclarativeReadout, GreedySessionCommand, SamplingOptions, SplitMix64, TokenModel, TokenResult, Tokenizer, greedy, load_declarative_model,
     load_exported_model, sample_space_boundary,
 };
 use std::io::Write;
@@ -7,13 +7,8 @@ use std::io::Write;
 pub(super) fn session(mut args: impl Iterator<Item = String>) -> TokenResult<()> {
     let path = args.next().ok_or("generate-session requires an inference export path")?;
     let count = args.next().ok_or("generate-session requires a token count")?.parse()?;
-    let (archived, seed, options) = generation_options(args)?;
-    let (mut model, tokenizer, readout) = if archived {
-        load_declarative_model(path)?
-    } else {
-        let (model, tokenizer) = load_exported_model(path)?;
-        (model, tokenizer, DeclarativeReadout::Backbone)
-    };
+    let options = generation_options(args)?;
+    let (mut model, tokenizer, readout) = options.load_model(path)?;
     let commands = std::io::stdin().lines().flat_map(|line| {
         match line.map_err(Into::into).and_then(|text| {
             if text == ":reset" {
@@ -36,8 +31,8 @@ pub(super) fn session(mut args: impl Iterator<Item = String>) -> TokenResult<()>
         stdout.flush()?;
         Ok(())
     };
-    if let Some(seed) = seed {
-        model.run_sampled_session(readout, commands, options, seed, emit)
+    if let Some(seed) = options.seed {
+        model.run_sampled_session(readout, commands, options.sampling, seed, emit)
     } else {
         model.run_greedy_session(readout, commands, emit)
     }
@@ -56,29 +51,24 @@ pub(super) fn run(mut args: impl Iterator<Item = String>, stream: bool) -> Token
         .next()
         .ok_or("generate requires a token count")?
         .parse()?;
-    let (archived, seed, options) = generation_options(args)?;
-    let (mut model, tokenizer, readout) = if archived {
-        load_declarative_model(path)?
-    } else {
-        let (model, tokenizer) = load_exported_model(path)?;
-        (model, tokenizer, DeclarativeReadout::Backbone)
-    };
+    let options = generation_options(args)?;
+    let (mut model, tokenizer, readout) = options.load_model(path)?;
 
     let mut generate = |prompt: &str| -> TokenResult<String> {
-        if let Some(seed) = seed {
+        if let Some(seed) = options.seed {
             let continuation = sample_space_boundary(
                 &mut model,
                 &tokenizer,
                 prompt,
                 count,
                 readout.clone(),
-                options,
+                options.sampling,
                 &mut SplitMix64::new(seed),
             )?;
             Ok(format!("{prompt}{continuation}"))
         } else {
             let tokens = tokenizer.encode(prompt)?;
-            let generated = if archived {
+            let generated = if options.archived {
                 model.greedy_declarative(&tokens, count, readout.clone())?
             } else {
                 greedy(&mut model, &tokens, count)?
@@ -99,29 +89,58 @@ pub(super) fn run(mut args: impl Iterator<Item = String>, stream: bool) -> Token
     Ok(())
 }
 
-fn generation_options(
-    args: impl Iterator<Item = String>,
-) -> TokenResult<(bool, Option<u64>, SamplingOptions)> {
-    let mut archived = false;
-    let mut seed = None;
-    let mut options = SamplingOptions::default();
+#[derive(Default)]
+struct GenerationOptions {
+    archived: bool,
+    seed: Option<u64>,
+    sampling: SamplingOptions,
+    cuda_device: Option<usize>,
+}
+
+impl GenerationOptions {
+    fn load_model(&self, path: String) -> TokenResult<(TokenModel, Tokenizer, DeclarativeReadout)> {
+        #[cfg(not(feature = "cuda"))]
+        if self.cuda_device.is_some() {
+            return Err("--cuda-device requires the cuda feature".into());
+        }
+
+        let loaded = if self.archived {
+            load_declarative_model(path)?
+        } else {
+            let (model, tokenizer) = load_exported_model(path)?;
+            (model, tokenizer, DeclarativeReadout::Backbone)
+        };
+        #[cfg(feature = "cuda")]
+        if let Some(device) = self.cuda_device {
+            let (mut model, tokenizer, readout) = loaded;
+            model.use_cuda(device)?;
+            return Ok((model, tokenizer, readout));
+        }
+        Ok(loaded)
+    }
+}
+
+fn generation_options(args: impl Iterator<Item = String>) -> TokenResult<GenerationOptions> {
+    let mut options = GenerationOptions::default();
     for arg in args {
         if arg == "--archived-readout" {
-            archived = true;
+            options.archived = true;
         } else if let Some(value) = arg.strip_prefix("--sample-seed=") {
-            seed = Some(value.parse()?);
+            options.seed = Some(value.parse()?);
         } else if let Some(value) = arg.strip_prefix("--temperature=") {
-            options.temperature = value.parse()?;
+            options.sampling.temperature = value.parse()?;
         } else if let Some(value) = arg.strip_prefix("--repetition-penalty=") {
-            options.repetition_penalty = value.parse()?;
-            options.repetition_window = 24;
+            options.sampling.repetition_penalty = value.parse()?;
+            options.sampling.repetition_window = 24;
+        } else if let Some(value) = arg.strip_prefix("--cuda-device=") {
+            options.cuda_device = Some(value.parse()?);
         } else {
             return Err(format!("unknown generate option {arg}").into());
         }
     }
 
-    if seed.is_none() && options != SamplingOptions::default() {
+    if options.seed.is_none() && options.sampling != SamplingOptions::default() {
         return Err("sampling options require --sample-seed".into());
     }
-    Ok((archived, seed, options))
+    Ok(options)
 }
