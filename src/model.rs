@@ -3163,6 +3163,8 @@ impl SequenceModel<'_> {
                     logits
                 };
                 let mut feature_seeds = Vec::with_capacity(features.len());
+                let mut logit_seeds = projection.as_ref()
+                    .map(|_| Vec::with_capacity(active.len() * self.vocab_size));
                 for (((&index, run), features), logits) in active.iter().zip(&runs)
                     .zip(readout_rows).zip(logits)
                 {
@@ -3176,12 +3178,23 @@ impl SequenceModel<'_> {
                     let (batch, report) = &mut results[index];
                     if position < backpropagation.supervision_start() {
                         batch.count_unscored(report, step.spikes, run.step_reports.len(), rows);
-                        feature_seeds.extend(std::iter::repeat_n(0.0, self.width));
+                        if let Some(logit_seeds) = &mut logit_seeds {
+                            logit_seeds.extend(std::iter::repeat_n(0.0, self.vocab_size));
+                        } else {
+                            feature_seeds.extend(std::iter::repeat_n(0.0, self.width));
+                        }
+                    } else if let Some(logit_seeds) = &mut logit_seeds {
+                        logit_seeds.extend(self.accumulate_head_gradients(
+                            batch, report, &step, tokens[position + 1], run.step_reports.len(), rows,
+                        ));
                     } else {
                         feature_seeds.extend(self.accumulate_head(
                             batch, report, &step, tokens[position + 1], run.step_reports.len(), rows,
                         ));
                     }
+                }
+                if let (Some(projection), Some(logit_seeds)) = (&mut projection, logit_seeds) {
+                    feature_seeds = projection.input_gradients(&logit_seeds)?;
                 }
                 let seeds = self.backward_readout_rows(&raw, feature_seeds)?;
                 for ((&index, run), seed) in active.iter().zip(runs).zip(seeds.chunks_exact(self.width)) {

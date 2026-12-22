@@ -2462,3 +2462,18 @@ Zielpositionen keinen messbaren Nutzen aus
 Historie jenseits der ersten 16 Tokens.
 
 [Alle 72 Horizontmessungen](text-pilot-gutenberg-expanded-scale-history-horizons.tsv)
+
+Die GPU-residente Projektion berechnet jetzt auch
+die Gradienten vom Ausgabekopf zu den Backbone-
+Merkmalen. Sie verwendet dieselbe Gewichtsmatrix
+und dieselbe Akkumulationsreihenfolge wie die
+CPU-Referenz. Die Gewichtsgradienten des Kopfes
+und der Optimierer verbleiben auf dem Host.
+
+Im wiederholten Large-Benchmark mit zwei Fenstern
+sank der CUDA-Median von 9,807 s auf 9,284 s bei
+identischem protokolliertem Trainingsverlust.
+Der CPU-Median derselben Wiederholung lag bei
+7,330 s. Die Messreihen liefen unter paralleler
+Last. Ein GPU-Durchsatzvorteil für das vollständige
+Update bleibt offen.
