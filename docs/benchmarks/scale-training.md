@@ -4835,3 +4835,23 @@ misst deshalb die gesamte Backbone-Vorwärtsrechnung, die
 CUDA-Projektion und die rekurrente Rückwärtsrechnung getrennt.
 Die Messdateien liegen unter `gpu-concurrency.Ie8Ckh` als
 `instrumented-medium.tsv` und `instrumented-medium-components.log`.
+
+### Medium bei Update 4.096 in zwei Trainingsseeds
+
+Seed 37 hat die gepaarte Fortsetzung ab Update 2.816
+abgeschlossen. Bei Update 4.096 hatten beide Architekturen
+je 2.097.152 Trainingstokens vorhergesagt. Die Modellgrößen,
+das 4.096-Token-BPE-Vokabular und der Kontext von 256 Tokens
+entsprechen dem Vergleich mit Seed 91.
+
+| Seed | Buch 55 NERVA | Buch 55 Transformer | Buch 16 NERVA | Buch 16 Transformer |
+| --- | ---: | ---: | ---: | ---: |
+| 37 | 5,566293 | 5,670173 | 5,600060 | 5,705893 |
+| 91 | 5,576909 | 5,660079 | 5,601054 | 5,697082 |
+
+In Seed 37 betrug der Vorsprung 0,103881 bzw. 0,105833 Nats
+pro Token. Beide Modelle lagen in beiden Seeds unter dem
+Bigramm-Verlust von 6,021248 bzw. 6,101106. Die Messung
+erfasst 3.961 bzw. 4.096 Übergänge auf den kurzen Testauszügen.
+Die Verluste für Seed 37 stammen aus dem veröffentlichten
+Endpunkt unter `medium-cuda-4096-37.o4sral24/run.log`.
