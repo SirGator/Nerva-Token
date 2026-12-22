@@ -3117,3 +3117,43 @@ python3 docs/benchmarks/tools/associative_history_swaps.py \
   target/release/examples/train_text "$CORPUS" "$AFTER_WRITE_FITS" \
   "$FIXED_FITS" "$FIXED_FITS/history" --order before
 ```
+
+### Abgestimmte Trainingspräfixe mit 48 und 256 Tokens
+
+Beide Varianten trainieren Delta mit Lesen vor dem Schreiben.
+Sie ziehen mit demselben Seed dieselben 304er-Fenster und
+bewerten dieselben letzten 48 Zielübergänge. Die kurze Variante
+verwirft die ersten 208 Präfixtokens vor dem Vorwärtslauf.
+Die übrigen Einstellungen entsprechen dem Fit mit lernbarer
+Retention und eingefrorenem Backbone. Pro Seed und Variante
+werden 3.072 Zieltokens bewertet.
+
+| Seed | Testverlust mit 48 / 256 Trainingspräfixtokens | Marge bei 1.024 Auswertungsschritten mit 48 / 256 Trainingspräfixtokens |
+| ---: | ---: | ---: |
+| 17 | 3,599867 / 3,599877 | −0,000449 / −0,000450 |
+| 37 | 3,595032 / 3,595041 | −0,000284 / −0,000285 |
+| 91 | 3,590833 / 3,590837 | −0,000164 / −0,000164 |
+
+Die Präfixtausche verwenden in beiden Varianten dieselben
+Zielfenster und 16 unveränderte jüngste Eingabetokens. Über
+alle drei ausgewerteten Verlaufslängen weicht die Marge
+zwischen den Varianten um höchstens 0,000002 Nats pro
+Zieltoken ab. Die kumulierte Trainingszeit liegt bei 1,52–1,54 s
+für 48 und 4,43–4,50 s für 256 Präfixtokens je Seed. Die
+größere Trainingshistorie erhöhte den Aufwand in diesem
+Fit ohne beobachteten Gewinn. Der Vergleich variiert die
+Präfixlänge bei eingefrorenem Backbone und kurzem Fit.
+[Verluste](text-pilot-associative-train-prefix.csv) ·
+[Präfixtausche](text-pilot-associative-train-prefix-swaps.tsv)
+
+```sh
+for prefix in 48 256; do
+  out="$OUTPUT/$prefix"
+  python3 docs/benchmarks/tools/associative_write_fit.py \
+    target/release/examples/train_text "$CORPUS" "$out" --rule delta \
+    --read-before-write --prefix-tokens "$prefix" --sample-prefix-tokens 256
+  python3 docs/benchmarks/tools/associative_history_swaps.py \
+    target/release/examples/train_text "$CORPUS" "$out" "$out" \
+    "$out/history" --order before --rule delta
+done
+```
