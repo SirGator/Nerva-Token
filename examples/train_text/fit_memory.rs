@@ -19,6 +19,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
         let options = if command == "--fit-memory" {
             " [--retention-lr=RATE] [--slow-retention=VALUE] [--min-slow-retention=VALUE] [--max-slow-retention=VALUE]"
+        } else if command == "--fit-associative" {
+            " [--write-rule=delta|normalized-delta]"
         } else {
             ""
         };
@@ -29,6 +31,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     } else {
         0.1
     };
+    let mut write_rule = AssociativeWriteRule::Delta;
     let mut slow_retention = 0.75;
     let mut min_slow_retention: f32 = 0.0;
     let mut max_slow_retention: f32 = 1.0;
@@ -50,6 +53,15 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             predictions_per_update = value.parse::<NonZeroUsize>()?.get();
         } else if option == "--freeze-backbone" {
             freeze_backbone = true;
+        } else if let Some(value) = option.strip_prefix("--write-rule=") {
+            if command != "--fit-associative" {
+                return Err("--write-rule requires --fit-associative".into());
+            }
+            write_rule = match value {
+                "delta" => AssociativeWriteRule::Delta,
+                "normalized-delta" => AssociativeWriteRule::NormalizedDelta,
+                _ => return Err("write rule must be delta or normalized-delta".into()),
+            };
         } else if command != "--fit-memory" {
             break;
         } else if let Some(rate) = option.strip_prefix("--retention-lr=") {
@@ -157,15 +169,18 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             let projection = AssociativeKeyProjection::BlockMean(block);
             let width = model.config().readout_width;
             let keys = projection.encoded_width(width);
-            eprintln!(
-                "associative_rule=delta key_block={block} key_width={keys} value_width={width}"
-            );
+            let name = match write_rule {
+                AssociativeWriteRule::Delta => "delta",
+                AssociativeWriteRule::NormalizedDelta => "normalized-delta",
+                AssociativeWriteRule::Additive => unreachable!("unsupported fit rule"),
+            };
+            eprintln!("associative_rule={name} key_block={block} key_width={keys} value_width={width}");
             eprintln!("retention_lr={retention_rate} initial_retention=0.95");
             FitReadout::Associative(
                 AssociativeReadout {
                     retention: 0.95,
                     mix,
-                    write_rule: AssociativeWriteRule::Delta,
+                    write_rule,
                 },
                 projection,
             )
@@ -336,6 +351,10 @@ mod tests {
                             "--max-slow-retention=0.99".into(),
                         ]);
                     }
+                    let normalized = command == "--fit-associative" && context == 12;
+                    if normalized {
+                        args.push("--write-rule=normalized-delta".into());
+                    }
                     args.extend([training.display().to_string(), "--".into(), test.display().to_string()]);
                     run(&args, command)?;
                     let (_, restored, readout) = load_declarative_model(output)?;
@@ -345,8 +364,13 @@ mod tests {
                             assert_eq!(command, "--fit-attention");
                             assert_eq!(options.window.get(), context);
                         }
-                        DeclarativeReadout::Associative { .. } => {
+                        DeclarativeReadout::Associative { options, .. } => {
                             assert_eq!(command, "--fit-associative");
+                            assert_eq!(options.write_rule, if normalized {
+                                AssociativeWriteRule::NormalizedDelta
+                            } else {
+                                AssociativeWriteRule::Delta
+                            });
                         }
                         DeclarativeReadout::MultiScale(options) => {
                             assert_eq!(command, "--fit-memory");

@@ -1,0 +1,75 @@
+"""Fit two associative write rules on matched Gutenberg windows."""
+
+import argparse
+import ast
+import csv
+import json
+import math
+from pathlib import Path
+import subprocess
+
+
+RULES = ("delta", "normalized-delta")
+SEEDS = (17, 37, 91)
+TRAIN = ("pg11.txt", "pg12.txt", "pg76.txt")
+VALIDATION = "pg514.txt"
+TEST = ("pg55.txt", "pg16.txt")
+
+
+def score_rows(path):
+    with path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE))
+    scores = {}
+    for row in rows:
+        key = (row["split"], Path(ast.literal_eval(row["document"])).name)
+        count = int(row["predictions"])
+        loss = float(row["loss"])
+        correct = int(row["correct"])
+        if key in scores or count <= 0 or not 0 <= correct <= count or not math.isfinite(loss) or loss < 0:
+            raise ValueError(f"{path}: invalid scores for {key}")
+        scores[key] = (count, correct, loss, float(row["slow"]))
+    expected = {("validation", VALIDATION), *(("test", name) for name in TEST)}
+    if scores.keys() != expected or any(not 0 <= values[3] <= 1 for values in scores.values()):
+        raise ValueError(f"{path}: unexpected documents or retention")
+    return scores
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("binary", "corpus", "output"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--updates", type=int, default=32)
+    args = parser.parse_args()
+    if args.updates <= 0:
+        parser.error("--updates must be positive")
+    args.output.mkdir()
+    with (args.output / "summary.csv").open("w", newline="") as stream:
+        table = csv.writer(stream)
+        table.writerow(("seed", "rule", "updates", "targets", "split", "document",
+                        "predictions", "correct", "loss", "retention"))
+        for seed in SEEDS:
+            baseline = None
+            for rule in RULES:
+                output = args.output / f"{seed}-{rule}"
+                command = [str(args.binary.resolve()), "--fit-associative",
+                           str(args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt"),
+                           str(output.with_suffix(".nt")), str(args.updates), "0.15",
+                           str(args.corpus / VALIDATION), f"--write-rule={rule}", "--freeze-backbone",
+                           "--prefix-ablation=warm", "--train-context=48", "--eval-context=96",
+                           "--predictions-per-update=96", *[str(args.corpus / name) for name in TRAIN],
+                           "--", *[str(args.corpus / name) for name in TEST]]
+                output.with_suffix(".command.json").write_text(json.dumps(command, indent=2) + "\n")
+                with output.with_suffix(".tsv").open("w") as rows, output.with_suffix(".log").open("w") as log:
+                    subprocess.run(command, stdout=rows, stderr=log, check=True)
+                scores = score_rows(output.with_suffix(".tsv"))
+                counts = {key: values[0] for key, values in scores.items()}
+                if baseline is not None and counts != baseline:
+                    raise ValueError(f"unmatched evaluation target counts for seed {seed}")
+                baseline = counts
+                for (split, name), values in scores.items():
+                    table.writerow((seed, rule, args.updates, args.updates * 96, split, name, *values))
+                stream.flush()
+
+
+if __name__ == "__main__":
+    main()
