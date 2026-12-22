@@ -4149,3 +4149,21 @@ einen Sampling-Seed und eine Bewertung.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-2048-seed17-paired-sampling.tsv)
 [Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-2048-seed17-blind-review.tsv)
+
+### Medium bei Update 4.096 auf den längeren Testabschnitten
+
+Dieselben gepaarten Seed-91-Archive wurden bei Kontext 256
+auf den 77.364 disjunkten Übergängen aus den Buchresten
+ausgewertet. Es handelt sich um zusätzliche Abschnitte der
+beiden bisherigen Testbücher.
+
+| Abschnitt | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 5,506089 | 5,610014 | 5,991682 |
+| Buch 16, nach dem Auszug | 43.403 | 5,611974 | 5,689678 | 6,082428 |
+
+NERVA lag um 0,103926 und 0,077704 Nats pro Token vor dem
+Transformer. Beide Modelle verbesserten sich auf beiden
+Abschnitten gegenüber Update 3.072. Der Vorsprung stieg
+auf Buch 55 und blieb auf Buch 16 innerhalb von 0,001
+Nats pro Token gleich. Das Ergebnis gilt für Seed 91.
