@@ -4579,3 +4579,26 @@ den Nutzen längerer Trainingssequenzen steht der Lauf bis Update 4224 aus.
 Die [Fensterwerte](medium-slow-backbone-update-4097-history.csv) enthalten
 auch die Auswertungen mit 0 und 256 Präfix-Token. Die Befehlsmanifeste
 liegen bei den Rohdaten unter `medium-slow-backbone-4096-to-4224.4bgrq0tm`.
+
+### Gemessene Updatezeiten bei der Medium-Fortsetzung
+
+Seed 91 startete auf beiden Seiten bei Update 4.096. Das gemeinsame
+Kontextlimit war 256, mit 512 vorhergesagten Tokens pro Update.
+Die Zeitmessung umfasst nur die Updates im laufenden gepaarten
+Training. Sie umfasst keine Validierung, Archivierung oder Generierung.
+
+| Checkpoint | Zusätzliche Vorhersagen je Modell | NERVA-Zeit (s) | Transformer-Zeit (s) | NERVA (Vorhersagen/s) | Transformer (Vorhersagen/s) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4.352 | 131.072 | 691,028 | 358,504 | 189,68 | 365,61 |
+| 4.608 | 262.144 | 1.396,431 | 714,171 | 187,72 | 367,06 |
+| 4.864 | 393.216 | 2.144,480 | 1.077,642 | 183,36 | 364,89 |
+
+Für die zusätzlichen 768 Updates benötigte NERVA damit rund
+das 1,99-Fache der Transformer-Updatezeit in diesem Lauf.
+Die Werte gelten für die Ausführung unter der gleichzeitigen
+Last der laufenden GPU-Versuche. Für einen Vergleich bei ähnlicher
+zusätzlicher Updatezeit liegen NERVA bei 4.352 und der Transformer
+bei 4.608 innerhalb von 23,143 Sekunden. Dieser Vergleich beginnt
+bei bereits trainierten Checkpoints und misst daher ausschließlich
+die Kosten der Fortsetzung. Die Rohwerte stehen als
+`paired_update_budget` im Log unter `medium-cuda-8192-91.r1jo5khh`.
