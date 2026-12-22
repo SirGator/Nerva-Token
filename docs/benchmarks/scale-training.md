@@ -3205,3 +3205,32 @@ Archivaufrufen exakt gleich.
 
 [Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-medium-fixed-099-update-2048-greedy.tsv)
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-fixed-099-update-2048-sampling.tsv)
+
+### Verblindete Medium-Gedächtnisablation
+
+Die Stichprobe verwendet dieselben acht vorab
+ausgewählten Zielpositionen wie die Small- und
+Large-Bewertungen. Verglichen wurden die Sampling-
+Ausgaben von Seed 73 aus demselben NERVA-Archiv
+mit und ohne Readout. Die Reihenfolge und Seiten
+wurden mit Startwert 91 gemischt und erst nach
+der modellgestützten Bewertung aufgelöst.
+Für den vorhandenen Bewertungshelfer wurden
+`memory` und `backbone` auf dessen zwei
+Eingabelabels `nerva` und `transformer` abgebildet.
+Die Stichprobe enthält keine Transformer-Ausgaben.
+
+| Merkmal | Mit Gedächtnis | Ohne Gedächtnis | Vorteil mit | Vorteil ohne | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,125 | 0,250 | 0 | 1 | 7 |
+| Zusammenhang | 0,125 | 0,125 | 1 | 1 | 6 |
+
+Keine Fortsetzung erhielt in einem Merkmal die
+Höchstwertung. Einzelne brauchbare Fragmente und
+kurze Promptanschlüsse traten in beiden Armen auf.
+Die Stichprobe zeigt keinen Vorteil des gespeicherten
+Readouts für die bewertete Sprachqualität. Sie
+verwendet einen Trainingsseed, einen Sampling-Seed
+und einen modellgestützten Bewertungsdurchgang.
+
+[Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-medium-fixed-099-update-2048-sampling-review.tsv)
