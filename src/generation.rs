@@ -257,7 +257,8 @@ impl SamplingOptions {
         Ok(nucleus_draw(logits, recent, self, rng.next_f32()))
     }
 
-    pub(crate) fn validate(self) -> TokenResult<()> {
+    /// Checks the numeric limits shared by the runtime and command-line samplers.
+    pub fn validate(self) -> TokenResult<()> {
         if !self.temperature.is_finite()
             || self.temperature <= 0.0
             || !self.top_p.is_finite()

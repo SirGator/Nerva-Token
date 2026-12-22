@@ -665,7 +665,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -679,6 +679,8 @@ fn main() -> TokenResult<()> {
     let mut paired_evaluation_only = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
+    let mut comparison_temperature: Option<f32> = None;
+    let mut comparison_top_p: Option<f32> = None;
     let mut comparison_repetition_penalty: Option<f32> = None;
     let mut bpe_merges = 0;
     let mut vocabulary_target: Option<usize> = None;
@@ -729,6 +731,10 @@ fn main() -> TokenResult<()> {
             };
         } else if let Some(value) = option.strip_prefix("--compare-sample-seed=") {
             comparison_sample_seed = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--compare-temperature=") {
+            comparison_temperature = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--compare-top-p=") {
+            comparison_top_p = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--compare-repetition-penalty=") {
             comparison_repetition_penalty = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--train-extra=") {
@@ -811,12 +817,20 @@ fn main() -> TokenResult<()> {
     {
         return Err("--compare-repetition-penalty requires a sampling seed and a finite value at least one".into());
     }
+    if (comparison_temperature.is_some() || comparison_top_p.is_some())
+        && comparison_sample_seed.is_none()
+    {
+        return Err("--compare-temperature and --compare-top-p require --compare-sample-seed".into());
+    }
     let comparison_sampling = comparison_sample_seed.map(|seed| (seed, SamplingOptions {
-        temperature: 0.8,
+        temperature: comparison_temperature.unwrap_or(0.8),
+        top_p: comparison_top_p.unwrap_or(1.0),
         repetition_penalty: comparison_repetition_penalty.unwrap_or(1.0),
         repetition_window: if comparison_repetition_penalty.is_some() { 24 } else { 0 },
-        ..SamplingOptions::default()
     }));
+    if let Some((_, options)) = comparison_sampling {
+        options.validate()?;
+    }
     if compare_prompts.is_some() && !compare {
         return Err("--compare-prompts requires a Transformer run".into());
     }
