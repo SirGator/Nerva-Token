@@ -436,7 +436,10 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
             let (report, plan) = model.train_batch_through_sequence_with_structure_plan(&batch, growth, pruning)?;
             if let Some(count) = removals {
                 if plan.removed_synapses.len() != count.get() || !plan.removed_neurons.is_empty() {
-                    return Err("expected the requested synapse removals with no neuron removals".into());
+                    return Err(format!(
+                        "pruning expected {count} synapse removals and no neuron removals, planned {} synapse and {} neuron removals",
+                        plan.removed_synapses.len(), plan.removed_neurons.len()
+                    ).into());
                 }
                 println!("prune_update={} removed_synapses={count}", update + 1);
             } else {

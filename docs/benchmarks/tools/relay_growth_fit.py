@@ -28,7 +28,9 @@ def run(binary, corpus, output, label, checkpoint, at, updates, prune):
     stem.with_suffix(".command.txt").write_text("\n".join(map(str, command)) + "\n")
     log = stem.with_suffix(".log")
     with log.open("w") as stream:
-        subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=True)
+        result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise RuntimeError(f"{label}/{arm}{at}: training failed, see {log}")
     records = log.read_text().splitlines()
     targets = updates * TARGETS_PER_UPDATE
     if (event not in records

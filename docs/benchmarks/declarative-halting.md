@@ -1037,3 +1037,21 @@ gegenüber spätem Pruning. Die Zeitwerte stammen aus je
 einem Lauf pro Arm. Sie erfassen die gesamte Update-Schleife
 einschließlich Gradienten, Graphumbau und Optimizer.
 [Messwerte](medium-gradient-pruning-50pct.tsv)
+
+### Dynamisches Routing nach 50 % Pruning
+
+Die nach Update 16 konsolidierten Graphen wurden mit demselben
+Routing-Raster wie die Vollgraphen ausgewertet. Das Auswahlkriterium
+fordert auf beiden Seeds weniger Kantenbeiträge und höchstens
+0,01 Nats pro Token zusätzlichen Validierungsverlust. Kein
+Eingangsbudget im Raster erfüllte beide Bedingungen. Die
+Testauswertung verwendet daher die archivierte Routing-Einstellung.
+Eine gemeinsame Optimierung von Topologie und dynamischem Routing
+wurde in dieser Probe nicht getestet.
+[Messwerte](medium-half-pruned-routing.tsv)
+
+Der anschließende Versuch mit 75 % Pruning erfüllte bei beiden
+Seeds und beiden Zeitplänen die gemeinsame Bedingung aus exakt
+43.380 entfernten Synapsen und unveränderter Neuronenzahl nicht.
+Der Runner beendete diese Arme vor dem Export. Damit liegen für
+diese Stufe keine vergleichbaren Testverluste vor.
