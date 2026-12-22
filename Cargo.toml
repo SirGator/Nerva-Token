@@ -6,6 +6,7 @@ description = "NERVA Token: a small trainable autoregressive language model over
 
 [features]
 cuda = ["nerva/cuda"]
+cuda-replay-forward-batches = ["cuda"]
 checkpoint = ["nerva/checkpoint", "dep:serde", "dep:postcard"]
 
 [dependencies]

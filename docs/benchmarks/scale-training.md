@@ -5839,6 +5839,52 @@ wie oben. Binaries, Aufrufparameter und Zähler liegen im lokalen
 Ordner `replay-projection-batches-*`.
 [Messwerte und Archivfingerabdrücke](replay-projection-batches.csv)
 
+#### Gebündelter CUDA-Ausgabekopf beim ersten Replay-Durchlauf
+
+Das Cargo-Feature `cuda-replay-forward-batches` bündelt im ersten
+Vorwärtsdurchlauf des Segment-Replays die Vorhersageprojektion und
+die Gewichtsgradienten des linearen Ausgabekopfs. Jede Gruppe
+enthält höchstens 32 Zeilen. Der CUDA-Kernel verwendet einen
+Gewichtsgradientenpuffer und rundet jeden Multiplikations- und
+Additionsschritt in derselben Tokenreihenfolge wie zuvor.
+[Gemeinsamer CUDA-Kernel und Regressionstest](https://github.com/SirGator/NERVA/commit/fa92c4c)
+
+Je zwei A/B-Paare in wechselnder Reihenfolge setzen bei Medium
+und Large dieselben Checkpoints wie der vorige Benchmark fort.
+Bei XL startet das 99.998.768-Parameter-Modell vom Checkpoint
+`modern-reference-100m-preflight-0fi6cbsi/scaled-head-artifacts/training.nt`.
+Jedes Update verwendet dieselben 512 Zielübergänge in zwei
+256-Token-Fenstern und 12er-Segmenten. In allen Paaren sind der
+gemeldete Verlust sowie die Modell- und Trainingsarchive identisch.
+Die instrumentierte Medium-Messung zählt 42 Gruppen mit zwölf und
+zwei mit vier Zeilen. Das ergibt je 44 Starts für die Vorhersage
+und den Gewichtsgradienten. Der Einzelpfad benötigt je 512 Starts.
+
+| Modell | Median einzeln | Median gebündelt | Paare einzeln / gebündelt |
+| --- | ---: | ---: | --- |
+| Medium | 1,566 s | 1,366 s | 1,391 / 1,422 s · 1,740 / 1,310 s |
+| Large | 5,506 s | 5,752 s | 5,492 / 5,944 s · 5,520 / 5,560 s |
+| XL | 28,504 s | 26,070 s | 29,194 / 26,695 s · 27,815 / 25,445 s |
+
+Bei XL stieg der beobachtete Durchsatz von 18,0 auf 19,6 Ziele
+pro Sekunde. Der abgefragte Hostspeicher-Höchststand lag in allen
+vier XL-Läufen bei rund 5,91 GiB. Die Messung erfasst je ein
+Update auf der parallel genutzten RTX 3060. Der XL-Durchsatz
+bleibt eine Kurzzeitmessung. Wegen der unterschiedlichen
+Laufzeiteffekte je Modell bleibt die Bündelung optional.
+[Updatezeiten, Prozessspeicher und Archivfingerabdrücke](replay-forward-batches.csv)
+
+```sh
+cargo build --offline --locked --release --features checkpoint,cuda-replay-forward-batches --example train_text
+target/release/examples/train_text --profile-cuda-replay \
+  "$CHECKPOINT" "$CORPUS/pg11.txt" "$OUTPUT" 12 256 400 710
+```
+
+Für den Einzelpfad verwende die Cargo-Features `checkpoint,cuda`.
+Wähle für jeden Lauf ein neues Ausgabeverzeichnis. Aufrufparameter,
+Binaries, Gruppenmessung und Archive liegen lokal unter
+`replay-forward-batches-8rRtvoKP`.
+
 #### Lernratenauswahl und Trainingsstart bei 100 Mio.
 
 Die vier Kalibrierungsläufe mit Seed 17 begannen beim selben

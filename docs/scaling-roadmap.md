@@ -94,6 +94,14 @@ Gewichtsgradientenpuffer. Die Archive stimmen mit dem bisherigen Pfad
 überein. Die Fortschrittsmessung für XL erfolgt separat.
 [CUDA-Bündelung bei gleicher Trainingsarbeit](benchmarks/scale-training.md#geb%C3%BCndelte-cuda-r%C3%BCckw%C3%A4rtsprojektion-im-segment-replay)
 
+Die optionale Bündelung des ersten CUDA-Vorwärtsdurchlaufs
+erreichte beim XL-Kurztest rund 19,6 Ziele pro Sekunde.
+Der Einzelpfad erreichte im selben Versuch 18,0. Beide
+Varianten erzeugten bytegleiche Archive. Die nächste
+Skalierungsfreigabe erfordert einen längeren Durchsatztest
+mit gemessenem VRAM und Auswertungs- und Checkpointkosten.
+[Gepaarter XL-Kurztest und Medium-/Large-Kontrollen](benchmarks/scale-training.md#geb%C3%BCndelter-cuda-ausgabekopf-beim-ersten-replay-durchlauf)
+
 | Priorität | Arbeit und Messkriterium |
 | --- | --- |
 | Sehr hoch | Vorwärts- und Rückwärtsrechnung, Routing, Zustände und Optimierer schrittweise GPU-resident halten. Transfers, Synchronisationen und Host-RAM instrumentieren. |

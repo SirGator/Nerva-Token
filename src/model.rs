@@ -2967,6 +2967,8 @@ impl SequenceModel<'_> {
             0
         };
         let mut head_cache = replay_head::HeadDeltas::new(self.width, self.vocab_size, cached_targets);
+        #[cfg(feature = "cuda-replay-forward-batches")]
+        let mut forward_rows = replay_head::ForwardRows::default();
         for start in (0..predictions).step_by(size) {
             points.push((start, execution.continuous_replay_point()?));
             let end = start.saturating_add(size).min(predictions);
@@ -2978,21 +2980,36 @@ impl SequenceModel<'_> {
                     raw.extend(self.readout_rows.iter().map(|&row| execution.outputs()[row]));
                     stats.push((steps, summary.spikes));
                 } else if index >= supervision_start {
-                    let step = self.project_readout(
-                        execution.outputs(), summary.steps, summary.spikes,
-                        #[cfg(feature = "cuda")]
-                        projection.as_deref_mut(),
-                    )?;
                     let target = tokens[index + 1];
                     #[cfg(feature = "cuda")]
                     if let Some(projection) = projection.as_deref_mut() {
-                        let delta = self.accumulate_head_bias_gradient(batch, report, &step, target, steps, rows);
-                        projection.accumulate_weight_gradients(&step.features, &delta, &[0])?;
-                        if head_cache.has_space() {
-                            head_cache.push(&step.features, &delta);
+                        #[cfg(feature = "cuda-replay-forward-batches")]
+                        {
+                            let raw = self.gather_readout(std::iter::once(execution.outputs()));
+                            forward_rows.features.extend(self.normalize_readout_rows(&raw)?);
+                            forward_rows.targets.push((target, steps, summary.spikes));
+                            if forward_rows.targets.len() == replay_head::MAX_CUDA_ROWS {
+                                self.finish_checkpointed_head(
+                                    projection, &mut forward_rows, &mut head_cache, batch, report, rows,
+                                )?;
+                            }
+                        }
+                        #[cfg(not(feature = "cuda-replay-forward-batches"))]
+                        {
+                            let step = self.project_readout(
+                                execution.outputs(), summary.steps, summary.spikes, Some(projection),
+                            )?;
+                            let delta = self.accumulate_head_bias_gradient(
+                                batch, report, &step.logits, target, (steps, step.spikes), rows,
+                            );
+                            projection.accumulate_weight_gradients(&step.features, &delta, &[0])?;
+                            if head_cache.has_space() {
+                                head_cache.push(&step.features, &delta);
+                            }
                         }
                         continue;
                     }
+                    let step = self.project(execution.outputs(), summary.steps, summary.spikes)?;
                     let delta = self.accumulate_head_gradients(batch, report, &step, target, steps, rows);
                     if head_cache.has_space() {
                         head_cache.push(&step.features, &delta);
@@ -3000,6 +3017,12 @@ impl SequenceModel<'_> {
                 } else {
                     batch.count_unscored(report, summary.spikes, steps, rows);
                 }
+            }
+            #[cfg(feature = "cuda-replay-forward-batches")]
+            if let Some(projection) = projection.as_deref_mut() {
+                self.finish_checkpointed_head(
+                    projection, &mut forward_rows, &mut head_cache, batch, report, rows,
+                )?;
             }
         }
         let final_state = execution.continuous_replay_point()?;
@@ -3066,6 +3089,37 @@ impl SequenceModel<'_> {
             self.backward_segment(&kernel, batch, &mut tapes, &mut activity, &mut slow)?;
         }
         execution.restore_continuous_replay_point(&final_state)?;
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda-replay-forward-batches")]
+    fn finish_checkpointed_head(
+        &self,
+        projection: &mut CudaProjection,
+        forward: &mut replay_head::ForwardRows,
+        head_cache: &mut replay_head::HeadDeltas,
+        batch: &mut Batch,
+        report: &mut SequenceReport,
+        rows: usize,
+    ) -> TokenResult<()> {
+        if forward.targets.is_empty() {
+            return Ok(());
+        }
+        let logits = projection.project(&forward.features)?;
+        for ((target, steps, spikes), (features, logits)) in forward.targets.drain(..).zip(
+            forward.features.chunks_exact(self.width).zip(logits.chunks_exact(self.vocab_size)),
+        ) {
+            let delta = self.accumulate_head_bias_gradient(
+                batch, report, logits, target, (steps, spikes), rows,
+            );
+            if head_cache.has_space() {
+                head_cache.push(features, &delta);
+            }
+            forward.deltas.extend(delta);
+        }
+        projection.accumulate_weight_gradients_in_order(&forward.features, &forward.deltas, 0)?;
+        forward.features.clear();
+        forward.deltas.clear();
         Ok(())
     }
 
@@ -3143,7 +3197,7 @@ impl SequenceModel<'_> {
         &self, batch: &mut Batch, report: &mut SequenceReport, step: &TokenStep,
         target: usize, steps: usize, rows: usize,
     ) -> Vec<f32> {
-        let delta = self.accumulate_head_bias_gradient(batch, report, step, target, steps, rows);
+        let delta = self.accumulate_head_bias_gradient(batch, report, &step.logits, target, (steps, step.spikes), rows);
         let weights = self.head_weight_gradients(batch);
         for (gradient_row, derivative) in weights.chunks_exact_mut(self.width).zip(&delta) {
             for (gradient, feature) in gradient_row.iter_mut().zip(&step.features) {
@@ -3159,15 +3213,15 @@ impl SequenceModel<'_> {
     }
 
     fn accumulate_head_bias_gradient(
-        &self, batch: &mut Batch, report: &mut SequenceReport, step: &TokenStep,
-        target: usize, steps: usize, rows: usize,
+        &self, batch: &mut Batch, report: &mut SequenceReport, logits: &[f32],
+        target: usize, (steps, spikes): (usize, usize), rows: usize,
     ) -> Vec<f32> {
         let updates = (steps as u64).saturating_mul(rows as u64);
         batch.updates = batch.updates.saturating_add(updates);
-        let (mut delta, largest, total) = softmax_exponentials(&step.logits);
-        report.loss += (largest + total.ln()) - step.logits[target];
+        let (mut delta, largest, total) = softmax_exponentials(logits);
+        report.loss += (largest + total.ln()) - logits[target];
         report.tokens += 1;
-        report.spikes += step.spikes;
+        report.spikes += spikes;
 
         for derivative in &mut delta {
             *derivative /= total;
@@ -3328,7 +3382,7 @@ impl SequenceModel<'_> {
                         }
                     } else if let Some(logit_seeds) = &mut logit_seeds {
                         logit_seeds.extend(self.accumulate_head_bias_gradient(
-                            batch, report, &step, tokens[position + 1], run.step_reports.len(), rows,
+                            batch, report, &step.logits, tokens[position + 1], (run.step_reports.len(), step.spikes), rows,
                         ));
                     } else {
                         feature_seeds.extend(self.accumulate_head(

@@ -3,6 +3,14 @@ const MAX_BYTES: usize = 32 * 1024 * 1024;
 #[cfg(feature = "cuda")]
 pub(super) const MAX_CUDA_ROWS: usize = 32;
 
+#[cfg(feature = "cuda-replay-forward-batches")]
+#[derive(Default)]
+pub(super) struct ForwardRows {
+    pub(super) features: Vec<f32>,
+    pub(super) targets: Vec<(usize, usize, usize)>,
+    pub(super) deltas: Vec<f32>,
+}
+
 /// Stores output gradients with the normalized inputs that produced them.
 /// Replay can share a gradient only if the corresponding inputs match bit-for-bit.
 pub(super) struct HeadDeltas {
