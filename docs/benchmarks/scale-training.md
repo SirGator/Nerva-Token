@@ -5282,3 +5282,25 @@ Token. Damit blieb die Richtung der Änderung aus Seed 91
 auf beiden kurzen Auszügen erhalten. Der gepaarte Vergleich
 identischer Zielpositionen mit längeren Präfixen läuft unter
 `medium-slow-state-seed37-4096-to-4224.yoq89ce7`.
+
+### Medium bei Update 5.632 auf längeren Testabschnitten
+
+Die gepaarten Archive von Seed 91 wurden nach je 2.883.584
+Trainingsübergängen auf den 77.364 zusätzlichen Testübergängen
+bewertet. Dieselben Abschnitte dienten beim Vergleich bei
+Update 4.096 als Testdaten. Die gezeigten Verluste sind Nats
+pro Token.
+
+| Abschnitt | Ziele | NERVA 4.096 | Transformer 4.096 | NERVA 5.632 | Transformer 5.632 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 5,506089 | 5,610014 | 5,431055 | 5,556063 |
+| Buch 16, nach dem Auszug | 43.403 | 5,611974 | 5,689678 | 5,538687 | 5,633677 |
+
+Beide Modelle verbesserten ihren Verlust auf beiden
+Abschnitten. Der NERVA-Vorsprung stieg von 0,103926 auf
+0,125008 und von 0,077704 auf 0,094991 Nats pro Token.
+Die Bigramm-Referenz lag bei 5,991682 und 6,082428. Dieser
+Vergleich betrifft denselben Trainingsseed, dieselben
+Testbücher und ein gleiches Budget an Trainingsübergängen.
+Das Befehlsmanifest und die Rohwerte liegen unter
+`medium-remainder-5632.ayggjqq3`.
