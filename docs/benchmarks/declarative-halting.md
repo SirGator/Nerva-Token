@@ -811,3 +811,30 @@ je Seed, Split und Topologie aus.
 python3 docs/benchmarks/tools/routing_fit_report.py \
   "$STATIC_FIT_OUTPUT/summary.tsv" "$DYNAMIC_FIT_OUTPUT/summary.tsv"
 ```
+
+### Längeres Fine-Tuning der statischen Graphen
+
+Der zweite Lauf beginnt wieder bei denselben kompakten
+Startarchiven und verwendet 128 Updates mit 12.288 Zieltokens.
+Je Buch bleiben 256 Auswertungsziele, 512 interne Schritte und
+4.935.680 aggregierte Kantenbeiträge erhalten.
+
+| Seed | Amplitude, Test 32 → 128 | Nutzung, Validierung 32 → 128 | Nutzung, Test 32 → 128 |
+| ---: | ---: | ---: | ---: |
+| 37 | 7,6005 → 7,5450 | 6,3450 → 6,3788 | 5,8219 → 5,9007 |
+| 91 | 7,5670 → 7,5173 | 6,3654 → 6,3922 | 5,8972 → 5,8845 |
+
+Bei Auswahl nach Nutzung steigt der Validierungsverlust mit dem
+längeren Budget auf beiden Seeds. Auf den beiden Testbüchern
+verschlechtert sich Seed 37 und Seed 91 verbessert sich leicht.
+Dieser Vergleich liefert damit keinen reproduzierbaren
+Qualitätsgewinn durch 128 Updates für die stärkere statische
+Variante. Bei Auswahl nach Amplitude sinkt der Testverlust auf
+beiden Seeds, bleibt aber deutlich höher.
+[Messwerte](medium-static-routing-fit-128.tsv)
+
+```sh
+python3 docs/benchmarks/tools/static_routing_fit.py \
+  target/release/examples/train_text "$CORPUS" "$STATIC_OUTPUT" \
+  "$NEW_OUTPUT" --updates 128 seed37 seed91
+```
