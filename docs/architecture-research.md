@@ -598,7 +598,16 @@ zur Milliardenstufe stehen im [Skalierungsplan](scaling-roadmap.md).
    Graph nach Routennutzung dient als statische Kontrolle. Beim
    Vergleich auch die Zieltokenzahl und den Rechenaufwand vor der
    Konsolidierung erfassen, damit ein früherer dichter Trainingsabschnitt
-   in das Gesamtbudget eingeht.
+   in das Gesamtbudget eingeht. Die erste Relaisprobe mit einem
+   zusätzlichen Neuron zeigte bei 32 Updates keinen messbaren
+   Vorteil. Gradientengesteuertes Pruning um 25 % hielt den
+   Testverlust auf zwei Seeds und senkte die CPU-Auswertungszeit
+   in fünf Wiederholungen im Median um rund 2–3 %. Ein kurzer
+   Transfercheck auf normalisierter technischer Dokumentation
+   zeigte dieselbe Richtung. Für die Kombination mit Gedächtnis
+   oder dynamischem Routing bleibt der konsolidierte Graph
+   mit fester Rechentiefe die Kontrolle.
+   [Strukturversuche](benchmarks/declarative-halting.md#zeitpunkt-der-gradientengesteuerten-konsolidierung)
 4. **P4.** Mechanismen auf Wechselwirkungen prüfen und nur
    reproduzierbare Varianten in die Skalierung übernehmen.
 5. **P5.** Medium als primäre Plattform, dann Large und XL.
