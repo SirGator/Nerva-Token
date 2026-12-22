@@ -4855,3 +4855,28 @@ Bigramm-Verlust von 6,021248 bzw. 6,101106. Die Messung
 erfasst 3.961 bzw. 4.096 Übergänge auf den kurzen Testauszügen.
 Die Verluste für Seed 37 stammen aus dem veröffentlichten
 Endpunkt unter `medium-cuda-4096-37.o4sral24/run.log`.
+
+### Medium-Trainingsversuch mit CUDA-Head
+
+Der gepackte CUDA-Trainingspfad wählte für den Medium-Checkpoint
+bei Update 4.096 den CPU-Head. Ein separater Messbuild ließ
+denselben CUDA-Head-Pfad zu, der bei größeren Matrizen verwendet
+wird. Dazu wurde in der Messvariante nur die Mindestgröße der
+Head-Matrix entfernt. Beide Builds verwendeten dieselben
+Archive und Fenster, mit je drei Messpaaren pro Batchgröße.
+
+| Sequenzen | CUDA mit CPU-Head, mediane Vorhersagen/s | CUDA mit CUDA-Head, mediane Vorhersagen/s |
+| ---: | ---: | ---: |
+| 2 | 115,25 | 245,60 |
+| 8 | 154,75 | 383,40 |
+
+Die Verluste waren für alle Paare bis zur ausgegebenen
+Genauigkeit identisch. Die Varianten liefen nacheinander unter
+Hintergrundlast. Auch die separat gemessenen CPU-Mediane
+variierten zwischen den Läufen (232,18 gegenüber 177,25 bei
+zwei und 743,34 gegenüber 847,10 bei acht Sequenzen).
+Die Ergebnisse belegen den höheren beobachteten CUDA-Durchsatz
+dieser Messvariante. Daraus folgt noch keine allgemeine
+Größenschwelle. Die Rohwerte sind `wave-medium.tsv` und
+`wave-medium-cuda-head.tsv` unter `gpu-concurrency.Ie8Ckh`.
+Ein gepaarter Lauf prüft vier aufeinanderfolgende Updates.
