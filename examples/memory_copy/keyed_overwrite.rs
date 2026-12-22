@@ -258,29 +258,39 @@ impl UpdateScore {
         let old = case.value(key);
         let new = if probe.replace { (old + 1) % VALUES } else { old };
         let mut session = readout.session(model)?;
-        let mut answer = |prompt: &[usize]| -> TokenResult<Vec<usize>> {
+        let answer = |session: &mut TokenMemorySession<'_>, prompt: &[usize]| -> TokenResult<Vec<usize>> {
             let mut output = session.greedy_until(prompt, MAX_GENERATED, STOP)?;
             Ok(output.split_off(prompt.len()))
         };
-        let before = answer(&case.prompt(key, gap, 0))? == [old, STOP];
-        let mut rewrite = vec![ENTRY + key * VALUES + new];
+        let before = answer(&mut session, &case.prompt(key, gap, 0))? == [old, STOP];
+        session.forward(ENTRY + key * VALUES + new)?;
+        let stored = session.keyed_context_values().map(<[f32]>::to_vec);
         if let Some(seed) = probe.filler_seed {
             let mut rng = SplitMix64::new(seed);
             // Value tokens and FILL are neutral to both address roles and the write mask.
             let alphabet = [0, 1, 2, 3, FILL];
-            rewrite.extend((0..probe.gap).map(|_| alphabet[(rng.next_u64() % alphabet.len() as u64) as usize]));
+            for _ in 0..probe.gap {
+                session.forward(alphabet[(rng.next_u64() % alphabet.len() as u64) as usize])?;
+            }
         } else {
-            rewrite.extend(std::iter::repeat_n(FILL, probe.gap));
+            for _ in 0..probe.gap {
+                session.forward(FILL)?;
+            }
         }
         if probe.query_marker {
-            rewrite.push(MARKER);
+            session.forward(MARKER)?;
         }
-        rewrite.push(QUERY + key);
-        let output = answer(&rewrite)?;
+        if let Some(stored) = stored {
+            let current = session.keyed_context_values().ok_or("missing keyed context")?;
+            if !stored.iter().map(|value| value.to_bits()).eq(current.iter().map(|value| value.to_bits())) {
+                return Err("non-writing prefix changed the keyed association matrix at unit retention".into());
+            }
+        }
+        let output = answer(&mut session, &[QUERY + key])?;
         let after = output == [new, STOP];
         let mut preserved = true;
         for other in (0..KEYS).filter(|&other| other != key) {
-            let exact = answer(&[QUERY + other])? == [case.value(other), STOP];
+            let exact = answer(&mut session, &[QUERY + other])? == [case.value(other), STOP];
             self.preserved_exact += usize::from(exact);
             preserved &= exact;
         }

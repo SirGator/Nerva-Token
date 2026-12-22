@@ -812,3 +812,20 @@ Ausgabe und identifiziert den Speicherzustand selbst nicht.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study marked-retention --binary target/release/examples/memory_copy
 ```
+
+### Prüfung des gespeicherten Zustands
+
+Die Sitzungsprobe prüft bei expliziter Schlüsseladressierung die
+Assoziationsmatrix unmittelbar nach dem zweiten Schreibzugriff und
+erneut vor der Abfrage. Bei Retention 1 müssen alle Koeffizienten
+bitgleich bleiben. Der Lauf mit wechselnden Zwischeninhalten und
+Abfragemarker bestand die Prüfung für alle 17.280 schlüsseladressierten
+Sitzungen über beide Datensplits und reproduzierte die 480
+archivierten Messzeilen bytegleich.
+
+Damit lässt sich ein Abbau der gespeicherten Matrix zwischen den
+beiden Messpunkten in diesem Versuch ausschließen. Der rekurrente
+Zustand kann sich weiterhin ändern und fließt mit dem abgerufenen
+Kontext in die Ausgabe ein. Die Prüfung misst die Unverändertheit
+der Matrix. Wie vollständig der neue Wert unmittelbar beim Schreiben
+in ihr repräsentiert wird, bleibt offen.

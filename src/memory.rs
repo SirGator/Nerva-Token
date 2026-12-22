@@ -767,6 +767,19 @@ impl TokenMemorySession<'_> {
         Ok(())
     }
 
+    /// Borrow the value-major keyed association matrix for diagnostics.
+    /// Other session types have no keyed matrix.
+    pub fn keyed_context_values(&self) -> Option<&[f32]> {
+        match &self.context {
+            Some(MemoryContext::Associative {
+                state,
+                addressing: SessionAddressing::Keyed(_),
+                ..
+            }) => Some(state.as_ref()),
+            _ => None,
+        }
+    }
+
     /// Scalar values in the session's context, independent of sequence length.
     pub fn stored_values(&self) -> usize {
         match &self.context {
@@ -809,6 +822,44 @@ pub(crate) fn score_prediction_suffix(
 mod tests {
     use super::*;
     use nerva::framework::mechanism::AssociationProjectionShape;
+
+    #[test]
+    fn keyed_context_snapshot_survives_hold_tokens_and_resets() -> TokenResult<()> {
+        let size = crate::ModelSize {
+            neurons: 32,
+            layers: 4,
+            degree: 4,
+            steps: 2,
+            context_length: 16,
+            vocabulary_size: 4,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 7)?.into_model();
+        let options = AssociativeReadout {
+            mix: 0.75,
+            retention: 1.0,
+            write_rule: AssociativeWriteRule::Delta,
+        };
+        let mut session = model.keyed_associative_memory_session(KeyedAssociativeReadout {
+            options,
+            addresses: KeyedRecallAddresses {
+                capacity: NonZeroUsize::MIN,
+                roles: vec![KeyedRole::Write(0), KeyedRole::Read(0), KeyedRole::Hold, KeyedRole::Hold],
+            },
+        })?;
+        let initial = session.keyed_context_values().unwrap().to_vec();
+        session.forward(0)?;
+        let written = session.keyed_context_values().unwrap().to_vec();
+        assert_ne!(written, initial);
+        for token in [2, 3, 2, 1] {
+            session.forward(token)?;
+            assert_eq!(session.keyed_context_values(), Some(written.as_slice()));
+        }
+        session.reset()?;
+        assert_eq!(session.keyed_context_values(), Some(initial.as_slice()));
+        drop(session);
+        assert!(model.associative_memory_session(options)?.keyed_context_values().is_none());
+        Ok(())
+    }
 
     #[test]
     fn read_only_token_uses_no_write_projection_and_retains_the_same_matrix() -> TokenResult<()> {
