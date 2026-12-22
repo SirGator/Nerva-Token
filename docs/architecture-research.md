@@ -1072,3 +1072,20 @@ Weitere Schreibreihenfolgen bleiben offen.
 ```sh
 target/release/examples/key_value_recall --learned-addresses-normalized-mixed-order > normalized-mixed-order.csv
 ```
+
+Mit `--held-out-orders` bewertet dieselbe Funktionsprobe zusätzlich
+die übrigen 16 der 24 Anordnungen von vier Schreibvorgängen.
+Die vorwärts und rückwärts rotierenden Gruppen belegen acht
+Anordnungen. Die zusätzlichen Anordnungen verwenden dieselben
+Testnutzlasten und 64 Fülltokens, mit jeweils vier Abfragen pro
+Anordnung. Der Test hält damit sowohl die Nutzlasten als auch
+die Schreibreihenfolgen vom Training getrennt. Das Training und
+die bisherigen Auswertungsgruppen bleiben für diesen Vergleich
+gleich.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses --held-out-orders > delta.csv
+target/release/examples/key_value_recall --learned-addresses-normalized --held-out-orders > normalized-delta.csv
+target/release/examples/key_value_recall --learned-addresses-normalized-mixed-order --held-out-orders > normalized-mixed-order.csv
+python3 docs/benchmarks/tools/address_write_rule_report.py delta.csv normalized-delta.csv
+```

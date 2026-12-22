@@ -25,18 +25,33 @@ const EPOCHS: usize = 12;
 
 /// Payloads partition the datasets before expanding them into queries and orders.
 fn queries(payloads: &[Vec<usize>], reverse: bool) -> Vec<Vec<usize>> {
+    ordered_queries(payloads, |rotation, offset| {
+        let step = if reverse { COPY_WIDTH - 1 - offset } else { offset };
+        (rotation + step) % COPY_WIDTH
+    })
+}
+
+const HELD_OUT_ORDERS: [[usize; COPY_WIDTH]; 4] = [
+    [0, 1, 3, 2], [0, 2, 1, 3], [0, 2, 3, 1], [0, 3, 1, 2],
+];
+
+fn held_out_order_queries(payloads: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    HELD_OUT_ORDERS.iter().flat_map(|order| {
+        ordered_queries(payloads, |rotation, offset| order[(rotation + offset) % COPY_WIDTH])
+    }).collect()
+}
+
+fn ordered_queries(
+    payloads: &[Vec<usize>],
+    key_at: impl Fn(usize, usize) -> usize,
+) -> Vec<Vec<usize>> {
     let mut examples = Vec::new();
     for payload in payloads {
         for rotation in 0..COPY_WIDTH {
             for query in 0..COPY_WIDTH {
                 let mut sequence = Vec::new();
                 for offset in 0..COPY_WIDTH {
-                    let step = if reverse {
-                        COPY_WIDTH - 1 - offset
-                    } else {
-                        offset
-                    };
-                    let key = (rotation + step) % COPY_WIDTH;
+                    let key = key_at(rotation, offset);
                     sequence.extend([VALUES + key, payload[key]]);
                 }
                 sequence.extend([VOCABULARY - 1, VALUES + query, payload[query]]);
@@ -156,8 +171,16 @@ fn main() -> TokenResult<()> {
     let validation = queries(&payloads[TRAIN_END..VALIDATION_END], false);
     let test = queries(&payloads[VALIDATION_END..], false);
     let reverse = queries(&payloads[VALIDATION_END..], true);
+    let mut arguments = std::env::args().skip(1);
+    let mode = arguments.next();
+    let hold_out_orders = match (arguments.next().as_deref(), arguments.next()) {
+        (None, None) => false,
+        (Some("--held-out-orders"), None) if mode.as_deref().is_some_and(|mode|
+            mode.starts_with("--learned-addresses")) => true,
+        _ => return Err("only a learned-address study accepts --held-out-orders".into()),
+    };
     let projected_mode =
-        match std::env::args().nth(1).as_deref() {
+        match mode.as_deref() {
             Some(mode @ ("--learned-addresses" | "--learned-addresses-normalized"
                 | "--learned-addresses-normalized-mixed-order")) => {
                 let rule = if mode == "--learned-addresses" {
@@ -167,8 +190,9 @@ fn main() -> TokenResult<()> {
                 };
                 let alternate_train = (mode == "--learned-addresses-normalized-mixed-order")
                     .then(|| queries(&payloads[..TRAIN_END], true));
+                let held_out = hold_out_orders.then(|| held_out_order_queries(&payloads[VALIDATION_END..]));
                 return addresses::run(
-                    &train, alternate_train.as_deref(), &validation, &test, &reverse, rule,
+                    &train, alternate_train.as_deref(), &validation, &test, &reverse, held_out.as_deref(), rule,
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),
@@ -312,6 +336,20 @@ fn main() -> TokenResult<()> {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn held_out_orders_cover_all_remaining_permutations() {
+        let payload = vec![vec![0, 1, 2, 0]];
+        let write_order = |row: Vec<usize>| row[..2 * COPY_WIDTH].iter()
+            .step_by(2).copied().collect::<Vec<_>>();
+        let seen: BTreeSet<_> = queries(&payload, false).into_iter()
+            .chain(queries(&payload, true)).map(write_order).collect();
+        let held_out: BTreeSet<_> = held_out_order_queries(&payload).into_iter()
+            .map(write_order).collect();
+        assert_eq!(seen.len(), 8);
+        assert_eq!(held_out.len(), 16);
+        assert!(seen.is_disjoint(&held_out));
+    }
 
     #[test]
     fn recall_queries_balance_key_position_and_hold_out_reverse_orders() {

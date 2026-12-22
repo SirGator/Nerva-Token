@@ -19,7 +19,7 @@ fn delayed_rows(rows: &[Vec<usize>], delay: usize) -> Vec<Vec<usize>> {
         .collect()
 }
 
-type Splits<'a> = [(&'static str, &'a [Vec<usize>], &'a [Vec<usize>], usize); 6];
+type Split<'a> = (&'static str, &'a [Vec<usize>], &'a [Vec<usize>], usize);
 
 fn alternate_writes(rows: &[Vec<usize>], delay: usize) -> Vec<(usize, Vec<usize>)> {
     let query_at = FIRST_TARGET + delay;
@@ -79,11 +79,11 @@ struct Metrics {
 
 fn score(
     model: &mut TokenModel,
-    splits: Splits<'_>,
+    splits: &[Split<'_>],
     readout: &DeclarativeReadout,
     print: impl Fn(&str, usize, Metrics),
 ) -> TokenResult<()> {
-    for (name, original, examples, delay) in splits {
+    for &(name, original, examples, delay) in splits {
         let scores = outcomes(model, readout, examples, delay)?;
         let hits: Vec<_> = scores.iter().map(|&(_, hit)| hit).collect();
         let (query_pair_correct, query_pairs) = contrastive_pairs(original, &hits);
@@ -133,6 +133,7 @@ pub(super) fn run(
     validation: &[Vec<usize>],
     test: &[Vec<usize>],
     reverse: &[Vec<usize>],
+    held_out: Option<&[Vec<usize>]>,
     write_rule: AssociativeWriteRule,
 ) -> TokenResult<()> {
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
@@ -141,7 +142,8 @@ pub(super) fn run(
     let validation_rows = TRAIN_DELAYS.map(|delay| delayed_rows(validation, delay));
     let test_rows = [0, 16, TEST_DELAY].map(|delay| delayed_rows(test, delay));
     let reverse_rows = delayed_rows(reverse, TEST_DELAY);
-    let splits = [
+    let held_out_rows = held_out.map(|rows| delayed_rows(rows, TEST_DELAY));
+    let mut splits: Vec<Split<'_>> = vec![
         ("validation", validation, validation_rows[0].as_slice(), 0),
         ("validation", validation, &validation_rows[1], 16),
         ("test", test, &test_rows[0], 0),
@@ -149,6 +151,9 @@ pub(super) fn run(
         ("test", test, &test_rows[2], TEST_DELAY),
         ("test-reversed", reverse, &reverse_rows, TEST_DELAY),
     ];
+    if let Some((original, rows)) = held_out.zip(held_out_rows.as_deref()) {
+        splits.push(("test-held-out-orders", original, rows, TEST_DELAY));
+    }
     let size = ModelSize {
         neurons: 32,
         layers: 4,
@@ -231,7 +236,7 @@ pub(super) fn run(
             let trained = count * usize::from(train_addresses);
             score(
                 &mut model,
-                splits,
+                &splits,
                 &DeclarativeReadout::AddressedAssociative(memory),
                 |split, delay, metrics| {
                     println!(
