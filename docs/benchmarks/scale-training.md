@@ -5424,3 +5424,21 @@ ist gestartet. Der Supervisor startet den unabhängigen
 Seed-37-Lauf nach Abschluss desselben Budgets. Beide
 Trainingsläufe beginnen mit neu initialisierten Gewichten.
 `validation-selection.json` protokolliert die Auswahl.
+
+#### CUDA-Projektionen für die Transformer-Referenz
+
+`--transformer-cuda-device=0` nutzt die dichten FP32-Projektionen
+und ihre Gradienten aus `nerva::compute::cuda::CudaLinear`. Das Flag
+setzt einen Build mit `cuda` und eine cuBLAS-Laufzeit voraus und lässt
+sich mit `--cuda-device=0` für NERVA kombinieren. Die Projektionen
+für Attention, Feedforward und Ausgabekopf laufen auf der GPU.
+Attention, Normalisierung, Softmax und AdamW laufen auf der CPU.
+Die CPU ist die Voreinstellung. Die Wahl des Backends erfolgt beim
+Start und lässt sich mit denselben Checkpoint-Formaten nutzen. Die
+Gleitkomma-Reduktionen auf CPU und CUDA können voneinander abweichen.
+
+Der GPU-Integrationstest vergleicht bei einer SwiGLU-Referenz die
+Verluste, alle Parametergradienten aus zwei Sequenzen, ein AdamW-Update
+und die greedy generierten Token-IDs mit der CPU-Referenz. Der
+Framework-Test prüft zusätzlich eine rechteckige Projektion und
+das Aufsummieren auf einen vorhandenen Gewichtsgradienten.

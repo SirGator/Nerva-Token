@@ -695,7 +695,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -704,6 +704,7 @@ fn main() -> TokenResult<()> {
     let mut transformer_feed_forward = None;
     let mut transformer_schedule = None;
     let mut transformer_weight_decay: Option<f32> = None;
+    let mut transformer_cuda_device: Option<usize> = None;
     let mut transformer_resume = None;
     let mut transformer_checkpoint = None;
     let mut transformer_checkpoint_every: Option<NonZeroUsize> = None;
@@ -753,6 +754,8 @@ fn main() -> TokenResult<()> {
             transformer_schedule = Some(transformer_checkpoint::Schedule::parse(schedule)?);
         } else if let Some(value) = option.strip_prefix("--transformer-weight-decay=") {
             transformer_weight_decay = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--transformer-cuda-device=") {
+            transformer_cuda_device = Some(value.parse()?);
         } else if let Some(path) = option.strip_prefix("--transformer-checkpoint=") {
             transformer_checkpoint = Some(PathBuf::from(path));
         } else if let Some(value) = option.strip_prefix("--transformer-checkpoint-every=") {
@@ -882,6 +885,13 @@ fn main() -> TokenResult<()> {
     }
     if transformer_schedule.is_some() && !compare {
         return Err("--transformer-schedule requires a Transformer run".into());
+    }
+    if transformer_cuda_device.is_some() && !compare {
+        return Err("--transformer-cuda-device requires a Transformer run".into());
+    }
+    #[cfg(not(feature = "cuda"))]
+    if transformer_cuda_device.is_some() {
+        return Err("--transformer-cuda-device requires the cuda feature".into());
     }
     if let Some(decay) = transformer_weight_decay
         && (!compare || !decay.is_finite() || decay < 0.0)
@@ -1221,6 +1231,13 @@ fn main() -> TokenResult<()> {
         && let Some(transformer) = &mut reference
     {
         transformer.set_initial_weight_decay(transformer_weight_decay)?;
+    }
+    #[cfg(feature = "cuda")]
+    if let Some(ordinal) = transformer_cuda_device
+        && let Some(transformer) = &mut reference
+    {
+        transformer.use_cuda(ordinal)?;
+        println!("transformer_cuda_linear_device={ordinal}");
     }
     let reference_updates = reference
         .as_ref()

@@ -40,6 +40,8 @@ pub struct Transformer {
     weights: ParameterBuffers,
     optimizer: AdamW,
     unit_scale: Vec<f32>,
+    #[cfg(feature = "cuda")]
+    cuda_linear: Option<std::sync::Arc<nerva::compute::cuda::CudaLinear>>,
 }
 
 #[derive(Clone)]
@@ -132,6 +134,8 @@ impl Transformer {
             layout,
             optimizer,
             unit_scale: vec![1.0; width],
+            #[cfg(feature = "cuda")]
+            cuda_linear: None,
         })
     }
 
@@ -194,7 +198,34 @@ impl Transformer {
             layout,
             optimizer,
             unit_scale: vec![1.0; width],
+            #[cfg(feature = "cuda")]
+            cuda_linear: None,
         })
+    }
+
+    #[cfg(all(feature = "cuda", any(feature = "checkpoint", test)))]
+    #[allow(dead_code, reason = "CUDA selection is configured by the text trainer")]
+    pub(super) fn use_cuda(&mut self, ordinal: usize) -> TokenResult<()> {
+        self.cuda_linear = Some(std::sync::Arc::new(nerva::compute::cuda::CudaLinear::new(ordinal)?));
+        Ok(())
+    }
+
+    fn project(&self, input: &[f32], weights: &[f32], width: usize) -> TokenResult<Vec<f32>> {
+        #[cfg(feature = "cuda")]
+        if let Some(cuda) = &self.cuda_linear {
+            return Ok(cuda.forward(input, weights, width)?);
+        }
+        Ok(linear(input, weights, width))
+    }
+
+    fn project_backward(
+        &self, input: &[f32], weights: &[f32], width: usize, seed: &[f32], gradient: &mut [f32],
+    ) -> TokenResult<Vec<f32>> {
+        #[cfg(feature = "cuda")]
+        if let Some(cuda) = &self.cuda_linear {
+            return Ok(cuda.backward(input, weights, width, seed, gradient)?);
+        }
+        Ok(linear_backward(input, weights, width, seed, gradient))
     }
 
     #[allow(dead_code, reason = "learning-rate schedules are configured by the text trainer")]
@@ -249,6 +280,8 @@ impl Transformer {
     fn evaluate_with_workers(
         &self, data: &[Vec<usize>], tail_start: usize, workers: usize,
     ) -> TokenResult<(f64, f64)> {
+        #[cfg(feature = "cuda")]
+        let workers = if self.cuda_linear.is_some() { 1 } else { workers };
         let workers = workers.clamp(1, data.len().max(1));
         let evaluate = |sequence: &Vec<usize>| self.sequence(sequence, None, tail_start);
         let mut loss = 0.0;
@@ -358,29 +391,31 @@ impl Transformer {
         // The last query still sees all keys and values in the rolling context.
         let query_offset = if last_logits.is_some() { input.len() - 1 } else { 0 };
         let q = rotary(
-            &linear(&normalized[query_offset * d..], &w[l.query.clone()], d),
+            &self.project(&normalized[query_offset * d..], &w[l.query.clone()], d)?,
             d,
             query_offset,
             ROPE_BASE,
         )?;
-        let k = rotary(&linear(&normalized, &w[l.key.clone()], d), d, 0, ROPE_BASE)?;
-        let v = linear(&normalized, &w[l.value.clone()], d);
+        let k = rotary(&self.project(&normalized, &w[l.key.clone()], d)?, d, 0, ROPE_BASE)?;
+        let v = self.project(&normalized, &w[l.value.clone()], d)?;
         let attention =
             Attention::forward(&q, &k, &v, d, d, AttentionMask::Causal { query_offset })?;
-        let mut hidden = linear(attention.output(), &w[l.attention.clone()], d);
+        let mut hidden = self.project(attention.output(), &w[l.attention.clone()], d)?;
         add(&mut hidden, &embedding[query_offset * d..]);
 
         let normalized_hidden = norm.forward(&hidden, &self.unit_scale, None, EPSILON)?;
-        let expanded = linear(&normalized_hidden, &w[l.expand.clone()], d);
-        let gating = l.gate.as_ref().map(|range| linear(&normalized_hidden, &w[range.clone()], d));
+        let expanded = self.project(&normalized_hidden, &w[l.expand.clone()], d)?;
+        let gating = l.gate.as_ref()
+            .map(|range| self.project(&normalized_hidden, &w[range.clone()], d))
+            .transpose()?;
         let activation: Vec<f32> = if let Some(gating) = &gating {
             expanded.iter().zip(gating).map(|(&value, &gate)| value * silu(gate)).collect()
         } else {
             expanded.iter().map(|value| value.max(0.0)).collect()
         };
-        let mut state = linear(&activation, &w[l.contract.clone()], feed_forward);
+        let mut state = self.project(&activation, &w[l.contract.clone()], feed_forward)?;
         add(&mut state, &hidden);
-        let mut logits = linear(&state, &w[l.head.clone()], d);
+        let mut logits = self.project(&state, &w[l.head.clone()], d)?;
         if let Some(last) = last_logits {
             add(&mut logits, &w[l.bias.clone()]);
             *last = logits;
@@ -419,20 +454,20 @@ impl Transformer {
             for row in logits.chunks_exact(self.vocabulary) {
                 add(&mut g[l.bias.clone()], row);
             }
-            let state_seed = linear_backward(
+            let state_seed = self.project_backward(
                 &state,
                 &w[l.head.clone()],
                 d,
                 &logits,
                 &mut g[l.head.clone()],
-            );
-            let mut expansion_seed = linear_backward(
+            )?;
+            let mut expansion_seed = self.project_backward(
                 &activation,
                 &w[l.contract.clone()],
                 feed_forward,
                 &state_seed,
                 &mut g[l.contract.clone()],
-            );
+            )?;
             let gate_seed = if let Some(gating) = &gating {
                 Some(expansion_seed.iter_mut().zip(&expanded).zip(gating)
                     .map(|((seed, &value), &gate)| {
@@ -449,59 +484,59 @@ impl Transformer {
                 }
                 None
             };
-            let mut normalized_seed = linear_backward(
+            let mut normalized_seed = self.project_backward(
                 &normalized_hidden,
                 &w[l.expand.clone()],
                 d,
                 &expansion_seed,
                 &mut g[l.expand.clone()],
-            );
+            )?;
             if let (Some(range), Some(gate_seed)) = (&l.gate, gate_seed) {
-                add(&mut normalized_seed, &linear_backward(
+                add(&mut normalized_seed, &self.project_backward(
                     &normalized_hidden, &w[range.clone()], d, &gate_seed, &mut g[range.clone()],
-                ));
+                )?);
             }
             let mut hidden_seed = norm
                 .backward(&hidden, &self.unit_scale, None, EPSILON, &normalized_seed)?
                 .input;
             add(&mut hidden_seed, &state_seed);
 
-            let attention_seed = linear_backward(
+            let attention_seed = self.project_backward(
                 attention.output(),
                 &w[l.attention.clone()],
                 d,
                 &hidden_seed,
                 &mut g[l.attention.clone()],
-            );
+            )?;
             let seeds = attention.backward(&attention_seed)?;
             let q_seed = rotary_backward(&seeds.query, d, 0, ROPE_BASE)?;
             let k_seed = rotary_backward(&seeds.key, d, 0, ROPE_BASE)?;
-            let mut normalized_seed = linear_backward(
+            let mut normalized_seed = self.project_backward(
                 &normalized,
                 &w[l.query.clone()],
                 d,
                 &q_seed,
                 &mut g[l.query.clone()],
-            );
+            )?;
             add(
                 &mut normalized_seed,
-                &linear_backward(
+                &self.project_backward(
                     &normalized,
                     &w[l.key.clone()],
                     d,
                     &k_seed,
                     &mut g[l.key.clone()],
-                ),
+                )?,
             );
             add(
                 &mut normalized_seed,
-                &linear_backward(
+                &self.project_backward(
                     &normalized,
                     &w[l.value.clone()],
                     d,
                     &seeds.value,
                     &mut g[l.value.clone()],
-                ),
+                )?,
             );
             let mut embedding_seed = norm
                 .backward(
@@ -651,6 +686,31 @@ mod tests {
     #[test]
     fn swiglu_gradient_matches_finite_differences() -> TokenResult<()> {
         check_gradient(FeedForward::SwiGlu)
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and cuBLAS; run explicitly with --ignored"]
+    fn swiglu_cuda_matches_cpu_losses_and_gradients() -> TokenResult<()> {
+        let mut cpu = Transformer::with_feed_forward(12, 17, 29, 73, 0.003, FeedForward::SwiGlu)?;
+        let mut cuda = cpu.clone();
+        cuda.use_cuda(0)?;
+        let data = vec![vec![1, 2, 3, 5, 8, 13, 21], vec![21, 13, 8, 5]];
+        let mut cpu_gradient = vec![0.0; cpu.layout.bias.end];
+        let mut cuda_gradient = cpu_gradient.clone();
+        for sequence in &data {
+            let cpu_loss = cpu.sequence(sequence, Some(&mut cpu_gradient), 1)?;
+            let cuda_loss = cuda.sequence(sequence, Some(&mut cuda_gradient), 1)?;
+            assert!((cpu_loss.0 - cuda_loss.0).abs() < 1e-5);
+            assert!((cpu_loss.1 - cuda_loss.1).abs() < 1e-5);
+        }
+        for (index, (&cpu, &cuda)) in cpu_gradient.iter().zip(&cuda_gradient).enumerate() {
+            assert!((cpu - cuda).abs() <= 2e-5 + 2e-6 * cpu.abs(), "gradient {index}: {cpu} vs {cuda}");
+        }
+        assert!((cpu.train_suffix(&data, 1)? - cuda.train_suffix(&data, 1)?).abs() < 1e-5);
+        assert!((cpu.evaluate_with_tail(&data, 1)?.0 - cuda.evaluate_with_tail(&data, 1)?.0).abs() < 1e-5);
+        assert_eq!(cpu.greedy(&[1, 2, 3], 8, 4)?, cuda.greedy(&[1, 2, 3], 8, 4)?);
+        Ok(())
     }
 
     fn check_gradient(kind: FeedForward) -> TokenResult<()> {
