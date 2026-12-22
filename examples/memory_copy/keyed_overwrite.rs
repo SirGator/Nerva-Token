@@ -218,7 +218,57 @@ impl Score {
     }
 }
 
-pub(super) fn run(all_query_orders: bool) -> TokenResult<()> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Study {
+    Standard,
+    QueryOrders,
+    SessionUpdate,
+}
+
+#[derive(Default)]
+struct UpdateScore {
+    before_exact: usize,
+    after_exact: usize,
+    stale: usize,
+    preserved_exact: usize,
+    all_exact: usize,
+}
+
+impl UpdateScore {
+    fn evaluate(
+        &mut self,
+        model: &mut TokenModel,
+        readout: &Readout,
+        case: Case,
+        gap: usize,
+        replace: bool,
+    ) -> TokenResult<()> {
+        let key = case.replaced;
+        let old = case.value(key);
+        let new = if replace { (old + 1) % VALUES } else { old };
+        let mut session = readout.session(model)?;
+        let mut answer = |prompt: &[usize]| -> TokenResult<Vec<usize>> {
+            let mut output = session.greedy_until(prompt, MAX_GENERATED, STOP)?;
+            Ok(output.split_off(prompt.len()))
+        };
+        let before = answer(&case.prompt(key, gap, 0))? == [old, STOP];
+        let output = answer(&[ENTRY + key * VALUES + new, QUERY + key])?;
+        let after = output == [new, STOP];
+        let mut preserved = true;
+        for other in (0..KEYS).filter(|&other| other != key) {
+            let exact = answer(&[QUERY + other])? == [case.value(other), STOP];
+            self.preserved_exact += usize::from(exact);
+            preserved &= exact;
+        }
+        self.before_exact += usize::from(before);
+        self.after_exact += usize::from(after);
+        self.stale += usize::from(replace && output.first() == Some(&old));
+        self.all_exact += usize::from(before && after && preserved);
+        Ok(())
+    }
+}
+
+pub(super) fn run(study: Study) -> TokenResult<()> {
     let mut groups: Vec<_> = (0..VALUES * VALUES).collect();
     shuffled(&mut groups, 20261222);
     let (training_groups, heldout) = groups.split_at(8);
@@ -245,7 +295,11 @@ pub(super) fn run(all_query_orders: bool) -> TokenResult<()> {
         addresses: Some(Sgd::new(0.3)?),
         ..AssociativeTrainingRates::default()
     };
-    if all_query_orders {
+    if study == Study::SessionUpdate {
+        println!(
+            "seed,arm,updates,train_targets,split,gap,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+        );
+    } else if study == Study::QueryOrders {
         println!(
             "seed,arm,updates,train_targets,split,gap,relative_order,cases,session_joint_exact,session_replaced_correct,session_preserved_correct"
         );
@@ -355,7 +409,25 @@ pub(super) fn run(all_query_orders: bool) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if all_query_orders {
+                    if study == Study::SessionUpdate {
+                        for (label, replace) in [("same", false), ("changed", true)] {
+                            let mut score = UpdateScore::default();
+                            for &case in rows {
+                                score.evaluate(&mut model, &readout, case, gap, replace)?;
+                            }
+                            println!(
+                                "{seed},{arm},{UPDATES},{targets},{split},{gap},{label},{},{},{},{},{},{}",
+                                rows.len(),
+                                score.before_exact,
+                                score.after_exact,
+                                score.stale,
+                                score.preserved_exact,
+                                score.all_exact,
+                            );
+                        }
+                        continue;
+                    }
+                    if study == Study::QueryOrders {
                         for order in QUERY_ORDERS {
                             let mut score = Score::default();
                             for &case in rows {

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from keyed_query_order_audit import ARMS, ORDERS, SEEDS, SPLITS, audit
+from keyed_query_order_audit import ARMS, ORDERS, SEEDS, SPLITS, audit, audit_session_update
 
 
 class QueryOrderAuditTests(unittest.TestCase):
@@ -28,6 +28,23 @@ class QueryOrderAuditTests(unittest.TestCase):
             results.write_text("".join(lines[:-1] + [lines[-1].replace(",10,20,30", ",30,20,30")]))
             with self.assertRaisesRegex(ValueError, "inconsistent accuracy"):
                 audit(results)
+
+    def test_session_update_pairs_have_identical_before_write_accuracy(self):
+        with tempfile.TemporaryDirectory() as work:
+            results = Path(work) / "results.csv"
+            with results.open("w", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("seed", "arm", "updates", "train_targets", "split", "gap", "write",
+                                 "cases", "before_exact", "after_exact", "stale", "preserved_exact", "all_exact"))
+                for seed, arm, (split, gap), write in product(SEEDS, ARMS, SPLITS, ("same", "changed")):
+                    writer.writerow((seed, arm, 192, 18_432, split, gap, write,
+                                     144, 30, 20, int(write == "changed"), 30, 10))
+            self.assertEqual(audit_session_update(results)["keyed", "changed"], [10, 10, 10])
+            lines = results.read_text().splitlines(keepends=True)
+            lines[-1] = lines[-1].replace(",144,30,", ",144,31,")
+            results.write_text("".join(lines))
+            with self.assertRaisesRegex(ValueError, "first retrieval differs"):
+                audit_session_update(results)
 
 
 if __name__ == "__main__":

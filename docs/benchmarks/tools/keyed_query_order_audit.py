@@ -41,23 +41,59 @@ def audit(source):
     return summary
 
 
+
+def audit_session_update(source):
+    expected = {(seed, arm, split, gap, write)
+                for seed, arm, (split, gap), write in product(SEEDS, ARMS, SPLITS, ("same", "changed"))}
+    before_counts = {}
+    summary = {}
+    with source.open(newline="") as stream:
+        for row in csv.DictReader(stream):
+            seed, arm, split, gap, write = (
+                int(row["seed"]), row["arm"], row["split"], int(row["gap"]), row["write"]
+            )
+            key = (seed, arm, split, gap, write)
+            if key not in expected:
+                raise ValueError(f"duplicate or unexpected result {key}")
+            expected.remove(key)
+            updates, targets, cases = (int(row[k]) for k in ("updates", "train_targets", "cases"))
+            if (updates, targets, cases) != (192, 18_432, 144):
+                raise ValueError(f"unexpected training or evaluation budget for {key}")
+            before, after, stale, preserved, exact = (int(row[k]) for k in (
+                "before_exact", "after_exact", "stale", "preserved_exact", "all_exact",
+            ))
+            if not (0 <= exact <= min(before, after) <= max(before, after) <= cases
+                    and 2 * exact <= preserved <= 2 * cases and 0 <= stale <= cases - after):
+                raise ValueError(f"inconsistent update accuracy counts for {key}")
+            if write == "same" and stale:
+                raise ValueError(f"same-value control contains stale errors for {key}")
+            if before_counts.setdefault(key[:-1], before) != before:
+                raise ValueError(f"first retrieval differs before the intervention for {key}")
+            if split == "test" and gap == 1024:
+                summary.setdefault((arm, write), []).append(exact)
+    if expected:
+        raise ValueError(f"missing {len(expected)} result rows")
+    return summary
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("--binary", type=Path, help="run the experiment before auditing it")
+    parser.add_argument("--study", choices=("query-orders", "session-update"), default="query-orders")
     args = parser.parse_args()
+    validate = audit if args.study == "query-orders" else audit_session_update
     if args.binary:
         with NamedTemporaryFile(dir=args.results.parent, suffix=".csv", delete=False) as pending:
             temporary = Path(pending.name)
             try:
-                subprocess.run([args.binary.resolve(), "--keyed-overwrite-query-orders"],
+                subprocess.run([args.binary.resolve(), f"--keyed-overwrite-{args.study}"],
                                stdout=pending, check=True)
-                result = audit(temporary)
+                result = validate(temporary)
                 temporary.replace(args.results)
             finally:
                 temporary.unlink(missing_ok=True)
     else:
-        result = audit(args.results)
+        result = validate(args.results)
     for (arm, order), counts in sorted(result.items()):
         print(f"{arm} {order}: {sum(counts)}/{144 * len(counts)} joint correct at 1024")
 

@@ -659,3 +659,35 @@ cargo build --offline --locked --release --example memory_copy
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --binary target/release/examples/memory_copy
 ```
+
+### Überschreiben nach dem ersten Abruf
+
+Eine weitere Auswertung fügt in derselben
+Inferenzsitzung nach dem ersten Abruf
+einen neuen Schreibzugriff ein. Eine
+Kontrolle schreibt denselben Wert erneut.
+Die Eingaben haben dieselbe Länge.
+Anschließend fragt die Sitzung den
+geschriebenen Schlüssel und die zwei
+unveränderten Schlüssel ab. Trainingsdaten
+und Updatebudget bleiben gleich. Die
+Reihenfolge aus Abruf und erneutem
+Schreiben kommt erst in der Auswertung vor.
+
+Nach 1.024 Fülltokens löste die explizite
+Schlüsseladressierung 307 von 432
+Sitzungen inklusive Wertänderung vollständig
+korrekt und 308 von 432 mit unverändertem
+Wert. Der geordnete Speicher erreichte
+4 beziehungsweise 6. Backbone und gelernte
+Adressierung lösten keine vollständige
+Sitzung. Die automatische Prüfung
+bestätigte alle 120 Messzeilen und
+identische Trefferzahlen vor dem
+Eingriff innerhalb jedes Paares.
+[Messwerte](benchmarks/keyed-session-update.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study session-update --binary target/release/examples/memory_copy
+```
