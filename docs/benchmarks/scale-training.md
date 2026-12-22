@@ -5304,3 +5304,35 @@ Vergleich betrifft denselben Trainingsseed, dieselben
 Testbücher und ein gleiches Budget an Trainingsübergängen.
 Das Befehlsmanifest und die Rohwerte liegen unter
 `medium-remainder-5632.ayggjqq3`.
+
+### Replikation des Langpräfix-Effekts mit Seed 37
+
+Alle vier Historienlängen verwendeten dieselben 73 Fenster
+wie die Auswertung mit Seed 91. Die Zielpositionen und
+Tokenanzahlen wurden fensterweise abgeglichen. Die folgende
+Änderung ist der Verlust mit 2.048 Präfix-Tokens abzüglich
+des Verlusts mit 16 Präfix-Tokens.
+
+| Seed | Abschnitt | Langsamer Zustand | Weitergabe | Fenster mit kleinerem / größerem Verlust beim langsamen Zustand |
+| --- | --- | ---: | ---: | ---: |
+| 37 | Buch 55 | −0,005829 | 0,000000 | 21 / 11 |
+| 37 | Buch 16 | −0,004053 | 0,000000 | 23 / 18 |
+| 91 | Buch 55 | −0,005605 | 0,000000 | 19 / 13 |
+| 91 | Buch 16 | −0,004346 | 0,000000 | 23 / 18 |
+
+Bei 2.048 Präfix-Tokens lag der langsame Zustand in Seed 37
+um 0,001860 und 0,001029 Nats pro Token vor der Weitergabe
+ohne langsamen Zustand. Der Effekt ist damit für zwei Seeds
+auf derselben Stichprobe belegt. Die Analyse betrifft
+die Vorhersageverluste an ausgewählten Textpositionen.
+Der getrennte Tauschversuch mit gleich langen Präfixen und
+identischem jüngstem Kontext prüft, ob der passende ältere
+Text den beobachteten Vorteil erklärt.
+
+In Seed 37 lagen die berechneten Kontraktionsschranken pro
+internem Schritt bei 0,999866078 für den langsamen Zustand
+und 0,894724649 für die Weitergabe ohne langsamen Zustand,
+jeweils aufgerundet. Sie setzen gleiche Eingaben und gleiches
+Rauschen während der gemeinsamen Fortsetzung voraus.
+Rohdaten und `extended-comparison.json` liegen unter
+`medium-slow-state-seed37-4096-to-4224.yoq89ce7`.
