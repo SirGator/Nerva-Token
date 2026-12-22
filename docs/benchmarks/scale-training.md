@@ -5177,3 +5177,38 @@ Trainingspfade benötigten für das zusätzliche Budget
 Die Rohdaten stehen in `evaluation-2560.log` und `run.log`
 unter `large-cuda-4096-17.ag52s7ej`. Das Training wird
 gepaart bis Update 4.096 fortgesetzt.
+
+### Decoding-Vergleich am Medium-Checkpoint 5.120
+
+Die NERVA- und Transformer-Archive von Trainingsseed 91
+blieben während der Auswertung byteidentisch. Beide Modelle
+erhielten dieselben 24 Prompts. Die Sampling-Varianten
+verwendeten Seed 73. Gegenüber der Kontrolle wurde entweder
+die Temperatur von 0,8 auf 0,6 gesenkt oder Top-p von 1 auf
+0,9. Greedy verwendete keine Zufallsauswahl.
+
+| Decoding | NERVA Erstwörter / 24 | Transformer Erstwörter / 24 | Vierergruppen-Wiederholungen NERVA / Transformer |
+| --- | ---: | ---: | ---: |
+| Sampling, Temperatur 0,8, Top-p 1 | 0 | 0 | 24 / 33 |
+| Sampling, Temperatur 0,6, Top-p 1 | 0 | 1 | 24 / 35 |
+| Sampling, Temperatur 0,8, Top-p 0,9 | 1 | 0 | 22 / 34 |
+| Greedy | 0 | 0 | 101 / 413 |
+
+Pro Zelle wurden 1.464 Zeichen-Vierergruppen betrachtet.
+Beim Greedy-Decoding wiederholte NERVA dieselbe Fünfwortfolge
+in 14 von 24 Fortsetzungen, der Transformer seine häufigste
+Folge in fünf. Bei den Sampling-Varianten teilten innerhalb
+eines Modells keine zwei Ausgaben eine Fünfwortfolge.
+
+Ein Codex-Durchgang bewertete dieselben vier Prompts (zwei
+pro Buch) für jede Einstellung in gemischter Reihenfolge
+mit verdeckter Modellzuordnung. Eine NERVA-Ausgabe mit
+Standardsampling enthielt einen verständlichen Teilabschnitt.
+Ein NERVA-Greedy-Text knüpfte mit einem verständlichen
+Teilsatz an und verlor anschließend den Zusammenhang. Die
+anderen 30 Texte erhielten in beiden Merkmalen null Punkte.
+Keine Fortsetzung hielt einen zusammenhängenden Text aufrecht.
+Die Auswahl- und Zuordnungs-Seeds waren 243 und 41.
+
+[Alle 192 Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-5120-decoding.tsv) ·
+[Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-5120-decoding-review.tsv)
