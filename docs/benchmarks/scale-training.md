@@ -5212,3 +5212,20 @@ Die Auswahl- und Zuordnungs-Seeds waren 243 und 41.
 
 [Alle 192 Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-5120-decoding.tsv) ·
 [Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-5120-decoding-review.tsv)
+
+Am Large-Checkpoint 2.560 traf bei Sampling-Seed 73
+(Temperatur 0,8, Top-p 1) keines der Modelle das erwartete
+Erstwort in den 24 Prompts. NERVA wiederholte 33, der
+Transformer 35 von 1.464 Zeichen-Vierergruppen. Je Modell
+kam keine Fünfwortfolge in mehreren Fortsetzungen vor.
+
+Der Codex-Durchgang mit verdeckter Modellzuordnung bewertete
+vier Paare je Buch (Auswahl-Seed 243, Zuordnungs-Seed 41).
+Ein Transformer-Text enthielt einen verständlichen
+Teilabschnitt. Die mittlere Verständlichkeit auf der Skala
+0 bis 2 lag bei 0,125 für den Transformer und 0 für NERVA.
+Alle 16 Fortsetzungen erhielten für Zusammenhang 0. Die
+Stichprobe umfasst einen Sampling-Seed und eine Bewertung.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-2560-seed17-paired-sampling.tsv) ·
+[Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-2560-seed17-blind-review.tsv)
