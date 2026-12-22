@@ -4498,3 +4498,19 @@ Loss-Werte jedes einzelnen Fensters stimmen bei 16, 256
 und 2.048 Tokens überein. Das Ergebnis gilt für den
 Medium-Checkpoint und die acht Zielübergänge pro Fenster.
 Die Large-Gegenprobe läuft mit derselben Zielauswahl.
+
+Die Large-Gegenprobe ist abgeschlossen. Sie verwendet dieselben
+73 Positionen und je acht Zielübergänge pro Fenster wie Medium.
+
+| Abschnitt | Fenster | Mit 16 statt 0 Tokens verbessert | Verschlechtert | Zwischen 16 und 2.048 verändert |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 32 | 21 | 11 | 0 |
+| Buch 16, nach dem Auszug | 41 | 25 | 16 | 0 |
+
+In keinem der 73 Large-Fenster änderte sich der ausgegebene
+Loss zwischen 16, 256 und 2.048 Historientokens. Die aus
+den Fensterwerten berechneten Mittelwerte beider Modelle
+wichen aufgrund der Ausgabe-Rundung um weniger als
+0,000000001 Nats pro Token von der direkten Ausgabe ab.
+
+[Fensterwerte mit Zielpositionen](text-pilot-gutenberg-expanded-extended-history-windows.tsv)
