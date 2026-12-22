@@ -628,7 +628,10 @@ fn probe_memory(args: &[String]) -> TokenResult<()> {
 }
 
 fn main() -> TokenResult<()> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    run(std::env::args().skip(1).collect())
+}
+
+fn run(args: Vec<String>) -> TokenResult<()> {
     if let Some((command, parameters)) = args.split_first()
         && matches!(
             command.as_str(),
@@ -695,7 +698,7 @@ fn main() -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N] [--reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N | --replay-segment=N | --reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -730,6 +733,7 @@ fn main() -> TokenResult<()> {
     let mut head_reference_width = None;
     let mut training_context = CONTEXT;
     let mut bptt_window: Option<NonZeroUsize> = None;
+    let mut replay_segment: Option<NonZeroUsize> = None;
     let mut reset_training_every: Option<NonZeroUsize> = None;
     let mut neurons = None;
     let mut prefix_ablation = None;
@@ -809,6 +813,8 @@ fn main() -> TokenResult<()> {
             training_context = value.parse()?;
         } else if let Some(value) = option.strip_prefix("--bptt-window=") {
             bptt_window = Some(value.parse()?);
+        } else if let Some(value) = option.strip_prefix("--replay-segment=") {
+            replay_segment = Some(value.parse()?);
         } else if let Some(value) = option.strip_prefix("--reset-training-every=") {
             reset_training_every = Some(value.parse()?);
         } else if let Some(arm) = option.strip_prefix("--prefix-ablation=") {
@@ -922,6 +928,14 @@ fn main() -> TokenResult<()> {
     }
     if bptt_window.is_some() && (prefix_ablation.is_some() || compare) {
         return Err("--bptt-window requires standalone NERVA training without prefix ablation".into());
+    }
+    if replay_segment.is_some()
+        && (reference_from.is_some()
+            || prefix_ablation.is_some()
+            || bptt_window.is_some()
+            || reset_training_every.is_some())
+    {
+        return Err("--replay-segment requires full NERVA sequence training".into());
     }
     if reset_training_every.is_some() && (compare || prefix_ablation.is_some() || bptt_window.is_some()) {
         return Err("--reset-training-every requires standalone NERVA training without prefix ablation or --bptt-window".into());
@@ -1047,6 +1061,9 @@ fn main() -> TokenResult<()> {
     }
     if let Some(window) = bptt_window {
         println!("bptt_window={window}");
+    }
+    if let Some(segment) = replay_segment {
+        println!("replay_segment={segment}");
     }
     if let Some(window) = reset_training_every {
         println!("training_state_reset_every={window}");
@@ -1307,12 +1324,12 @@ fn main() -> TokenResult<()> {
             .collect();
         if reference_from.is_none() && update > completed_updates {
             let start = Instant::now();
-            let report = match (prefix_ablation, bptt_window, reset_training_every) {
-                (Some(_), _, _) => model.train_batch_supervised_suffix(&batch, supervision_start)?,
-                (None, Some(window), _) => {
+            let report = match (prefix_ablation, bptt_window, reset_training_every, replay_segment) {
+                (Some(_), _, _, _) => model.train_batch_supervised_suffix(&batch, supervision_start)?,
+                (None, Some(window), _, _) => {
                     model.train_batch_truncated(&batch, window, Some(workers), None, None)?
                 }
-                (None, None, Some(window)) => {
+                (None, None, Some(window), _) => {
                     let reset_batch: Vec<_> = batch
                         .iter()
                         .flat_map(|sequence| windows_with_context(sequence, window))
@@ -1320,7 +1337,10 @@ fn main() -> TokenResult<()> {
                         .collect();
                     model.train_batch_through_sequence_parallel(&reset_batch, workers, None, None)?
                 }
-                (None, None, None) => {
+                (None, None, None, Some(segment)) => {
+                    model.train_batch_checkpointed(&batch, segment, None, None)?
+                }
+                (None, None, None, None) => {
                     model.train_batch_through_sequence_parallel(&batch, workers, None, None)?
                 }
             };
@@ -1592,6 +1612,64 @@ mod tests {
             assert_eq!(vocabulary, tokenizer);
             assert!(retained.join("model.nt").is_file());
             assert!(!directory.join(".validation-0.pending").exists());
+            Ok(())
+        })();
+        let cleanup = fs::remove_dir_all(directory);
+        result?;
+        cleanup?;
+        Ok(())
+    }
+
+    #[test]
+    fn paired_training_accepts_exact_segment_replay_and_updates_both_models() -> TokenResult<()> {
+        let directory = std::env::temp_dir().join(format!(
+            "nerva-train-text-replay-test-{}",
+            std::process::id()
+        ));
+        fs::create_dir(&directory)?;
+        let result: TokenResult<()> = (|| {
+            let documents = [
+                directory.join("train"),
+                directory.join("validation"),
+                directory.join("test"),
+            ];
+            for (file, text) in documents.iter().zip([
+                "the bird waits near the river. the mouse walks to its nest. ",
+                "the bird watched as the mouse walked past the river. ",
+                "the mouse watched the bird wait beside the nest. ",
+            ]) {
+                fs::write(file, text.repeat(8))?;
+            }
+            for variant in ["retained", "replay"] {
+                let mut args: Vec<_> = documents.iter()
+                    .map(|path| path.to_string_lossy().into_owned()).collect();
+                args.push(directory.join(variant).to_string_lossy().into_owned());
+                args.extend([
+                    "2", "--seed=17", "--neurons=32", "--train-context=12", "--eval-context=12",
+                    "--predictions-per-update=24", "--transformer", "--transformer-feed-forward=swiglu",
+                    "--transformer-schedule=1,2", "--no-preview",
+                ].map(str::to_owned));
+                let reference = directory.join(format!("{variant}.nt"));
+                args.push(format!("--transformer-checkpoint={}", reference.display()));
+                if variant == "replay" {
+                    args.push("--replay-segment=5".to_owned());
+                }
+                run(args)?;
+            }
+            assert_eq!(
+                fs::read(directory.join("retained.nt"))?,
+                fs::read(directory.join("replay.nt"))?
+            );
+            let (mut retained, vocabulary) = load_training_file(directory.join("retained/training.nt"))?;
+            let (mut replay, replay_vocabulary) = load_training_file(directory.join("replay/training.nt"))?;
+            assert_eq!(vocabulary, replay_vocabulary);
+            assert_eq!(retained.training_checkpoint()?.backbone_updates(), 2);
+            assert_eq!(replay.training_checkpoint()?.backbone_updates(), 2);
+            for token in vocabulary.encode("the bird watches the river")? {
+                let retained = retained.forward(token)?.logits;
+                let replay = replay.forward(token)?.logits;
+                assert!(retained.iter().zip(replay).all(|(&a, b)| (a - b).abs() <= 2e-6));
+            }
             Ok(())
         })();
         let cleanup = fs::remove_dir_all(directory);

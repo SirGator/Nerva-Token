@@ -5544,3 +5544,47 @@ Der 20-Mio.-Lauf kalibriert die Spitzenrate eigenständig mit
 gelten ebenfalls Kontext 256, 512 Zielübergänge pro Update und
 4.096 Updates pro Seed. Die Befehlsmanifeste für Large liegen
 unter `large-modern-transformer-cuda-2l1mh8sh`.
+
+#### Validierungsauswahl für die Large-Referenz
+
+| Spitzenrate | Validierungsverlust nach 128 Updates |
+| ---: | ---: |
+| 0,0003 | 7,561094 |
+| 0,0006 | 7,460331 |
+| 0,0012 | 7,778157 |
+| 0,0030 | 72,251939 |
+
+Für die Large-Paarung wurde 0,0006 gewählt. Die getrennten
+Testabschnitte bleiben den gepaarten Endauswertungen vorbehalten.
+
+#### Segmentweise Neuberechnung für große Vergleichsläufe
+
+`--replay-segment=N` verwendet beim Training die vorhandene
+Checkpointed-BPTT-Implementierung. Der Trainer speichert
+Wiederaufsetzpunkte in der Vorwärtsrechnung und zeichnet
+für die Rückwärtsrechnung nur das jeweils benötigte Segment
+erneut auf. Aktivitäts- und Slow-State-Gradienten fließen
+über die Segmentgrenzen. Kontext, Trainingsfenster, Zielanzahl
+und der Transformer-Arm entsprechen dem regulären Vergleich.
+Der Modus arbeitet die NERVA-Sequenzen im Batch nacheinander ab.
+
+Ein CPU-/CUDA-Vergleich über je vier gepaarte Updates mit
+64 Kontexttokens, zwei Sequenzen und Segmentlänge elf ergab
+gleiche Validierungs- und Testverluste auf sechs Nachkommastellen.
+Die Transformer-Archive waren je Backend bytegleich. Bei NERVA
+unterschieden sich die exportierten Logits für einen gemeinsamen
+Prompt um höchstens 0,000000358 und die gespeicherten
+Kantenamplituden um höchstens 0,000000013. Die Artefakte liegen
+unter `paired-full-replay-dmekrkng`.
+
+Für den 100-Mio.-Entwurf benötigen die Felder für Gate und
+Signalabgabe pro Kante beim gleichzeitigen Aufzeichnen zweier
+256-Token-Sequenzen rechnerisch rund 9,5 GB. Mit Segmentlänge
+zwölf beanspruchen dieselben beiden Felder rund 222 MB für
+das gerade neu berechnete Segment einer Sequenz. Hinzu kommen
+unter anderem Zellzustände, Gradienten und Optimizer. Der
+erste CUDA-Funktionstest mit Segmentlänge zwölf verwendet
+je 512 Zielübergänge und zwei kurze Diagnoseabschnitte aus dem
+Validierungstext. Die Ergebnisse unter
+`modern-reference-100m-preflight-0fi6cbsi` prüfen den
+Trainings- und Exportpfad dieser Modellgröße.
