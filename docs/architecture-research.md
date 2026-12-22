@@ -592,3 +592,33 @@ zur Milliardenstufe stehen im [Skalierungsplan](scaling-roadmap.md).
 5. **P5.** Medium als primäre Plattform, dann Large und XL.
    Micro zur Funktionsprüfung und XXL erst nach verifiziertem
    Qualitäts- und Ressourcenpfad.
+
+### Automatische Prüfung der Vergleichsläufe
+
+Der Begleiter für gepaarte `train_text`-Läufe
+protokolliert gemeinsam erreichte Updatebudgets
+in einem JSON-Bericht. Nach Prozessende prüft
+er die Zielupdatezahl, gleiche Zieltokenbudgets,
+endliche Validierungs- und Testverluste und
+vorhandene, nicht leere Abschlussarchive
+beider Modelle. Ein unvollständiger Lauf
+erzeugt einen Fehlerbericht und einen
+Fehlerstatus. Der Begleiter greift nicht
+in das Training ein und lädt die Archive
+nicht erneut zur Auswertung.
+
+```sh
+python3 docs/benchmarks/tools/paired_run_audit.py \
+  "$log" "$run" "$transformer" "$report" --updates "$updates" --follow-pid "$pid"
+```
+
+Die Prüfung wurde an abgeschlossenen
+Seed-17-Läufen bei rund 20 und 100 Mio.
+Parametern ausgeführt. Beim 20-Mio.-Lauf
+mit 2.097.152 Zieltokens je Arm betrug
+der protokollierte Testverlust 6,032582
+für NERVA und 5,492625 für die
+Transformer-Referenz. Beim 100-Mio.-Pilot
+mit 524.288 Zieltokens waren es 6,392391
+und 6,140085. Diese Zahlen sind gepaarte
+Einzel-Seed-Messungen pro Größe.
