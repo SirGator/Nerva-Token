@@ -2726,3 +2726,19 @@ gemeinsame Fünfwortfolge über mehrere Prompts. Die begrenzten
 Verständlichkeitsbewertungen der Small-Stichproben zeigen,
 dass größere Vielfalt allein kein Maß für Sprachqualität ist.
 Die Checkpoints wurden mit unterschiedlichen Tokenbudgets trainiert.
+
+### Generierung aus gespeicherten Vergleichspaaren
+
+Für zusätzliche Sampling-Seeds lässt sich der bestehende
+`train_text`-Auswertungsaufruf um `--generation-only` ergänzen.
+Der Aufruf benötigt `--reference-from`, `--transformer-resume-from`
+und `--compare-prompts`. Die Updatezahl muss der im Transformer-
+Archiv entsprechen. Die Trainingsdaten und Einstellungen dienen
+weiterhin zur Prüfung seiner Archividentität. Der Aufruf führt
+die gepaarte Generierung ohne Training, erneute Verlustmessung
+oder Archivexport aus.
+
+Am Small-Paar mit Trainingsseed 37 und Update 13.312 waren
+alle 24 Promptzeilen im Greedy- und im Sampling-Vergleich
+mit Seed 73 bytegenau gleich zur vollständigen Auswertung.
+Eine abweichende Transformer-Updatezahl wurde abgewiesen.
