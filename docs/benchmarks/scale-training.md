@@ -3567,3 +3567,23 @@ Trainingsseed und einer einzelnen Bewertung.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-2816-seed91-paired-sampling.tsv)
 [Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-2816-seed91-blind-review.tsv)
+
+### Zweiter Trainingsseed bei gleichem Medium-Budget
+
+Der gepaarte Seed-37-Lauf setzt die NERVA- und
+Transformer-Archive von Update 1.792 bis Update 2.816
+fort. Damit lässt sich der jüngste Seed-91-Vergleich
+bei 1.441.792 Übergängen pro Modell replizieren.
+Trainingskorpus, Reihenfolge der Zusatzdokumente,
+Kontextlängen, Lernraten und Vorhersagebudget pro
+Update entsprechen dem Seed-91-Lauf.
+
+Beide Archive meldeten die Wiederaufnahme bei
+Update 1.792. Der vollständige NERVA-Validierungsverlust
+stimmte mit dem ursprünglichen Checkpoint überein
+(5,897405676). Der neue Lauf protokollierte Update
+1.793 auf CUDA. Die ursprünglichen Archive bleiben
+als Wiederaufnahmepunkt im bisherigen Laufverzeichnis.
+Der neue Lauf speichert seine Konfiguration,
+Zwischenstände und das Journal getrennt unter
+`medium-cuda-2816-37.yiuny4bo` im Messverzeichnis.
