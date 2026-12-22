@@ -20,7 +20,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         let options = if command == "--fit-memory" {
             " [--retention-lr=RATE] [--slow-retention=VALUE] [--min-slow-retention=VALUE] [--max-slow-retention=VALUE]"
         } else if command == "--fit-associative" {
-            " [--write-rule=delta|normalized-delta] [--read-before-write]"
+            " [--write-rule=delta|normalized-delta] [--read-before-write] [--fixed-retention=VALUE]"
         } else {
             ""
         };
@@ -32,6 +32,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         0.1
     };
     let mut read_order = AssociativeReadOrder::AfterWrite;
+    let mut fixed_retention: Option<f32> = None;
     let mut write_rule = AssociativeWriteRule::Delta;
     let mut slow_retention = 0.75;
     let mut min_slow_retention: f32 = 0.0;
@@ -54,6 +55,15 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             predictions_per_update = value.parse::<NonZeroUsize>()?.get();
         } else if option == "--freeze-backbone" {
             freeze_backbone = true;
+        } else if let Some(value) = option.strip_prefix("--fixed-retention=") {
+            if command != "--fit-associative" {
+                return Err("--fixed-retention requires --fit-associative".into());
+            }
+            let retention = value.parse::<f32>()?;
+            if !(0.0..=1.0).contains(&retention) {
+                return Err("fixed retention must be finite and in [0, 1]".into());
+            }
+            fixed_retention = Some(retention);
         } else if option == "--read-before-write" {
             if command != "--fit-associative" {
                 return Err("--read-before-write requires --fit-associative".into());
@@ -181,11 +191,15 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                 AssociativeWriteRule::Additive => unreachable!("unsupported fit rule"),
             };
             eprintln!("associative_rule={name} key_block={block} key_width={keys} value_width={width}");
-            eprintln!("retention_lr={retention_rate} initial_retention=0.95");
+            let retention = fixed_retention.unwrap_or(0.95);
+            eprintln!("retention_lr={retention_rate} initial_retention={retention}");
+            if let Some(retention) = fixed_retention {
+                eprintln!("fixed_retention={retention}");
+            }
             eprintln!("associative_read_order={read_order:?}");
             FitReadout::Associative(
                 AssociativeReadout {
-                    retention: 0.95,
+                    retention,
                     mix,
                     write_rule,
                 },
@@ -249,6 +263,9 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                     supervision_start,
                 )?,
         };
+        if let (FitReadout::Associative(memory, _), Some(retention)) = (&mut fit, fixed_retention) {
+            memory.retention = retention;
+        }
         if report.tokens != predictions_per_update {
             return Err("readout fit scored a different number of targets than planned".into());
         }
@@ -365,7 +382,10 @@ mod tests {
                     }
                     let normalized = command == "--fit-associative" && arm == "warm";
                     if normalized {
-                        args.extend(["--write-rule=normalized-delta".into(), "--read-before-write".into()]);
+                        args.extend([
+                            "--write-rule=normalized-delta".into(), "--read-before-write".into(),
+                            "--fixed-retention=0.99".into(),
+                        ]);
                     }
                     args.extend([training.display().to_string(), "--".into(), test.display().to_string()]);
                     run(&args, command)?;
@@ -384,6 +404,7 @@ mod tests {
                         DeclarativeReadout::AssociativeReadBeforeWrite { options, .. } => {
                             assert!(normalized);
                             assert_eq!(options.write_rule, AssociativeWriteRule::NormalizedDelta);
+                            assert_eq!(options.retention, 0.99);
                         }
                         DeclarativeReadout::MultiScale(options) => {
                             assert_eq!(command, "--fit-memory");

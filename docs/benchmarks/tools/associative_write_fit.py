@@ -6,6 +6,7 @@ import csv
 import json
 import math
 from pathlib import Path
+import struct
 import subprocess
 
 
@@ -40,10 +41,14 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("--read-before-write", action="store_true")
+    parser.add_argument("--fixed-retention", type=float)
     args = parser.parse_args()
     if args.updates <= 0:
         parser.error("--updates must be positive")
+    if args.fixed_retention is not None and not 0 <= args.fixed_retention <= 1:
+        parser.error("--fixed-retention must be finite and in [0, 1]")
     args.output.mkdir()
+    fixed_bits = None if args.fixed_retention is None else struct.pack("f", args.fixed_retention)
     with (args.output / "summary.csv").open("w", newline="") as stream:
         table = csv.writer(stream, lineterminator="\n")
         table.writerow(("seed", "rule", "updates", "targets", "split", "document",
@@ -53,10 +58,11 @@ def main():
             for rule in RULES:
                 output = args.output / f"{seed}-{rule}"
                 order_flags = ["--read-before-write"] if args.read_before_write else []
+                retention_flags = [] if args.fixed_retention is None else [f"--fixed-retention={args.fixed_retention}"]
                 command = [str(args.binary.resolve()), "--fit-associative",
                            str(args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt"),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
-                           str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, "--freeze-backbone",
+                           str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, "--freeze-backbone",
                            "--prefix-ablation=warm", "--train-context=48", "--eval-context=96",
                            "--predictions-per-update=96", *[str(args.corpus / name) for name in TRAIN],
                            "--", *[str(args.corpus / name) for name in TEST]]
@@ -64,6 +70,8 @@ def main():
                 with output.with_suffix(".tsv").open("w") as rows, output.with_suffix(".log").open("w") as log:
                     subprocess.run(command, stdout=rows, stderr=log, check=True)
                 scores = score_rows(output.with_suffix(".tsv"))
+                if fixed_bits is not None and any(struct.pack("f", values[3]) != fixed_bits for values in scores.values()):
+                    raise ValueError(f"{output}: exported retention differs from fixed retention")
                 counts = {key: values[0] for key, values in scores.items()}
                 if baseline is not None and counts != baseline:
                     raise ValueError(f"unmatched evaluation target counts for seed {seed}")

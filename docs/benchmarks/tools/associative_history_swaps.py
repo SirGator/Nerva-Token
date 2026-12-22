@@ -59,10 +59,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("binary", "corpus", "after", "before", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--order", choices=("after", "before"))
     args = parser.parse_args()
     args.output.mkdir()
     fits = {"after": args.after, "before": args.before}
-    tasks = list(product(fits, RULES, SEEDS))
+    orders = (args.order,) if args.order else fits
+    tasks = list(product(orders, RULES, SEEDS))
     with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = [
             pool.submit(evaluate, args.binary, args.corpus, args.output, fits[order] / f"{seed}-{rule}.nt",
