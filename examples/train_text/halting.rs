@@ -161,6 +161,46 @@ fn score_packed(
     Ok((total_loss / targets as f64, seconds, work))
 }
 
+pub(super) fn probe_depth(args: &[String]) -> TokenResult<()> {
+    let [path, context, count, documents @ ..] = args else {
+        return Err("usage: train_text --probe-halting-depth MODEL CONTEXT TARGETS DOCUMENT...".into());
+    };
+    if documents.is_empty() {
+        return Err("at least one document is required".into());
+    }
+    let context = context.parse::<NonZeroUsize>()?;
+    let count = count.parse::<NonZeroUsize>()?.get();
+    let (mut model, tokenizer, _) = EvaluationReadout::Plain.load_on_device(path, None)?;
+    if model.vocab_size() < 2 {
+        return Err("confidence margin requires at least two vocabulary tokens".into());
+    }
+    println!("document\tposition\tshallow_margin\tshallow_loss\tfull_loss");
+    for path in documents {
+        let tokens = tokenizer.encode(&fs::read_to_string(path)?)?;
+        let tokens = tokens.get(..=count).ok_or("document has insufficient targets")?;
+        let mut start = 0;
+        for window in windows_with_context(tokens, context) {
+            model.visit_depth_comparison(window, |position, shallow, full| {
+                let target = window[position + 1];
+                let (top, second) = shallow.logits.iter().copied().fold(
+                    (f32::NEG_INFINITY, f32::NEG_INFINITY),
+                    |(top, second), value| if value > top { (value, top) } else { (top, second.max(value)) },
+                );
+                let loss = |logits: &[f32]| {
+                    let top = f64::from(logits.iter().copied().fold(f32::NEG_INFINITY, f32::max));
+                    let sum: f64 = logits.iter().map(|&value| (f64::from(value) - top).exp()).sum();
+                    top + sum.ln() - f64::from(logits[target])
+                };
+                println!("{path:?}\t{}\t{:.9}\t{:.9}\t{:.9}",
+                         start + position, top - second, loss(&shallow.logits), loss(&full.logits));
+                Ok(())
+            })?;
+            start += window.len() - 1;
+        }
+    }
+    Ok(())
+}
+
 fn fit_policy(mode: &str, update: usize, max_steps: u32) -> TokenResult<HaltingConfig> {
     match mode {
         "full" => Ok(HaltingConfig::fixed(max_steps)),
@@ -220,6 +260,25 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn depth_probe_replays_the_full_trace_and_restores_policy() -> TokenResult<()> {
+        let size = nerva_token::ModelSize {
+            neurons: 16, layers: 4, degree: 4, steps: 2, context_length: 6, vocabulary_size: 4,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        let sequence = [1, 2, 1, 3];
+        let reference = sequence[..3].iter().map(|&token| model.forward(token)).collect::<TokenResult<Vec<_>>>()?;
+        let short = HaltingConfig::budget(1, 2, 0);
+        model.use_halting(short)?;
+        model.visit_depth_comparison(&sequence, |index, shallow, deep| {
+            assert_eq!(shallow.steps, 1);
+            assert_eq!(deep.logits, reference[index].logits);
+            Ok(())
+        })?;
+        assert_eq!(model.execution().config().halting, short);
+        Ok(())
+    }
 
     #[test]
     fn fit_schedules_preserve_the_hard_limit() -> TokenResult<()> {

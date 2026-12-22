@@ -415,3 +415,37 @@ cargo build --offline --locked --release --features checkpoint,cuda --example tr
 python3 docs/benchmarks/tools/halting_packing.py \
   target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_REPORT" --cuda-device 0
 ```
+
+### Lokaler Nutzen des zweiten Schritts
+
+Die Probe vergleicht pro Token die Verluste nach einem und zwei
+Schritten aus demselben rekurrenten Ausgangszustand. Für den
+nächsten Token läuft immer die volle Referenzspur weiter.
+Die Schwelle für den Abstand der beiden höchsten Logits nach
+Schritt eins wird auf PG514 gewählt. Sie maximiert die Anzahl
+früher Stopps unter einer lokalen Verlustgrenze von 0,01 Nats
+pro Zieltoken in jedem Seed. Ausgewertet werden je 1.024
+Zielübergänge auf PG55 und PG16 bei Kontext 48.
+
+| Nachtraining | Seed 17 | Seed 37 | Seed 91 |
+| --- | ---: | ---: | ---: |
+| Volle Tiefe, ein Schritt lokal gleich gut oder besser | 261/2.048 | 271/2.048 | 271/2.048 |
+| Wechselnde Tiefe, ein Schritt lokal gleich gut oder besser | 371/2.048 | 392/2.048 | 414/2.048 |
+| Wechselnde Tiefe, durch Logitabstand gewählte frühe Stopps | 14/2.048 | 14/2.048 | 2/2.048 |
+| Lokaler Verlustanstieg der gewählten Stopps | +0,020600 | +0,016082 | +0,003291 |
+
+Bei den durchgehend mit voller Tiefe trainierten Modellen wählt
+die Schwelle im Test keinen frühen Stopp. Eine retrospektive
+Auswahl der günstigsten zehn Prozent senkt den lokalen Verlust
+bei beiden Trainingsarten. Sie verwendet die Zieltoken und
+dient als diagnostische Referenz. Die Probe erfasst weder die
+Folgen früher Stopps auf spätere Zustände noch ihre reale
+Laufzeit. Ein großer Logitabstand nach Schritt eins war in
+diesem Versuch kein brauchbarer Ersatz für die retrospektive
+Auswahl.
+[Messwerte](text-pilot-halting-depth-probe.tsv)
+
+```sh
+python3 docs/benchmarks/tools/halting_depth_probe.py \
+  target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT"
+```

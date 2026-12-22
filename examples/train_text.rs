@@ -659,6 +659,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return context_swap::run(parameters);
     }
     if let Some((command, parameters)) = args.split_first()
+        && command == "--probe-halting-depth"
+    {
+        return halting::probe_depth(parameters);
+    }
+    if let Some((command, parameters)) = args.split_first()
         && command == "--fit-halting-depth"
     {
         return halting::fit(parameters);

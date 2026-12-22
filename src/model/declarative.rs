@@ -156,6 +156,42 @@ impl Mechanism for Readout<'_, '_> {
 }
 
 impl TokenModel {
+    /// Compare one step with full depth at each boundary of a full-depth trace.
+    /// The visitor gets both steps for the same input and pre-token state.
+    pub fn visit_depth_comparison(
+        &mut self,
+        tokens: &[usize],
+        mut visit: impl FnMut(usize, &crate::TokenStep, &crate::TokenStep) -> TokenResult<()>,
+    ) -> TokenResult<()> {
+        use nerva::runtime::iterative::HaltingConfig;
+        self.validate_sequence(tokens)?;
+        let limit = self.config.steps;
+        if limit < 2 || self.execution.continuous_params().is_none() {
+            return Err("depth comparison requires continuous dynamics and at least two steps".into());
+        }
+        let original = self.execution.config().halting;
+        let full = HaltingConfig::fixed(limit);
+        let short = HaltingConfig::budget(1, limit, 0);
+        let result = (|| {
+            self.use_halting(full)?;
+            self.reset_state()?;
+            for (position, &token) in tokens[..tokens.len() - 1].iter().enumerate() {
+                let boundary = self.execution.continuous_replay_point()?;
+                self.use_halting(short)?;
+                let shallow = self.forward(token)?;
+                self.use_halting(full)?;
+                self.execution.restore_continuous_replay_point(&boundary)?;
+                let deep = self.forward(token)?;
+                visit(position, &shallow, &deep)?;
+            }
+            Ok(())
+        })();
+        self.use_halting(original)?;
+        result
+    }
+}
+
+impl TokenModel {
     /// Runs requested chunks on one declarative inference state without
     /// replaying prior tokens. Reset clears the graph, readout and noise state.
     /// Only generated tokens are emitted. The model's own state is unchanged.
