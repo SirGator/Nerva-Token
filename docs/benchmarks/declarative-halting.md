@@ -1055,3 +1055,28 @@ Seeds und beiden Zeitplänen die gemeinsame Bedingung aus exakt
 43.380 entfernten Synapsen und unveränderter Neuronenzahl nicht.
 Der Runner beendete diese Arme vor dem Export. Damit liegen für
 diese Stufe keine vergleichbaren Testverluste vor.
+
+### Obere getestete Pruning-Stufe mit gleicher Neuronenzahl
+
+Bei 62,5 % Pruning blieben alle Neuronen erhalten. Die
+36.150 entfernten Synapsen reduzierten die aggregierten
+Kantenbeiträge auf 11.105.280 pro Testbuch.
+
+| Seed | Test Vollgraph | Pruning nach Update 1 | Pruning nach Update 16 |
+| ---: | ---: | ---: | ---: |
+| 37 | 5,507426 | 5,516945 | 5,513483 |
+| 91 | 5,454538 | 5,455619 | 5,454605 |
+
+Der Testverlust stieg in allen vier Armen. Der größte
+Anstieg betrug 0,00952 Nats pro Token. Das kürzere Training
+auf dem Vollgraphen reduzierte die mögliche Zahl der
+Kantenbeiträge im Trainingsvorwärtspfad um 42,6 % gegenüber
+Pruning nach Update 16. Diese Werte betreffen das
+32-Update-Protokoll und zwei Testbücher.
+[Messwerte](medium-gradient-pruning-62_5pct.tsv)
+
+Die Diagnose bei 75 % bestätigt, dass die Regel in allen
+vier Armen exakt 43.380 Synapsen zur Entfernung auswählte.
+Der Plan isolierte zusätzlich 4 beziehungsweise 3 Neuronen
+nach Update 1 und 7 beziehungsweise 2 nach Update 16
+(Seeds 37 und 91). Das erklärt die abgebrochenen Exporte.
