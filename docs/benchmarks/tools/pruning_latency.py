@@ -15,7 +15,11 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("models", nargs="+", metavar="LABEL=FULL,PRUNED")
     parser.add_argument("--rounds", default=5, type=int)
+    parser.add_argument("--document", action="append", help="evaluate a file in the corpus directory")
     args = parser.parse_args()
+    documents = args.document or TEST
+    if len(set(documents)) != len(documents) or any(Path(name).name != name for name in documents):
+        parser.error("provide distinct document basenames within the corpus directory")
     models = {}
     for value in args.models:
         label, separator, paths = value.partition("=")
@@ -37,7 +41,7 @@ def main():
             for repeat in range(1, args.rounds + 1):
                 order = archives if repeat % 2 else reversed(archives)
                 for arm in order:
-                    rows = score(args.binary.resolve(), archives[arm], args.corpus, ("archive",), TEST,
+                    rows = score(args.binary.resolve(), archives[arm], args.corpus, ("archive",), documents,
                                  args.output / f"{label}-{repeat}-{arm}.tsv")
                     for row in rows:
                         row.pop("budget")
@@ -48,7 +52,7 @@ def main():
                         writer.writerow(row | {"model": label, "round": repeat, "arm": arm})
                     totals[arm].append(sum(float(row["seconds"]) for row in rows))
                 stream.flush()
-            for document in TEST:
+            for document in documents:
                 full = reference["full", document]
                 pruned = reference["pruned", document]
                 if full[:2] != pruned[:2] or int(pruned[3]) >= int(full[3]):

@@ -981,3 +981,38 @@ python3 docs/benchmarks/tools/pruning_latency.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
   "seed37=$FULL_37,$PRUNED_37" "seed91=$FULL_91,$PRUNED_91"
 ```
+
+### Pruning auf technischer Dokumentation
+
+Außerhalb des Buchkorpus wurden dieselben eingefrorenen
+Archive auf `FAQ` und `POSIX` aus der lokal installierten
+GNU-Bash-Dokumentation 5.3.20 ausgewertet. Für beide Texte
+wurde `normalize` aus `examples/train_text/prepare_gutenberg.py`
+angewandt und das Resultat ohne abschließenden Zeilenumbruch
+als ASCII gespeichert. Diese Vorverarbeitung entspricht dem
+Zeichenvorrat des Buch-Tokenizers. Pro Dokument wurden
+256 Zieltokens gemessen. Die fünf Runden dienen der
+Laufzeitmessung und wiederholen dieselben Dokumentabschnitte.
+
+| Seed | Verlust Vollgraph | Verlust nach Pruning | Median Zeitverhältnis |
+| ---: | ---: | ---: | ---: |
+| 37 | 6,32057 | 6,32032 | 0,970 |
+| 91 | 6,36494 | 6,36441 | 0,975 |
+
+Die vorverarbeiteten Dateien haben folgende SHA-256-Werte.
+
+- `FAQ` — `6e9ab7487d565d935e2f05ceee316d7f23bd82a62b754173e1ad977c7c65dc55`
+- `POSIX` — `dfee65800d76c7796de5ca5f9a1b87876d82c12ac59bc81a7040a856bdd7c03c`
+
+Die 25 % geringere Zahl aggregierter Kantenbeiträge ging
+auch hier mit ähnlich hohem Verlust und geringerer CPU-Zeit
+einher. Gemessen wurden zwei kurze, normalisierte
+Dokumentabschnitte derselben Softwaredistribution.
+[Messwerte](medium-gradient-pruning-bash-docs.tsv)
+
+```sh
+python3 docs/benchmarks/tools/pruning_latency.py \
+  target/release/examples/train_text "$NORMALIZED_BASH_DOCS" "$NEW_OUTPUT" \
+  --document FAQ --document POSIX \
+  "seed37=$FULL_37,$PRUNED_37" "seed91=$FULL_91,$PRUNED_91"
+```
