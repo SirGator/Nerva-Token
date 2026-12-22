@@ -4114,3 +4114,22 @@ Die Stichprobe umfasst einen Sampling-Seed und eine Bewertung.
 Die Fortsetzung auf 8.192 Updates startete aus den
 beiden Archiven von Update 4.096. Das Startprotokoll
 bestätigt den Wiederaufnahmepunkt für beide Modelle.
+
+### Large bei Update 2.048
+
+Seed 17 wurde nach 524.288 vorhergesagten Trainingstokens
+pro Modell auf beiden zurückgehaltenen Auszügen verglichen.
+NERVA hat 20.002.992 Parameter, der Transformer 20.002.816.
+Kontextlänge und BPE-Vokabular blieben bei 256 und 4.096.
+
+| Testauszug | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55 | 3.961 | 6,396031 | 6,037811 | 6,021248 |
+| Buch 16 | 4.096 | 6,368271 | 6,036633 | 6,101106 |
+
+Beide trainierten Modelle verbesserten sich auf beiden
+Auszügen gegenüber Update 1.792. Der Rückstand von NERVA
+zum Transformer wuchs dabei von 0,319045 auf 0,358220
+Nats pro Token auf Buch 55 und von 0,313341 auf 0,331638
+auf Buch 16. NERVA lag auf beiden Auszügen auch hinter
+dem Bigramm. Der Vergleich gilt für einen Trainingsseed.
