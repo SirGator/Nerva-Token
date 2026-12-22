@@ -4729,7 +4729,7 @@ wechselnder Reihenfolge gemessen.
 | Sequenzen | CPU, mediane Vorhersagen/s | CUDA, mediane Vorhersagen/s |
 | ---: | ---: | ---: |
 | 2 | 238,50 | 157,20 |
-| 4 | 497,98 | 167,38 |
+| 4 | 451,85 | 167,38 |
 | 8 | 767,59 | 173,06 |
 
 Die Verluste stimmten innerhalb jedes Paars bis zur ausgegebenen
