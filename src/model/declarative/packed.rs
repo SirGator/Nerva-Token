@@ -81,6 +81,30 @@ impl TokenModel {
         first_supervised_prediction: usize,
         readout: impl Into<DeclarativeReadout>,
     ) -> TokenResult<Vec<(SequenceReport, usize)>> {
+        self.evaluate_declarative_batch_packed_inner(sequences, first_supervised_prediction, readout.into(), None)
+    }
+
+    /// Evaluate packed sequences and measure work from the actual backend reports.
+    pub fn evaluate_declarative_batch_packed_profiled(
+        &mut self,
+        sequences: &[Vec<usize>],
+        first_supervised_prediction: usize,
+        readout: impl Into<DeclarativeReadout>,
+    ) -> TokenResult<(Vec<(SequenceReport, usize)>, PackedGenerationProfile)> {
+        let mut profile = PackedGenerationProfile::default();
+        let scores = self.evaluate_declarative_batch_packed_inner(
+            sequences, first_supervised_prediction, readout.into(), Some(&mut profile),
+        )?;
+        Ok((scores, profile))
+    }
+
+    fn evaluate_declarative_batch_packed_inner(
+        &mut self,
+        sequences: &[Vec<usize>],
+        first_supervised_prediction: usize,
+        readout: DeclarativeReadout,
+        mut profile: Option<&mut PackedGenerationProfile>,
+    ) -> TokenResult<Vec<(SequenceReport, usize)>> {
         for sequence in sequences {
             self.validate_prediction_suffix(sequence, first_supervised_prediction)?;
         }
@@ -104,7 +128,7 @@ impl TokenModel {
         #[cfg(feature = "cuda")]
         let (mut pending_features, mut pending_targets) = (Vec::new(), Vec::new());
         let mut registry: PortRegistry<'_, Box<dyn Error>> = PortRegistry::default();
-        let (spec, budget) = packed_context(&model, &mut registry, readout.into())?;
+        let (spec, budget) = packed_context(&model, &mut registry, readout)?;
         let plan = registry.compile_bounded::<Vec<f32>, Vec<f32>>(
             &spec,
             ExecutionMode::TokenInference,
@@ -124,10 +148,13 @@ impl TokenModel {
             );
             sequences.len()
         ];
-        model.visit_packed_features(
+        let mut projection_time = Duration::ZERO;
+        let measure = profile.is_some();
+        model.visit_packed_features_with_profile(
             sequences,
             lanes,
             backend.as_mut(),
+            profile.as_deref_mut(),
             |index, position, features, spikes| {
                 let mixed = sessions[index]
                     .run(features.to_vec())
@@ -140,20 +167,37 @@ impl TokenModel {
                         pending_features.extend_from_slice(&mixed);
                         pending_targets.push((index, target));
                         if pending_targets.len() == capacity.get() {
+                            let start = measure.then(Instant::now);
                             score_projected_rows(projection, model.vocab_size, &mut pending_features,
                                                  &mut pending_targets, &mut reports)?;
+                            if let Some(start) = start {
+                                projection_time += start.elapsed();
+                            }
                         }
                         return Ok(());
                     }
-                    score_readout(&mut reports[index], &model.readout_logits(&mixed)?, target);
+                    let start = measure.then(Instant::now);
+                    let logits = model.readout_logits(&mixed)?;
+                    if let Some(start) = start {
+                        projection_time += start.elapsed();
+                    }
+                    score_readout(&mut reports[index], &logits, target);
                 }
                 Ok(())
             },
         )?;
         #[cfg(feature = "cuda")]
         if let Some(projection) = &mut projection {
+            let start = measure.then(Instant::now);
             score_projected_rows(projection, model.vocab_size, &mut pending_features,
                                  &mut pending_targets, &mut reports)?;
+            if let Some(start) = start {
+                projection_time += start.elapsed();
+            }
+        }
+        if let Some(profile) = profile {
+            profile.output_projection_time = projection_time;
+            profile.output_projections = reports.iter().map(|(report, _)| report.tokens).sum();
         }
         for (report, _) in &mut reports {
             report.loss /= report.tokens as f32;
@@ -475,13 +519,25 @@ impl SequenceModel<'_> {
     pub(in crate::model) fn visit_packed_features(
         &self,
         sequences: &[Vec<usize>],
+        lanes: Vec<IterativeExecution>,
+        backend: &mut dyn ComputeBackend,
+        visit: impl FnMut(usize, usize, &[f32], usize) -> TokenResult<()>,
+    ) -> TokenResult<()> {
+        self.visit_packed_features_with_profile(sequences, lanes, backend, None, visit)
+    }
+
+    fn visit_packed_features_with_profile(
+        &self,
+        sequences: &[Vec<usize>],
         mut lanes: Vec<IterativeExecution>,
         backend: &mut dyn ComputeBackend,
+        mut profile: Option<&mut PackedGenerationProfile>,
         mut visit: impl FnMut(usize, usize, &[f32], usize) -> TokenResult<()>,
     ) -> TokenResult<()> {
         let mut active: Vec<usize> = (0..sequences.len()).collect();
         let mut position = 0;
         while !active.is_empty() {
+            let start = profile.is_some().then(Instant::now);
             let inputs = active
                 .iter()
                 .map(|&index| self.token_input(sequences[index][position]))
@@ -489,6 +545,10 @@ impl SequenceModel<'_> {
             let steps = IterativeExecution::run_inference_batch(&mut lanes, &inputs, backend)?;
             let raw = self.gather_readout(lanes.iter().map(IterativeExecution::outputs));
             let features = self.normalize_readout_rows(&raw)?;
+            if let (Some(profile), Some(start)) = (profile.as_deref_mut(), start) {
+                profile.record(&steps);
+                profile.backbone_time += start.elapsed();
+            }
             for ((&index, step), features) in active
                 .iter()
                 .zip(steps)

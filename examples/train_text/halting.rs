@@ -52,7 +52,13 @@ fn depth_counts(
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [path, context, target_budget, selection, documents @ ..] = args else {
-        return Err("usage: train_text --score-halting MODEL CONTEXT TARGETS {sweep|sweep-large|fixed|TOLERANCE} DOCUMENT...".into());
+        return Err("usage: train_text --score-halting MODEL CONTEXT TARGETS {sweep|sweep-large|fixed|TOLERANCE} [--packed=LANES] DOCUMENT...".into());
+    };
+    let (packed, documents) = match documents.split_first() {
+        Some((arg, rest)) if arg.starts_with("--packed=") => (
+            Some(arg.trim_start_matches("--packed=").parse::<NonZeroUsize>()?.get()), rest,
+        ),
+        _ => (None, documents),
     };
     if documents.is_empty() {
         return Err("at least one document is required".into());
@@ -62,9 +68,11 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let (mut model, tokenizer) = load_exported_model(path)?;
     let max_steps = model.config().steps;
     let policies = policies(max_steps, selection)?;
-    println!(
-        "document\tpolicy\tminimum\tmaximum\ttolerance\ttargets\tloss\tseconds\titerations\tdepth_counts"
-    );
+    if packed.is_some() {
+        println!("document\tpolicy\tminimum\tmaximum\ttolerance\ttargets\tloss\tseconds\titerations\tpacked_iterations\tneuron_updates\tpeak_lanes");
+    } else {
+        println!("document\tpolicy\tminimum\tmaximum\ttolerance\ttargets\tloss\tseconds\titerations\tdepth_counts");
+    }
     for document in documents {
         let tokens = tokenizer.encode(&fs::read_to_string(document)?)?;
         let available = tokens.len().saturating_sub(1);
@@ -77,6 +85,15 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         let windows: Vec<_> = windows_with_context(&tokens[..=targets], context).collect();
         for &(name, config) in &policies {
             model.use_halting(config)?;
+            if let Some(lanes) = packed {
+                let windows = windows.iter().map(|window| window.to_vec()).collect::<Vec<_>>();
+                let (loss, seconds, work) = score_packed(&mut model, &windows, lanes, targets)?;
+                let neurons = u64::try_from(model.execution().edges().rows())?;
+                let updates = work.lane_iterations.checked_mul(neurons).ok_or("neuron update count overflow")?;
+                println!("{document:?}\t{name}\t{}\t{max_steps}\t{}\t{targets}\t{loss:.9}\t{seconds:.6}\t{}\t{}\t{updates}\t{}",
+                    config.min_steps, config.tolerance, work.lane_iterations, work.packed_iterations, work.peak_active_lanes);
+                continue;
+            }
             model.evaluate(windows[0])?;
             let start = Instant::now();
             let mut total_loss = 0.0;
@@ -108,6 +125,34 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         }
     }
     Ok(())
+}
+
+fn score_packed(
+    model: &mut TokenModel,
+    windows: &[Vec<usize>],
+    lanes: usize,
+    targets: usize,
+) -> TokenResult<(f64, f64, nerva_token::PackedGenerationProfile)> {
+    use nerva_token::{DeclarativeReadout, PackedGenerationProfile};
+    model.evaluate_declarative_batch_packed(&windows[..windows.len().min(lanes)], 0, DeclarativeReadout::Backbone)?;
+    let start = Instant::now();
+    let mut total_loss = 0.0;
+    let mut work = PackedGenerationProfile::default();
+    for batch in windows.chunks(lanes) {
+        let (scores, profile) = model.evaluate_declarative_batch_packed_profiled(batch, 0, DeclarativeReadout::Backbone)?;
+        for (report, _) in scores {
+            total_loss += f64::from(report.loss) * report.tokens as f64;
+        }
+        work.lane_iterations += profile.lane_iterations;
+        work.packed_iterations += profile.packed_iterations;
+        work.token_transitions += profile.token_transitions;
+        work.peak_active_lanes = work.peak_active_lanes.max(profile.peak_active_lanes);
+    }
+    let seconds = start.elapsed().as_secs_f64();
+    if work.token_transitions != targets || !total_loss.is_finite() {
+        return Err("packed halting counters or loss are invalid".into());
+    }
+    Ok((total_loss / targets as f64, seconds, work))
 }
 
 fn fit_policy(mode: &str, update: usize, max_steps: u32) -> TokenResult<HaltingConfig> {
@@ -213,6 +258,12 @@ mod tests {
             let counts = depth_counts(&mut model, &windows, config.max_steps)?;
             assert_eq!(counts, expected);
             assert_eq!(counts.iter().sum::<u64>(), scored as u64);
+            let packed_windows = windows.iter().map(|window| window.to_vec()).collect::<Vec<_>>();
+            let (_, _, profile) = score_packed(&mut model, &packed_windows, 2, scored)?;
+            let depth = u64::from(config.min_steps);
+            assert_eq!(profile.lane_iterations, 5 * depth);
+            assert_eq!(profile.packed_iterations, 3 * depth);
+            assert_eq!(profile.peak_active_lanes, 2);
         }
         Ok(())
     }

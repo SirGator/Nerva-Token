@@ -352,3 +352,41 @@ cargo build --offline --locked --release --features checkpoint --example train_t
 python3 docs/benchmarks/tools/halting_depth_fit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT"
 ```
+
+## Ausgeführte Arbeit bei gepackter adaptiver Inferenz
+
+Die gepackte Auswertung zählt die tatsächlich gemeldeten
+Schritte jeder Sequenz und die höchste Schrittzahl pro
+gemeinsam berechnetem Token. Sobald eine Sequenz anhält,
+bearbeitet der Backend-Aufruf ihre Neuronen für weitere
+Schritte nicht mehr. Die übrigen Sequenzen bestimmen, ob
+die Gruppe einen weiteren Schritt benötigt.
+
+Die CPU-Wiederholung verwendet die drei wechselnd trainierten
+Archive, PG55 und PG16 sowie dieselbe auf PG514 gewählte
+Toleranz 1,05. Fünf Wiederholungen wechseln die Reihenfolge
+von serieller und gepackter Bewertung mit bis zu acht
+Sequenzen. Je Buch werden 1.024 Zieltokens bewertet. Die
+automatische Prüfung bestätigt gleiche Gesamtschrittzahlen
+und Verluste innerhalb von 0,00001 Nats pro Token.
+
+| Regel | Schritte aller Sequenzen | Gepackte Schritte | Neuronenupdates |
+| --- | ---: | ---: | ---: |
+| Feste Tiefe 2 | 12.288 | 1.728 | 16.048.128 |
+| Feste Tiefe 1 | 6.144 | 864 | 8.024.064 |
+| Konvergenz 1,05 | 12.103 | 1.710 | 15.806.518 |
+
+Die Summen zählen beide Bücher und alle drei Seeds für eine
+Wiederholung. Konvergenz spart 1,51 % der Neuronenupdates
+und 1,04 % der gepackten Schritte. Die gepaarten CPU-Zeiten
+lagen im Median 1,05 % unter voller gepackter Tiefe, mit
+Abweichungen von −8,60 % bis +5,91 %. Die verbesserte
+Schrittzahl liefert unter diesen Bedingungen keinen stabilen
+Laufzeitgewinn. Die knappere feste Tiefe spart mehr Arbeit
+und hat den zuvor gemessenen deutlich höheren Testverlust.
+[Zeit, Verlust und tatsächliche Arbeit pro Wiederholung](text-pilot-halting-packing.tsv)
+
+```sh
+python3 docs/benchmarks/tools/halting_packing.py \
+  target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_REPORT"
+```
