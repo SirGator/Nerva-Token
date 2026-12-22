@@ -175,6 +175,18 @@ impl TokenModel {
         followup: usize,
         mut visit: impl FnMut(usize, &crate::TokenStep, &crate::TokenStep, &[crate::TokenStep], &[crate::TokenStep]) -> TokenResult<()>,
     ) -> TokenResult<()> {
+        self.visit_depth_activity_followup(tokens, followup, |index, shallow, full, a, b, _| {
+            visit(index, shallow, full, a, b)
+        })
+    }
+
+    /// Also expose the first step's mean squared neuron activity.
+    pub fn visit_depth_activity_followup(
+        &mut self,
+        tokens: &[usize],
+        followup: usize,
+        mut visit: impl FnMut(usize, &crate::TokenStep, &crate::TokenStep, &[crate::TokenStep], &[crate::TokenStep], f64) -> TokenResult<()>,
+    ) -> TokenResult<()> {
         use nerva::runtime::iterative::HaltingConfig;
         self.validate_sequence(tokens)?;
         let limit = self.config.steps;
@@ -191,6 +203,7 @@ impl TokenModel {
                 let boundary = self.execution.continuous_replay_point()?;
                 self.use_halting(short)?;
                 let shallow = self.forward(token)?;
+                let activity = mean_squared_activity(self.execution.outputs());
                 self.use_halting(full)?;
                 let tail = &tokens[position + 1..tokens.len() - 1];
                 let tail = &tail[..tail.len().min(followup)];
@@ -205,11 +218,74 @@ impl TokenModel {
                     }
                     self.execution.restore_continuous_replay_point(&resume)?;
                 }
-                visit(position, &shallow, &deep, &shallow_tail, &deep_tail)?;
+                visit(position, &shallow, &deep, &shallow_tail, &deep_tail, activity)?;
             }
             Ok(())
         })();
         self.use_halting(original)?;
+        result
+    }
+}
+
+fn mean_squared_activity(outputs: &[f32]) -> f64 {
+    outputs.iter().map(|&value| f64::from(value).powi(2)).sum::<f64>() / outputs.len() as f64
+}
+
+struct ActivityHaltScorer {
+    threshold: f64,
+    high: bool,
+}
+
+impl nerva::runtime::iterative::HaltScorer for ActivityHaltScorer {
+    fn should_halt(&self, step: u32, outputs: &[f32]) -> bool {
+        if step != 1 {
+            return false;
+        }
+        let score = mean_squared_activity(outputs);
+        if self.high { score >= self.threshold } else { score <= self.threshold }
+    }
+}
+
+impl TokenModel {
+    /// Score a causal sequence with an inference-only activity threshold.
+    /// Returns mean loss, actual executed steps and the number of early exits.
+    pub fn score_activity_halting(
+        &mut self,
+        tokens: &[usize],
+        rule: Option<(f64, bool)>,
+    ) -> TokenResult<(f64, u64, usize)> {
+        use nerva::runtime::iterative::{HaltingConfig, HaltingMode};
+        self.validate_sequence(tokens)?;
+        let limit = self.config.steps;
+        if !self.inference || self.execution.continuous_params().is_none() || limit < 2 {
+            return Err("activity halting requires a continuous inference model with at least two steps".into());
+        }
+        if rule.is_some_and(|(threshold, _)| !threshold.is_finite() || threshold < 0.0) {
+            return Err("activity threshold must be finite and nonnegative".into());
+        }
+        let previous = self.execution.config().halting;
+        self.reset_state()?;
+        if let Some((threshold, high)) = rule {
+            let config = HaltingConfig { mode: HaltingMode::Learned, min_steps: 1, max_steps: limit, ..HaltingConfig::default() };
+            self.execution.set_halting(config)?;
+            self.execution.set_scorer(Some(Box::new(ActivityHaltScorer { threshold, high })));
+        } else {
+            self.use_halting(HaltingConfig::fixed(limit))?;
+        }
+        let result = (|| {
+            let mut steps = 0;
+            let mut early = 0;
+            let mut loss = 0.0;
+            for pair in tokens.windows(2) {
+                let step = self.forward(pair[0])?;
+                steps += u64::from(step.steps);
+                early += usize::from(step.steps < limit);
+                loss += f64::from(crate::model::cross_entropy(&step.logits, pair[1]));
+            }
+            Ok((loss / (tokens.len() - 1) as f64, steps, early))
+        })();
+        self.execution.set_scorer(None);
+        self.use_halting(previous)?;
         result
     }
 }

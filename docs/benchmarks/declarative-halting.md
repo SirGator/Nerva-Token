@@ -542,3 +542,39 @@ Bewertung der Sprachqualität oder der Latenz.
 python3 docs/benchmarks/tools/halting_generation.py \
   target/release/examples/train_text "$CORPUS" "$FITS" "$POLICIES" "$NEW_OUTPUT"
 ```
+
+### Halten anhand der Aktivität nach dem ersten Schritt
+
+Der Scorer verwendet die mittlere quadrierte Neuronenaktivität
+nach Schritt eins. Er berechnet keine zusätzlichen
+Vokabularlogits. Die Entscheidung läuft innerhalb der
+iterativen Ausführung, und die harte Grenze bleibt bei zwei
+Schritten. Der Zustand nach der Entscheidung wird beim
+nächsten Token weiterverwendet.
+
+Pro Modell werden bis zu zehn Schwellen aus den oberen und
+unteren Anteilen der Aktivitätsverteilung auf PG514 gebildet.
+Die Auswahl verwendet die tatsächlich ausgeführte rekurrente
+Spur und maximiert frühe Stopps bei höchstens 0,01 Nats
+zusätzlichem Verlust pro Token. Die beiden Testbücher werden
+anschließend mit der fixierten Schwelle ausgewertet.
+
+| Wechselndes Nachtraining | Frühe Stopps auf 2.048 Testtokens | Mittlere Testverluständerung |
+| ---: | ---: | ---: |
+| 17 | 14 | +0,006565 |
+| 37 | 21 | +0,013604 |
+| 91 | 45 | +0,016165 |
+
+Für die drei mit durchgehend voller Tiefe trainierten Modelle
+bestand keine Regel die Validierung. Die wechselnd trainierten
+Modelle stoppten bei niedriger mittlerer Aktivität insgesamt
+80 Mal früh und sparten 0,65 % der Schritte. Die
+Verlustgrenze wurde in zwei Seeds auf den Testbüchern
+überschritten. Der Scorer wurde seriell geprüft und die
+Latenz wurde in diesem Versuch nicht gemessen.
+[Validierungsschwellen und Testwerte](text-pilot-activity-halting.tsv)
+
+```sh
+python3 docs/benchmarks/tools/activity_halting_policy.py \
+  target/release/examples/train_text "$CORPUS" "$FITS" "$NEW_OUTPUT"
+```

@@ -180,13 +180,13 @@ pub(super) fn probe_depth(args: &[String]) -> TokenResult<()> {
     if model.vocab_size() < 2 {
         return Err("confidence margin requires at least two vocabulary tokens".into());
     }
-    println!("document\tposition\tshallow_margin\tshallow_loss\tfull_loss\tfollowup_tokens\tfollowup_loss_delta\tinput_token");
+    println!("document\tposition\tshallow_margin\tshallow_loss\tfull_loss\tfollowup_tokens\tfollowup_loss_delta\tinput_token\tactivity");
     for path in documents {
         let tokens = tokenizer.encode(&fs::read_to_string(path)?)?;
         let tokens = tokens.get(..=count).ok_or("document has insufficient targets")?;
         let mut start = 0;
         for window in windows_with_context(tokens, context) {
-            model.visit_depth_followup(window, followup, |position, shallow, full, short_tail, full_tail| {
+            model.visit_depth_activity_followup(window, followup, |position, shallow, full, short_tail, full_tail, activity| {
                 let (top, second) = shallow.logits.iter().copied().fold(
                     (f32::NEG_INFINITY, f32::NEG_INFINITY),
                     |(top, second), value| if value > top { (value, top) } else { (top, second.max(value)) },
@@ -196,7 +196,7 @@ pub(super) fn probe_depth(args: &[String]) -> TokenResult<()> {
                     let target = window[position + index + 2];
                     next_loss(&short.logits, target) - next_loss(&full.logits, target)
                 }).sum();
-                println!("{path:?}\t{}\t{:.9}\t{:.9}\t{:.9}\t{}\t{delta:.9}\t{}",
+                println!("{path:?}\t{}\t{:.9}\t{:.9}\t{:.9}\t{}\t{delta:.9}\t{}\t{activity:.17}",
                          start + position, top - second, next_loss(&shallow.logits, target),
                          next_loss(&full.logits, target), full_tail.len(), window[position]);
                 Ok(())
@@ -300,6 +300,38 @@ pub(super) fn generate_token_policy(args: &[String]) -> TokenResult<()> {
     Ok(())
 }
 
+pub(super) fn score_activity_policy(args: &[String]) -> TokenResult<()> {
+    let [path, context, count, direction, threshold, documents @ ..] = args else {
+        return Err("usage: train_text --score-activity-halting MODEL CONTEXT TARGETS {low|high|full} THRESHOLD DOCUMENT...".into());
+    };
+    if documents.is_empty() {
+        return Err("at least one document is required".into());
+    }
+    let rule = match direction.as_str() {
+        "full" => None,
+        "low" => Some((threshold.parse::<f64>()?, false)),
+        "high" => Some((threshold.parse::<f64>()?, true)),
+        _ => return Err("direction must be low, high or full".into()),
+    };
+    let context = context.parse::<NonZeroUsize>()?;
+    let count = count.parse::<NonZeroUsize>()?.get();
+    let (mut model, tokenizer, _) = EvaluationReadout::Plain.load_on_device(path, None)?;
+    println!("document\ttargets\titerations\tearly\tloss");
+    for path in documents {
+        let tokens = tokenizer.encode(&fs::read_to_string(path)?)?;
+        let tokens = tokens.get(..=count).ok_or("document has insufficient targets")?;
+        let mut totals = (0.0, 0, 0);
+        for window in windows_with_context(tokens, context) {
+            let (loss, steps, early) = model.score_activity_halting(window, rule)?;
+            totals.0 += loss * (window.len() - 1) as f64;
+            totals.1 += steps;
+            totals.2 += early;
+        }
+        println!("{path:?}\t{count}\t{}\t{}\t{:.9}", totals.1, totals.2, totals.0 / count as f64);
+    }
+    Ok(())
+}
+
 fn fit_policy(mode: &str, update: usize, max_steps: u32) -> TokenResult<HaltingConfig> {
     match mode {
         "full" => Ok(HaltingConfig::fixed(max_steps)),
@@ -385,6 +417,24 @@ mod tests {
             Ok(())
         })?;
         assert_eq!(model.execution().config().halting, short);
+        Ok(())
+    }
+
+    #[test]
+    fn activity_scorer_respects_the_cap_and_restores_the_original_policy() -> TokenResult<()> {
+        let size = nerva_token::ModelSize {
+            neurons: 16, layers: 4, degree: 4, steps: 2, context_length: 6, vocabulary_size: 4,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        model.enter_inference();
+        let sequence = [1, 2, 1, 3];
+        let full = model.score_activity_halting(&sequence, None)?;
+        assert_eq!((full.1, full.2), (6, 0));
+        let short = model.score_activity_halting(&sequence, Some((0.0, true)))?;
+        assert_eq!((short.1, short.2), (3, 3));
+        assert_eq!(model.execution().config().halting, HaltingConfig::fixed(2));
+        let never = model.score_activity_halting(&sequence, Some((f64::MAX, true)))?;
+        assert_eq!(never, full);
         Ok(())
     }
 

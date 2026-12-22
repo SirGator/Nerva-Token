@@ -664,6 +664,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return halting::generate_token_policy(parameters);
     }
     if let Some((command, parameters)) = args.split_first()
+        && command == "--score-activity-halting"
+    {
+        return halting::score_activity_policy(parameters);
+    }
+    if let Some((command, parameters)) = args.split_first()
         && command == "--score-token-halting"
     {
         return halting::score_token_policy(parameters);
