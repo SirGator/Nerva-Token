@@ -4217,10 +4217,13 @@ Tokens pro Update sind wie im bisherigen gepaarten Lauf
 konfiguriert. Damit verdoppelt sich das kumulierte
 Trainingsbudget auf 1.048.576 Tokenübergänge pro Modell.
 
-Der Start wartet auf das Ende des zweiten Large-Seeds
-und dessen abschließendes Transformer-Archiv. Für den
-neuen Endpunkt ist ein gepaarter Test ohne weitere
+Der Start war zunächst nach Abschluss des zweiten
+Large-Seeds vorgesehen. Die verfügbare CPU- und GPU-
+Kapazität erlaubte den parallelen Start. Nur der wartende
+Launcher wurde ersetzt. Der zweite Seed trainiert weiter.
+Für den neuen Endpunkt ist ein gepaarter Test ohne weitere
 Trainingsupdates aus den endgültigen Archiven eingerichtet.
+Die Transformer-Auswertung verwendet vier CPU-Threads.
 Die Argumentlisten liegen im lokalen Messverzeichnis
 `large-cuda-4096-17.ag52s7ej`.
 
