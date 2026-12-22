@@ -29,7 +29,25 @@ def compare(cold, warm, labels):
             if count != other_count:
                 raise ValueError(f"{label}/{document}: mismatched targets")
             yield (label, split, document, count, correct, other_correct, retention, other_retention,
-                   f"{loss:.9f}", f"{other_loss:.9f}", f"{other_loss - loss:+.9f}")
+                   f"{loss:.9f}", f"{other_loss:.9f}", f"{other_loss - loss:+.9f}",
+                   f"{cold_config[-1]:.6f}", f"{warm_config[-1]:.6f}")
+
+
+def compare_readout_histories(cold, warm, labels):
+    for label in labels:
+        seed = f"seed{label.replace('-', '')}"
+        cold_rows, warm_rows = (
+            {row[1:5]: row for row in compare_history(directory, seed, run_name="readout",
+                                                     arms=("backbone", "memory"))}
+            for directory in (cold, warm)
+        )
+        for row in compare_history(cold, seed, run_name="readout",
+                                   arms=("memory", "memory"), candidate_directory=warm):
+            key = row[1:5]
+            cold_baseline, warm_baseline = cold_rows[key], warm_rows[key]
+            yield (*row, cold_baseline[5], warm_baseline[5], cold_baseline[10], warm_baseline[10],
+                   f"{float(warm_baseline[7]) - float(cold_baseline[7]):+.9f}",
+                   f"{float(warm_baseline[12]) - float(cold_baseline[12]):+.9f}")
 
 
 def main():
@@ -43,18 +61,18 @@ def main():
     rows = list(compare(args.cold, args.warm, args.labels))
     writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     if args.history:
-        cold, warm = args.history
-        history_rows = [row for label in args.labels for row in compare_history(
-            cold, f"seed{label.replace('-', '')}", run_name="readout",
-            arms=("memory", "memory"), candidate_directory=warm,
-        )]
+        history_rows = list(compare_readout_histories(*args.history, args.labels))
         writer.writerow(("model", "document", "history", "windows", "predictions", "cold_margin",
                          "warm_margin", "margin_change", "cold_positive_windows", "warm_positive_windows",
-                         "cold_actual_loss", "warm_actual_loss", "actual_loss_change"))
+                         "cold_actual_loss", "warm_actual_loss", "actual_loss_change",
+                         "cold_no_memory_margin", "warm_no_memory_margin",
+                         "cold_no_memory_loss", "warm_no_memory_loss",
+                         "memory_margin_interaction", "memory_loss_interaction"))
         writer.writerows(history_rows)
         return
     writer.writerow(("model", "split", "document", "targets", "cold_correct", "warm_correct",
-                     "cold_retention", "warm_retention", "cold_loss", "warm_loss", "loss_change"))
+                     "cold_retention", "warm_retention", "cold_loss", "warm_loss", "loss_change",
+                     "cold_train_seconds", "warm_train_seconds"))
     writer.writerows(rows)
 
 

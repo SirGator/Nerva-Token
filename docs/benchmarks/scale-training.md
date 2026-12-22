@@ -6277,3 +6277,14 @@ kalten Kontrollarm bei längeren Präfixen und höherer Retention
 mehr nutzbaren Kontext erschließt. Gegenüber dem früheren Versuch
 ändern sich zwei Faktoren. Ein Unterschied zwischen den Versuchen
 lässt sich deshalb keiner der beiden Änderungen einzeln zuschreiben.
+
+Der Bericht enthält außerdem den Vergleich bei deaktiviertem
+Gedächtnis. `--freeze-backbone` fixiert Einbettungen und
+neuronalen Graphen. Der Ausgabe-Head wird weiterhin trainiert,
+sodass sich auch die Verluste ohne Gedächtnis zwischen den Armen
+ändern können. Bei 1.024 Historientokens war die Marge ohne
+Gedächtnis in allen vier Seed-Buch-Paaren null. Der Bericht zeigt
+die Änderung des Gedächtniseffekts jeweils relativ zur Ablation
+mit demselben Ausgabe-Head. Bei 256 Trainingspräfixtokens
+stieg die gemessene Trainingszeit der warmen Variante von rund
+10 auf rund 14 Sekunden pro Seed.
