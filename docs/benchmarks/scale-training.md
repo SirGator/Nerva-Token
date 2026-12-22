@@ -6239,7 +6239,16 @@ Auf PG16 stieg der Verlust durch das warme Training bei beiden Seeds
 um 0,000048 bis 0,000652 Nats pro Token. Auf PG55 sank er um
 0,000629 bis 0,001075. Auch auf der Validierung war die Richtung
 uneinheitlich. Die Verluste allein belegen keine Nutzung des älteren
-Präfixes. Dafür läuft die separate Auswertung mit Präfixtausch.
+Präfixes. Die separate Auswertung mit Präfixtausch verglich
+je zwölf identische Zielfenster pro Buch, Seed und Historienlänge
+mit 16 gemeinsamen jüngsten Tokens. Warmes Training verschob
+die Marge zugunsten des echten Präfixes höchstens um 0,000217
+Nats pro Token. Die Richtung hing von Buch und Seed ab.
+Die Margen bei 256 und 1.024 Tokens waren nahezu identisch.
+Damit ist ein robuster Nutzen der längeren Trainingspräfixe
+für diesen eingefrorenen Backbone und diese Readout-Konfiguration
+weiterhin offen.
+[Präfixtausch](medium-long-prefix-swaps.tsv)
 [Messwerte](medium-long-prefix-training.tsv)
 
 Das Auswertungsskript prüft die gespeicherten Befehle,

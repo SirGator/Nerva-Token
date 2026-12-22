@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from associative_width_report import load
+from pruning_history_report import compare as compare_history
 
 
 def without_ablation(command, arm):
@@ -36,9 +37,22 @@ def main():
     parser.add_argument("cold", type=Path)
     parser.add_argument("warm", type=Path)
     parser.add_argument("labels", nargs="+")
+    parser.add_argument("--history", nargs=2, type=Path, metavar=("COLD_HISTORY", "WARM_HISTORY"),
+                        help="report paired prefix-swap losses after auditing the training commands")
     args = parser.parse_args()
     rows = list(compare(args.cold, args.warm, args.labels))
     writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
+    if args.history:
+        cold, warm = args.history
+        history_rows = [row for label in args.labels for row in compare_history(
+            cold, f"seed{label.replace('-', '')}", run_name="readout",
+            arms=("memory", "memory"), candidate_directory=warm,
+        )]
+        writer.writerow(("model", "document", "history", "windows", "predictions", "cold_margin",
+                         "warm_margin", "margin_change", "cold_positive_windows", "warm_positive_windows",
+                         "cold_actual_loss", "warm_actual_loss", "actual_loss_change"))
+        writer.writerows(history_rows)
+        return
     writer.writerow(("model", "split", "document", "targets", "cold_correct", "warm_correct",
                      "cold_retention", "warm_retention", "cold_loss", "warm_loss", "loss_change"))
     writer.writerows(rows)

@@ -11,14 +11,14 @@ from associative_history_swaps import margins
 from prose_history_comparison import load_windows
 
 
-def compare(directory, label, *, run_name="pruning", arms=("full", "pruned")):
-    runs = {}
-    for arm in arms:
-        actual, swapped = [load_windows(directory / f"{run_name}-{arm}-{label}-{mode}.tsv")
+def compare(directory, label, *, run_name="pruning", arms=("full", "pruned"), candidate_directory=None):
+    runs = []
+    for arm, source in zip(arms, (directory, candidate_directory or directory)):
+        actual, swapped = [load_windows(source / f"{run_name}-{arm}-{label}-{mode}.tsv")
                            for mode in ("actual", "swapped")]
         margins(actual, swapped)
-        runs[arm] = {key: (loss, swapped[key] - loss) for key, loss in actual.items()}
-    control, candidate = (runs[arm] for arm in arms)
+        runs.append({key: (loss, swapped[key] - loss) for key, loss in actual.items()})
+    control, candidate = runs
     if control.keys() != candidate.keys():
         raise ValueError(f"{label}: target windows differ across arms")
 
