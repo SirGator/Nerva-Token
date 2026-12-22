@@ -2772,3 +2772,25 @@ bis zum selben Messpunkt fort. Der NERVA-Arm nutzt
 für diese Fortsetzung CUDA.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1792-seed91-paired-sampling.tsv)
+
+### Large-Sampling mit drei Dekodierungs-Seeds
+
+Die Greedy-Archive bei Update 1.024 wurden mit
+Sampling-Seeds 73, 149 und 243, Temperatur 0,8 und
+Top-p 1 auf denselben 24 Prompts erneut ausgewertet.
+Das Audit bestätigte 72 gepaarte Fortsetzungen.
+Alle drei Auswertungen verwenden Trainingsseed 17.
+
+| Modell | Exakte Erstwörter | Zeichen-Vierergruppen mit Wiederholungen | Höchste Zahl geteilter Fünfwortfolgen je Seed |
+| --- | ---: | ---: | ---: |
+| NERVA Large | 0 / 72 | 73 / 4.392 | 1 / 24 |
+| Transformer | 0 / 72 | 87 / 4.392 | 1 / 24 |
+
+Innerhalb jedes Sampling-Seeds kam bei beiden Modellen
+keine Fünfwortfolge in mehreren Fortsetzungen vor.
+Damit trat die bei Greedy gemessene Konzentration auf
+dieselbe Wortfolge im Sampling nicht auf. Die Kennzahlen
+messen Vielfalt und exakte Erstwörter. Verständlichkeit
+und Promptbezug wurden in diesem Vergleich nicht bewertet.
+
+[Alle Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1024-seed17-paired-sampling.tsv)
