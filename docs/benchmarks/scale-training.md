@@ -5094,3 +5094,27 @@ Die TSV-Dateien und die Auswertung `extended-comparison.json`
 liegen unter `medium-slow-backbone-4096-to-4224.4bgrq0tm`.
 Der Folgelauf liegt unter
 `medium-slow-state-seed37-4096-to-4224.yoq89ce7`.
+
+### Erstes reguläres Medium-Trainingssegment mit CUDA-Head
+
+Die Fortsetzung von Seed 37 erreichte Update 4.352 mit dem
+CUDA-Head-Build `42b75ee`. Beide Archive starteten bei 4.096
+und verarbeiteten je 131.072 zusätzliche Vorhersagen. Die
+protokollierten Updatezeiten umfassen keine Validierung,
+Archivierung oder Generierung.
+
+| Lauf | NERVA Vorhersagen/s | Transformer Vorhersagen/s | NERVA-/Transformer-Updatezeit |
+| --- | ---: | ---: | ---: |
+| Seed 37, CUDA-Head | 345,53 | 359,86 | 1,041 |
+| Seed 91, CPU-Head | 189,68 | 365,61 | 1,928 |
+
+Beim CUDA-Head-Lauf betrugen die Updatezeiten 379,333 Sekunden
+für NERVA und 364,233 für die Referenz. Die zwei Zeilen
+stammen aus regulären Fortsetzungen mit unterschiedlichen
+Seeds und Hintergrundlasten. Die kausale Prüfung des
+Head-Wechsels ist der kontrollierte Vier-Update-Vergleich
+mit denselben Archiven. Der erste reguläre Zwischenstand
+aus Seed 37 erreichte 5,659953556 Nats pro Token in der vollen
+NERVA-Validierung. Die gepaarte Testauswertung läuft aus
+beiden veröffentlichten Archiven unter
+`medium-cuda-8192-37-gpu-head.lvubz_2s`.
