@@ -3686,3 +3686,38 @@ keine in mehr als einer. Die Ausgaben dieses
 Messpunkts wurden nicht verblindet bewertet.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1536-seed17-paired-sampling.tsv)
+
+### Verblindete Stichprobe für Large bei Update 1.536
+
+Ein Codex-Durchgang bewertete acht Paare aus
+Sampling-Seed 73 mit verdeckter Modellzuordnung.
+Pro Testbuch wurden vier Prompts mit Startwert 243
+gezogen. Die Ausgaben wurden mit Startwert 41 für
+die Bewertung gemischt. Alle 16 Fortsetzungen
+erhielten auf der Skala von 0 bis 2 jeweils null
+Punkte für Verständlichkeit und Zusammenhang.
+Die Stichprobe umfasst einen Trainingsseed,
+einen Sampling-Seed und eine Bewertung.
+
+[Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-1536-seed17-blind-review.tsv)
+
+### Medium-Replikation bei Update 2.048
+
+Bei 1.048.576 Trainingsübergängen pro Modell
+erzielte auch Seed 37 niedrigere Testverluste
+als der zugehörige Transformer.
+
+| Trainingsseed | Buch 55, NERVA | Buch 55, Transformer | Buch 16, NERVA | Buch 16, Transformer |
+| ---: | ---: | ---: | ---: | ---: |
+| 37 | 5,727965 | 5,761152 | 5,779830 | 5,848166 |
+| 91 | 5,716652 | 5,752199 | 5,798289 | 5,840535 |
+
+Seed 37 bestätigte damit die Richtung auf beiden
+Testbüchern bei demselben Budget. Bei Sampling-Seed 73
+traf keines der Modelle das erwartete Erstwort in
+den 24 Prompts. NERVA wiederholte 31 von 1.464
+Zeichen-Vierergruppen, der Transformer 14. Bei
+keinem Modell kam dieselbe Fünfwortfolge in mehreren
+Fortsetzungen vor.
+
+[Sampling-Fortsetzungen für Seed 37](text-pilot-gutenberg-expanded-medium-update-2048-seed37-paired-sampling.tsv)
