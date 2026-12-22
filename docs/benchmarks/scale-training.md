@@ -6258,3 +6258,22 @@ die Modellabmessungen und die Zieltokenzahlen vor der Ausgabe.
 python3 docs/benchmarks/tools/prefix_training_report.py \
   "$RUN/cold" "$RUN/warm" 37-normalized-delta 91-normalized-delta
 ```
+
+Beide Arme und beide Berichte lassen sich gemeinsam starten.
+Der Runner legt ein neues Ausgabeverzeichnis an und schreibt den
+Kontextbericht nach erfolgreicher Prüfung beider Arme und ihrer
+Zielpositionen. Die ursprünglichen Checkpoints bleiben als Eingaben
+referenziert.
+
+```sh
+python3 docs/benchmarks/tools/prefix_training_pair.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" \
+  --model "37=$SEED37_CHECKPOINT" --model "91=$SEED91_CHECKPOINT" \
+  --prefix-tokens 1024 --fixed-retention 0.9995
+```
+
+Dieser Folgeversuch testet, ob warmes Training gegenüber seinem
+kalten Kontrollarm bei längeren Präfixen und höherer Retention
+mehr nutzbaren Kontext erschließt. Gegenüber dem früheren Versuch
+ändern sich zwei Faktoren. Ein Unterschied zwischen den Versuchen
+lässt sich deshalb keiner der beiden Änderungen einzeln zuschreiben.
