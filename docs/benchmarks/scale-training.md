@@ -4880,3 +4880,43 @@ dieser Messvariante. Daraus folgt noch keine allgemeine
 Größenschwelle. Die Rohwerte sind `wave-medium.tsv` und
 `wave-medium-cuda-head.tsv` unter `gpu-concurrency.Ie8Ckh`.
 Ein gepaarter Lauf prüft vier aufeinanderfolgende Updates.
+
+### Large auf den zusätzlichen Testabschnitten in zwei Seeds
+
+Die gepaarten Large-Archive von Seed 17 bei Update 1.024
+wurden auf denselben 33.961 und 43.403 Zielübergängen wie
+Seed 37 bei Update 1.024 ausgewertet.
+
+| Seed | Buch 55 NERVA | Buch 55 Transformer | Buch 16 NERVA | Buch 16 Transformer |
+| --- | ---: | ---: | ---: | ---: |
+| 17 | 6,724429 | 6,399455 | 6,761205 | 6,428577 |
+| 37 | 6,720523 | 6,379699 | 6,749150 | 6,430483 |
+
+Die Rangfolge reproduzierte sich auf beiden Abschnitten.
+Der Bigramm-Verlust lag bei 5,991682 und 6,082428. Die
+Ergebnisse für Seed 17 liegen unter
+`large-remainder-1024-seed17/evaluation.log`.
+
+### Vier aufeinanderfolgende Medium-Updates mit CUDA-Head
+
+Die beiden Messbuilds setzten dasselbe Trainingsarchiv aus
+Seed 91, Update 4.096, bis Update 4.100 fort. Beide sahen
+2.048 zusätzliche Übergänge in identischer Reihenfolge.
+Die Trainingszeit betrug 12,296 Sekunden mit CPU-Head und
+7,069 Sekunden mit CUDA-Head. Die beiden Testverluste lagen
+für beide Varianten bei 5,589588574 und 5,611489952.
+Der binäre Vergleich bestätigte identische Modell- und
+Trainingsarchive, einschließlich des Optimiererzustands.
+Es handelt sich um einen gepaarten Lauf unter Hintergrundlast.
+Die Befehle und Archive liegen in
+`gpu-concurrency.Ie8Ckh/medium-cuda-head-replay-4100`.
+
+Commit `42b75ee` senkt die Mindestgröße auf 2.400.000
+Head-Koeffizienten (Medium hat 2.469.888). Die Mindestzahl
+von 128 Vorhersagen je gepacktem Aufruf bleibt bestehen.
+Die getestete Fortsetzung von Seed 37 bis Update 8.192
+verwendet den Build dieses Commits. Sie setzt beide
+Archive bei Update 4.096 fort und protokolliert die
+gepaarten Zwischenstände jeweils nach 256 Updates.
+Befehle und Endpunktauswertung liegen unter
+`medium-cuda-8192-37-gpu-head.lvubz_2s`.
