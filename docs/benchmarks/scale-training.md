@@ -4167,3 +4167,23 @@ Transformer. Beide Modelle verbesserten sich auf beiden
 Abschnitten gegenüber Update 3.072. Der Vorsprung stieg
 auf Buch 55 von 0,081453 und auf Buch 16 von 0,050806
 Nats pro Token. Das Ergebnis gilt für Seed 91.
+
+### Large-Replikation bis Update 512
+
+Die Validierungsvorschau zeigt in beiden Trainingsseeds
+denselben frühen Verlauf bei 4.096 BPE-Tokens, Kontext
+256 und 256 vorhergesagten Tokens pro Update.
+
+| Trainingsseed | Update | NERVA | Transformer |
+| --- | ---: | ---: | ---: |
+| 17 | 256 | 7,441280 | 7,338629 |
+| 37 | 256 | 7,465513 | 7,372368 |
+| 17 | 512 | 7,156503 | 7,006210 |
+| 37 | 512 | 7,174223 | 7,013731 |
+
+Beide Modelle verbesserten sich zwischen diesen
+Messpunkten. Der Rückstand von NERVA stieg in beiden
+Seeds und betrug nach 512 Updates 0,150293 beziehungsweise
+0,160492 Nats pro Token. Die Tabelle verwendet ausschließlich
+die gepaarte Validierungsvorschau. Der vorab festgelegte
+Testendpunkt für Seed 37 bleibt Update 1.024.
