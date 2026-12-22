@@ -50,7 +50,8 @@ fn main() -> TokenResult<()> {
         Some("--masked-writes") => return masked_writes::run(),
         Some("--ordered-recall") => return ordered_recall::run(),
         Some("--variable-recall") => return variable_recall::run(),
-        Some("--keyed-overwrite") => return keyed_overwrite::run(),
+        Some("--keyed-overwrite") => return keyed_overwrite::run(false),
+        Some("--keyed-overwrite-query-orders") => return keyed_overwrite::run(true),
         Some("--declarative-context-ablation") => {
             return context_ablation::run(context_ablation::Study::Frozen);
         }

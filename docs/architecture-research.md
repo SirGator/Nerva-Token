@@ -622,3 +622,40 @@ Transformer-Referenz. Beim 100-Mio.-Pilot
 mit 524.288 Zieltokens waren es 6,392391
 und 6,140085. Diese Zahlen sind gepaarte
 Einzel-Seed-Messungen pro Größe.
+
+### Reihenfolge mehrerer Abfragen
+
+Die Überschreibungsprobe prüft jetzt alle sechs
+Reihenfolgen für drei Abfragen in derselben
+Inferenzsitzung. Index 0 bezeichnet den
+überschriebenen Schlüssel. Die beiden
+anderen Indizes bezeichnen die erhaltenen
+Schlüssel in zyklischer Reihenfolge.
+Trainingsbudgets und Splits entsprechen
+der bisherigen Probe.
+
+Nach 1.024 Fülltokens waren mit expliziter
+Schlüsseladressierung je nach Reihenfolge
+293 bis 308 von 432 Sitzungen vollständig
+korrekt. Wenn der überschriebene Schlüssel
+zuerst kam, waren es 308 in beiden
+Reihenfolgen. Der geordnete Speicher
+erreichte 6 bis 15. Backbone und gelernte
+Adressierung erreichten in keiner
+Reihenfolge eine vollständig korrekte
+Sitzung. Das Ergebnis gilt für den
+kontrollierten Abruf mit expliziten
+Abfragetokens und getrennten Testfällen.
+[Messwerte](benchmarks/keyed-query-orders.csv)
+
+Der Runner prüft alle 360 erwarteten Zeilen
+einschließlich Seeds, Abfragereihenfolgen,
+Budgets und Grenzen der Trefferzahlen. Erst
+nach erfolgreicher Prüfung veröffentlicht
+er die Ergebnisdatei.
+
+```sh
+cargo build --offline --locked --release --example memory_copy
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --binary target/release/examples/memory_copy
+```

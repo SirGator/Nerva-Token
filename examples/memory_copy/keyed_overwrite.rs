@@ -27,6 +27,14 @@ const TEST_GAPS: [usize; 3] = [16, 64, 1024];
 const UPDATES: usize = 192;
 const CASES_PER_BATCH: usize = 16;
 const MAX_GENERATED: usize = 4;
+const QUERY_ORDERS: [[usize; KEYS]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
 
 #[derive(Clone, Copy)]
 struct Case {
@@ -172,7 +180,7 @@ impl Score {
             }
         }
         self.joint_exact += usize::from(joint);
-        self.score_continuing_session(model, readout, case, gap)?;
+        self.score_continuing_session(model, readout, case, gap, QUERY_ORDERS[3])?;
         Ok(())
     }
 
@@ -182,12 +190,13 @@ impl Score {
         readout: &Readout,
         case: Case,
         gap: usize,
+        relative_order: [usize; KEYS],
     ) -> TokenResult<()> {
-        let order = (1..=KEYS).map(|offset| (case.replaced + offset) % KEYS);
-        let first = case.prompt((case.replaced + 1) % KEYS, gap, 0);
+        let order = relative_order.map(|offset| (case.replaced + offset) % KEYS);
+        let first = case.prompt(order[0], gap, 0);
         let mut session = readout.session(model)?;
         let mut joint = true;
-        for (position, key) in order.enumerate() {
+        for (position, key) in order.into_iter().enumerate() {
             let query = [QUERY + key];
             let prompt = if position == 0 {
                 first.as_slice()
@@ -209,7 +218,7 @@ impl Score {
     }
 }
 
-pub(super) fn run() -> TokenResult<()> {
+pub(super) fn run(all_query_orders: bool) -> TokenResult<()> {
     let mut groups: Vec<_> = (0..VALUES * VALUES).collect();
     shuffled(&mut groups, 20261222);
     let (training_groups, heldout) = groups.split_at(8);
@@ -236,9 +245,15 @@ pub(super) fn run() -> TokenResult<()> {
         addresses: Some(Sgd::new(0.3)?),
         ..AssociativeTrainingRates::default()
     };
-    println!(
-        "seed,arm,updates,train_targets,train_seconds,state_floats,address_coefficients,split,gap,cases,answers,exact,joint_exact,replaced_correct,stale,preserved_correct,stopped_at_two,counterfactual_correct,counterfactual_both,session_joint_exact,session_replaced_correct,session_preserved_correct"
-    );
+    if all_query_orders {
+        println!(
+            "seed,arm,updates,train_targets,split,gap,relative_order,cases,session_joint_exact,session_replaced_correct,session_preserved_correct"
+        );
+    } else {
+        println!(
+            "seed,arm,updates,train_targets,train_seconds,state_floats,address_coefficients,split,gap,cases,answers,exact,joint_exact,replaced_correct,stale,preserved_correct,stopped_at_two,counterfactual_correct,counterfactual_both,session_joint_exact,session_replaced_correct,session_preserved_correct"
+        );
+    }
     for seed in [7, 29, 71] {
         let backbone = TokenModel::from_size_with_seed(size, seed)?.into_model();
         let initial = backbone.training_checkpoint()?;
@@ -340,6 +355,25 @@ pub(super) fn run() -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
+                    if all_query_orders {
+                        for order in QUERY_ORDERS {
+                            let mut score = Score::default();
+                            for &case in rows {
+                                score.score_continuing_session(
+                                    &mut model, &readout, case, gap, order,
+                                )?;
+                            }
+                            let [first, second, third] = order;
+                            println!(
+                                "{seed},{arm},{UPDATES},{targets},{split},{gap},{first}{second}{third},{},{},{},{}",
+                                rows.len(),
+                                score.session_joint_exact,
+                                score.session_replaced_correct,
+                                score.session_preserved_correct,
+                            );
+                        }
+                        continue;
+                    }
                     let mut score = Score::default();
                     for &case in rows {
                         score.update(&mut model, &readout, case, gap)?;

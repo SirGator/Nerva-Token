@@ -1,0 +1,66 @@
+"""Run the controlled query-order experiment and validate the full result grid."""
+
+import argparse
+import csv
+from itertools import permutations, product
+from pathlib import Path
+import subprocess
+from tempfile import NamedTemporaryFile
+
+SEEDS = (7, 29, 71)
+ARMS = ("backbone", "ordered", "learned", "keyed")
+SPLITS = (("validation", 4), ("validation", 16), ("test", 16), ("test", 64), ("test", 1024))
+ORDERS = tuple("".join(order) for order in permutations("012"))
+
+
+def audit(source):
+    expected = {(seed, arm, split, gap, order)
+                for seed, arm, (split, gap), order in product(SEEDS, ARMS, SPLITS, ORDERS)}
+    summary = {}
+    with source.open(newline="") as stream:
+        for row in csv.DictReader(stream):
+            seed, arm, split, gap, order = (
+                int(row["seed"]), row["arm"], row["split"], int(row["gap"]), row["relative_order"]
+            )
+            key = (seed, arm, split, gap, order)
+            if key not in expected:
+                raise ValueError(f"duplicate or unexpected result {key}")
+            expected.remove(key)
+            updates, targets, cases = (int(row[k]) for k in ("updates", "train_targets", "cases"))
+            if (updates, targets, cases) != (192, 18_432, 144):
+                raise ValueError(f"unexpected training or evaluation budget for {key}")
+            exact, replaced, preserved = (int(row[k]) for k in (
+                "session_joint_exact", "session_replaced_correct", "session_preserved_correct",
+            ))
+            if not (0 <= exact <= replaced <= cases and 2 * exact <= preserved <= 2 * cases):
+                raise ValueError(f"inconsistent accuracy counts for {key}")
+            if split == "test" and gap == 1024:
+                summary.setdefault((arm, order), []).append(exact)
+    if expected:
+        raise ValueError(f"missing {len(expected)} result rows")
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("results", type=Path)
+    parser.add_argument("--binary", type=Path, help="run the experiment before auditing it")
+    args = parser.parse_args()
+    if args.binary:
+        with NamedTemporaryFile(dir=args.results.parent, suffix=".csv", delete=False) as pending:
+            temporary = Path(pending.name)
+            try:
+                subprocess.run([args.binary.resolve(), "--keyed-overwrite-query-orders"],
+                               stdout=pending, check=True)
+                result = audit(temporary)
+                temporary.replace(args.results)
+            finally:
+                temporary.unlink(missing_ok=True)
+    else:
+        result = audit(args.results)
+    for (arm, order), counts in sorted(result.items()):
+        print(f"{arm} {order}: {sum(counts)}/{144 * len(counts)} joint correct at 1024")
+
+
+if __name__ == "__main__":
+    main()
