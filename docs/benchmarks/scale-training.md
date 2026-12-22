@@ -2141,3 +2141,29 @@ Ausgabekopf in diesem Trainingspfad auf dem Host laufen.
 Die Messung erfasst den gesamten Updateaufruf. Eine
 Zeitaufteilung nach Komponenten oder eine Aussage für
 größere Batches lässt sich daraus nicht ableiten.
+
+### Komponenten des CUDA-Updates
+
+Ein instrumentierter Build wiederholte dieselben
+Updates mit jeweils drei CUDA-Messungen pro Modell.
+Die Messung der aufgezeichneten Vorwärtsläufe umfasst
+den Framework-Aufruf einschließlich Aufzeichnung und
+Datenbewegung. Die Kopfzeit umfasst die Projektion
+auf das Vokabular und deren Gradienten. Die
+Optimiererzeit enthält auch die Vorbereitung und
+Anwendung des Updates.
+
+| Modell | Vorwärtslauf mit Aufzeichnung | Ausgabekopf | Graph-Rückwärtslauf | Optimierer |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | 0,603 s | 1,392 s | 0,861 s | 0,111 s |
+| Large | 2,701 s | 6,367 s | 4,035 s | 0,586 s |
+
+Die Spalten sind separat gebildete Mediane. Der
+Ausgabekopf war in beiden Modellen der größte
+gemessene Zeitblock. Er wird in der gepackten
+CUDA-Schleife für jede Trainingsspur einzeln auf
+dem Host berechnet. Die Messung zeigt damit einen
+konkreten Ansatzpunkt für Stapelverarbeitung der
+Vokabularprojektion und ihrer Gradienten. Sie misst
+noch keinen Geschwindigkeitsgewinn einer solchen
+Änderung.
