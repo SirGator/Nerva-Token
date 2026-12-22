@@ -4768,3 +4768,23 @@ Sampling-Seed und eine Bewertung.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1024-seed37-paired-sampling.tsv) ·
 [Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-1024-seed37-blind-review.tsv)
+
+### Large mit Seed 37 auf den zusätzlichen Testabschnitten
+
+Die Archive bei Update 1.024 wurden auf den zurückgehaltenen
+Texten hinter den kurzen Testauszügen ausgewertet. Das sind
+die gleichen Abschnitte und Zielpositionen wie in der
+Messung mit Seed 17 bei Update 2.048.
+
+| Abschnitt | Ziele | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 6,720523 | 6,379699 | 5,991682 |
+| Buch 16, nach dem Auszug | 43.403 | 6,749150 | 6,430483 | 6,082428 |
+
+NERVA lag um 0,340824 und 0,318666 Nats pro Token hinter dem
+Transformer. Beide trainierten Modelle lagen auf beiden
+Abschnitten hinter dem Bigramm. Damit blieb die Reihenfolge
+aus den kurzen Testauszügen für diesen Seed auch auf den
+77.364 zusätzlichen Zielen erhalten. Befehl und Ergebnis
+liegen unter `large-remainder-1024-seed37`. Der Vergleich
+mit Seed 17 bei identischem Updatebudget ist eingereiht.
