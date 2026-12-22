@@ -5636,5 +5636,17 @@ und nach dem ersten Update auf 8,682544. Die Referenz
 erreichte unverändert 8,325010 nach dem Update. Beide Arme
 sahen je 512 Trainingsziele. Der Vergleich variiert nur die
 Initialisierung des NERVA-Ausgabekopfs und zeigt ihre Wirkung
-auf den Startverlust. Die Fortsetzung aus beiden gespeicherten
-Trainingsarchiven prüft als Nächstes Update zwei.
+auf den Startverlust.
+
+Die Fortsetzung lud beide 100-Mio.-Trainingsarchive bei
+Update eins und reproduzierte die beiden Validierungsverluste.
+Update zwei verarbeitete auf beiden Seiten weitere 512 Ziele.
+Der NERVA-Validierungsverlust danach lag bei 8,655304 und der
+der Referenz bei 8,324606. Der Trainer schrieb und prüfte den
+neuen Inferenzexport. Das NERVA-Update dauerte 99,367 Sekunden,
+das Referenzupdate 2,553 Sekunden. Die gezeigten Verluste aus
+zwei Updates beschreiben den Start des Trainings.
+
+Die 20-Mio.-Paarung mit Spitzenlernrate 0,0006 hat mit Seed 17
+begonnen. Die getrennte Endauswertung bleibt für beide Seeds
+bei 4.096 Updates festgelegt.
