@@ -3421,3 +3421,24 @@ alle früheren Promptzeilen exakt.
 [Ohne Zusatzkosten](text-pilot-gutenberg-expanded-medium-update-2048-decoding-plain.tsv)
 [Mit Faktor 1,2](text-pilot-gutenberg-expanded-medium-update-2048-decoding-penalty-12.tsv)
 [Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-2048-decoding-review-blinded.tsv)
+
+### Kontrolle für die Historie während des Readout-Trainings
+
+Zwei zusätzliche Medium-Arme verarbeiten dieselben
+Zielübergänge wie die bisherigen Warm-Präfix-Arme
+bei festem Backbone. Der kalte Arm startet am
+überwachten Teilfenster mit zurückgesetztem Zustand.
+Er verwirft jeweils die 256 früheren Eingaben.
+Stichprobenfolge, Nenner des Trainingsverlusts,
+Korpus, Updatezahl und Anfangsgewichte bleiben
+gleich. Verglichen werden Nullmix und das
+Mehrskalen-Readout mit fester langsamer Retention
+0,99. Die Nullmix-Kontrolle erfasst den Einfluss
+des Präfixes auf den Backbone-Zustand ohne
+zusätzlichen Speicher.
+
+Die Auswertung prüft dieselben festen Testziele
+mit 16, 256 und 2.048 Historientokens, jeweils mit
+aktiviertem und deaktiviertem Readout. Damit ist
+der Zustandsunterschied während des Trainings eine
+explizite Versuchsvariable.
