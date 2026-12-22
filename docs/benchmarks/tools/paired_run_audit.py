@@ -49,6 +49,27 @@ def read_log(path):
     return parsed
 
 
+def training_throughput(paired):
+    """Report interval throughput from cumulative training-only timers."""
+    intervals = []
+    previous_predictions = 0
+    previous_time = {"nerva": 0, "transformer": 0}
+    for row in paired:
+        predictions = row["nerva_predictions"]
+        count = predictions - previous_predictions
+        interval = {"update": row["paired_update_budget"], "predictions_per_model": count}
+        for model in previous_time:
+            milliseconds = row[f"{model}_milliseconds"]
+            elapsed = milliseconds - previous_time[model]
+            if elapsed < 0:
+                raise ValueError(f"{model}: cumulative training time decreased")
+            interval[f"{model}_tokens_per_second"] = count * 1000 / elapsed if elapsed else None
+            previous_time[model] = milliseconds
+        previous_predictions = predictions
+        intervals.append(interval)
+    return intervals
+
+
 def audit(log, run, transformer, updates):
     report = read_log(log)
     if not report["updates"] or report["updates"][-1] != updates:
@@ -83,6 +104,7 @@ def audit(log, run, transformer, updates):
     del report["updates"]
     return report | {"status": "verified", "run": str(run), "log": str(log), "expected_updates": updates,
                      "predictions_per_update": predictions_per_update,
+                     "training_throughput": training_throughput(paired),
                      "paired_training_predictions_per_model": paired[-1]["nerva_predictions"],
                      "artifacts": {str(archive): archive.stat().st_size for archive in archives}}
 
@@ -112,7 +134,8 @@ def main():
             progress = report["paired"][-1] if report["paired"] else None
             if progress != previous:
                 save_report(args.report, {"status": "running", "run": str(args.run),
-                                          "expected_updates": args.updates, "paired": progress})
+                                          "expected_updates": args.updates, "paired": progress,
+                                          "training_throughput": training_throughput(report["paired"])})
                 previous = progress
             time.sleep(20)
     try:

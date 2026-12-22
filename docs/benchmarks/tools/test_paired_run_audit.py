@@ -29,6 +29,16 @@ class PairedRunAuditTests(unittest.TestCase):
             self.assertEqual(report["status"], "verified")
             self.assertEqual(report["predictions_per_update"], 8)
             self.assertEqual(report["paired_training_predictions_per_model"], 32)
+            self.assertEqual(report["training_throughput"][0]["nerva_tokens_per_second"], 800)
+            valid_earlier = ("paired_update_budget=2 nerva_start=0 transformer_start=0 "
+                             "nerva_predictions=16 transformer_predictions=16 "
+                             "nerva_milliseconds=10 transformer_milliseconds=15\n")
+            log.write_text(valid_earlier + text)
+            intervals = audit(log, run, reference, 4)["training_throughput"]
+            self.assertAlmostEqual(intervals[1]["nerva_tokens_per_second"], 16000 / 30)
+            log.write_text(valid_earlier.replace("nerva_milliseconds=10", "nerva_milliseconds=50") + text)
+            with self.assertRaisesRegex(ValueError, "training time decreased"):
+                audit(log, run, reference, 4)
             earlier = ("paired_update_budget=2 nerva_start=0 transformer_start=0 "
                        "nerva_predictions=12 transformer_predictions=12\n")
             log.write_text(earlier + text)
