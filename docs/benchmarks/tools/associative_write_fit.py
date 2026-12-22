@@ -39,6 +39,7 @@ def main():
     for name in ("binary", "corpus", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--updates", type=int, default=32)
+    parser.add_argument("--read-before-write", action="store_true")
     args = parser.parse_args()
     if args.updates <= 0:
         parser.error("--updates must be positive")
@@ -51,10 +52,11 @@ def main():
             baseline = None
             for rule in RULES:
                 output = args.output / f"{seed}-{rule}"
+                order_flags = ["--read-before-write"] if args.read_before_write else []
                 command = [str(args.binary.resolve()), "--fit-associative",
                            str(args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt"),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
-                           str(args.corpus / VALIDATION), f"--write-rule={rule}", "--freeze-backbone",
+                           str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, "--freeze-backbone",
                            "--prefix-ablation=warm", "--train-context=48", "--eval-context=96",
                            "--predictions-per-update=96", *[str(args.corpus / name) for name in TRAIN],
                            "--", *[str(args.corpus / name) for name in TEST]]

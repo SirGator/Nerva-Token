@@ -7,14 +7,14 @@ use crate::{
     memory::{ProjectedAssociation, associative_input, mix_associative_features, mix_features},
 };
 use nerva::framework::mechanism::{
-    AssociativeGradients, CompressionError, ExecutionMode, GatedAssociativeMemory,
+    AssociativeGradients, AssociativeReadOrder, CompressionError, ExecutionMode, GatedAssociativeMemory,
     LinearAssociationProjection, Mechanism, MultiScaleGradients, MultiScaleMemory,
     OrderedAddressState, RecurrentTape,
 };
 use std::borrow::Cow;
 
 enum AddressTraining<'a> {
-    Block(AssociativeKeyProjection),
+    Block(AssociativeKeyProjection, AssociativeReadOrder),
     Addressed(&'a mut AssociativeAddresses, Option<Sgd>),
     Ordered(&'a OrderedRecallAddresses),
     Keyed(&'a KeyedRecallAddresses),
@@ -38,7 +38,7 @@ impl TrainingAddresses<'_> {
 impl AddressTraining<'_> {
     fn addresses(&self) -> (TrainingAddresses<'_>, Option<Sgd>) {
         match self {
-            Self::Block(projection) => (
+            Self::Block(projection, _) => (
                 TrainingAddresses::Projected(Cow::Owned(AssociativeAddresses::Block(*projection))),
                 None,
             ),
@@ -359,11 +359,27 @@ impl TokenModel {
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
     ) -> TokenResult<SequenceReport> {
+        self.train_readout_with_projected_associative_memory_with_order_on_suffix(
+            sequences, options, (key_projection.into(), AssociativeReadOrder::AfterWrite),
+            retention_optimizer, step_limit, first_supervised_prediction,
+        )
+    }
+
+    /// Set which matrix the current query reads while fitting associative memory.
+    pub fn train_readout_with_projected_associative_memory_with_order_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut AssociativeReadout,
+        projection: (AssociativeKeyProjection, AssociativeReadOrder),
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
         self.train_memory_batch(
             sequences,
             MemoryReadout::Associative(
                 options,
-                AddressTraining::Block(key_projection.into()),
+                AddressTraining::Block(projection.0, projection.1),
                 None,
             ),
             Some(retention_optimizer),
@@ -407,6 +423,22 @@ impl TokenModel {
         step_limit: NonZeroUsize,
         first_supervised_prediction: usize,
     ) -> TokenResult<SequenceReport> {
+        self.train_batch_with_projected_associative_memory_with_order_on_suffix(
+            sequences, options, (key_projection.into(), AssociativeReadOrder::AfterWrite),
+            retention_optimizer, step_limit, first_supervised_prediction,
+        )
+    }
+
+    /// Set which matrix the current query reads while fitting associative memory.
+    pub fn train_batch_with_projected_associative_memory_with_order_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        options: &mut AssociativeReadout,
+        projection: (AssociativeKeyProjection, AssociativeReadOrder),
+        retention_optimizer: Sgd,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+    ) -> TokenResult<SequenceReport> {
         if self.execution.continuous_params().is_none() {
             return Err("joint memory training requires a continuous backbone".into());
         }
@@ -414,7 +446,7 @@ impl TokenModel {
             sequences,
             MemoryReadout::Associative(
                 options,
-                AddressTraining::Block(key_projection.into()),
+                AddressTraining::Block(projection.0, projection.1),
                 None,
             ),
             Some(retention_optimizer),
@@ -446,7 +478,7 @@ impl TokenModel {
             sequences,
             MemoryReadout::Associative(
                 &mut readout.options,
-                AddressTraining::Block(readout.key_projection),
+                AddressTraining::Block(readout.key_projection, AssociativeReadOrder::AfterWrite),
                 Some((&mut readout.gate, gate_optimizer)),
             ),
             retention_optimizer,
@@ -635,7 +667,11 @@ impl TokenModel {
             ),
             MemoryReadout::Associative(options, address, _) => {
                 let (addresses, rate) = address.addresses();
-                let memory = GatedAssociativeMemory(match &addresses {
+                let read_order = match address {
+                    AddressTraining::Block(_, read_order) => *read_order,
+                    _ => AssociativeReadOrder::AfterWrite,
+                };
+                let memory = GatedAssociativeMemory((match &addresses {
                     TrainingAddresses::Projected(projection) => {
                         options.build_with_addresses(width, projection)?
                     }
@@ -649,7 +685,7 @@ impl TokenModel {
                             .ok_or("memory readout requires a nonzero feature width")?,
                         config.capacity,
                     )?,
-                });
+                }).with_read_order(read_order));
                 (
                     TrainingMemory::Associative(memory),
                     options.mix,

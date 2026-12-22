@@ -2980,3 +2980,36 @@ cargo build --offline --locked --release --features checkpoint --example train_t
 python3 docs/benchmarks/tools/associative_write_fit.py \
   target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT"
 ```
+
+### Lesen vor dem Schreiben auf Gutenberg-Text
+
+`--read-before-write` projiziert die Abfrage auf den bisherigen
+Speicherzustand. Die Schreibregel erzeugt anschließend den Zustand
+für den nächsten Token. Bei der Rückwärtsrechnung wirken die
+Gradienten der aktuellen Abfrage direkt auf die bisherige Matrix.
+Gradienten späterer Ausgaben laufen weiterhin durch den Schreibzugriff.
+Dieselbe Reihenfolge gilt bei Training und Wiedergabe des exportierten
+Archivs.
+[Framework-Implementierung](https://github.com/SirGator/NERVA/commit/87ab096)
+
+Der Vergleich wiederholt den vorigen Fit mit denselben Checkpoints,
+Daten und Zielbudgets. Der nach Zieltokenanzahl gewichtete Testverlust
+in Nats pro Token ergab sich wie folgt.
+
+| Seed | Delta nach / vor Schreiben | NormalizedDelta nach / vor Schreiben |
+| ---: | ---: | ---: |
+| 17 | 3,602243 / 3,595632 | 3,616389 / 3,601325 |
+| 37 | 3,597411 / 3,587993 | 3,614783 / 3,593075 |
+| 91 | 3,605656 / 3,593643 | 3,624871 / 3,598331 |
+
+Lesen vor dem Schreiben verringerte bei beiden Regeln den Verlust
+in allen drei Seeds. Delta blieb bei gleicher Reihenfolge vorn.
+Der Pilot misst den Vorhersageverlust bei eingefrorenem Backbone.
+Ob ältere Textinformation besser genutzt wird, erfordert einen
+Vergleich mit vertauschten, gleich langen Präfixen.
+[Messwerte](text-pilot-associative-read-before-write.csv)
+
+```sh
+python3 docs/benchmarks/tools/associative_write_fit.py \
+  target/release/examples/train_text "$CORPUS" "$NEW_OUTPUT" --read-before-write
+```

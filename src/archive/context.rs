@@ -20,6 +20,7 @@ pub(super) enum Operation {
     SoftGate(f32, f32),
     GatedAssociative(f32, f32, u8, bool, NonZeroUsize, AssociativeWriteGate),
     AddressedAssociative(f32, f32, u8, Addresses, Option<AssociativeWriteGate>),
+    AssociativeReadBeforeWrite(f32, f32, u8, bool, NonZeroUsize),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -103,6 +104,15 @@ pub(super) fn encode(context: &DeclarativeReadout) -> TokenResult<Vec<Operation>
                     encode_write_rule(options.write_rule),
                     affine,
                     block,
+                )
+            }
+            DeclarativeReadout::AssociativeReadBeforeWrite { options, key_projection } => {
+                let (affine, block) = match key_projection {
+                    AssociativeKeyProjection::BlockMean(block) => (false, *block),
+                    AssociativeKeyProjection::BlockAffine(block) => (true, *block),
+                };
+                Operation::AssociativeReadBeforeWrite(
+                    options.retention, options.mix, encode_write_rule(options.write_rule), affine, block,
                 )
             }
             DeclarativeReadout::GatedAssociative(readout) => {
@@ -211,6 +221,16 @@ fn read_node(
             Operation::Backbone => Readout::Backbone,
             Operation::MultiScale(retentions, mix) => {
                 Readout::MultiScale(MultiScaleReadout { retentions, mix })
+            }
+            Operation::AssociativeReadBeforeWrite(retention, mix, rule, affine, block) => {
+                Readout::AssociativeReadBeforeWrite {
+                    options: AssociativeReadout { retention, mix, write_rule: decode_write_rule(rule)? },
+                    key_projection: if affine {
+                        AssociativeKeyProjection::BlockAffine(block)
+                    } else {
+                        AssociativeKeyProjection::BlockMean(block)
+                    },
+                }
             }
             Operation::Associative(retention, mix, rule, affine, block) => Readout::Associative {
                 options: AssociativeReadout {

@@ -1,7 +1,7 @@
 use super::{
     BATCH, CONTEXT, PrefixAblation, normalize, score_windows, training_window, windows_with_context,
 };
-use nerva::training::Sgd;
+use nerva::{framework::mechanism::AssociativeReadOrder, training::Sgd};
 use nerva_token::{
     AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
     DeclarativeReadout, MultiScaleReadout, SplitMix64, TokenResult, WindowAttentionSelection,
@@ -20,7 +20,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         let options = if command == "--fit-memory" {
             " [--retention-lr=RATE] [--slow-retention=VALUE] [--min-slow-retention=VALUE] [--max-slow-retention=VALUE]"
         } else if command == "--fit-associative" {
-            " [--write-rule=delta|normalized-delta]"
+            " [--write-rule=delta|normalized-delta] [--read-before-write]"
         } else {
             ""
         };
@@ -31,6 +31,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     } else {
         0.1
     };
+    let mut read_order = AssociativeReadOrder::AfterWrite;
     let mut write_rule = AssociativeWriteRule::Delta;
     let mut slow_retention = 0.75;
     let mut min_slow_retention: f32 = 0.0;
@@ -53,6 +54,11 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             predictions_per_update = value.parse::<NonZeroUsize>()?.get();
         } else if option == "--freeze-backbone" {
             freeze_backbone = true;
+        } else if option == "--read-before-write" {
+            if command != "--fit-associative" {
+                return Err("--read-before-write requires --fit-associative".into());
+            }
+            read_order = AssociativeReadOrder::BeforeWrite;
         } else if let Some(value) = option.strip_prefix("--write-rule=") {
             if command != "--fit-associative" {
                 return Err("--write-rule requires --fit-associative".into());
@@ -176,6 +182,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             };
             eprintln!("associative_rule={name} key_block={block} key_width={keys} value_width={width}");
             eprintln!("retention_lr={retention_rate} initial_retention=0.95");
+            eprintln!("associative_read_order={read_order:?}");
             FitReadout::Associative(
                 AssociativeReadout {
                     retention: 0.95,
@@ -229,14 +236,14 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                 model.train_batch_with_attention(&batch, *attention)?
             }
             FitReadout::Associative(memory, projection) if freeze_backbone => model
-                .train_readout_with_projected_associative_memory_on_suffix(
-                    &batch, memory, *projection, optimizer, tape_budget, supervision_start,
+                .train_readout_with_projected_associative_memory_with_order_on_suffix(
+                    &batch, memory, (*projection, read_order), optimizer, tape_budget, supervision_start,
                 )?,
             FitReadout::Associative(memory, projection) => model
-                .train_batch_with_projected_associative_memory_on_suffix(
+                .train_batch_with_projected_associative_memory_with_order_on_suffix(
                     &batch,
                     memory,
-                    *projection,
+                    (*projection, read_order),
                     optimizer,
                     tape_budget,
                     supervision_start,
@@ -266,6 +273,11 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             let slow = memory.retentions[1].to_string();
             (DeclarativeReadout::MultiScale(memory), fast, slow)
         }
+        FitReadout::Associative(options, key_projection) if read_order == AssociativeReadOrder::BeforeWrite => (
+            DeclarativeReadout::AssociativeReadBeforeWrite { options, key_projection },
+            "-".to_owned(),
+            options.retention.to_string(),
+        ),
         FitReadout::Associative(options, key_projection) => (
             DeclarativeReadout::Associative {
                 options,
@@ -351,9 +363,9 @@ mod tests {
                             "--max-slow-retention=0.99".into(),
                         ]);
                     }
-                    let normalized = command == "--fit-associative" && context == 12;
+                    let normalized = command == "--fit-associative" && arm == "warm";
                     if normalized {
-                        args.push("--write-rule=normalized-delta".into());
+                        args.extend(["--write-rule=normalized-delta".into(), "--read-before-write".into()]);
                     }
                     args.extend([training.display().to_string(), "--".into(), test.display().to_string()]);
                     run(&args, command)?;
@@ -366,11 +378,12 @@ mod tests {
                         }
                         DeclarativeReadout::Associative { options, .. } => {
                             assert_eq!(command, "--fit-associative");
-                            assert_eq!(options.write_rule, if normalized {
-                                AssociativeWriteRule::NormalizedDelta
-                            } else {
-                                AssociativeWriteRule::Delta
-                            });
+                            assert!(!normalized);
+                            assert_eq!(options.write_rule, AssociativeWriteRule::Delta);
+                        }
+                        DeclarativeReadout::AssociativeReadBeforeWrite { options, .. } => {
+                            assert!(normalized);
+                            assert_eq!(options.write_rule, AssociativeWriteRule::NormalizedDelta);
                         }
                         DeclarativeReadout::MultiScale(options) => {
                             assert_eq!(command, "--fit-memory");

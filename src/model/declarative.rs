@@ -4,6 +4,7 @@ mod packed;
 pub use gate_training::RmsGateTraining;
 pub use packed::PackedGenerationProfile;
 
+use nerva::framework::mechanism::AssociativeReadOrder;
 pub use nerva::framework::mechanism::WindowAttentionSelection;
 
 use super::{SequenceModel, TokenModel};
@@ -60,6 +61,11 @@ pub enum DeclarativeReadout {
     Backbone,
     MultiScale(MultiScaleReadout),
     Associative {
+        options: AssociativeReadout,
+        key_projection: AssociativeKeyProjection,
+    },
+    /// Query the previous matrix and then write the current token's features.
+    AssociativeReadBeforeWrite {
         options: AssociativeReadout,
         key_projection: AssociativeKeyProjection,
     },
@@ -741,27 +747,32 @@ fn append_context<'a>(
             )
         }
         associative @ (DeclarativeReadout::Associative { .. }
+        | DeclarativeReadout::AssociativeReadBeforeWrite { .. }
         | DeclarativeReadout::GatedAssociative(_)
         | DeclarativeReadout::AddressedAssociative(_)) => {
-            let (options, addresses, gate) = match associative {
+            let (options, addresses, gate, read_order) = match associative {
                 DeclarativeReadout::Associative {
                     options,
                     key_projection,
-                } => (options, AssociativeAddresses::Block(key_projection), None),
+                } => (options, AssociativeAddresses::Block(key_projection), None, AssociativeReadOrder::AfterWrite),
+                DeclarativeReadout::AssociativeReadBeforeWrite { options, key_projection } => (
+                    options, AssociativeAddresses::Block(key_projection), None, AssociativeReadOrder::BeforeWrite,
+                ),
                 DeclarativeReadout::GatedAssociative(readout) => (
                     readout.options,
                     AssociativeAddresses::Block(readout.key_projection),
                     Some(readout.gate),
+                    AssociativeReadOrder::AfterWrite,
                 ),
                 DeclarativeReadout::AddressedAssociative(readout) => {
-                    (readout.options, readout.addresses, readout.gate)
+                    (readout.options, readout.addresses, readout.gate, AssociativeReadOrder::AfterWrite)
                 }
                 _ => unreachable!("only associative readouts reach this arm"),
             };
             if let Some(gate) = &gate {
                 gate.validate(width)?;
             }
-            let memory = GatedAssociativeMemory(options.build_with_addresses(width, &addresses)?);
+            let memory = GatedAssociativeMemory(options.build_with_addresses(width, &addresses)?.with_read_order(read_order));
             if options.mix == 0.0 {
                 return Ok(None);
             }
