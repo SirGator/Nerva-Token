@@ -5229,3 +5229,21 @@ Stichprobe umfasst einen Sampling-Seed und eine Bewertung.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-2560-seed17-paired-sampling.tsv) ·
 [Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-2560-seed17-blind-review.tsv)
+
+### Größeres Trainingsbudget für Medium
+
+Für Seed 91 ist eine gepaarte Fortsetzung von Update 8.192
+bis 16.384 eingereiht. Sie erhöht das Budget von 4.194.304
+auf 8.388.608 vorhergesagte Trainingstokens je Modell.
+Die Fenster werden weiterhin aus demselben Korpus gezogen.
+Das Budget drückt die Zahl der Trainingsziele aus und ist
+kein Maß für die Zahl einzigartiger beobachteter Tokens.
+
+Der Lauf übernimmt beide finalen Trainingsarchive erst nach
+verifiziertem Abschluss des Vorgängers. Er verwendet den
+geprüften Build mit GPU-Head und paralleler BPTT-Rückrechnung.
+Kontext, Batchgröße, Lernraten und Referenz bleiben wie im
+bisherigen Medium-Lauf. Das Befehlsmanifest, der gepinnte
+Build mit Prüfsumme und die Endpunktauswertung liegen unter
+`medium-cuda-16384-91.7hgvhig_`. Die Ergebnisse dieses Budgets
+stehen aus.
