@@ -2823,3 +2823,25 @@ unterschiedliche Trainingsbudgets. Daraus lässt sich
 kein allgemeiner Größeneffekt ableiten.
 
 [Alle 464 Einzelmessungen](text-pilot-gutenberg-expanded-medium-large-context-swaps.tsv)
+
+### Verständlichkeit der Large-Samplingfortsetzungen
+
+Ein modellgestützter Durchgang bewertete acht Paare aus
+Sampling-Seed 73 auf derselben Skala von 0 bis 2 wie bei
+Small. Die acht Zielpositionen entsprechen der vor der
+Small-Sichtung gewählten Stichprobe. Die Large-Paare
+wurden mit Startwert 67 verblindet.
+
+| Merkmal | NERVA, Mittelwert | Transformer, Mittelwert | Vorteil NERVA | Vorteil Transformer | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,125 | 0,000 | 1 | 0 | 7 |
+| Zusammenhang | 0,125 | 0,000 | 1 | 0 | 7 |
+
+Die beiden Teilbewertungen für NERVA bezogen sich auf
+eine erkennbare Phrase und einen kurzen Promptanschluss
+in unterschiedlichen Fällen. Keine Fortsetzung erreichte
+die Höchstwertung. Diese acht Paare aus einem
+Dekodierungs-Seed liefern keine unabhängige menschliche
+Bewertung oder Aussage über andere Trainingsbudgets.
+
+[Ausgefüllter Bewertungsbogen](text-pilot-gutenberg-expanded-large-update-1024-seed17-sampling-review.tsv)
