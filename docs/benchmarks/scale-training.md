@@ -4271,3 +4271,32 @@ Für einen gepaarten Lauf aktiviert
 Standardmäßig läuft die Auswertung seriell.
 Argumente, Logs und Zeiten liegen im lokalen Verzeichnis
 `transformer-parallel-eval.fz2zwaba`.
+
+### Historienmessung an den späteren Medium- und Large-Checkpoints
+
+Medium Seed 91 bei Update 4.096 und Large Seed 17 bei
+Update 2.048 bewerteten jeweils dieselben 64 Ziele pro
+Testauszug wie die frühere Größenreihenmessung. Es wurden
+keine Gewichte aktualisiert. Die folgenden CPU-Werte gelten
+für dieselben Zielpositionen bei allen Historienlängen.
+
+| Checkpoint | Testauszug | 0 Historientokens | 16 Historientokens | 2.048 Historientokens |
+| --- | --- | ---: | ---: | ---: |
+| Medium 4.096 | Buch 55 | 5,836722076 | 5,799736738 | 5,799736738 |
+| Medium 4.096 | Buch 16 | 5,857303083 | 5,786818564 | 5,786818564 |
+| Large 2.048 | Buch 55 | 6,393416584 | 6,368926585 | 6,368926585 |
+| Large 2.048 | Buch 16 | 6,582703233 | 6,540506482 | 6,540506482 |
+
+Bei 64, 256, 512 und 1.024 Historientokens blieben die
+gedruckten Werte ebenfalls gleich wie bei 16. Für Medium
+stimmten die Zielzahlen aller CUDA-Messungen exakt mit
+CPU überein. Die größte Abweichung im Loss betrug
+0,000000358 Nats pro Token. Die CUDA-Wiederholung für
+Large läuft separat.
+
+Die kleine Stichprobe wird auf den disjunkten Buchresten
+mit acht Zielen je 1.024 Tokens erweitert. Dieser Abstand
+bestimmt nur die Zielpositionen. Die zugeführte Historie
+wird weiterhin separat variiert. Argumente und Ergebnisse
+liegen in `matched-history-checkpoints.37697u7r` und
+`heldout-remainder-history._wf5nej0`.
