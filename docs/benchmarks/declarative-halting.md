@@ -1139,3 +1139,21 @@ python3 docs/benchmarks/tools/pruning_generation.py \
   target/release/examples/compare_decoding "$CORPUS" "$NEW_OUTPUT" \
   "seed17=$FULL_17,$PRUNED_17" "seed37=$FULL_37,$PRUNED_37"
 ```
+
+| Modellseed | Wiederholte Zeichen-4-Gramme von 5.000, Vollgraph → Pruning | Bekannte vollständige Wörter, Vollgraph → Pruning |
+| ---: | ---: | ---: |
+| 17 | 231 → 231 | 861/970 → 849/956 |
+| 37 | 204 → 185 | 847/962 → 868/973 |
+
+Alle 80 Paare haben unterschiedliche Fortsetzungen.
+Die Wiederholungs- und Wortschatzmetriken ergeben über
+beide Modellseeds keinen einheitlichen Vorteil für Pruning.
+Die verblindete Prüftabelle ordnet beide Seiten je Paar
+zufällig und insgesamt gleich häufig an. Lesbarkeit und
+Zusammenhang sind noch nicht bewertet.
+[Fortsetzungen und Rohmetriken](large-pruning-generation.tsv)
+
+```sh
+python3 docs/benchmarks/tools/pruning_review.py \
+  "$GENERATION_OUTPUT/continuations.tsv" "$REVIEW_TSV" --seed 421
+```

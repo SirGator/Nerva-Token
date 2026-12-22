@@ -25,6 +25,10 @@ def cases_from(path, seed, *, sample_per_book=None, selection_seed=243):
             model = row["model"]
             check(model in MODELS and model not in pair, f"{key}: duplicate or unknown model")
             pair[model] = (ast.literal_eval(row["prompt"]), ast.literal_eval(row["continuation"]))
+    return blind_pairs(pairs, seed, sample_per_book=sample_per_book, selection_seed=selection_seed)
+
+
+def blind_pairs(pairs, seed, *, sample_per_book=None, selection_seed=243, arms=MODELS):
     check(bool(pairs), "no prompt pairs")
     keys = sorted(pairs)
     if sample_per_book is not None:
@@ -48,16 +52,16 @@ def cases_from(path, seed, *, sample_per_book=None, selection_seed=243):
     cases = {}
     for number, (key, orientation) in enumerate(zip(keys, orientations, strict=True), 1):
         pair = pairs[key]
-        check(set(pair) == set(MODELS), f"{key}: incomplete pair")
-        models = MODELS[::-1] if orientation else MODELS
+        check(set(pair) == set(arms), f"{key}: incomplete pair")
+        models = arms[::-1] if orientation else arms
         (prompt, left), (other, right) = (pair[model] for model in models)
         check(prompt == other, f"{key}: prompt differs within pair")
         cases[str(number)] = ((repr(prompt), repr(left), repr(right)), models)
     return cases
 
 
-def score(path, cases):
-    totals = {model: Counter() for model in MODELS}
+def score(path, cases, arms=MODELS):
+    totals = {model: Counter() for model in arms}
     paired = {criterion: Counter() for criterion in CRITERIA}
     seen = set()
     with path.open(newline="") as stream:
@@ -76,8 +80,8 @@ def score(path, cases):
                     check(value in ("0", "1", "2"), f"case {case}: missing or invalid {criterion} score")
                     ratings[model] = int(value)
                     totals[model][criterion] += ratings[model]
-                nerva, transformer = (ratings[model] for model in MODELS)
-                result = "tie" if nerva == transformer else MODELS[int(nerva < transformer)]
+                first, second = (ratings[model] for model in arms)
+                result = "tie" if first == second else arms[int(first < second)]
                 paired[criterion][result] += 1
     check(seen == cases.keys(), "review is incomplete")
     return {
@@ -87,7 +91,7 @@ def score(path, cases):
             for model, counts in totals.items()
         },
         "paired": {
-            criterion: {result: counts[result] for result in (*MODELS, "tie")}
+            criterion: {result: counts[result] for result in (*arms, "tie")}
             for criterion, counts in paired.items()
         },
     }
