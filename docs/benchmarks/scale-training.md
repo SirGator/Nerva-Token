@@ -5938,3 +5938,24 @@ Bei XL sank die beobachtete Updatezeit um 5,0 %. Die Messung
 vergleicht einzelne Updates unter gemeinsamer GPU-Last. Die lokalen
 Berichte liegen in `replay-autopair-1797973290` und
 `replay-autopair-xl-1797973323`.
+
+### Abgeschlossene Large-Paarungen mit modernem Transformer
+
+Die Seed-17- und Seed-37-Paarungen auf der RTX 3060 haben die
+Archiv- und Budgetprüfung bestanden. Beide Modelle verarbeiteten je
+Seed 2.097.152 Zieltokens bei 4.096 Updates und Kontext 256.
+Die Zeiten sind kumulierte Trainingszeiten aus dem Programm und
+schließen die Auswertung aus.
+
+| Seed | Validierung NERVA / Transformer | Test NERVA / Transformer | Trainingstokens/s NERVA / Transformer |
+| ---: | ---: | ---: | ---: |
+| 17 | 6,149117 / 5,642525 | 6,032582 / 5,492625 | 97,4 / 649,3 |
+| 37 | 6,155835 / 5,642993 | 6,032659 / 5,490903 | 108,4 / 705,8 |
+
+Der Transformer erreichte in beiden Paarungen rund 0,54 Nats pro
+Token niedrigeren Testverlust und etwa 6,5- bis 6,7-fachen
+Trainingstoken-Durchsatz. Die Aussage gilt für die getesteten
+Konfigurationen bei gleichem Zieltokenbudget. Die Messung unter
+paralleler GPU-Nutzung ersetzt keinen isolierten Laufzeitvergleich.
+Die Befehlsmanifeste, Logs und Auditberichte liegen im
+Messordner `large-modern-transformer-cuda-2l1mh8sh`.
