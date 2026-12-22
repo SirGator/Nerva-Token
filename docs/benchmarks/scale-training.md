@@ -2368,3 +2368,24 @@ Zwischenstand beruht auf einem Trainingsseed.
 Der Lauf bis Update 4.096 setzt unverändert fort.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1024-seed91-paired-sampling.tsv)
+
+## Gemeinsame Tokenisierung der Größenreihe
+
+Für fünf exportierte Modelle wurde der archivierte
+`Tokenizer` vollständig geladen und mit dem Small-Export
+bei Update 13.312 auf Gleichheit geprüft. Bei Medium
+wurden die Endstände der Seeds 37 und 91 bei Update 512
+sowie die Fortsetzung von Seed 91 bei Update 1.024 geprüft.
+Bei Large wurde der gespeicherte Stand bei Update 768
+geprüft. Alle fünf Archive enthielten denselben
+Tokenizer mit 4.096 Tokens. Die Trainingsprotokolle der
+Größenreihe weisen jeweils 5.710.856 Korpustokens und
+einen Auswertungskontext von 256 Tokens aus.
+
+Ein Vergleich bei 262.144 Trainingsübergängen verwendet
+512 Updates für Small und Medium mit je 512 Vorhersagen
+und 1.024 Updates für Large mit je 256 Vorhersagen.
+Damit ist die Anzahl der vorhergesagten Tokens gleich,
+während sich Optimiererupdates, Batchgröße und
+Rechenaufwand unterscheiden. Die endgültige
+Large-Messung am gemeinsamen Tokenbudget steht aus.
