@@ -378,6 +378,14 @@ fn evaluate_character_loss(path: &str, documents: &[String]) -> TokenResult<()> 
     Ok(())
 }
 
+fn boundary_targets(
+    tokens: usize, context: NonZeroUsize, longest_history: usize,
+) -> impl Iterator<Item = usize> {
+    let stride = context.get();
+    let first_boundary = longest_history.div_ceil(stride).max(1).saturating_mul(stride);
+    (first_boundary.saturating_add(1)..tokens).step_by(stride)
+}
+
 fn boundary_windows(
     tokens: &[usize],
     context: NonZeroUsize,
@@ -385,10 +393,7 @@ fn boundary_windows(
     history: usize,
     longest_history: usize,
 ) -> Vec<Vec<usize>> {
-    let context = context.get();
-    let first_boundary = longest_history.div_ceil(context).max(1).saturating_mul(context);
-    (first_boundary.saturating_add(1)..tokens.len())
-        .step_by(context)
+    boundary_targets(tokens.len(), context, longest_history)
         .map(|first_target| {
             let start = first_target - 1 - history;
             let end = first_target.saturating_add(targets.get()).min(tokens.len());
@@ -400,7 +405,7 @@ fn boundary_windows(
 fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     let (selection, args) = EvaluationReadout::parse(args);
     let [context, targets, documents @ ..] = args else {
-        return Err("usage: train_text --score-window-boundaries MODEL CONTEXT TARGETS [--cuda-device=N] [--histories=0,256,512] DOCUMENT...".into());
+        return Err("usage: train_text --score-window-boundaries MODEL CONTEXT TARGETS [--cuda-device=N] [--histories=0,256,512] [--per-boundary] DOCUMENT...".into());
     };
     let context = context.parse::<NonZeroUsize>()?;
     let targets = targets.parse::<NonZeroUsize>()?;
@@ -422,6 +427,10 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     } else {
         (None, documents)
     };
+    let (per_boundary, documents) = match documents.split_first() {
+        Some((option, remaining)) if option == "--per-boundary" => (true, remaining),
+        _ => (false, documents),
+    };
     if documents.is_empty() || targets > context {
         return Err("boundary scoring requires documents and targets no larger than the context".into());
     }
@@ -429,7 +438,9 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     let legacy = [0, context.get()];
     let horizons = histories.as_deref().unwrap_or(&legacy);
     let longest = horizons.last().copied().unwrap_or(0);
-    if histories.is_some() {
+    if per_boundary {
+        println!("document\tfirst_target_token_index\tpredicted_tokens\thistory_tokens\tnats_per_token");
+    } else if histories.is_some() {
         println!("document\tcontext\ttargets_per_boundary\tpredicted_tokens\thistory_tokens\tnats_per_token");
     } else {
         println!("document\tcontext\ttargets_per_boundary\tpredicted_tokens\tcold_nats_per_token\twarm_nats_per_token");
@@ -444,8 +455,14 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
             }
             let mut count = 0;
             let mut loss = 0.0;
+            let mut first_targets = boundary_targets(tokens.len(), context, longest);
             for batch in windows.chunks(16) {
                 for (report, _) in model.evaluate_declarative_batch_packed(batch, history, readout.clone())? {
+                    if per_boundary {
+                        let position = first_targets.next().expect("one target index per window");
+                        println!("{document:?}\t{position}\t{}\t{history}\t{:.9}",
+                                 report.tokens, report.loss);
+                    }
                     count += report.tokens;
                     loss += f64::from(report.loss) * report.tokens as f64;
                 }
@@ -455,6 +472,9 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
         let count = results[0].0;
         if results.iter().any(|&(n, _)| n != count) {
             return Err("boundary histories must score the same targets".into());
+        }
+        if per_boundary {
+            continue;
         }
         if histories.is_some() {
             for (&history, &(_, loss)) in horizons.iter().zip(&results) {
@@ -1463,6 +1483,8 @@ mod tests {
         let context = NonZeroUsize::new(4).unwrap();
         let targets = NonZeroUsize::new(2).unwrap();
         let longest = 7;
+        let positions: Vec<_> = boundary_targets(tokens.len(), context, longest).collect();
+        assert_eq!(positions, [9, 13]);
         for history in [0, 4, longest] {
             let windows = boundary_windows(&tokens, context, targets, history, longest);
             let suffixes: Vec<_> = windows.iter().map(|window| &window[history..]).collect();
