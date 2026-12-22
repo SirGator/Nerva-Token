@@ -3863,3 +3863,22 @@ Ausgaben liegen im Messverzeichnis
 für den neuen Abschnitt sind die Zeilen
 `full_document`, die sämtliche Fenster des
 jeweiligen Abschnitts erfassen.
+
+### Geplante Medium-Fortsetzung bei doppeltem Budget
+
+Der gepaarte Seed-91-Lauf setzt nach dem gemeinsamen
+Endpunkt bei Update 4.096 aus den beiden unveränderten
+Archiven bis Update 8.192 fort. Das erhöht das Budget
+von 2.097.152 auf 4.194.304 Trainingsübergänge pro
+Modell. Korpus, Tokenizer, Fensterfolge, Architektur,
+Batchgröße und Lernraten folgen der aufgezeichneten
+Trainingskonfiguration. Der Vergleich verwendet
+dieselben Modellgrößen.
+
+Der Startvorgang wartet auf das Ende des laufenden
+Prozesses und auf die Publikation beider
+4.096er-Archive. Befehle und Ausgaben der
+Fortsetzung liegen getrennt im lokalen
+Messverzeichnis `medium-cuda-8192-91.r1jo5khh`.
+Die gepaarte Endpunktauswertung bei Update 8.192
+ist vor dem Start festgelegt.
