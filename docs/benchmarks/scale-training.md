@@ -4165,5 +4165,5 @@ beiden bisherigen Testbücher.
 NERVA lag um 0,103926 und 0,077704 Nats pro Token vor dem
 Transformer. Beide Modelle verbesserten sich auf beiden
 Abschnitten gegenüber Update 3.072. Der Vorsprung stieg
-auf Buch 55 und blieb auf Buch 16 innerhalb von 0,001
-Nats pro Token gleich. Das Ergebnis gilt für Seed 91.
+auf Buch 55 von 0,081453 und auf Buch 16 von 0,050806
+Nats pro Token. Das Ergebnis gilt für Seed 91.
