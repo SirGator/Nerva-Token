@@ -2794,3 +2794,32 @@ messen Vielfalt und exakte Erstwörter. Verständlichkeit
 und Promptbezug wurden in diesem Vergleich nicht bewertet.
 
 [Alle Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1024-seed17-paired-sampling.tsv)
+
+## Kontexttausch bei Medium und Large
+
+Medium bei Update 1.792 (Seed 91) und Large bei Update 1.024
+(Seed 17) wurden auf denselben Fällen wie Small geprüft.
+Für jeden Fall wird dieselbe Fortsetzung nach einem eigenen
+und einem fremden Präfix aus demselben Testbuch bewertet.
+Die letzten beiden Präfixtokens stimmen überein. Das Audit
+bestätigte für jedes Modell dieselben 34 gerichteten Fälle
+auf Buch 55 und 24 auf Buch 16, jeweils für 24 und 48
+Präfixtokens und für vier und 16 Zielübergänge.
+
+| Export | Buch 55, 4 Ziele | Buch 55, 16 Ziele | Buch 16, 4 Ziele | Buch 16, 16 Ziele |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | +0,000758 | +0,000190 | −0,001723 | −0,000431 |
+| Large | −0,002317 | −0,000579 | +0,001281 | +0,000320 |
+
+Die Werte sind Mittelwerte aus Verlust mit fremdem Präfix
+abzüglich Verlust mit eigenem Präfix in Nats pro Token.
+Positive Werte begünstigen das eigene Präfix. Bei beiden
+Modellen wechselte das Vorzeichen zwischen den Büchern.
+Die protokollierten Einzelverluste bei 24 und 48 Tokens
+stimmten auf neun Nachkommastellen überein. Der zusätzliche
+Kontext zwischen diesen Längen brachte in dieser Stichprobe
+keinen messbaren Vorteil. Die Checkpoints hatten
+unterschiedliche Trainingsbudgets. Daraus lässt sich
+kein allgemeiner Größeneffekt ableiten.
+
+[Alle 464 Einzelmessungen](text-pilot-gutenberg-expanded-medium-large-context-swaps.tsv)
