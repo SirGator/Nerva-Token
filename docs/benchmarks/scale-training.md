@@ -4991,3 +4991,32 @@ nacheinander unter Hintergrundlast. Die Konfiguration mit
 Commit `45106ea`. Rohdaten und Befehle liegen in
 `medium-parallel-backward.KRkxSy/full-bptt` sowie
 `medium-parallel-bptt-windows.s5a_d8yx`.
+
+### Medium bei Update 5.120
+
+Die gepaarten Archive von Seed 91 wurden nach je 2.621.440
+Trainingsübergängen auf denselben Testauszügen geprüft.
+Vokabular und Kontext blieben bei 4.096 bzw. 256 Tokens.
+
+| Testauszug | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55 | 3.961 | 5,515462 | 5,582178 | 6,021248 |
+| Buch 16 | 4.096 | 5,559470 | 5,659258 | 6,101106 |
+
+Der NERVA-Vorsprung lag bei 0,066716 und 0,099787 Nats pro
+Token. Gegenüber Update 4.864 stieg der Verlust auf Buch 55
+für beide Modelle leicht an und sank auf Buch 16.
+
+Bei Sampling-Seed 73 (Temperatur 0,8, Top-p 1) traf keines
+der Modelle das erwartete Erstwort in den 24 Prompts.
+NERVA wiederholte 24 von 1.464 Zeichen-Vierergruppen,
+der Transformer 33. Bei beiden Modellen teilten keine
+zwei Fortsetzungen eine Fünfwortfolge. Der Codex-Durchgang
+über acht Paare mit verdeckter Modellzuordnung fand je
+einen verständlichen Teilabschnitt pro Modell, entsprechend
+0,125 Punkten im Mittel. Alle 16 Fortsetzungen erhielten
+für Zusammenhang 0. Die Stichprobe umfasst einen Sampling-Seed
+und eine Bewertung (Auswahl-Seed 243, Zuordnungs-Seed 41).
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-5120-seed91-paired-sampling.tsv) ·
+[Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-5120-seed91-blind-review.tsv)
