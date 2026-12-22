@@ -3323,3 +3323,44 @@ einer Spur verwendet. Gemessen wurde unter laufender
 Hintergrundlast. Der bereits gestartete Large-Lauf
 verwendet bis zum nächsten Prozessstart den Build,
 mit dem er begonnen hat.
+
+## Medium-Replikation bei 1.792 Updates
+
+Bei 917.504 Trainingsübergängen pro Modell erreichte
+Seed 37 den vollständigen Validierungsverlust
+5,897406 Nats pro Token. Dieser letzte Stand wurde
+auch vom Validierungsbuch gewählt.
+
+| Modell | Buch 55 | Buch 16 |
+| --- | ---: | ---: |
+| NERVA Medium | 5,799702 | 5,821715 |
+| Transformer | 5,813083 | 5,869351 |
+| Bigramm | 6,021248 | 6,101106 |
+
+Bei diesem Budget lag NERVA in beiden Seeds auf
+beiden Testbüchern vor der jeweiligen Referenz.
+Seed 37 bestätigte damit den Richtungseffekt auf
+Buch 55 erst am längeren Trainingsstand. Im
+Sampling mit Seed 73 verfehlten beide Modelle
+alle 24 erwarteten Erstwörter. NERVA wiederholte
+25 von 1.464 Zeichen-Vierergruppen, der Transformer
+36. Eine geteilte Fünfwortfolge über mehrere
+Fortsetzungen trat in diesem Vergleich bei keinem
+Modell auf.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-1792-seed37-paired-sampling.tsv)
+
+### Übergabe der Large-Fortsetzung bei Update 1.280
+
+Für die größere Projektion mit einem Fenster wechselte
+der gepaarte Large-Lauf an einem gespeicherten
+Archivpaar zum neueren CUDA-Build. Der wiederhergestellte
+NERVA-Kandidat bei Update 1.280 reproduzierte
+Modell- und Trainingsarchiv bytegenau. Der
+vollständige Validierungsverlust betrug unverändert
+6,695821608. Nach dem Wiederladen beider Archive
+und dem ausgeführten NERVA-Update 1.281 wurde der
+frühere Prozess beendet. Der alte Standort enthält
+weiterhin beide Archive. Die Fensterfolge, Lernraten
+und das Ziel von Update 2.048 bleiben für die
+Fortsetzung gleich.
