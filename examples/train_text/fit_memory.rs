@@ -24,7 +24,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         } else {
             ""
         };
-        return Err(format!("usage: train_text {command} CHECKPOINT EXPORT UPDATES MIX VALIDATION [--prefix-ablation=warm|cold] [--train-context=N] [--predictions-per-update=N] [--eval-context=N] [--freeze-backbone]{options} TRAIN... -- TEST...").into());
+        return Err(format!("usage: train_text {command} CHECKPOINT EXPORT UPDATES MIX VALIDATION [--prefix-ablation=warm|cold] [--prefix-tokens=N] [--sample-prefix-tokens=N] [--train-context=N] [--predictions-per-update=N] [--eval-context=N] [--freeze-backbone]{options} TRAIN... -- TEST...").into());
     };
     let mut retention_rate = if command == "--fit-associative" {
         0.01
@@ -38,6 +38,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let mut min_slow_retention: f32 = 0.0;
     let mut max_slow_retention: f32 = 1.0;
     let mut prefix_ablation = None;
+    let mut prefix_tokens = None;
+    let mut sample_prefix_tokens = None;
     let mut freeze_backbone = false;
     let default_context = NonZeroUsize::new(CONTEXT).expect("positive context");
     let mut train_context = default_context;
@@ -47,6 +49,10 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     while let Some((option, remaining)) = split.split_first() {
         if let Some(arm) = option.strip_prefix("--prefix-ablation=") {
             prefix_ablation = Some(PrefixAblation::parse(arm)?);
+        } else if let Some(value) = option.strip_prefix("--prefix-tokens=") {
+            prefix_tokens = Some(value.parse::<NonZeroUsize>()?.get());
+        } else if let Some(value) = option.strip_prefix("--sample-prefix-tokens=") {
+            sample_prefix_tokens = Some(value.parse::<NonZeroUsize>()?.get());
         } else if let Some(value) = option.strip_prefix("--train-context=") {
             train_context = value.parse::<NonZeroUsize>()?;
         } else if let Some(value) = option.strip_prefix("--eval-context=") {
@@ -127,10 +133,17 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         return Err("training context must divide predictions per update".into());
     }
     let batch_size = predictions_per_update / train_context.get();
-    let prefix = prefix_ablation.map_or(0, |_| train_context.get());
+    if prefix_ablation.is_none() && (prefix_tokens.is_some() || sample_prefix_tokens.is_some()) {
+        return Err("prefix lengths require --prefix-ablation".into());
+    }
+    let prefix = prefix_ablation.map_or(0, |_| prefix_tokens.unwrap_or(train_context.get()));
+    let sampled_prefix = sample_prefix_tokens.unwrap_or(prefix);
+    if sampled_prefix < prefix {
+        return Err("sampled prefix cannot be shorter than the requested prefix".into());
+    }
     let supervision_start = prefix_ablation.map_or(0, |arm| arm.retained_prefix(prefix));
-    let sampled_context = train_context.get().checked_add(prefix).ok_or("training context overflow")?;
-    let discarded_prefix = prefix - supervision_start;
+    let sampled_context = train_context.get().checked_add(sampled_prefix).ok_or("training context overflow")?;
+    let discarded_prefix = sampled_prefix - supervision_start;
     let tape_budget = NonZeroUsize::new(sampled_context - discarded_prefix).expect("positive tape budget");
     eprintln!(
         "training_context={train_context} evaluation_context={eval_context} batch_size={batch_size} predictions_per_update={predictions_per_update}"
@@ -381,6 +394,9 @@ mod tests {
                         ]);
                     }
                     let normalized = command == "--fit-associative" && arm == "warm";
+                    if normalized && context == 12 {
+                        args.extend(["--prefix-tokens=16".into(), "--sample-prefix-tokens=20".into()]);
+                    }
                     if normalized {
                         args.extend([
                             "--write-rule=normalized-delta".into(), "--read-before-write".into(),

@@ -42,11 +42,16 @@ def main():
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("--read-before-write", action="store_true")
     parser.add_argument("--fixed-retention", type=float)
+    parser.add_argument("--prefix-tokens", type=int)
+    parser.add_argument("--sample-prefix-tokens", type=int)
+    parser.add_argument("--rule", choices=RULES)
     args = parser.parse_args()
     if args.updates <= 0:
         parser.error("--updates must be positive")
     if args.fixed_retention is not None and not 0 <= args.fixed_retention <= 1:
         parser.error("--fixed-retention must be finite and in [0, 1]")
+    if any(value is not None and value <= 0 for value in (args.prefix_tokens, args.sample_prefix_tokens)):
+        parser.error("prefix lengths must be positive")
     args.output.mkdir()
     fixed_bits = None if args.fixed_retention is None else struct.pack("f", args.fixed_retention)
     with (args.output / "summary.csv").open("w", newline="") as stream:
@@ -55,15 +60,19 @@ def main():
                         "predictions", "correct", "loss", "retention"))
         for seed in SEEDS:
             baseline = None
-            for rule in RULES:
+            for rule in (args.rule,) if args.rule else RULES:
                 output = args.output / f"{seed}-{rule}"
                 order_flags = ["--read-before-write"] if args.read_before_write else []
                 retention_flags = [] if args.fixed_retention is None else [f"--fixed-retention={args.fixed_retention}"]
+                prefix_flags = [f"--{name}={value}" for name, value in (
+                    ("prefix-tokens", args.prefix_tokens),
+                    ("sample-prefix-tokens", args.sample_prefix_tokens),
+                ) if value is not None]
                 command = [str(args.binary.resolve()), "--fit-associative",
                            str(args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt"),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
                            str(args.corpus / VALIDATION), f"--write-rule={rule}", *order_flags, *retention_flags, "--freeze-backbone",
-                           "--prefix-ablation=warm", "--train-context=48", "--eval-context=96",
+                           "--prefix-ablation=warm", *prefix_flags, "--train-context=48", "--eval-context=96",
                            "--predictions-per-update=96", *[str(args.corpus / name) for name in TRAIN],
                            "--", *[str(args.corpus / name) for name in TEST]]
                 output.with_suffix(".command.json").write_text(json.dumps(command, indent=2) + "\n")

@@ -60,11 +60,13 @@ def main():
     for name in ("binary", "corpus", "after", "before", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--order", choices=("after", "before"))
+    parser.add_argument("--rule", choices=RULES)
     args = parser.parse_args()
     args.output.mkdir()
     fits = {"after": args.after, "before": args.before}
     orders = (args.order,) if args.order else fits
-    tasks = list(product(orders, RULES, SEEDS))
+    rules = (args.rule,) if args.rule else RULES
+    tasks = list(product(orders, rules, SEEDS))
     with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = [
             pool.submit(evaluate, args.binary, args.corpus, args.output, fits[order] / f"{seed}-{rule}.nt",
