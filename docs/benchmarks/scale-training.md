@@ -2649,3 +2649,24 @@ neun Nachkommastellen (6,449753778 und 6,446757622).
 Der Validierungsverlust lag erneut bei 6,526403.
 Damit steht ein archivierter Referenzstand für die
 gepaarte Generierung am gemeinsamen Tokenbudget bereit.
+
+## Gemeinsamer CUDA-Rückwärtsaufruf für den Ausgabekopf
+
+Der gepackte Pfad kann bereits hochgeladene Logitgradienten
+in beiden Rückwärtskernels verwenden. Der Archivvergleich
+mit zwei Fenstern und 512 Vorhersagen lieferte denselben
+Verlust von 6,332310677 Nats pro Token und byteidentische
+Modell- und Trainingsarchive zur Referenz des Host-Pfads.
+
+Drei Läufe pro Backend und Version starteten aus demselben
+Large-Trainingsarchiv bei Update 512. Die beiden Versionen
+wurden nacheinander unter Hintergrundlast gemessen.
+
+| Version | CPU-Median | CUDA-Median | CUDA-Spanne |
+| --- | ---: | ---: | ---: |
+| Getrennte Aufrufe | 6,366 s | 6,847 s | 6,642–7,026 s |
+| Gemeinsamer Aufruf | 6,630 s | 7,102 s | 6,952–7,439 s |
+
+Die CPU-Zeit änderte sich in ähnlicher Größenordnung wie die
+CUDA-Zeit. Die Messreihe weist keinen Durchsatzgewinn durch
+den eingesparten Upload nach.
