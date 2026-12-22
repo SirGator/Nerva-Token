@@ -6306,8 +6306,16 @@ bis 0,000625. Die warme Variante benötigte in diesem Lauf
 25,90 bis 27,56 Sekunden reine Trainingszeit. Die kalte
 Variante benötigte jeweils rund 8,97 Sekunden. Die Laufzeiten
 wurden bei parallel laufendem XL-Training erhoben.
-Der Kontextnutzen wird separat über die Präfixtauschmessung geprüft.
-[Messwerte](medium-long-prefix-retention9995-training.tsv)
+Beim Präfixtausch änderte das warme Training die Marge nach
+1.024 Historientokens um −0,000054 bis +0,000131 Nats pro
+Token. Beide Seeds hatten auf PG16 eine geringfügig kleinere
+und auf PG55 eine geringfügig größere Marge. PG55 blieb beim
+Seed 91 in beiden Armen negativ. Die Margen bei 256 und
+1.024 Historientokens waren nahezu gleich. Damit liefert
+dieser Versuch keinen robusten Nachweis, dass das längere
+Trainingspräfix ältere Informationen besser nutzbar macht.
+[Trainingswerte](medium-long-prefix-retention9995-training.tsv) ·
+[Präfixtausch](medium-long-prefix-retention9995-swaps.tsv)
 
 Im technischen A/B-Kurztest mit Medium, Seed 37 und 1.024
 Präfixtokens waren das Exportarchiv und alle Verlustzeilen
