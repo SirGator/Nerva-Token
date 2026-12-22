@@ -3118,7 +3118,7 @@ impl SequenceModel<'_> {
         // Leave small heads and short waves on the host to avoid upload overhead.
         let predictions: usize = jobs.iter().map(|(sequence, _)| sequence.len() - 1).sum();
         let mut projection = if attention.is_none() && self.quantized.is_none()
-            && jobs.len() >= 2 && self.head.len() >= 4_000_000 && predictions >= 128
+            && self.head.len() >= 4_000_000 && predictions >= 128
         {
             Some(backend.prepare_projection(
                 self.head,

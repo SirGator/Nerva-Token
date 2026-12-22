@@ -3301,3 +3301,25 @@ Hintergrundlast. Der protokollierte Verlust blieb
 6,332310677. Beide Archive eines gepaarten Large-
 Updates blieben byteidentisch. Alle 13 ausgeführten
 CUDA-Integrationstests des Frameworks bestanden.
+
+### CUDA-Projektion für ein Large-Trainingsfenster
+
+Mit der zeilenweisen Gewichtsstruktur wurde die CUDA-
+Projektion beim einzelnen 256-Token-Fenster erneut
+geprüft. Drei gepaarte CPU/CUDA-Updates je Variante
+starteten jeweils aus dem gleichen Large-Archiv bei
+Update 512 und verwendeten dasselbe Buchfenster.
+
+| Pfad | CPU-Median | CUDA-Median | CUDA-Durchsatz |
+| --- | ---: | ---: | ---: |
+| Einzelnes Fenster, parallele Host-Projektion | 6,301 s | 5,263 s | 48,64 Ziele/s |
+| Einzelnes Fenster, CUDA-Projektion | 6,110 s | 3,752 s | 68,23 Ziele/s |
+
+Beide CUDA-Pfade erzeugten beim gepaarten Archivcheck
+byteidentische Modell- und Trainingsarchive bei
+5,693399906 Nats pro Token. Die CUDA-Projektion
+wird für geeignete große FP32-Köpfe daher auch mit
+einer Spur verwendet. Gemessen wurde unter laufender
+Hintergrundlast. Der bereits gestartete Large-Lauf
+verwendet bis zum nächsten Prozessstart den Build,
+mit dem er begonnen hat.
