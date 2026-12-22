@@ -4029,3 +4029,25 @@ die Update-Abschnitte und sind kein Vergleich
 auf einem gemeinsamen Compute-Backend.
 
 [Sampling-Fortsetzungen für Seed 37](text-pilot-gutenberg-expanded-medium-update-2816-seed37-paired-sampling.tsv)
+
+### Medium-Replikation bis zum 4.096er-Endpunkt
+
+Seed 37 setzt beide geprüften Archive von Update
+2.816 bis Update 4.096 fort. Der gemeinsame
+Endpunkt mit Seed 91 liegt damit bei 2.097.152
+Trainingsübergängen pro Modell. Der neue Lauf
+verwendet den Build mit gemeinsamen Quellgates
+aus NERVA `ba70498`. Architektur, Tokenizer,
+Trainingsfensterfolge, Lernraten und Kontext 256
+bleiben gleich.
+
+Bei Wiederaufnahme unter dem neuen Build waren
+Modell- und Trainingsarchiv bei Update 2.816
+byteidentisch mit dem bisherigen Stand. Der
+vollständige NERVA-Validierungsverlust blieb
+5,751538538 Nats pro Token. Der Transformer
+meldete ebenfalls Update 2.816, und der gepaarte
+Lauf erreichte das erste zusätzliche Update 2.817.
+Kommandozeile, Checkpoints und die registrierte
+Endpunktauswertung liegen unter
+`medium-cuda-4096-37.o4sral24`.
