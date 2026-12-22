@@ -2991,3 +2991,32 @@ auf 1,179 s. Die Projektion selbst läuft in beiden
 Fällen auf der CPU. Die Messreihen liefen nacheinander
 unter Trainingslast. Der FP32-Durchsatz der früheren
 Messreihe blieb höher.
+
+## Gedächtnis-Readouts auf dem trainierten Medium-Backbone
+
+Der Kontexttausch bei Medium und Large zeigte keinen
+stabilen Vorteil des passenden Präfixes. Die laufende
+Folgeprobe wiederholt deshalb den gefrorenen
+Small-Readout-Vergleich auf dem Medium-Archiv bei
+Update 2.048 mit Seed 91 und vollständigem
+Validierungsverlust 5,878657 Nats pro Token.
+
+Alle drei Arme beginnen mit demselben Trainingsarchiv.
+Sie verwenden 128 Updates mit je zwei Fenstern,
+256 Warm-Präfixtokens und 256 vorhergesagten Tokens
+pro Fenster. Die Reihenfolge der 26 Trainingsbücher,
+die Lernfenster und die beiden Testbücher stimmen
+überein. Verglichen werden die Nullmix-Kontrolle,
+Mehrskalen-Gedächtnis und projizierter assoziativer
+Speicher. Beide aktiven Readouts verwenden Mischanteil
+0,15. Der bestehende Pfad hält Embedding, Backbone
+und Topologie fest. Die Probe ändert die laufende
+Größenreihe nicht.
+
+Das Basismodell und die exportierten Readouts werden
+auf den gleichen Zielpositionen mit 16, 256 und
+2.048 Historientokens geprüft. Die Auswertung mit
+abgeschaltetem Readout verwendet jeweils das gleiche
+trainierte Archiv. So lässt sich der Einfluss des
+aktuellen Readouts vom Nachtraining der gemeinsamen
+Vokabularprojektion unterscheiden.
