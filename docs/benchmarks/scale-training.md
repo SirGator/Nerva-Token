@@ -1961,3 +1961,33 @@ die Verbesserung seit Update 8.192 nicht der Zustandsweitergabe
 zuschreiben.
 
 [Messwerte der Horizontauswertung](text-pilot-gutenberg-expanded-small-document-state-horizons.tsv)
+
+## Small-Stabilität der gespeicherten Zustände
+
+Der vorhandene Framework-Aufruf
+`continuous_bounds(model.execution(), model.embedding_scale() *
+model.config().embedding_bound)` wurde auf drei Small-Exporte
+aus dem erweiterten Korpus angewandt. Alle verwenden feste zwei
+synchrone Schritte pro Token. Die Eingabeschranke beträgt 0,9.
+Die berechnete Schranke des langsamen Zustands ist bei allen
+drei Exporten null.
+
+| Update | Obere Verstärkung je internem Schritt |
+| ---: | ---: |
+| 4.096 | 0,891157 |
+| 8.192 | 0,890004 |
+| 13.312 | 0,886811 |
+
+Die Werte sind nach oben gerundet. Unter den Annahmen der
+Kontraktionsschranke, insbesondere gemeinsamer Eingabe und
+gemeinsamem Rauschen, schrumpft bei Update 13.312 eine anfängliche
+Zustandsdifferenz in reeller Arithmetik nach 16 gemeinsamen
+Tokens auf höchstens 2,15 % und nach 64 auf höchstens
+0,000022 % ihres Anfangswerts. Grundlage ist die wiederholte
+Anwendung der Schranke auf zwei Schritte je Token.
+[Lean-Satz zum gemeinsamen Eingabesuffix](https://github.com/SirGator/NERVA_Math/blob/main/Token/Stability/Contraction.lean)
+
+Die Schranke quantifiziert den Einfluss früherer Tokens auf den
+Backbone-Zustand. Sie liefert keine entsprechende Zahl für den
+Testverlust und keinen Nachweis über die nutzbare Historie
+anderer Speichermechanismen.
