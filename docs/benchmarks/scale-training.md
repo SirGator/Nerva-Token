@@ -2975,3 +2975,19 @@ geprüft. Der höhere Zeitbedarf der Vokabularprojektion
 war der größte gemessene Unterschied. Der kleinere
 Export erzielte damit im aktuellen Implementierungspfad
 einen niedrigeren Durchsatz.
+
+Die Projektion großer INT8-Ausgabeköpfe nutzt jetzt bis zu
+vier CPU-Arbeiter für disjunkte Vokabularzeilen. Die
+Akkumulationsreihenfolge innerhalb einer Zeile bleibt
+gleich. Die vollständigen Verlusttabellen des
+kombinierten INT8-Archivs blieben byteidentisch.
+
+Bei demselben Large-Benchmark mit 16 parallelen Anfragen
+stieg der Durchsatz von 92,96 auf 147,01 Tokens/s mit
+CPU-Backbone und von 92,55 auf 150,58 Tokens/s mit
+CUDA-Backbone. Die Zeit der Vokabularprojektion sank
+von 3,226 s auf 1,158 s beziehungsweise von 3,220 s
+auf 1,179 s. Die Projektion selbst läuft in beiden
+Fällen auf der CPU. Die Messreihen liefen nacheinander
+unter Trainingslast. Der FP32-Durchsatz der früheren
+Messreihe blieb höher.

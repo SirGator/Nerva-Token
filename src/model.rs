@@ -3363,7 +3363,6 @@ impl SequenceModel<'_> {
         })
     }
 
-    #[cfg(feature = "cuda")]
     fn parallel_readout_logits(&self, features: &[f32], workers: NonZeroUsize) -> TokenResult<Vec<f32>> {
         let lanes = self.vocab_size.div_ceil(workers.get());
         let ranges: Vec<_> = (0..self.vocab_size).step_by(lanes)
@@ -3375,32 +3374,37 @@ impl SequenceModel<'_> {
             workers,
             |range| self.readout_logits_range(features, range.clone()),
             |values| -> TokenResult<()> {
-                logits.extend(values);
+                logits.extend(values?);
                 Ok(())
             },
         )?;
         Ok(logits)
     }
 
-    fn readout_logits_range(&self, features: &[f32], rows: std::ops::Range<usize>) -> Vec<f32> {
+    fn readout_logits_range(&self, features: &[f32], rows: std::ops::Range<usize>)
+        -> Result<Vec<f32>, nerva::compute::tensor::quantization::QuantizationError> {
+        let mut logits = self.head_bias[rows.clone()].to_vec();
+        if let Some(weights) = self.quantized {
+            weights.head.add_projection_rows(features, rows, &mut logits)?;
+            return Ok(logits);
+        }
         let weights = &self.head[rows.start * self.width..rows.end * self.width];
-        let mut logits = self.head_bias[rows].to_vec();
         for (weights, logit) in weights.chunks_exact(self.width).zip(&mut logits) {
             *logit += weights.iter().zip(features)
                 .map(|(weight, feature)| weight * feature)
                 .sum::<f32>();
         }
-        logits
+        Ok(logits)
     }
 
     fn readout_logits(&self, features: &[f32]) -> TokenResult<Vec<f32>> {
-        if let Some(weights) = self.quantized {
-            let mut logits = self.head_bias.to_vec();
-            weights.head.add_projection(features, &mut logits)?;
-            Ok(logits)
-        } else {
-            Ok(self.readout_logits_range(features, 0..self.vocab_size))
+        if self.quantized.is_some_and(|weights| weights.head.value_bytes() >= 4_000_000) {
+            let workers = std::thread::available_parallelism()
+                .unwrap_or(NonZeroUsize::MIN)
+                .min(NonZeroUsize::new(4).unwrap());
+            return self.parallel_readout_logits(features, workers);
         }
+        Ok(self.readout_logits_range(features, 0..self.vocab_size)?)
     }
 
 }
