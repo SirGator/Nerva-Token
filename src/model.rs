@@ -278,6 +278,9 @@ struct PhaseProgress {
 pub struct CheckpointedTrainingProfile {
     pub preparation: std::time::Duration,
     pub accumulation: std::time::Duration,
+    pub initial_forward: std::time::Duration,
+    pub replay_forward: std::time::Duration,
+    pub replay_backward: std::time::Duration,
     pub gradient_preparation: std::time::Duration,
     pub optimizer: std::time::Duration,
 }
@@ -2366,6 +2369,7 @@ impl TokenModel {
                         segment, supervision_start, attention,
                         #[cfg(feature = "cuda")]
                         projection.as_mut(),
+                        profile.as_deref_mut(),
                     )?;
                 } else if let Some(attention) = attention {
                     model.accumulate_attention(
@@ -3008,7 +3012,9 @@ impl SequenceModel<'_> {
         supervision_start: usize,
         attention: Option<AttentionTraining>,
         #[cfg(feature = "cuda")] mut projection: Option<&mut CudaProjection>,
+        mut profile: Option<&mut CheckpointedTrainingProfile>,
     ) -> TokenResult<()> {
+        let initial_start = profile.is_some().then(std::time::Instant::now);
         execution.reset()?;
         let kernel = StraightThroughBackward::from_execution(execution);
         let rows = kernel.edges().rows();
@@ -3087,6 +3093,9 @@ impl SequenceModel<'_> {
                 tokens, &raw, &stats, batch, report, rows, options, supervision_start, Some(segment),
             )
         }).transpose()?;
+        if let (Some(timing), Some(start)) = (profile.as_deref_mut(), initial_start) {
+            timing.initial_forward += start.elapsed();
+        }
         let mut activity = vec![0.0; rows];
         let mut slow = vec![0.0; rows];
         let mut tapes = Vec::with_capacity(size.min(predictions));
@@ -3095,6 +3104,7 @@ impl SequenceModel<'_> {
         #[cfg(feature = "cuda")]
         let mut projection_deltas = Vec::new();
         for (start, point) in points.into_iter().rev() {
+            let replay_start = profile.is_some().then(std::time::Instant::now);
             execution.restore_continuous_replay_point(&point)?;
             let end = start.saturating_add(size).min(predictions);
             for index in start..end {
@@ -3142,7 +3152,14 @@ impl SequenceModel<'_> {
             if let Some(projection) = projection.as_deref_mut() {
                 self.finish_replay_projection(projection, &mut projection_tapes, &mut projection_deltas, &mut tapes, rows)?;
             }
+            if let (Some(timing), Some(start)) = (profile.as_deref_mut(), replay_start) {
+                timing.replay_forward += start.elapsed();
+            }
+            let backward_start = profile.is_some().then(std::time::Instant::now);
             self.backward_segment(&kernel, batch, &mut tapes, &mut activity, &mut slow)?;
+            if let (Some(timing), Some(start)) = (profile.as_deref_mut(), backward_start) {
+                timing.replay_backward += start.elapsed();
+            }
         }
         execution.restore_continuous_replay_point(&final_state)?;
         Ok(())

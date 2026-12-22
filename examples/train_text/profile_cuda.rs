@@ -190,6 +190,11 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
         profile.preparation.as_secs_f64(), profile.accumulation.as_secs_f64(),
         profile.gradient_preparation.as_secs_f64(), profile.optimizer.as_secs_f64(),
     );
+    eprintln!(
+        "initial_forward={:.6} replay_forward={:.6} replay_backward={:.6}",
+        profile.initial_forward.as_secs_f64(), profile.replay_forward.as_secs_f64(),
+        profile.replay_backward.as_secs_f64(),
+    );
     Ok(())
 }
 

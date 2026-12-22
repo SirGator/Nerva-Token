@@ -6012,3 +6012,22 @@ cargo build --offline --locked --release \
 target/release/examples/train_text --profile-cuda-replay \
   "$CHECKPOINT_512" "$CORPUS/pg11.txt" "$NEW_OUTPUT" 12 256 400 710
 ```
+
+Eine Wiederholung mit zusätzlichen Zeitmarken zerlegt die
+19,649 Sekunden Akkumulation in folgende Teile.
+
+| Teil der Akkumulation | Host-Wandzeit |
+| --- | ---: |
+| Erster Vorwärtsdurchlauf einschließlich Ausgabekopf | 3,518 s |
+| Replay einschließlich Rekonstruktion des Tapes und Projektion der Eingabegradienten | 5,782 s |
+| Rekurrente Rückwärtsrechnung | 9,889 s |
+| Übrige Akkumulation | 0,460 s |
+
+Die rekurrente Rückwärtsrechnung war mit rund 44 % der
+gesamten 22,342 Sekunden die größte Einzelphase.
+Der Verlust blieb bei 6,699350357 Nats pro Token.
+Trainings- und Inferenzexport sind bytegleich mit dem
+vorherigen Profil. Derselbe Checkpoint und dieselben
+Trainingsfenster wurden verwendet. Auch diese Messung
+stammt aus einem Update im lokalen Entwicklungsstand
+bei parallel laufendem Pilot.
