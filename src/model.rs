@@ -3233,15 +3233,40 @@ impl SequenceModel<'_> {
             for lane in (0..active.len()).rev() {
                 let index = active[lane];
                 if position + 1 == jobs[index].0.len() {
-                    if let Some(tapes) = &mut tapes {
-                        let mut tape = std::mem::take(&mut tapes[index]);
-                        if !tape.is_empty() {
-                            self.backward_sequence(&kernel, &mut results[index].0, &mut tape)?;
-                        }
-                    }
                     active.swap_remove(lane);
                     lanes.swap_remove(lane);
                 }
+            }
+        }
+        if let Some(mut tapes) = tapes {
+            // Each lane owns its remaining tape and gradients. Preserve lane
+            // order for the caller's deterministic batch reduction.
+            let available = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+            let worker_count = available.min(4).min(tapes.iter().filter(|tape| !tape.is_empty()).count());
+            let backward = |results: &mut [(Batch, SequenceReport)],
+                            tapes: &mut [Vec<(usize, Tape, OutputGradient)>]| -> Result<(), String> {
+                for ((batch, _), tape) in results.iter_mut().zip(tapes) {
+                    if !tape.is_empty() {
+                        self.backward_sequence(&kernel, batch, tape)
+                            .map_err(|error| error.to_string())?;
+                    }
+                }
+                Ok(())
+            };
+            if worker_count > 1 {
+                let lane_chunk = tapes.len().div_ceil(worker_count);
+                std::thread::scope(|scope| -> TokenResult<()> {
+                    let workers: Vec<_> = results.chunks_mut(lane_chunk)
+                        .zip(tapes.chunks_mut(lane_chunk))
+                        .map(|(results, tapes)| scope.spawn(move || backward(results, tapes)))
+                        .collect();
+                    for worker in workers {
+                        worker.join().map_err(|_| "CUDA backward worker panicked")??;
+                    }
+                    Ok(())
+                })?;
+            } else {
+                backward(&mut results, &mut tapes)?;
             }
         }
         if let (Some(attention), Some(recorded)) = (attention, recorded) {

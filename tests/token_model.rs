@@ -606,8 +606,8 @@ fn medium_sized_cuda_head_training_matches_cpu() -> TokenResult<()> {
     gpu.use_cuda(0)?;
 
     let batch = [
-        (0..=64).collect::<Vec<_>>(),
-        (32..=96).collect::<Vec<_>>(),
+        (0..=80).collect::<Vec<_>>(),
+        (32..=80).collect::<Vec<_>>(),
     ];
     let workers = NonZeroUsize::new(2).unwrap();
     for _ in 0..2 {
