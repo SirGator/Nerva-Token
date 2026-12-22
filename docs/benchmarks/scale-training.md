@@ -4602,3 +4602,30 @@ bei 4.608 innerhalb von 23,143 Sekunden. Dieser Vergleich beginnt
 bei bereits trainierten Checkpoints und misst daher ausschließlich
 die Kosten der Fortsetzung. Die Rohwerte stehen als
 `paired_update_budget` im Log unter `medium-cuda-8192-91.r1jo5khh`.
+
+### Medium bei Update 4.864
+
+Die archivierten Modelle aus Seed 91 wurden nach je 2.490.368
+vorhergesagten Trainingstokens auf denselben Testauszügen wie bei
+Update 4.096 verglichen. BPE, Kontextlimit 256 und Modellgrößen
+(5.001.712 bzw. 5.001.536 Parameter) entsprachen dem Ausgangslauf.
+
+| Testauszug | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55 | 3.961 | 5,513610 | 5,566213 | 6,021248 |
+| Buch 16 | 4.096 | 5,573306 | 5,668710 | 6,101106 |
+
+Beide Modelle verbesserten ihren Verlust gegenüber Update 4.096
+auf beiden Auszügen. NERVA lag um 0,052604 bzw. 0,095404 Nats
+pro Token vor dem Transformer. Der Abstand verkleinerte sich auf
+Buch 55 um 0,030566 Nats pro Token. Auf Buch 16 blieb er fast gleich.
+
+Im Sampling mit Seed 73, Temperatur 0,8 und Top-p 1 trafen beide
+Modelle null der 24 erwarteten Erstwörter. Von je 1.464
+Zeichen-Vierergruppen waren 49 bei NERVA und 50 beim Transformer
+Wiederholungen. Bei beiden Modellen teilten keine zwei Fortsetzungen
+eine Fünfwortfolge. Diese Kennzahlen erlauben keine Aussage zur
+Kohärenz. Das Laufprotokoll und das Befehlsmanifest liegen unter
+`medium-cuda-8192-91.r1jo5khh`.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-4864-seed91-paired-sampling.tsv)
