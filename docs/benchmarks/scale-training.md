@@ -3926,3 +3926,24 @@ Vierergruppen, der Transformer 22. Die Ausgaben
 wurden für diesen Messpunkt nicht blind bewertet.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-large-update-1792-seed17-paired-sampling.tsv)
+
+### Large auf den zusätzlichen Buchabschnitten
+
+Large mit Seed 17 bei Update 1.536 bewertete dieselben
+77.364 zusätzlichen Tokenübergänge wie der
+Medium-Vergleich. Die Loss-Werte gelten für Kontext 256.
+
+| Abschnitt | Übergänge | NERVA | Transformer | Bigramm |
+| --- | ---: | ---: | ---: | ---: |
+| Buch 55, nach dem Auszug | 33.961 | 6,489358 | 6,119071 | 5,991682 |
+| Buch 16, nach dem Auszug | 43.403 | 6,521330 | 6,140686 | 6,082428 |
+
+Auf beiden längeren Abschnitten lag NERVA bei diesem
+Trainingsstand hinter beiden Vergleichsmodellen. Der
+Abstand zum Transformer betrug 0,370287 und
+0,380645 Nats pro Token. Damit hält die Reihenfolge
+der bisherigen Auszüge auch auf den weiteren
+Abschnitten derselben Bücher. Diese Auswertung
+betrifft einen Trainingsseed und einen festen
+Trainingsstand. Sie vergleicht Large mit seiner
+parametergleichen Referenz bei identischem Budget.
