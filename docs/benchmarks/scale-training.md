@@ -2910,3 +2910,28 @@ derselben Reihenfolge wie der zuvor ausgewertete
 Large-Lauf. Nach Laden der Archive prüft der
 Transformer-Trainer die Identität des Korpus und
 setzt die Fensterfolge an der archivierten Updatezahl fort.
+
+## Kontextgleiche Auswertung quantisierter Large-Exporte
+
+`train_text --evaluate MODEL --eval-context=256 TEST...`
+bewertet ein Inferenzarchiv über die vollständigen Testbücher
+mit derselben Fenstereinteilung wie der Trainingsbericht.
+Der Aufruf initialisiert keinen Transformer und benötigt
+keinen Trainingskorpus. Am Small-Endstand mit Seed 37
+reproduzierte er beide Verlustwerte und Zielzahlen exakt.
+
+Für Large bei Update 1.024 wurden aus demselben FP32-
+Archiv drei Varianten mit den vorhandenen Exportbefehlen
+erstellt. Die kombinierte Variante quantisiert zuerst
+Embedding und Ausgabekopf, danach die Synapsen.
+
+| Archiv | Bytes |
+| --- | ---: |
+| FP32 | 95.027.558 |
+| Embedding und Ausgabekopf in INT8 | 35.758.452 |
+| Synapsen in INT8 | 94.371.368 |
+| Beide INT8-Verfahren | 35.102.262 |
+
+Die vollständige Verlustprüfung läuft mit Kontext 256
+auf denselben zwei Testbüchern. Dateigröße und
+Inferenzgeschwindigkeit werden getrennt gemessen.

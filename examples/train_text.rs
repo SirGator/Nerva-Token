@@ -245,6 +245,13 @@ impl BestValidation {
 }
 
 fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
+    let (context, documents) = match documents.split_first() {
+        Some((option, remaining)) if option.starts_with("--eval-context=") => (
+            Some(option["--eval-context=".len()..].parse::<NonZeroUsize>()?),
+            remaining,
+        ),
+        _ => (None, documents),
+    };
     if documents.is_empty() {
         return Err("evaluation needs at least one test document".into());
     }
@@ -252,10 +259,20 @@ fn evaluate_export(path: &str, documents: &[String]) -> TokenResult<()> {
     println!("document\tscope\tpredictions\tcorrect\tloss");
     for document in documents {
         let text = normalize(&fs::read_to_string(document)?);
+        let tokens = tokenizer.encode(&text)?;
+        if let Some(context) = context {
+            if tokens.len() <= context.get() {
+                return Err("evaluation document requires more tokens than its context".into());
+            }
+            let windows: Vec<_> = windows_with_context(&tokens, context).map(<[_]>::to_vec).collect();
+            let (predictions, correct, loss) =
+                score_windows(&mut model, &windows, &DeclarativeReadout::Backbone)?;
+            println!("{document:?}	full	{predictions}	{correct}	{loss:.9}");
+            continue;
+        }
         if text.len() <= CONTEXT {
             return Err("evaluation document requires at least one full context".into());
         }
-        let tokens = tokenizer.encode(&text)?;
         for (scope, windows) in [
             (
                 "prefix",
