@@ -48,8 +48,9 @@ def main():
     hashes = {name: fingerprint(path) for name, path in inputs.items()}
     args.output.mkdir()
     expected = args.targets * len(args.offsets)
-    report = {"inputs_sha256": hashes, "targets_per_update": expected, "pairs": []}
+    report = {"status": "running", "inputs_sha256": hashes, "targets_per_update": expected, "pairs": []}
     report_file = args.output / "report.json"
+    report_file.write_text(json.dumps(report, indent=2) + "\n")
     for index in range(args.rounds):
         names = list(binaries) if index % 2 == 0 else list(reversed(binaries))
         pair = {}
@@ -58,13 +59,22 @@ def main():
             command = [str(binaries[name]), "--profile-cuda-replay", str(inputs["checkpoint"]),
                        str(inputs["document"]), str(directory), str(args.segment),
                        str(args.targets), *map(str, args.offsets)]
-            pair[name] = measure(command, directory, expected)
+            try:
+                pair[name] = measure(command, directory, expected)
+            except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+                report.update(status="failed", failed_round=index + 1, failed_arm=name,
+                              partial_pair=pair, error=str(error))
+                report_file.write_text(json.dumps(report, indent=2) + "\n")
+                raise SystemExit(f"pair {index + 1} {name} failed, see {report_file}") from error
         pair["equivalent"] = all(pair["baseline"][key] == pair["candidate"][key]
                                  for key in ("loss", "artifacts"))
         report["pairs"].append(pair)
+        if not pair["equivalent"]:
+            report.update(status="failed", failed_round=index + 1)
         report_file.write_text(json.dumps(report, indent=2) + "\n")
         if not pair["equivalent"]:
             raise SystemExit(f"pair {index + 1} differs, see {report_file}")
+    report["status"] = "verified"
     report["median_seconds"] = {
         name: statistics.median(pair[name]["seconds"] for pair in report["pairs"]) for name in binaries
     }
