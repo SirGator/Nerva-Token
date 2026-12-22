@@ -1,0 +1,7 @@
+seed,rule,updates,targets,split,document,predictions,correct,loss,retention
+0,normalized-delta,32,3072,validation,pg514.txt,4217,246,6.154412746,0.95
+0,normalized-delta,32,3072,test,pg55.txt,3961,227,6.01153381,0.95
+0,normalized-delta,32,3072,test,pg16.txt,4096,266,6.087403048,0.95
+16,normalized-delta,32,3072,validation,pg514.txt,4217,244,6.158039552,0.95
+16,normalized-delta,32,3072,test,pg55.txt,3961,225,6.014518739,0.95
+16,normalized-delta,32,3072,test,pg16.txt,4096,267,6.089612067,0.95

@@ -1510,3 +1510,28 @@ Mit `associative_write_fit.py --history-output VERZEICHNIS`
 startet die Kontext-Ablation automatisch nach validiertem
 Abschluss aller Fits. Sie nutzt die neu erzeugten Archive
 und dieselben Testdokumente.
+
+### Ergebnisse für feste Retention und Pruning-Kombination
+
+Der zweite Large-Seed bestätigt bei Retention 0,95 den
+Verlustanstieg durch Blockgröße 64. Auf PG16 stieg der
+Verlust um 0,004137 und auf PG55 um 0,006949 Nats pro
+Token. Zusammen mit Seed 17 liegt der Testanstieg
+zwischen 0,0041 und 0,0079. Die kleinere Matrix spart
+damit auch bei fester Retention Speicher auf Kosten
+einer kleinen, über beide Seeds konsistenten Einbuße
+beim Vorhersageverlust.
+[Messwerte Seed 37](large-associative-fixed095-seed37.tsv)
+
+Im Kombinationspilot mit Seed 37 veränderte 50 % Pruning
+den Effekt des aktiven Speichers auf den absoluten
+Verlust bei 1.024 Kontexttokens um +0,002717 auf PG16
+und −0,001085 auf PG55. Die Präfixmargen blieben in
+beiden Topologien für beide Bücher negativ. Pruning
+veränderte sie um höchstens 0,000163 Nats pro Token.
+Die Unterschiede zwischen den Büchern sind in dieser
+Probe größer als die gemessene Wechselwirkung mit der
+Topologie. Der Vergleich umfasst einen Modellseed
+und je zwölf Zielpositionen pro Buch und Kontextlänge.
+[Readout-Training](large-pruning-memory-fit.csv) ·
+[Wechselwirkungen](large-pruning-memory-interaction.tsv)
