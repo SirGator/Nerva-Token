@@ -2222,3 +2222,31 @@ NERVA-Modellarchiv, sein Trainingsarchiv und das
 Transformer-Trainingsarchiv byteidentisch zwischen
 beiden Wegen. Der vollständige NERVA-Validierungsverlust
 betrug in beiden Fällen 6,265319717 Nats pro Token.
+
+## Small am gewählten Validierungscheckpoint
+
+Der NERVA-Checkpoint mit dem niedrigsten vollständigen
+Validierungsverlust stammt aus Update 13.312. Für die
+Auswertung wurde der separate Transformer-Lauf bei
+derselben Updatezahl archiviert. Beide Archive
+verwendeten Seed 17, Kontext 256 und 6.815.744
+Trainingsübergänge pro Modell. Der Auswertungsaufruf
+trainierte keines der beiden Modelle weiter.
+
+| Modell | Buch 55 | Buch 16 | Greedy-Wiederholungen | Sampling-Wiederholungen |
+| --- | ---: | ---: | ---: | ---: |
+| NERVA Small | 5,455067 | 5,543103 | 96 / 1.464 | 19 / 1.464 |
+| Transformer | 5,324523 | 5,421772 | 334 / 1.464 | 42 / 1.464 |
+| Bigramm | 6,021248 | 6,101106 | – | – |
+
+Der Transformer lag bei gleichem Updatebudget auf
+beiden Testbüchern vorn. Die 24 gepaarten Greedy-
+Fortsetzungen ergaben jeweils einen Erstworttreffer.
+In der Sampling-Auswertung mit Seed 17, Temperatur
+0,8 und Top-p 1 gab es keinen. Beide Verfahren
+verwendeten dieselben 24 Prompts. Die Wiederholungen
+sind Zeichen-Vierergruppen. Verständlichkeit und
+Promptbezug werden von diesen Zählwerten nicht erfasst.
+
+[Greedy-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-paired-greedy.tsv)
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-small-update-13312-paired-sampled.tsv)
