@@ -3537,3 +3537,33 @@ NERVA-Verlust blieb auf beiden Büchern niedriger.
 Dieser Zwischenstand stammt aus einem Seed. Die
 24 Sampling-Fortsetzungen wurden erzeugt, aber
 für diesen Messpunkt noch nicht blind bewertet.
+
+### Sampling-Qualität von Medium bei Update 2.816
+
+Dieselben 24 unbekannten Prompts wurden mit drei
+Sampling-Seeds (73, 107, 131), Temperatur 0,8 und
+Top-p 1 geprüft. NERVA traf null der 72 erwarteten
+Erstwörter, der Transformer zwei. NERVA wiederholte
+62 von 4.392 Zeichen-Vierergruppen, der Transformer
+89. Innerhalb eines Seeds teilten bei beiden Modellen
+keine zwei Fortsetzungen eine Fünfwortfolge.
+
+Ein Codex-Durchgang bewertete acht Paare mit
+verdeckter Modellzuordnung auf der Skala 0 bis 2.
+Je zwei Paare pro Buch und Sampling-Seed 107 und 131
+wurden mit Startwert 243 ausgewählt und mit
+Startwert 41 für die Bewertung gemischt.
+
+| Merkmal | NERVA, Mittelwert | Transformer, Mittelwert | Vorteil NERVA | Vorteil Transformer | Gleichstand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Verständlichkeit | 0,50 | 0,00 | 4 | 0 | 4 |
+| Zusammenhang | 0,00 | 0,00 | 0 | 0 | 8 |
+
+Vier NERVA-Ausgaben enthielten verständliche
+Teilpassagen. Keine der 16 bewerteten Fortsetzungen
+erhielt einen Punkt für Zusammenhang. Das Ergebnis
+beschreibt eine kleine Stichprobe aus einem
+Trainingsseed und einer einzelnen Bewertung.
+
+[Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-2816-seed91-paired-sampling.tsv)
+[Bewertungsbogen](text-pilot-gutenberg-expanded-medium-update-2816-seed91-blind-review.tsv)
