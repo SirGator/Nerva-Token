@@ -4970,3 +4970,24 @@ Sequenzreihenfolge. Der Durchsatzvergleich liegt unter
 `medium-parallel-bptt-windows.s5a_d8yx` misst zusätzlich die
 Parallelisierung an den inneren 256-Token-Grenzen für
 1.024-Token-Trainingssequenzen.
+
+### Archivvergleich über vier Medium-Updates mit parallelem BPTT
+
+Die Builds trainierten ab demselben Medium-Archiv (Seed 91,
+Update 4.096) jeweils vier Updates. Innerhalb jedes Paars waren
+Fenster, Lernraten und CUDA-Head identisch.
+
+| Konfiguration | Zusätzliche Ziele | Seriell (s) | Parallel (s) |
+| --- | ---: | ---: | ---: |
+| Volles BPTT, Kontext 256 | 2.048 | 6,528 | 5,514 |
+| BPTT-Fenster 256, Kontext 1.024 | 8.192 | 19,621 | 16,213 |
+
+Die binären Modell- und Trainingsarchive einschließlich
+Optimiererzustand waren innerhalb beider Paare identisch.
+Beim abgeschnittenen BPTT sank die gemessene Trainingszeit
+in dieser Wiederholung um 17,4 Prozent. Die Reihen liefen
+nacheinander unter Hintergrundlast. Die Konfiguration mit
+1.024 Tokens verwendet die Fensterparallelisierung von
+Commit `45106ea`. Rohdaten und Befehle liegen in
+`medium-parallel-backward.KRkxSy/full-bptt` sowie
+`medium-parallel-bptt-windows.s5a_d8yx`.
