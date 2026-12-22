@@ -3051,3 +3051,28 @@ zur Historienlänge, die Tabelle für die vollständigen
 Testbücher.
 
 [Sampling-Fortsetzungen](text-pilot-gutenberg-expanded-medium-update-2048-seed91-paired-sampling.tsv)
+
+### Vokabularprojektion beim Einfrieren des Backbones
+
+Beim Readout-Training mit eingefrorenem Backbone werden
+jetzt zunächst nur die benötigten Merkmale erzeugt.
+Die Vokabularprojektion erfolgt erst nach dem Mischen
+des Readouts und nur für überwachte Positionen. Damit
+entfallen die Projektionen des Warm-Präfixes und die
+unverwendeten Backbone-Logits des aktiven Readouts.
+
+Ein gepaarter CPU-Check führte für jeden der drei
+Medium-Arme dasselbe einzelne Update ab dem
+Checkpoint 2.048 aus. Die Modellarchive und
+protokollierten Verluste blieben byteidentisch
+beziehungsweise numerisch gleich.
+
+| Arm | Vorher | Mit späterer Projektion |
+| --- | ---: | ---: |
+| Nullmix | 2,294 s | 1,812 s |
+| Mehrskalen-Gedächtnis | 3,625 s | 1,899 s |
+| Assoziativer Speicher | 4,374 s | 2,261 s |
+
+Die Zeiten stammen aus jeweils einem Update unter
+Hintergrundlast. Der bereits gestartete vollständige
+Trainingsvergleich verwendet den ursprünglichen Build.

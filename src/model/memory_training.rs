@@ -331,7 +331,15 @@ impl TokenModel {
                     steps.push(step);
                     backbone_tape.push(tape);
                 } else {
-                    steps.push(self.forward(token)?);
+                    let (model, execution) = self.sequence_parts();
+                    let report = execution.run_inference(&model.token_input(token)?)?;
+                    let raw = model.gather_readout(std::iter::once(execution.outputs()));
+                    steps.push(TokenStep {
+                        features: model.normalize_readout_rows(&raw)?,
+                        logits: Vec::new(),
+                        spikes: report.spikes,
+                        steps: report.steps,
+                    });
                 }
             }
             let features = steps
@@ -402,6 +410,8 @@ impl TokenModel {
                             mix,
                         ),
                     }
+                }
+                if !joint || tape.is_some() {
                     readout.logits = model.readout_logits(&readout.features)?;
                 }
                 let delta = model.accumulate_head_gradients(
