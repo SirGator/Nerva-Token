@@ -414,10 +414,21 @@ fn boundary_windows(
         .collect()
 }
 
+fn swap_boundary_prefixes(windows: &mut [Vec<usize>], history: usize, tail: NonZeroUsize) {
+    // All windows predict from the same boundary. Rotate only the older
+    // input tokens so the recent input and the scored targets stay fixed.
+    let prefix = history + 1 - tail.get();
+    let donors: Vec<_> = windows.iter().map(|window| window[..prefix].to_vec()).collect();
+    let shift = windows.len() / 2;
+    for (index, window) in windows.iter_mut().enumerate() {
+        window[..prefix].copy_from_slice(&donors[(index + shift) % donors.len()]);
+    }
+}
+
 fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     let (selection, args) = EvaluationReadout::parse(args);
     let [context, targets, documents @ ..] = args else {
-        return Err("usage: train_text --score-window-boundaries MODEL CONTEXT TARGETS [--cuda-device=N] [--histories=0,256,512] [--per-boundary] DOCUMENT...".into());
+        return Err("usage: train_text --score-window-boundaries MODEL CONTEXT TARGETS [--cuda-device=N] [--histories=0,256,512] [--per-boundary] [--swap-prefix-before-tail=N] DOCUMENT...".into());
     };
     let context = context.parse::<NonZeroUsize>()?;
     let targets = targets.parse::<NonZeroUsize>()?;
@@ -443,6 +454,13 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
         Some((option, remaining)) if option == "--per-boundary" => (true, remaining),
         _ => (false, documents),
     };
+    let (swap_tail, documents) = match documents.split_first() {
+        Some((option, remaining)) if option.starts_with("--swap-prefix-before-tail=") => (
+            Some(option.trim_start_matches("--swap-prefix-before-tail=").parse::<NonZeroUsize>()?),
+            remaining,
+        ),
+        _ => (None, documents),
+    };
     if documents.is_empty() || targets > context {
         return Err("boundary scoring requires documents and targets no larger than the context".into());
     }
@@ -450,6 +468,11 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
     let legacy = [0, context.get()];
     let horizons = histories.as_deref().unwrap_or(&legacy);
     let longest = horizons.last().copied().unwrap_or(0);
+    if let Some(tail) = swap_tail
+        && horizons.iter().any(|&history| tail.get() > history)
+    {
+        return Err("a swapped prefix must contain at least one token before the shared tail".into());
+    }
     if per_boundary {
         println!("document\tfirst_target_token_index\tpredicted_tokens\thistory_tokens\tnats_per_token");
     } else if histories.is_some() {
@@ -461,9 +484,16 @@ fn score_window_boundaries(path: &str, args: &[String]) -> TokenResult<()> {
         let tokens = tokenizer.encode(&normalize(&fs::read_to_string(document)?))?;
         let mut results = Vec::with_capacity(horizons.len());
         for &history in horizons {
-            let windows = boundary_windows(&tokens, context, targets, history, longest);
+            let mut windows = boundary_windows(&tokens, context, targets, history, longest);
             if windows.is_empty() {
                 return Err("each document requires a target beyond the first shared boundary".into());
+            }
+            if let Some(tail) = swap_tail {
+                let separation = (windows.len() / 2).saturating_mul(context.get());
+                if separation < history.saturating_add(1).saturating_add(targets.get()) {
+                    return Err("prefix swapping requires disjoint donor and scored windows".into());
+                }
+                swap_boundary_prefixes(&mut windows, history, tail);
             }
             let mut count = 0;
             let mut loss = 0.0;
@@ -1513,6 +1543,13 @@ mod tests {
         for (cold, warm) in cold.iter().zip(warm) {
             assert_eq!(cold, &warm[context.get()..]);
         }
+    }
+
+    #[test]
+    fn swapping_boundary_prefixes_preserves_the_recent_input_and_targets() {
+        let mut windows = vec![vec![1, 2, 3, 4, 5, 6], vec![7, 8, 9, 10, 11, 12]];
+        swap_boundary_prefixes(&mut windows, 3, NonZeroUsize::new(2).unwrap());
+        assert_eq!(windows, [vec![7, 8, 3, 4, 5, 6], vec![1, 2, 9, 10, 11, 12]]);
     }
 
     #[test]
