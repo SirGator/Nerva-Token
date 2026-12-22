@@ -10,7 +10,7 @@ use super::{SequenceModel, TokenModel};
 use crate::{
     AssociativeKeyProjection, AssociativeReadout, AttentionReadout, MultiScaleReadout,
     SamplingOptions, SequenceReport, SplitMix64, TokenResult,
-    generation::{extend_greedy, greedy_from_logits, nucleus_draw},
+    generation::{argmax, extend_greedy, greedy_from_logits, nucleus_draw},
     memory::{
         ProjectedAssociation, associative_input, mix_associative_features, mix_features,
         score_prediction_suffix,
@@ -28,6 +28,13 @@ use std::{error::Error, rc::Rc};
 type Drive = Vec<(NeuronId, f32)>;
 type TokenPlan<'r, 'a> = TypedPlan<'r, 'a, Drive, Vec<f32>, Box<dyn Error>>;
 type Scores = (SequenceReport, usize);
+
+/// One explicit operation in an isolated greedy inference session.
+pub enum GreedySessionCommand {
+    Append(Vec<usize>),
+    Generate(usize),
+    Reset,
+}
 
 /// Result and interpreter diagnostics for one independent evaluation sequence.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,6 +138,54 @@ impl Mechanism for Readout<'_, '_> {
 }
 
 impl TokenModel {
+    /// Runs requested chunks on one declarative inference state without
+    /// replaying prior tokens. Reset clears the graph, readout and noise state.
+    /// Only generated tokens are emitted. The model's own state is unchanged.
+    pub fn run_greedy_session(
+        &mut self,
+        readout: impl Into<DeclarativeReadout>,
+        commands: impl IntoIterator<Item = TokenResult<GreedySessionCommand>>,
+        mut emit: impl FnMut(&[usize]) -> TokenResult<()>,
+    ) -> TokenResult<()> {
+        let vocabulary = self.vocab_size();
+        self.with_declarative_plan(readout.into(), |model, plan| {
+            let mut session = plan.session().map_err(|error| error.to_string())?;
+            let mut features = None;
+            for command in commands {
+                match command? {
+                    GreedySessionCommand::Append(tokens) => {
+                        if tokens.iter().any(|&token| token >= vocabulary) {
+                            return Err("session append requires vocabulary tokens".into());
+                        }
+                        for token in tokens {
+                            features = Some(
+                                session.run(model.token_input(token)?)
+                                    .map_err(|error| error.to_string())?,
+                            );
+                        }
+                    }
+                    GreedySessionCommand::Generate(count) => {
+                        let mut current = features.take().ok_or("session requires a prompt")?;
+                        let mut continuation = Vec::new();
+                        for _ in 0..count {
+                            let next = argmax(&model.readout_logits(&current)?);
+                            continuation.push(next);
+                            current = session.run(model.token_input(next)?)
+                                .map_err(|error| error.to_string())?;
+                        }
+                        features = Some(current);
+                        emit(&continuation)?;
+                    }
+                    GreedySessionCommand::Reset => {
+                        session.reset().map_err(|error| error.to_string())?;
+                        features = None;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
     /// Greedy generation through a bounded declarative plan.
     /// Each request starts with independent continuous graph and memory state.
     /// The graph must use continuous dynamics and a built-in halting policy.

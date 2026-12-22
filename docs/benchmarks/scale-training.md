@@ -3111,3 +3111,29 @@ Die schnelle Skala und die Vokabularprojektion bleiben
 in diesen Versuchen trainierbar.
 
 [42 gepaarte Historienmessungen](text-pilot-gutenberg-expanded-medium-frozen-readouts-2048-horizons.tsv)
+
+### Sitzungsbasierte Generierung aus einem Inferenzexport
+
+`nerva-token generate-session MODEL COUNT` verarbeitet
+Eingabezeilen als aufeinanderfolgende Tokenabschnitte.
+Pro Zeile erzeugt der Befehl genau `COUNT` zusätzliche
+Tokens und gibt nur diesen neuen Text aus. Er hält
+Graph- und Readout-Zustand zwischen den Aufrufen
+im Speicher. Die Zeile `:reset` setzt die Sitzung
+zurück. `--archived-readout` aktiviert das mit
+einem deklarativen Archiv gespeicherte Readout.
+
+```sh
+printf '%s\n' 'there was once ' ' and then ' ':reset' 'there was once ' |
+  nerva-token generate-session "$MEDIUM_READOUT" 16 --archived-readout
+```
+
+Die Tokenisierung erfolgt pro Eingabeabschnitt. Der
+Test vergleicht eine Fortsetzung über 260 erzeugte
+Tokens in mehreren Befehlen mit der einmaligen
+Generierung derselben Tokenfolge. Anschließendes
+Anhängen und Zurücksetzen stimmen ebenfalls mit
+der jeweiligen Einzelgenerierung überein. Bei einem
+geladenen Medium-Gedächtnisarchiv stimmten die erste
+Ausgabe und ihre Wiederholung nach `:reset` mit
+der direkten Greedy-Generierung überein.

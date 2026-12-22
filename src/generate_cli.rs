@@ -1,7 +1,46 @@
 use nerva_token::{
-    DeclarativeReadout, SamplingOptions, SplitMix64, TokenResult, greedy, load_declarative_model,
+    DeclarativeReadout, GreedySessionCommand, SamplingOptions, SplitMix64, TokenResult, greedy, load_declarative_model,
     load_exported_model, sample_space_boundary,
 };
+use std::io::Write;
+
+pub(super) fn session(mut args: impl Iterator<Item = String>) -> TokenResult<()> {
+    let path = args.next().ok_or("generate-session requires an inference export path")?;
+    let count = args.next().ok_or("generate-session requires a token count")?.parse()?;
+    let archived = match args.next().as_deref() {
+        None => false,
+        Some("--archived-readout") if args.next().is_none() => true,
+        _ => return Err("generate-session accepts only --archived-readout".into()),
+    };
+    let (mut model, tokenizer, readout) = if archived {
+        load_declarative_model(path)?
+    } else {
+        let (model, tokenizer) = load_exported_model(path)?;
+        (model, tokenizer, DeclarativeReadout::Backbone)
+    };
+    let commands = std::io::stdin().lines().flat_map(|line| {
+        match line.map_err(Into::into).and_then(|text| {
+            if text == ":reset" {
+                Ok(None)
+            } else {
+                tokenizer.encode(&text).map(Some)
+            }
+        }) {
+            Ok(None) => vec![Ok(GreedySessionCommand::Reset)],
+            Ok(Some(tokens)) => vec![
+                Ok(GreedySessionCommand::Append(tokens)),
+                Ok(GreedySessionCommand::Generate(count)),
+            ],
+            Err(error) => vec![Err(error)],
+        }
+    });
+    let mut stdout = std::io::stdout().lock();
+    model.run_greedy_session(readout, commands, |tokens| {
+        writeln!(stdout, "{:?}", tokenizer.decode(tokens)?)?;
+        stdout.flush()?;
+        Ok(())
+    })
+}
 
 pub(super) fn run(mut args: impl Iterator<Item = String>, stream: bool) -> TokenResult<()> {
     let path = args

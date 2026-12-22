@@ -71,6 +71,7 @@ fn main() -> TokenResult<()> {
         }
         Some("generate") => return generate_cli::run(args, false),
         Some("generate-stream") => return generate_cli::run(args, true),
+        Some("generate-session") => return generate_cli::session(args),
         _ => {}
     }
 

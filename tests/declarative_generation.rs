@@ -1,8 +1,43 @@
 use nerva::core::continuous::ContinuousParams;
 use nerva_token::{
-    MultiScaleReadout, SamplingOptions, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, greedy,
+    GreedySessionCommand, MultiScaleReadout, SamplingOptions, SplitMix64, TokenConfig, TokenModel, TokenResult, Tokenizer, greedy,
     greedy_with_memory, sample_space_boundary,
 };
+
+#[test]
+fn greedy_session_carries_context_across_chunks_and_resets_it() -> TokenResult<()> {
+    use GreedySessionCommand::{Append, Generate, Reset};
+
+    let mut model = TokenModel::new(4, TokenConfig::default())?;
+    model.use_continuous_backbone(ContinuousParams::default())?;
+    let readout = Some(MultiScaleReadout { mix: 0.3, retentions: vec![0.25, 0.99] });
+    let prompt = vec![1, 0, 2];
+    let expected = model.greedy_declarative(&prompt, 260, readout.clone())?;
+    let extra = [3, 0];
+    let mut second_prompt = expected.clone();
+    second_prompt.extend(extra);
+    let expected_after_append = model.greedy_declarative(&second_prompt, 7, readout.clone())?;
+    let noise = model.execution().noise_stream_state();
+    let time = model.execution().state().time();
+    let mut actual = Vec::new();
+    model.run_greedy_session(
+        readout.clone(),
+        [
+            Append(prompt[..1].to_vec()), Append(prompt[1..].to_vec()),
+            Generate(256), Generate(4), Append(extra.to_vec()), Generate(7),
+            Reset, Append(prompt.clone()), Generate(256),
+        ].into_iter().map(Ok),
+        |chunk| { actual.push(chunk.to_vec()); Ok(()) },
+    )?;
+    assert_eq!(actual[0], expected[prompt.len()..prompt.len()+256]);
+    assert_eq!(actual[1], expected[prompt.len()+256..]);
+    assert_eq!(actual[2], expected_after_append[second_prompt.len()..]);
+    assert_eq!(actual[0], actual[3]);
+    assert_eq!(model.execution().noise_stream_state(), noise);
+    assert_eq!(model.execution().state().time(), time);
+    assert!(model.run_greedy_session(readout, [Ok(Reset), Ok(Generate(1))], |_| Ok(())).is_err());
+    Ok(())
+}
 
 #[test]
 fn space_boundary_keeps_the_prompt_and_sampling_state_isolated() -> TokenResult<()> {
