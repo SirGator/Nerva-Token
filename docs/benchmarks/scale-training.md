@@ -5907,3 +5907,18 @@ Das größere Vergleichsziel bleibt Update 4.096. Jedes Update
 umfasst 512 Zielübergänge. NERVA verwendet die breitenabhängige
 Kopfinitialisierung mit Referenzbreite 119 und exakte
 Neuberechnung in Segmenten von zwölf Positionen.
+
+#### Automatisierter A/B-Vergleich für CUDA-Replay
+
+Der Runner wechselt die Ausführungsreihenfolge zwischen den Paaren.
+Er protokolliert Aufrufe und SHA-256-Fingerabdrücke der Eingaben,
+prüft das Zieltokenbudget und vergleicht den Verlust sowie beide
+Ausgabearchive. Eine Abweichung beendet den Vergleich mit Fehlerstatus.
+Die Ausgabe enthält die Updatezeiten und den Median je Binary.
+Bei gleichzeitiger GPU-Nutzung können die Zeiten stärker schwanken.
+
+```sh
+python3 docs/benchmarks/tools/replay_pair.py \
+  "$BASELINE_BINARY" "$CANDIDATE_BINARY" "$CHECKPOINT" \
+  "$CORPUS/pg11.txt" "$NEW_OUTPUT" 400 710
+```
