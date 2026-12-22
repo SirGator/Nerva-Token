@@ -42,7 +42,7 @@ def audit(source):
 
 
 
-def audit_session_update(source):
+def audit_session_update(source, rewrite_gap=0):
     expected = {(seed, arm, split, gap, write)
                 for seed, arm, (split, gap), write in product(SEEDS, ARMS, SPLITS, ("same", "changed"))}
     before_counts = {}
@@ -52,6 +52,8 @@ def audit_session_update(source):
             seed, arm, split, gap, write = (
                 int(row["seed"]), row["arm"], row["split"], int(row["gap"]), row["write"]
             )
+            if int(row.get("rewrite_gap", "0")) != rewrite_gap:
+                raise ValueError(f"unexpected delay after rewrite for {seed}/{arm}/{split}/{gap}")
             key = (seed, arm, split, gap, write)
             if key not in expected:
                 raise ValueError(f"duplicate or unexpected result {key}")
@@ -79,9 +81,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("--binary", type=Path, help="run the experiment before auditing it")
-    parser.add_argument("--study", choices=("query-orders", "session-update"), default="query-orders")
+    parser.add_argument("--study", choices=("query-orders", "session-update", "delayed-session-update"), default="query-orders")
     args = parser.parse_args()
-    validate = audit if args.study == "query-orders" else audit_session_update
+    def validate(source):
+        if args.study == "query-orders":
+            return audit(source)
+        return audit_session_update(source, rewrite_gap=256 if args.study == "delayed-session-update" else 0)
+
     if args.binary:
         with NamedTemporaryFile(dir=args.results.parent, suffix=".csv", delete=False) as pending:
             temporary = Path(pending.name)

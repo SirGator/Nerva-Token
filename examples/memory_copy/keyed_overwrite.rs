@@ -222,7 +222,7 @@ impl Score {
 pub(super) enum Study {
     Standard,
     QueryOrders,
-    SessionUpdate,
+    SessionUpdate { rewrite_gap: usize },
 }
 
 #[derive(Default)]
@@ -242,6 +242,7 @@ impl UpdateScore {
         case: Case,
         gap: usize,
         replace: bool,
+        rewrite_gap: usize,
     ) -> TokenResult<()> {
         let key = case.replaced;
         let old = case.value(key);
@@ -252,7 +253,10 @@ impl UpdateScore {
             Ok(output.split_off(prompt.len()))
         };
         let before = answer(&case.prompt(key, gap, 0))? == [old, STOP];
-        let output = answer(&[ENTRY + key * VALUES + new, QUERY + key])?;
+        let mut rewrite = vec![ENTRY + key * VALUES + new];
+        rewrite.extend(std::iter::repeat_n(FILL, rewrite_gap));
+        rewrite.push(QUERY + key);
+        let output = answer(&rewrite)?;
         let after = output == [new, STOP];
         let mut preserved = true;
         for other in (0..KEYS).filter(|&other| other != key) {
@@ -295,9 +299,9 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
         addresses: Some(Sgd::new(0.3)?),
         ..AssociativeTrainingRates::default()
     };
-    if study == Study::SessionUpdate {
+    if matches!(study, Study::SessionUpdate { .. }) {
         println!(
-            "seed,arm,updates,train_targets,split,gap,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
+            "seed,arm,updates,train_targets,split,gap,rewrite_gap,write,cases,before_exact,after_exact,stale,preserved_exact,all_exact"
         );
     } else if study == Study::QueryOrders {
         println!(
@@ -409,14 +413,21 @@ pub(super) fn run(study: Study) -> TokenResult<()> {
                 ("test", TEST_GAPS.as_slice(), test.as_slice()),
             ] {
                 for &gap in delays {
-                    if study == Study::SessionUpdate {
+                    if let Study::SessionUpdate { rewrite_gap } = study {
                         for (label, replace) in [("same", false), ("changed", true)] {
                             let mut score = UpdateScore::default();
                             for &case in rows {
-                                score.evaluate(&mut model, &readout, case, gap, replace)?;
+                                score.evaluate(
+                                    &mut model,
+                                    &readout,
+                                    case,
+                                    gap,
+                                    replace,
+                                    rewrite_gap,
+                                )?;
                             }
                             println!(
-                                "{seed},{arm},{UPDATES},{targets},{split},{gap},{label},{},{},{},{},{},{}",
+                                "{seed},{arm},{UPDATES},{targets},{split},{gap},{rewrite_gap},{label},{},{},{},{},{},{}",
                                 rows.len(),
                                 score.before_exact,
                                 score.after_exact,

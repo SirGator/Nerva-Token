@@ -34,17 +34,19 @@ class QueryOrderAuditTests(unittest.TestCase):
             results = Path(work) / "results.csv"
             with results.open("w", newline="") as stream:
                 writer = csv.writer(stream)
-                writer.writerow(("seed", "arm", "updates", "train_targets", "split", "gap", "write",
+                writer.writerow(("seed", "arm", "updates", "train_targets", "split", "gap", "rewrite_gap", "write",
                                  "cases", "before_exact", "after_exact", "stale", "preserved_exact", "all_exact"))
                 for seed, arm, (split, gap), write in product(SEEDS, ARMS, SPLITS, ("same", "changed")):
-                    writer.writerow((seed, arm, 192, 18_432, split, gap, write,
+                    writer.writerow((seed, arm, 192, 18_432, split, gap, 256, write,
                                      144, 30, 20, int(write == "changed"), 30, 10))
-            self.assertEqual(audit_session_update(results)["keyed", "changed"], [10, 10, 10])
+            self.assertEqual(audit_session_update(results, rewrite_gap=256)["keyed", "changed"], [10, 10, 10])
+            with self.assertRaisesRegex(ValueError, "unexpected delay after rewrite"):
+                audit_session_update(results)
             lines = results.read_text().splitlines(keepends=True)
             lines[-1] = lines[-1].replace(",144,30,", ",144,31,")
             results.write_text("".join(lines))
             with self.assertRaisesRegex(ValueError, "first retrieval differs"):
-                audit_session_update(results)
+                audit_session_update(results, rewrite_gap=256)
 
 
 if __name__ == "__main__":

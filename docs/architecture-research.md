@@ -691,3 +691,36 @@ Eingriff innerhalb jedes Paares.
 python3 docs/benchmarks/tools/keyed_query_order_audit.py \
   /pfad/zu/results.csv --study session-update --binary target/release/examples/memory_copy
 ```
+
+### Verzögerter Abruf nach dem Umschreiben
+
+Dieselbe Sitzungsprobe prüft jetzt zusätzlich
+256 Fülltokens zwischen dem zweiten
+Schreibzugriff und seiner Abfrage. Die
+Trainingsdaten und Budgets bleiben gleich.
+Nach 1.024 Fülltokens vor dem ersten Abruf
+veränderte die zusätzliche Verzögerung die
+Resultate der expliziten Schlüsseladressierung
+wie folgt. Die korrekten Abrufe schließen
+das richtige Endtoken ein.
+
+| Fülltokens nach dem Umschreiben | Neuer Wert korrekt | Alter Wert als erstes Ausgabetoken | Ganze Sitzung korrekt |
+| --- | ---: | ---: | ---: |
+| 0 | 430/432 | 2/432 | 307/432 |
+| 256 | 401/432 | 11/432 | 289/432 |
+
+Die Kontrolle mit unverändertem Wert
+erreichte mit beiden Abständen 308 von
+432 vollständigen Sitzungen. Bei der
+Wertänderung und 256 Fülltokens erreichte
+der geordnete Speicher eine vollständige
+Sitzung. Backbone und gelernte Adressierung
+erreichten keine. Der automatische Audit
+prüft zusätzlich den verlangten Abstand
+nach dem Umschreiben.
+[Messwerte](benchmarks/keyed-delayed-session-update.csv)
+
+```sh
+python3 docs/benchmarks/tools/keyed_query_order_audit.py \
+  /pfad/zu/results.csv --study delayed-session-update --binary target/release/examples/memory_copy
+```
