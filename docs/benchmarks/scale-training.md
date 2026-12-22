@@ -5756,12 +5756,24 @@ residenten Hostspeicher. Die Messung umfasst ein Update.
 Die Rohdaten liegen in `100m-resumed-2.result.json` im
 Verzeichnis `replay-cuda-head-pair-_tdct44s`.
 
-Die Lernratenkalibrierung des 100-Mio.-Transformers läuft
-unter `modern-reference-100m-cuda-sbp44bi8`. Sie prüft
-0,000075, 0,00015, 0,0003 und 0,0006 nach je 128 Updates
-mit Seed 17. Die Spitzenrate wird auf dem Validierungstext
-gewählt. Für die anschließend eingeplanten Paare der Seeds
-17 und 37 ist Update 1.024 der erste gemeinsame Endpunkt.
+#### Lernratenauswahl und Trainingsstart bei 100 Mio.
+
+Die vier Kalibrierungsläufe mit Seed 17 begannen beim selben
+Validierungsverlust von 8,324478 Nats pro Token. Jeder Lauf
+erhielt 128 Updates. Die Spitzenrate wurde anhand des
+Validierungstexts gewählt.
+
+| Spitzenlernrate | Validierungsverlust nach 128 Updates |
+| ---: | ---: |
+| 0,000075 | 7,575449 |
+| 0,00015 | 7,513846 |
+| 0,0003 | 7,486768 |
+| 0,0006 | 9,827286 |
+
+Die Paarung mit Seed 17 hat mit der Spitzenlernrate 0,0003
+begonnen. Seed 37 ist eingereiht. Update 1.024 ist der erste
+gemeinsame Endpunkt. Die Kalibrierung und die Trainingsläufe
+liegen unter `modern-reference-100m-cuda-sbp44bi8`.
 Das größere Vergleichsziel bleibt Update 4.096. Jedes Update
 umfasst 512 Zielübergänge. NERVA verwendet die breitenabhängige
 Kopfinitialisierung mit Referenzbreite 119 und exakte
