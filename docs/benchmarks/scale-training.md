@@ -2935,3 +2935,21 @@ Embedding und Ausgabekopf, danach die Synapsen.
 Die vollständige Verlustprüfung läuft mit Kontext 256
 auf denselben zwei Testbüchern. Dateigröße und
 Inferenzgeschwindigkeit werden getrennt gemessen.
+
+Die Verlustmessung bewertete für alle vier Archive
+dieselben 3.961 Ziele auf Buch 55 und 4.096 Ziele auf
+Buch 16. Die Werte sind Nats pro Token.
+
+| Archiv | Buch 55 | Buch 16 | Top-1-Treffer Buch 55 / Buch 16 |
+| --- | ---: | ---: | ---: |
+| FP32 | 6,791845243 | 6,728198737 | 216 / 234 |
+| Embedding und Ausgabekopf in INT8 | 6,791635652 | 6,728157133 | 215 / 233 |
+| Synapsen in INT8 | 6,791844183 | 6,728217036 | 216 / 234 |
+| Beide INT8-Verfahren | 6,791634827 | 6,728176177 | 215 / 233 |
+
+Die kombinierte Variante reduzierte die Dateigröße um
+63,1 %. Auf beiden Büchern änderte sich der Verlust
+um weniger als 0,000211 Nats pro Token. Die Zahl der
+Top-1-Treffer sank um jeweils einen. Die Messung gilt
+für diesen Checkpoint und belegt weder identische
+Generierung noch einen Geschwindigkeitsgewinn.
