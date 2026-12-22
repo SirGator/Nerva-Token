@@ -5061,3 +5061,36 @@ Die Rohdaten stehen unter
 Die Auswertung auf den längeren, disjunkten Buchabschnitten
 läuft an 73 gemeinsamen Grenzen und vergleicht den langsamen
 Zustand mit Zustandsweitergabe und Reset getrennt je Fenster.
+
+### Langpräfixe auf den disjunkten Abschnitten bei Update 4.224
+
+Die CUDA-Auswertung verglich alle drei Archive desselben
+Medium-Trainingsseeds an 73 identischen Abschnittsgrenzen.
+Es wurden 584 Zielübergänge mit 0, 16, 256 und 2.048
+Präfix-Tokens ausgewertet. Das Auswertungsskript prüft, dass
+Dokument, Startposition, Zielanzahl und Präfixlänge
+übereinstimmen, und weist fehlende Fenster zurück.
+
+| Abschnitt | Variante | Verlust bei 2.048 | Änderung ab 16 | Fenster besser / gleich / schlechter |
+| --- | --- | ---: | ---: | ---: |
+| Buch 55 | Langsamer Zustand | 5,047346 | −0,005605 | 19 / 0 / 13 |
+| Buch 55 | Weitergabe | 5,048939 | 0,000000 | 0 / 32 / 0 |
+| Buch 55 | Reset | 5,048514 | 0,000000 | 0 / 32 / 0 |
+| Buch 16 | Langsamer Zustand | 5,350535 | −0,004346 | 23 / 0 / 18 |
+| Buch 16 | Weitergabe | 5,351911 | 0,000000 | 0 / 41 / 0 |
+| Buch 16 | Reset | 5,352085 | 0,000000 | 0 / 41 / 0 |
+
+Der langsame Zustand nutzte den längeren Präfix im Mittel auf
+beiden zusätzlichen Abschnitten. Der mittlere Vorsprung vor
+dem jeweils besten Kontrollarm bei 2.048 Präfix-Tokens betrug
+0,001168 und 0,001376 Nats pro Token. Auf 31 der 73 Fenster
+erhöhte der längere Präfix den Verlust der langsamen Variante.
+Die Messung betrifft einzelne Zielpositionen aus zwei Büchern
+und einen Trainingsseed. Ob der Effekt bei einer neuen
+Initialisierung erhalten bleibt, prüft dieselbe Fortsetzung
+aus Seed 37. Ihr Kontrollarm hat Update 4.097 erreicht.
+
+Die TSV-Dateien und die Auswertung `extended-comparison.json`
+liegen unter `medium-slow-backbone-4096-to-4224.4bgrq0tm`.
+Der Folgelauf liegt unter
+`medium-slow-state-seed37-4096-to-4224.yoq89ce7`.
