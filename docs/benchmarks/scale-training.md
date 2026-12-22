@@ -3442,3 +3442,34 @@ mit 16, 256 und 2.048 Historientokens, jeweils mit
 aktiviertem und deaktiviertem Readout. Damit ist
 der Zustandsunterschied während des Trainings eine
 explizite Versuchsvariable.
+
+### Ergebnis der gepaarten Medium-Präfixkontrolle
+
+Alle vier Arme trainierten 128 Updates mit jeweils
+512 Zielübergängen pro Update. Die Testtabellen aus
+den Läufen umfassen 3.961 Vorhersagen für Buch 55
+und 4.096 für Buch 16. Angegeben sind Nats pro Token.
+
+| Trainingspräfix | Readout | Buch 55 | Buch 16 |
+| --- | --- | ---: | ---: |
+| Warm | Nullmix | 5,676593 | 5,771598 |
+| Kalt | Nullmix | 5,676650 | 5,771164 |
+| Warm | Mehrskalen, 0,99 | 5,670761 | 5,757575 |
+| Kalt | Mehrskalen, 0,99 | 5,671100 | 5,756104 |
+
+Das Mehrskalen-Readout senkte den Verlust in beiden
+Büchern auch nach Training mit kaltem Präfix. Das
+Trainingspräfix selbst verschob den Verlust in
+entgegengesetzte Richtungen. Der Unterschied blieb
+in beiden Büchern unter 0,0015 Nats pro Token.
+
+Auf je 64 festen Testzielen pro Buch ergab die
+Verlängerung der Historie von 16 auf 2.048 Tokens
+beim kalten Mehrskalen-Arm 5,828391 → 5,840976
+für Buch 55 und 5,852676 → 5,848024 für Buch 16.
+Beim warmen Arm war die Richtung jeweils gleich.
+Bei deaktiviertem Readout blieben die protokollierten
+Verluste beider Arme über alle drei Historienlängen
+konstant. Die Präfixkontrolle stützt damit einen
+Readout-Effekt in diesem Lauf. Der Nutzen der längeren
+Historie blieb auf diesem Testausschnitt buchabhängig.
