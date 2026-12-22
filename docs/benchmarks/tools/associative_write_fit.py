@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--sample-prefix-tokens", type=int)
     parser.add_argument("--rule", choices=RULES)
     parser.add_argument("--address-rate", type=float)
+    parser.add_argument("--gate-rate", type=float)
     args = parser.parse_args()
     if args.updates <= 0:
         parser.error("--updates must be positive")
@@ -56,6 +57,8 @@ def main():
         parser.error("prefix lengths must be positive")
     if args.address_rate is not None and (not math.isfinite(args.address_rate) or args.address_rate < 0):
         parser.error("--address-rate must be finite and nonnegative")
+    if args.gate_rate is not None and (not math.isfinite(args.gate_rate) or args.gate_rate < 0):
+        parser.error("--gate-rate must be finite and nonnegative")
     args.output.mkdir()
     fixed_bits = None if args.fixed_retention is None else struct.pack("f", args.fixed_retention)
     with (args.output / "summary.csv").open("w", newline="") as stream:
@@ -72,8 +75,9 @@ def main():
                     ("prefix-tokens", args.prefix_tokens),
                     ("sample-prefix-tokens", args.sample_prefix_tokens),
                 ) if value is not None]
-                fit_flags = (["--freeze-backbone"] if args.address_rate is None
-                             else [f"--address-rate={args.address_rate}"])
+                fit_flags = [f"--{name}={value}" for name, value in (
+                    ("address-rate", args.address_rate), ("gate-rate", args.gate_rate),
+                ) if value is not None] or ["--freeze-backbone"]
                 command = [str(args.binary.resolve()), "--fit-associative",
                            str(args.corpus / f"bpe128-matched-8192-{seed}" / "training.nt"),
                            str(output.with_suffix(".nt")), str(args.updates), "0.15",
@@ -90,6 +94,10 @@ def main():
                     if counts is None or any((int(changed) > 0) != (args.address_rate > 0)
                                              for changed in counts.groups()):
                         raise ValueError(f"{output}: address changes do not match requested training")
+                if args.gate_rate is not None:
+                    changed = re.search(r"gate_coefficients_changed=(\d+)", output.with_suffix(".log").read_text())
+                    if changed is None or (int(changed[1]) > 0) != (args.gate_rate > 0):
+                        raise ValueError(f"{output}: gate changes do not match requested training")
                 scores = score_rows(output.with_suffix(".tsv"))
                 if fixed_bits is not None and any(struct.pack("f", values[3]) != fixed_bits for values in scores.values()):
                     raise ValueError(f"{output}: exported retention differs from fixed retention")

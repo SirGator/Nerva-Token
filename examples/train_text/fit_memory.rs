@@ -7,7 +7,7 @@ use nerva::{
 };
 use nerva_token::{
     AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection, AssociativeReadout,
-    AssociativeTrainingRates, AssociativeWriteRule, AttentionReadout,
+    AssociativeTrainingRates, AssociativeWriteGate, AssociativeWriteRule, AttentionReadout,
     DeclarativeReadout, MultiScaleReadout, SplitMix64, TokenResult, WindowAttentionSelection,
     export_declarative_model, load_declarative_model, load_training_file,
 };
@@ -17,7 +17,7 @@ enum FitReadout {
     Memory(MultiScaleReadout),
     Attention(AttentionReadout),
     Associative(AssociativeReadout, AssociativeKeyProjection),
-    Addressed(AddressedAssociativeReadout, Option<Sgd>),
+    Addressed(AddressedAssociativeReadout, AssociativeTrainingRates),
 }
 
 pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
@@ -25,7 +25,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         let options = if command == "--fit-memory" {
             " [--retention-lr=RATE] [--slow-retention=VALUE] [--min-slow-retention=VALUE] [--max-slow-retention=VALUE]"
         } else if command == "--fit-associative" {
-            " [--write-rule=delta|normalized-delta] [--read-before-write] [--fixed-retention=VALUE] [--address-rate=RATE]"
+            " [--write-rule=delta|normalized-delta] [--read-before-write] [--fixed-retention=VALUE] [--address-rate=RATE] [--gate-rate=RATE]"
         } else {
             ""
         };
@@ -38,6 +38,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     };
     let mut read_order = AssociativeReadOrder::AfterWrite;
     let mut address_rate: Option<f32> = None;
+    let mut gate_rate: Option<f32> = None;
     let mut fixed_retention: Option<f32> = None;
     let mut write_rule = AssociativeWriteRule::Delta;
     let mut slow_retention = 0.75;
@@ -67,6 +68,15 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             predictions_per_update = value.parse::<NonZeroUsize>()?.get();
         } else if option == "--freeze-backbone" {
             freeze_backbone = true;
+        } else if let Some(value) = option.strip_prefix("--gate-rate=") {
+            if command != "--fit-associative" {
+                return Err("--gate-rate requires --fit-associative".into());
+            }
+            let rate = value.parse::<f32>()?;
+            if !rate.is_finite() || rate < 0.0 {
+                return Err("gate rate must be finite and nonnegative".into());
+            }
+            gate_rate = Some(rate);
         } else if let Some(value) = option.strip_prefix("--address-rate=") {
             if command != "--fit-associative" {
                 return Err("--address-rate requires --fit-associative".into());
@@ -114,8 +124,8 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         }
         split = remaining;
     }
-    if freeze_backbone && address_rate.is_some() {
-        return Err("the linear address fit requires joint backbone training".into());
+    if freeze_backbone && (address_rate.is_some() || gate_rate.is_some()) {
+        return Err("address and gate fits require joint backbone training".into());
     }
     if freeze_backbone && command == "--fit-attention" {
         return Err("--freeze-backbone is supported by multiscale and associative readout fitting".into());
@@ -229,7 +239,7 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             }
             eprintln!("associative_read_order={read_order:?}");
             let options = AssociativeReadout { retention, mix, write_rule };
-            if let Some(rate) = address_rate {
+            let addresses = if let Some(rate) = address_rate {
                 let shape = AssociationProjectionShape {
                     input: NonZeroUsize::new(width).ok_or("linear addresses require positive feature width")?,
                     output: NonZeroUsize::new(keys).ok_or("linear addresses require positive key width")?,
@@ -246,12 +256,24 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
                 let key = LinearAssociationProjection::new(shape, weights)?;
                 let query = Some(key.clone());
                 eprintln!("address_rate={rate} address_parameters={}", 2 * shape.coefficient_count()?);
-                let rate = (rate > 0.0).then(|| Sgd::new(rate)).transpose()?;
-                FitReadout::Addressed(AddressedAssociativeReadout {
-                    options,
-                    addresses: AssociativeAddresses::Linear { key, query },
-                    gate: None,
-                }, rate)
+                AssociativeAddresses::Linear { key, query }
+            } else {
+                AssociativeAddresses::Block(projection)
+            };
+            let gate = gate_rate.map(|rate| {
+                eprintln!("gate_rate={rate} gate_parameters={} initial_strength=0.5", width + 1);
+                AssociativeWriteGate { weights: vec![0.0; width], bias: 0.0 }
+            });
+            if address_rate.is_some() || gate.is_some() {
+                let learn = |rate: Option<f32>| rate.filter(|&value| value > 0.0).map(Sgd::new).transpose();
+                FitReadout::Addressed(
+                    AddressedAssociativeReadout { options, addresses, gate },
+                    AssociativeTrainingRates {
+                        retention: Some(optimizer),
+                        addresses: learn(address_rate)?,
+                        gate: learn(gate_rate)?,
+                    },
+                )
             } else {
                 FitReadout::Associative(options, projection)
             }
@@ -303,11 +325,9 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             FitReadout::Attention(attention) => {
                 model.train_batch_with_attention(&batch, *attention)?
             }
-            FitReadout::Addressed(readout, rate) => model
+            FitReadout::Addressed(readout, rates) => model
                 .train_batch_with_addressed_associative_memory_with_order_on_suffix(
-                    &batch, readout, (AssociativeTrainingRates {
-                        retention: Some(optimizer), addresses: *rate, gate: None,
-                    }, read_order), tape_budget, supervision_start,
+                    &batch, readout, (*rates, read_order), tape_budget, supervision_start,
                 )?,
             FitReadout::Associative(memory, projection) if freeze_backbone => model
                 .train_readout_with_projected_associative_memory_with_order_on_suffix(
@@ -352,6 +372,12 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
         };
         eprintln!("address_key_coefficients_changed={} address_query_coefficients_changed={}",
                   changes(key), changes(query));
+    }
+    if let FitReadout::Addressed(AddressedAssociativeReadout { gate: Some(gate), .. }, _) = &fit {
+        let changed = gate.weights.iter().chain(std::iter::once(&gate.bias))
+            .filter(|&&value| value != 0.0).count();
+        let strength = gate.write_strength(&vec![0.0; gate.weights.len()])?;
+        eprintln!("gate_coefficients_changed={changed} gate_strength_at_zero_features={strength}");
     }
     let (readout, fast, slow) = match fit {
         FitReadout::Attention(options) => (
@@ -477,7 +503,7 @@ mod tests {
                     }
                     let addressed = normalized && context == CONTEXT;
                     if addressed {
-                        args.push("--address-rate=0.05".into());
+                        args.extend(["--address-rate=0.05".into(), "--gate-rate=0.05".into()]);
                     }
                     args.extend([training.display().to_string(), "--".into(), test.display().to_string()]);
                     run(&args, command)?;
@@ -498,6 +524,8 @@ mod tests {
                             assert_eq!(readout.options.write_rule, AssociativeWriteRule::NormalizedDelta);
                             assert_eq!(readout.options.retention, 0.99);
                             assert!(matches!(readout.addresses, AssociativeAddresses::Linear { query: Some(_), .. }));
+                            let gate = readout.gate.expect("addressed fit exports its gate");
+                            assert!(gate.bias != 0.0 || gate.weights.iter().any(|&value| value != 0.0));
                         }
                         DeclarativeReadout::AssociativeReadBeforeWrite { options, .. } => {
                             assert!(normalized);
