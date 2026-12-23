@@ -159,6 +159,21 @@ def compare_readouts(logs):
         yield from ((label, *row) for row in summarize(scores))
 
 
+def write_target_losses(stream, logs):
+    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+    writer.writerow(("arm", "document", "filler_tokens", "model", "targets", "mean_target_nll"))
+    for arm, log in logs.items():
+        groups = defaultdict(list)
+        for (document, _, length), rows in load_scores(log).items():
+            groups[document, length].extend(
+                losses for (needle, candidate), losses in rows.items() if needle == candidate
+            )
+        for (document, length), rows in sorted(groups.items()):
+            for index, model in enumerate(("nerva", "transformer")):
+                loss = math.fsum(row[index] for row in rows) / len(rows)
+                writer.writerow((arm, document, length, model, len(rows), f"{loss:.9f}"))
+
+
 
 def write_report(stream, rows, *, multiple=False):
     writer = csv.writer(stream, delimiter="\t", lineterminator="\n")

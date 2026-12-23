@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from paired_needle_report import ablation_residual, compare_readouts, write_report
+from paired_needle_report import ablation_residual, compare_readouts, write_report, write_target_losses
 
 
 UPDATE = re.compile(r"^needle_update=(\d+) filler=(\d+) targets=(\d+) loss=\S+(?: inputs=(\d+))?$", re.MULTILINE)
@@ -172,6 +172,8 @@ def main():
                     )
     with (args.output / "comparison.tsv").open("w") as stream:
         write_report(stream, list(compare_readouts(logs)), multiple=True)
+    with (args.output / "target-losses.tsv").open("w") as stream:
+        write_target_losses(stream, logs)
     with (args.output / "training-budget.tsv").open("w") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(("arm", "target_tokens", "input_tokens", "fit_seconds"))

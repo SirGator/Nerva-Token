@@ -5,6 +5,7 @@ from io import StringIO
 import unittest
 
 from paired_needle_report import HEADER, compare_readouts, report, write_gate_report, write_gate_summary, write_state_report, write_state_summary
+from paired_needle_report import write_target_losses
 
 
 class NeedleReportTests(unittest.TestCase):
@@ -14,6 +15,10 @@ class NeedleReportTests(unittest.TestCase):
             loss = 1.0 if needle == candidate else 2.0
             rows.append(f'"pg55.txt"\t{case}\t{length}\t"{needle}"\t"{candidate}"\t{loss}\t2.0')
         results = list(report("\n".join(rows)))
+        target_losses = StringIO()
+        write_target_losses(target_losses, {"active": "\n".join(rows)})
+        self.assertIn("active\tpg55.txt\t32\tnerva\t12\t1.000000000", target_losses.getvalue())
+        self.assertIn("active\tpg55.txt\t32\ttransformer\t12\t2.000000000", target_losses.getvalue())
         gate_row = '"pg55.txt"\t0\t32\t"red"\t0.5\t16.0'
         state_row = '"pg55.txt"\t0\t32\t"red"\t1.25'
         log_with_gate = "\n".join([
