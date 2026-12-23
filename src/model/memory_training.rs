@@ -1759,6 +1759,60 @@ mod tests {
     }
 
     #[test]
+    fn shifted_write_key_routes_feature_gradients_to_the_previous_token() -> TokenResult<()> {
+        use nerva::framework::mechanism::{AssociationProjectionShape, AssociationWriteGradients};
+
+        let width = NonZeroUsize::new(2).unwrap();
+        let shape = AssociationProjectionShape { input: width, output: width };
+        let key = LinearAssociationProjection::new(shape, vec![0.4, -0.3, 0.8, 0.2])?;
+        let separate_query = LinearAssociationProjection::new(shape, vec![0.6, 0.4, -0.2, 0.7])?;
+        let features = [[0.35, -0.6], [0.2, 0.9]];
+        let gradient = AssociativeGradients {
+            query: vec![0.4, -0.1],
+            previous_state: vec![],
+            write: Some(AssociationWriteGradients {
+                key: vec![-0.2, 0.3], value: vec![0.5, -0.6], retention: 0.0,
+            }),
+        };
+        let dot = |left: &[f32], right: &[f32]| {
+            left.iter().zip(right).map(|(&l, &r)| f64::from(l) * f64::from(r)).sum::<f64>()
+        };
+        for query in [None, Some(separate_query.clone())] {
+            let addresses = AssociativeAddresses::Linear { key: key.clone(), query: query.clone() };
+            let project = |input: &[[f32; 2]; 2]| -> TokenResult<ProjectedAssociation> {
+                let mut projected = associative_input(&input[1], &addresses, true)?;
+                projected.replace_write_key(&key, &input[0])?;
+                Ok(projected)
+            };
+            let objective = |input: &[[f32; 2]; 2]| -> TokenResult<f64> {
+                let association = project(input)?.input.association;
+                let entry = association.write.unwrap();
+                let write = gradient.write.as_ref().unwrap();
+                Ok(dot(&association.query, &gradient.query)
+                    + dot(&entry.key, &write.key) + dot(&entry.value, &write.value))
+            };
+            let mut previous_seed = [0.0; 2];
+            let mut current_seed = [0.0; 2];
+            add_address_seed(
+                &mut current_seed, &features[1], &project(&features)?, &gradient, &key,
+                query.as_ref(), Some((&mut previous_seed, &features[0])), None,
+            )?;
+            for (position, seeds) in [previous_seed, current_seed].into_iter().enumerate() {
+                for (coordinate, analytic) in seeds.into_iter().enumerate() {
+                    let (mut plus, mut minus) = (features, features);
+                    plus[position][coordinate] += 0.001;
+                    minus[position][coordinate] -= 0.001;
+                    let numeric = (objective(&plus)? - objective(&minus)?)
+                        / f64::from(plus[position][coordinate] - minus[position][coordinate]);
+                    assert!((numeric - f64::from(analytic)).abs() < 0.0001,
+                            "position {position}, coordinate {coordinate}: {numeric} vs {analytic}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn associative_projection_pullback_matches_centered_differences() {
         use nerva::framework::mechanism::AssociationWriteGradients;
 

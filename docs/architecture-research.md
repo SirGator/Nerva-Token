@@ -1440,3 +1440,20 @@ Kontextplan aus und berechnet die Vokabularprojektion erst
 an den bewerteten Positionen. Damit bleiben auch bei
 verschachtelten Plänen alle Zustandsübergänge und
 Profilereignisse erhalten.
+
+Der Gate-Runner kann auch den Vergleich mit gemischten
+Trainingsdistraktoren vollständig starten und auswerten.
+`--curriculum` vergleicht zwei lernbare Gates.
+`--extended` setzt für beide Arme die längere
+Trainingsverzögerung auf 64. Das Auswertungsskript prüft dann
+die Werte beider Gates gegen den zulässigen Bereich
+und protokolliert sie je Seed. Ein weiterer Gradiententest
+prüft per zentraler Differenz, dass der verschobene
+Schreibschlüssel seine Merkmalsgradienten an das frühere
+Token weitergibt und die Gradienten von Wert und Abfrage
+beim aktuellen Token ankommen. Geprüft werden gemeinsame
+und getrennte Projektionen.
+
+```sh
+python3 docs/benchmarks/tools/address_gate_study.py target/release/examples/key_value_recall "$NEW_OUTPUT" --varied --curriculum --extended
+```
