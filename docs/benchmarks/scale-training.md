@@ -7533,3 +7533,17 @@ ob der Engpass bei Adressierung oder beim Lesen des Zustands liegt.
 [Ablation](medium-window-memory-seed37-memory-residual.tsv) ·
 [Trainingsbudget](medium-window-memory-seed37-training-budget.tsv) ·
 [Zielwortverluste](medium-window-memory-seed37-target-losses.tsv)
+
+Am selben Delta-Checkpoint wurde anschließend die Schreibposition
+vorgegeben. Auf dem Validierungsbuch waren es bei 0, 32 und 242
+Fülltokens jeweils 3 von 6 korrekt gewechselte Präferenzen mit
+gelernter Abfrage. Mit direkter Abfrage über den geschriebenen
+Schlüssel waren es jeweils 1 von 6. Bei freigegebenen
+Schreibpositionen waren es bei 242 Fülltokens 0 von 6.
+Damit hat der Readout in diesem Versuch Zugriff auf einen Teil der
+Information, solange Fülltokens vom Schreiben ausgeschlossen sind.
+Die Kontrolle verändert sowohl spätere Schreibvorgänge als auch
+die Dauer mit Retentionsupdates. Sie isoliert daher weder Interferenz
+noch Vergessen als alleinige Ursache. Die vorgegebene Position ist
+Versuchsinformation und kein Nachweis selbstständiger Schreibselektion.
+[Schreib- und Abfragekontrollen](medium-window-memory-seed37-write-controls.tsv)
