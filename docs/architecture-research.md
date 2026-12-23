@@ -1429,3 +1429,14 @@ den Verlust und die unmittelbar anschließende Vorhersage
 bei ausgewählten Adresstoken-Schlüsseln exakt mit dem
 vollständigen Ausführungspfad. Der Geschwindigkeitsgewinn
 muss separat gemessen werden.
+
+Der vollständige A/B-Lauf der skalaren Abrufprobe mit
+Adresstoken-Eingriff reproduzierte alle Verlust-, Abruf-
+und Geometriedaten in 117 Versuchsbedingungen exakt.
+Die normale Suffixauswertung projizierter assoziativer
+Sitzungen nutzt jetzt denselben Präfixpfad. Die deklarative
+skalare Suffixauswertung führt weiterhin den vollständigen
+Kontextplan aus und berechnet die Vokabularprojektion erst
+an den bewerteten Positionen. Damit bleiben auch bei
+verschachtelten Plänen alle Zustandsübergänge und
+Profilereignisse erhalten.

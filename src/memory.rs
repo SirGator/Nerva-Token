@@ -675,8 +675,11 @@ impl TokenMemorySession<'_> {
     ) -> TokenResult<(SequenceReport, usize)> {
         self.model
             .validate_prediction_suffix(tokens, first_supervised_prediction)?;
-        score_prediction_suffix(tokens, first_supervised_prediction, |token| {
-            let step = self.forward(token)?;
+        let skip_prefix_reads = matches!(&self.context, Some(MemoryContext::Associative {
+            addressing: SessionAddressing::Projected { .. }, ..
+        }));
+        score_prediction_suffix(tokens, first_supervised_prediction, |token, scored| {
+            let step = self.forward_with_write_features(token, None, None, scored || !skip_prefix_reads)?;
             Ok((step.logits, step.spikes))
         })
     }
@@ -702,12 +705,10 @@ impl TokenMemorySession<'_> {
         };
         let mut previous = Vec::new();
         let mut current = Vec::new();
-        let mut positions = use_previous.iter().copied().enumerate();
-        score_prediction_suffix(tokens, first_supervised_prediction, |token| {
-            let (index, use_previous) = positions.next().expect("one flag per input");
-            let source = use_previous.then_some(previous.as_slice());
-            let score = index >= first_supervised_prediction;
-            let step = self.forward_with_write_features(token, source, Some(&mut current), score)?;
+        let mut positions = use_previous.iter().copied();
+        score_prediction_suffix(tokens, first_supervised_prediction, |token, scored| {
+            let source = positions.next().expect("one flag per input").then_some(previous.as_slice());
+            let step = self.forward_with_write_features(token, source, Some(&mut current), scored)?;
             std::mem::swap(&mut previous, &mut current);
             Ok((step.logits, step.spikes))
         })
@@ -818,7 +819,7 @@ impl TokenMemorySession<'_> {
                     SessionAddressing::Keyed(addresses) => (addresses.input(token, &step.features), None),
                 };
                 if !score {
-                    // This path is used by the linear suffix probe. Only the
+                    // Projected sessions have no address cursor. Only the
                     // backbone and write state can affect subsequent tokens.
                     *state = memory.advance_without_read(&projection.input, state)?;
                     return Ok(step);
@@ -893,15 +894,16 @@ impl TokenMemorySession<'_> {
 pub(crate) fn score_prediction_suffix(
     tokens: &[usize],
     first_supervised_prediction: usize,
-    mut forward: impl FnMut(usize) -> TokenResult<(Vec<f32>, usize)>,
+    mut forward: impl FnMut(usize, bool) -> TokenResult<(Vec<f32>, usize)>,
 ) -> TokenResult<(SequenceReport, usize)> {
     let mut loss = 0.0;
     let mut spikes = 0;
     let mut correct = 0;
     for (index, pair) in tokens.windows(2).enumerate() {
-        let (logits, step_spikes) = forward(pair[0])?;
+        let scored = index >= first_supervised_prediction;
+        let (logits, step_spikes) = forward(pair[0], scored)?;
         spikes += step_spikes;
-        if index >= first_supervised_prediction {
+        if scored {
             loss += cross_entropy(&logits, pair[1]);
             correct += usize::from(argmax(&logits) == pair[1]);
         }
@@ -997,7 +999,7 @@ mod tests {
         let mut previous = Vec::new();
         let mut current = Vec::new();
         let mut positions = select.into_iter();
-        let reference = score_prediction_suffix(&tokens, 3, |token| {
+        let reference = score_prediction_suffix(&tokens, 3, |token, _| {
             let source = positions.next().unwrap().then_some(previous.as_slice());
             let step = probe.forward_with_write_features(token, source, Some(&mut current), true)?;
             std::mem::swap(&mut previous, &mut current);

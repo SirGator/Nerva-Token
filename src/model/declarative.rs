@@ -989,9 +989,11 @@ fn score_sequence(
     profile: Option<&mut PlanRunStats>,
 ) -> TokenResult<Scores> {
     with_features(model, plan, profile, |forward| {
-        score_prediction_suffix(tokens, first_supervised_prediction, |token| {
+        score_prediction_suffix(tokens, first_supervised_prediction, |token, scored| {
+            let features = forward(token)?;
             // Continuous graph execution emits no spikes.
-            Ok((model.readout_logits(&forward(token)?)?, 0))
+            let logits = if scored { model.readout_logits(&features)? } else { Vec::new() };
+            Ok((logits, 0))
         })
     })
 }
