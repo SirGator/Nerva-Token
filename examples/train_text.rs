@@ -824,6 +824,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut paired_boundary_swaps = false;
     let mut paired_needle_recall = false;
     let mut needle_single_write = false;
+    let mut needle_mask_filler = false;
     let mut needle_aligned_query = false;
     let mut needle_validation_only = false;
     let mut needle_memory_mix = None;
@@ -898,6 +899,8 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             needle_single_write = option == "--paired-needle-single-write";
         } else if option == "--needle-validation-only" {
             needle_validation_only = true;
+        } else if option == "--needle-mask-filler" {
+            needle_mask_filler = true;
         } else if option == "--needle-aligned-query" {
             needle_aligned_query = true;
         } else if let Some(value) = option.strip_prefix("--needle-memory-mix=") {
@@ -1028,6 +1031,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     }
     if needle_empty_memory && (needle_gate_bias_shift.is_some() || needle_single_write) {
         return Err("empty-memory control cannot be combined with a gate shift or single-write control".into());
+    }
+    if needle_mask_filler && (!paired_needle_recall || needle_single_write || needle_empty_memory
+        || !matches!(reference_readout, EvaluationReadout::Archived))
+    {
+        return Err("filler masking requires an active archive without other write masks".into());
     }
     if needle_aligned_query && !needle_single_write {
         return Err("--needle-aligned-query requires a single-write needle probe".into());
@@ -1508,14 +1516,14 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             if needle_validation_only {
                 return needle_recall::run(
                     &mut model, transformer, &tokenizer, eval_context, &inference_readout,
-                    needle_single_write, needle_aligned_query, [(validation.as_str(), &documents[0])],
+                    needle_single_write, needle_aligned_query, needle_mask_filler, [(validation.as_str(), &documents[0])],
                 );
             }
             let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
             let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());
             return needle_recall::run(
                 &mut model, transformer, &tokenizer, eval_context, &inference_readout,
-                needle_single_write, needle_aligned_query, paths.zip(texts),
+                needle_single_write, needle_aligned_query, needle_mask_filler, paths.zip(texts),
             );
         }
         if paired_boundary_swaps {

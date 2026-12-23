@@ -91,6 +91,7 @@ def main():
                         help="score the supplied NERVA archive with its memory readout disabled")
     parser.add_argument("--additive-writes", action="store_true",
                         help="replace the archived update rule with additive writes during recall")
+    parser.add_argument("--mask-filler", action="store_true", help="disable only writes inside the filler span")
     parser.add_argument("--retention", type=float, help="override associative retention during recall")
     parser.add_argument("--memory-mix", type=float, help="override the archived associative readout mix")
     parser.add_argument("--gate-bias-shift", type=float, help="shift the archived write gate bias during recall")
@@ -116,6 +117,10 @@ def main():
         parser.error("--validation-only requires --needle-recall")
     if args.additive_writes and (not args.nerva_archive or args.ablate_archive):
         parser.error("--additive-writes requires an active archived readout")
+    if args.mask_filler and (
+        not args.nerva_archive or args.ablate_archive or args.single_write or args.empty_memory
+    ):
+        parser.error("--mask-filler requires an active archive without other write masks")
     if args.retention is not None and (
         not 0 <= args.retention <= 1 or not args.nerva_archive or args.ablate_archive
     ):
@@ -148,6 +153,8 @@ def main():
         command.append("--needle-validation-only")
     if args.aligned_query:
         command.append("--needle-aligned-query")
+    if args.mask_filler:
+        command.append("--needle-mask-filler")
     if args.additive_writes:
         command.append("--needle-additive-writes")
     if args.retention is not None:

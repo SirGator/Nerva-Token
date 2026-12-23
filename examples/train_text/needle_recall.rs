@@ -92,6 +92,7 @@ pub(super) fn run(
     readout: &DeclarativeReadout,
     single_write: bool,
     aligned_query: bool,
+    mask_filler: bool,
     documents: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
 ) -> TokenResult<()> {
     let write_position = tokenizer.encode(QUERY)?.len();
@@ -119,10 +120,22 @@ pub(super) fn run(
                 let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length, WORDS)?;
                 let reports = if single_write {
                     score_single_write(model, readout, &windows, history, aligned_query)?
+                } else if mask_filler {
+                    let DeclarativeReadout::AddressedAssociativeReadBeforeWrite(addressed) = readout else {
+                        return Err("filler masking requires an addressed read-before-write readout".into());
+                    };
+                    let writes: Vec<_> = (0..history)
+                        .map(|position| !(filler_start..filler_start + length).contains(&position))
+                        .collect();
+                    let vocabulary_mask = vec![true; model.vocab_size()];
+                    windows.iter().map(|window| {
+                        model.masked_associative_memory_session(addressed.clone(), &vocabulary_mask)?
+                            .score_masked_writes_then_read(window, &writes)
+                    }).collect::<TokenResult<Vec<_>>>()?
                 } else {
                     model.evaluate_declarative_batch_packed(&windows, history, readout.clone())?
                 };
-                if let Some(addressed) = addressed.filter(|readout| !single_write && readout.gate.is_some())
+                if let Some(addressed) = addressed.filter(|readout| !single_write && !mask_filler && readout.gate.is_some())
                 {
                     for (&needle, window) in words.iter().zip(windows.iter().step_by(2)) {
                         let mut session = model.addressed_associative_memory_session(addressed.clone())?;

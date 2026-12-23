@@ -777,6 +777,45 @@ impl TokenMemorySession<'_> {
         })
     }
 
+    /// Score a single final target with a position mask for preceding writes.
+    /// The final query reads the state before any write at its own position.
+    pub fn score_masked_writes_then_read(
+        &mut self,
+        tokens: &[usize],
+        writes: &[bool],
+    ) -> TokenResult<(SequenceReport, usize)> {
+        let history = tokens.len().checked_sub(2).ok_or("masked recall needs a target")?;
+        self.model.validate_prediction_suffix(tokens, history)?;
+        if writes.len() != history {
+            return Err("write mask must cover the prefix before the final query".into());
+        }
+        let Some(MemoryContext::Associative {
+            addressing: SessionAddressing::Projected { write_mask: Some(_), .. }, ..
+        }) = &self.context else {
+            return Err("masked recall requires a vocabulary-masked projected session".into());
+        };
+        let mut position = 0;
+        score_prediction_suffix(tokens, history, |token, scored| {
+            let Some(MemoryContext::Associative {
+                addressing: SessionAddressing::Projected { write_mask: Some(mask), .. }, ..
+            }) = &mut self.context else {
+                unreachable!("advancing tokens preserves the session layout");
+            };
+            let old = mask[token];
+            mask[token] = old && !scored && writes[position];
+            let result = self.forward_with_write_features(token, None, None, scored);
+            let Some(MemoryContext::Associative {
+                addressing: SessionAddressing::Projected { write_mask: Some(mask), .. }, ..
+            }) = &mut self.context else {
+                unreachable!("advancing tokens preserves the session layout");
+            };
+            mask[token] = old;
+            position += 1;
+            let step = result?;
+            Ok((step.logits, step.spikes))
+        })
+    }
+
     /// Score a suffix while selected writes use the preceding token's
     /// unmixed backbone features for the write key. Queries, stored values,
     /// and all other writes keep their ordinary inputs.

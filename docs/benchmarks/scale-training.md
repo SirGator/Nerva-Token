@@ -7838,3 +7838,15 @@ Absenkung der Schreibstärke reichte in diesem Versuch also nicht aus.
 Die Verschiebung wirkt auch auf den Zielwort-Write und isoliert
 deshalb die Wirkung der Fülltextschreibvorgänge nicht.
 [Bias-Kontrollen](medium-shared-address-seed91-bias.tsv)
+
+Die Kontrolle `--mask-filler` sperrt Schreibvorgänge nach
+Position ausschließlich im Fülltext. Die Backbone-Eingabe und
+die übrigen Schreibpositionen bleiben erhalten. Am gemeinsamen
+Seed-91-Checkpoint stieg die Zahl gelöster Paare bei 32 und
+242 Fülltokens jeweils von 0 auf 1 von 6. Bei 242 Fülltokens
+stieg die mittlere Marge von −0,00019 auf +0,13054 Nats.
+Ohne Fülltext blieben alle einzelnen Zielwortverluste exakt
+gleich. Die Kontrolle nutzt die bekannte Füllspanne und
+entfernt sowohl Delta-Korrekturen als auch Retentionsschritte
+an diesen Positionen.
+[Positionsmasken-Kontrolle](medium-shared-address-seed91-mask-filler.tsv)
