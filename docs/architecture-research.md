@@ -1500,3 +1500,20 @@ eine gemeinsame permutierte Distraktorfolge mit festem
 Seed und zeigt, dass die Übertragung auch von der
 Folge der Distraktorsymbole abhängt.
 [Gepaarte Auswertung](benchmarks/learned-address-gate-shuffled.tsv)
+
+Der Folgelauf variiert die Distraktorreihenfolge schon
+im kurzen Training. In denselben sechs von zwölf
+Epochen wie beim zyklisch gemischten Training
+permutiert er jeden Viererblock. Jede dieser Epochen
+verwendet einen eigenen reproduzierbaren Seed und der
+Langkontexttest einen davon getrennten Seed. Pro Block
+bleibt die Zahl jedes Adresssymbols gleich. Zwischen den
+Vergleichsarmen ändern sich weder Sequenzlängen noch
+Trainingsziele, Schreibpositionen oder Langkontexttest.
+So lässt sich der Beitrag der Trainingsreihenfolge
+gegen die bestehende zyklische Referenz prüfen.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-shuffled-fillers --long-recall-shuffled > shuffled-training.csv
+python3 docs/benchmarks/tools/address_token_source_report.py shuffled.csv --shuffle-training-control shuffled-training.csv
+```

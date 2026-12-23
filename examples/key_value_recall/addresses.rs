@@ -245,16 +245,18 @@ fn address_geometry(
 pub(super) enum LongRecall {
     Repeated,
     Varied,
-    Shuffled,
+    Shuffled(u64),
     HoldFiller,
 }
 
+pub(super) const HELD_OUT_FILLER_SEED: u64 = 0xb24e19;
+
 fn long_delay_rows(rows: &[Vec<usize>], delay: usize, mode: LongRecall) -> Vec<Vec<usize>> {
     let mut delayed = delayed_rows(rows, delay);
-    if matches!(mode, LongRecall::Varied | LongRecall::Shuffled) {
+    if matches!(mode, LongRecall::Varied | LongRecall::Shuffled(_)) {
         let mut fillers: Vec<_> = (0..delay).map(|index| VALUES + index % COPY_WIDTH).collect();
-        if mode == LongRecall::Shuffled {
-            let mut rng = nerva_token::SplitMix64::new(0xb24e19);
+        if let LongRecall::Shuffled(seed) = mode {
+            let mut rng = nerva_token::SplitMix64::new(seed);
             for block in fillers.chunks_exact_mut(COPY_WIDTH) {
                 for index in (1..block.len()).rev() {
                     let other = (rng.next_u64() % (index as u64 + 1)) as usize;
@@ -274,6 +276,7 @@ pub(super) enum GateTraining {
     Fixed,
     Learned,
     LearnedMixedFillers,
+    LearnedShuffledFillers,
 }
 
 fn gate_summary(
@@ -327,6 +330,7 @@ pub(super) fn run(
     let train_rows = training_rows(train, LongRecall::Repeated);
     let alternate_train_rows = alternate_train.map(|rows| training_rows(rows, LongRecall::Repeated));
     let mixed_fillers = gate_training == Some(GateTraining::LearnedMixedFillers);
+    let shuffled_fillers = gate_training == Some(GateTraining::LearnedShuffledFillers);
     let varied_train_rows = mixed_fillers.then(|| training_rows(train, LongRecall::Varied));
     let alternate_varied_rows = alternate_train.filter(|_| mixed_fillers)
         .map(|rows| training_rows(rows, LongRecall::Varied));
@@ -413,13 +417,20 @@ pub(super) fn run(
             let mut updates = 0;
             let mut targets = 0;
             for epoch in 0..EPOCHS {
-                let rows = match (epoch % 2, epoch % 4 >= 2 && mixed_fillers) {
-                    (0, false) => &train_rows,
-                    (_, false) => alternate_train_rows.as_ref().unwrap_or(&train_rows),
-                    (0, true) => varied_train_rows.as_ref().expect("varied training rows"),
-                    (_, true) => alternate_varied_rows.as_ref().or(varied_train_rows.as_ref())
-                        .expect("varied training rows"),
-                };
+                let replace_fillers = epoch % 4 >= 2;
+                let shuffled = (replace_fillers && shuffled_fillers).then(|| {
+                    let source = if epoch % 2 == 0 { train } else { alternate_train.unwrap_or(train) };
+                    training_rows(source, LongRecall::Shuffled(epoch as u64))
+                });
+                let rows = shuffled.as_ref().unwrap_or_else(|| {
+                    match (epoch % 2, replace_fillers && mixed_fillers) {
+                        (0, false) => &train_rows,
+                        (_, false) => alternate_train_rows.as_ref().unwrap_or(&train_rows),
+                        (0, true) => varied_train_rows.as_ref().expect("varied training rows"),
+                        (_, true) => alternate_varied_rows.as_ref().or(varied_train_rows.as_ref())
+                            .expect("varied training rows"),
+                    }
+                });
                 for (short, long) in rows[0].chunks(BATCH).zip(rows[1].chunks(BATCH)) {
                     for (delay, batch) in training_delays.into_iter().zip([short, long]) {
                         let report = if train_previous_write_features {
@@ -518,11 +529,13 @@ mod tests {
     #[test]
     fn shuffled_fillers_keep_counts_and_share_prefixes_across_delays() {
         let examples = queries(&[vec![0, 2, 1, 0]], false);
-        let short = long_delay_rows(&examples, 16, LongRecall::Shuffled);
-        let long = long_delay_rows(&examples, 32, LongRecall::Shuffled);
+        let short = long_delay_rows(&examples, 16, LongRecall::Shuffled(HELD_OUT_FILLER_SEED));
+        let long = long_delay_rows(&examples, 32, LongRecall::Shuffled(HELD_OUT_FILLER_SEED));
         let cyclic = long_delay_rows(&examples, 16, LongRecall::Varied);
         let filler_start = 2 * COPY_WIDTH;
         assert_ne!(short[0], cyclic[0]);
+        let training_order = long_delay_rows(&examples, 16, LongRecall::Shuffled(2));
+        assert_ne!(short[0], training_order[0]);
         for ((short, long), cyclic) in short.iter().zip(long).zip(cyclic) {
             assert_eq!(short[..filler_start + 16], long[..filler_start + 16]);
             assert_eq!(short[filler_start + 16..], long[filler_start + 32..]);

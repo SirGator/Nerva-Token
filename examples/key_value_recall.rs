@@ -177,6 +177,7 @@ fn main() -> TokenResult<()> {
     let gate = match evaluation.as_deref() {
         Some("--train-learned-write-gate") => Some(addresses::GateTraining::Learned),
         Some("--train-learned-write-gate-mixed-fillers") => Some(addresses::GateTraining::LearnedMixedFillers),
+        Some("--train-learned-write-gate-shuffled-fillers") => Some(addresses::GateTraining::LearnedShuffledFillers),
         Some("--train-fixed-write-gate") => Some(addresses::GateTraining::Fixed),
         _ => None,
     };
@@ -188,7 +189,7 @@ fn main() -> TokenResult<()> {
             Some(match flag {
                 "--long-recall" => addresses::LongRecall::Repeated,
                 "--long-recall-varied" => addresses::LongRecall::Varied,
-                "--long-recall-shuffled" => addresses::LongRecall::Shuffled,
+                "--long-recall-shuffled" => addresses::LongRecall::Shuffled(addresses::HELD_OUT_FILLER_SEED),
                 "--long-recall-hold" => addresses::LongRecall::HoldFiller,
                 _ => return Err(format!("unknown long recall option {flag}").into()),
             })
