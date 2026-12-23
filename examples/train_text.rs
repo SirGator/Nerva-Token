@@ -978,8 +978,8 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     {
         return Err("--paired-evaluation-only requires both saved models and no checkpoint output".into());
     }
-    if !matches!(reference_readout, EvaluationReadout::Plain) && !generation_only {
-        return Err("--reference-readout requires --generation-only".into());
+    if !matches!(reference_readout, EvaluationReadout::Plain) && !generation_only && !paired_needle_recall {
+        return Err("--reference-readout requires --generation-only or --paired-needle-recall".into());
     }
     if comparison_sample_seed.is_some() && compare_prompts.is_none() {
         return Err("--compare-sample-seed requires --compare-prompts".into());
@@ -1418,7 +1418,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         if paired_needle_recall {
             let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
             let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());
-            return needle_recall::run(&mut model, transformer, &tokenizer, eval_context, paths.zip(texts));
+            return needle_recall::run(
+                &mut model, transformer, &tokenizer, eval_context, &inference_readout, paths.zip(texts),
+            );
         }
         if paired_boundary_swaps {
             let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);

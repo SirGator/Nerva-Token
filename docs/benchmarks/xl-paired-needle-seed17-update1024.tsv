@@ -1,0 +1,9 @@
+document	filler_tokens	model	pairs	correct_choices	both_choices_correct	ties	mean_margin
+pg16.txt	32	nerva	6	6	0	0	+0.000000000
+pg16.txt	32	transformer	6	6	0	0	+0.000000079
+pg16.txt	242	nerva	6	6	0	0	+0.000000000
+pg16.txt	242	transformer	6	6	0	0	+0.000000000
+pg55.txt	32	nerva	6	6	0	0	+0.000000000
+pg55.txt	32	transformer	6	6	0	0	+0.000000000
+pg55.txt	242	nerva	6	6	0	0	+0.000000000
+pg55.txt	242	transformer	6	6	0	0	+0.000000000

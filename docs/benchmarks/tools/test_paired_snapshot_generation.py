@@ -23,7 +23,8 @@ class PairedSnapshotGenerationTests(unittest.TestCase):
             prompts.write_text(" a prompt \n")
             template = ["train_text", "train", "validation", "test", str(run), "1024", "--transformer",
                         f"--transformer-checkpoint={transformer}", f"--compare-prompts={prompts}",
-                        "--replay-segment=12", "--head-init-reference-width=119", "--cuda-device=0"]
+                        "--replay-segment=12", "--head-init-reference-width=119", "--cuda-device=0",
+                        "--resume-from=earlier-training.nt", "--transformer-resume-from=earlier-transformer.nt"]
             command, selected = generation_command(template, root / "output", 512, 149)
             self.assertEqual(selected, prompts)
             self.assertEqual(command[5], "512")
@@ -31,6 +32,9 @@ class PairedSnapshotGenerationTests(unittest.TestCase):
             self.assertIn(f"--reference-from={checkpoint / 'model.nt'}", command)
             self.assertIn("--cuda-device=0", command)
             self.assertNotIn("--replay-segment=12", command)
+            self.assertNotIn("--resume-from=earlier-training.nt", command)
+            self.assertEqual([arg for arg in command if arg.startswith("--transformer-resume-from=")],
+                             [f"--transformer-resume-from={snapshot}"])
             self.assertNotIn("--head-init-reference-width=119", command)
             final = run / "validation-1024"
             final.mkdir()

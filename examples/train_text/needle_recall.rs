@@ -53,6 +53,7 @@ pub(super) fn run(
     transformer: &Transformer,
     tokenizer: &Tokenizer,
     context: NonZeroUsize,
+    readout: &DeclarativeReadout,
     documents: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
 ) -> TokenResult<()> {
     let framing = 2 * tokenizer.encode(QUERY)?.len()
@@ -73,7 +74,7 @@ pub(super) fn run(
                 let filler = &tokens[start..start + longest];
                 let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length)?;
                 let reports = model.evaluate_declarative_batch_packed(
-                    &windows, history, DeclarativeReadout::Backbone,
+                    &windows, history, readout.clone(),
                 )?;
                 for ((window, (report, _)), (needle, candidate)) in windows.iter().zip(reports)
                     .zip(words.iter().flat_map(|needle| words.iter().map(move |candidate| (needle, candidate))))

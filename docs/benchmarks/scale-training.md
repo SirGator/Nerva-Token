@@ -6396,3 +6396,30 @@ gezielt abrufbaren Details im Buchkontext.
 ```sh
 python3 docs/benchmarks/tools/paired_snapshot_generation.py "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" --update 1024 --needle-recall
 ```
+
+Der Geheimworttest für die finalen XL-Archive von Seed 17
+ergab bei beiden Modellen **null erfolgreiche Wechsel**
+in je zwölf Gegenproben pro Distanz. Bei 32 und 242
+Fülltokens wählten beide Modelle je sechs von zwölf
+Einzelalternativen pro Buch korrekt. Diese Zahl entstand
+dadurch, dass sie jeweils dieselbe Alternative bevorzugten,
+unabhängig vom gespeicherten Wort. Die positiven
+Präfixtauschmargen der Transformer-Referenz belegen für
+diese Aufgabe somit keinen gezielten Abruf.
+[Messwerte](xl-paired-needle-seed17-update1024.tsv)
+
+Bei Update 768 von Seed 37 blieb NERVAs Verlust beim
+Präfixtausch erneut in allen 60 Fenstern gleich. Für die
+Referenz war der echte 240-Token-Präfix auf PG16 um
+0,009668 Nats pro Token günstiger und auf PG55 um
+0,001132 ungünstiger. Beide Modelle wurden auf denselben
+Fenstern und mit 16 gemeinsamen jüngsten Tokens bewertet.
+[Messwerte](xl-paired-context-seed37-update768.tsv)
+
+Für die Medium-Folgeprobe unterstützt der Snapshot-Runner
+mit `--nerva-archive` einen gespeicherten assoziativen
+Readout. Der Referenztransformer, die Vergleichspositionen
+und die Tokenisierung bleiben gleich. Der assoziative
+Arm verwendet den bereits trainierten Medium-Readout mit
+Retention 0,9995 und langem Trainingspräfix. Der zugehörige
+Ausgabe-Head wurde bei dessen Fit mittrainiert.
