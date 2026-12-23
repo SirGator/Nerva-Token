@@ -116,28 +116,23 @@ pub(super) fn run(
                 } else {
                     model.evaluate_declarative_batch_packed(&windows, history, readout.clone())?
                 };
-                if let Some((addressed, gate)) = addressed
-                    .and_then(|readout| readout.gate.as_ref().map(|gate| (readout, gate)))
-                    .filter(|_| !single_write)
+                if let Some(addressed) = addressed.filter(|readout| !single_write && readout.gate.is_some())
                 {
                     for (&needle, window) in words.iter().zip(windows.iter().step_by(2)) {
-                        model.reset_state()?;
+                        let mut session = model.addressed_associative_memory_session(addressed.clone())?;
                         let mut write_strength = 0.0;
                         let mut filler_sum = 0.0;
-                        for (position, &token) in window.iter().take(filler_start + length).enumerate() {
-                            let step = model.forward(token)?;
+                        // Stop immediately before the scored query token.
+                        for (position, &token) in window[..history].iter().enumerate() {
+                            let strength = session.advance_gated_associative_write(token)?;
                             if position == write_position {
-                                write_strength = gate.write_strength(&step.features)?;
-                            } else if position >= filler_start {
-                                filler_sum += f64::from(gate.write_strength(&step.features)?);
+                                write_strength = strength;
+                            } else if (filler_start..filler_start + length).contains(&position) {
+                                filler_sum += f64::from(strength);
                             }
                         }
                         println!("needle_gate\t{:?}\t{ordinal}\t{length}\t{needle:?}\t{write_strength:.9}\t{filler_sum:.9}",
                                  name.as_ref());
-                        let mut session = model.addressed_associative_memory_session(addressed.clone())?;
-                        // Stop before the scored query token writes. Read order
-                        // changes the projection, not the matrix update.
-                        session.score_suffix(&window[..window.len() - 1], history - 1)?;
                         let norm = session.associative_state_l2_norm()
                             .ok_or("gate diagnostics require an associative state")?;
                         println!("needle_state\t{:?}\t{ordinal}\t{length}\t{needle:?}\t{norm:.9}",

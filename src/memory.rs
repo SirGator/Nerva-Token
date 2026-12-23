@@ -667,6 +667,27 @@ impl TokenModel {
 }
 
 impl TokenMemorySession<'_> {
+    /// Advance a gated projected associative session without reading or scoring.
+    /// Returns the strength of the write performed at this token.
+    pub fn advance_gated_associative_write(&mut self, token: usize) -> TokenResult<f32> {
+        if !matches!(&self.context, Some(MemoryContext::Associative {
+            addressing: SessionAddressing::Projected { gate: Some(_), .. }, ..
+        })) {
+            return Err("write-only probing requires a gated associative session".into());
+        }
+        let step = self.forward_with_write_features(token, None, None, false)?;
+        let Some(MemoryContext::Associative {
+            addressing: SessionAddressing::Projected { gate: Some(gate), write_mask, .. }, ..
+        }) = &self.context else {
+            unreachable!("advancing a token preserves the session layout");
+        };
+        Ok(if write_mask.as_ref().is_none_or(|mask| mask[token]) {
+            gate.strength(&step.features)
+        } else {
+            0.0
+        })
+    }
+
     /// Euclidean norm of the current associative matrix, when the session uses one.
     pub fn associative_state_l2_norm(&self) -> Option<f64> {
         let Some(MemoryContext::Associative { state, .. }) = &self.context else {
@@ -931,6 +952,37 @@ pub(crate) fn score_prediction_suffix(
 mod tests {
     use super::*;
     use nerva::framework::mechanism::AssociationProjectionShape;
+
+    #[test]
+    fn write_only_probe_preserves_gated_context_and_following_logits() -> TokenResult<()> {
+        let mut model = TokenModel::new(5, crate::TokenConfig::default())?;
+        let readout = GatedAssociativeReadout {
+            options: AssociativeReadout {
+                mix: 0.5,
+                retention: 0.995,
+                write_rule: AssociativeWriteRule::NormalizedDelta,
+            },
+            key_projection: AssociativeKeyProjection::BlockMean(NonZeroUsize::MIN),
+            gate: AssociativeWriteGate {
+                weights: vec![0.0; model.config().readout_width],
+                bias: 0.0,
+            },
+        };
+        let (expected_norm, expected_logits) = {
+            let mut session = model.gated_associative_memory_session(readout.clone())?;
+            for token in [1, 2, 3] {
+                session.forward(token)?;
+            }
+            (session.associative_state_l2_norm(), session.forward(4)?.logits)
+        };
+        let mut session = model.gated_associative_memory_session(readout)?;
+        for token in [1, 2, 3] {
+            assert_eq!(session.advance_gated_associative_write(token)?, 0.5);
+        }
+        assert_eq!(session.associative_state_l2_norm(), expected_norm);
+        assert_eq!(session.forward(4)?.logits, expected_logits);
+        Ok(())
+    }
 
     #[test]
     fn keyed_context_snapshot_survives_hold_tokens_and_resets() -> TokenResult<()> {
