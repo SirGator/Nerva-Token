@@ -3123,7 +3123,7 @@ impl SequenceModel<'_> {
             let end = start.saturating_add(size).min(predictions);
             for index in start..end {
                 let token = tokens[index];
-                let run = execution.run(&self.token_input(token)?)?;
+                let run = execution.run_continuous_for_backward(&self.token_input(token)?)?;
                 let (tape, seed) = if let Some(seeds) = &attention_seeds {
                     let features = &seeds[index * self.width..(index + 1) * self.width];
                     (Tape::from_run(run, &[]), self.output_seed(features, rows))
