@@ -7933,3 +7933,25 @@ Trainingszeit der jeweiligen Implementierungen. Für einen
 Vergleich bei gleicher gemessener Dauer wären zusätzliche
 Checkpoints oder gesonderte Läufe erforderlich.
 [Zeitintervalle beider Seeds](xl-paired-training-intervals.tsv)
+
+## Kumulierter Replay-Vergleich am finalen XL-Checkpoint
+
+Zwei archivierte Binaries wurden direkt verglichen. Die Basis
+stammt aus dem Versuch vor der verkürzten Replay-Aufzeichnung.
+Der neuere Build enthält zusätzlich die später vermessenen
+Änderungen an Gate-Puffern und Gewichtsgradienten. Beide
+verarbeiteten je Messpaar dieselben vier Updates mit je 512
+Zieltokens, Replay-Segmentlänge 12 und PG11-Offsets 400 und 710
+ab Seed 37, Update 1.024.
+
+| Paar | Trainingszeit Basis (s) | Neuerer Build (s) | Zeitersparnis |
+| --- | ---: | ---: | ---: |
+| 1 | 67,394 | 58,514 | 13,2 % |
+| 2 | 66,309 | 57,016 | 14,0 % |
+
+In beiden Paaren stimmten die vier Verluste und die finalen
+Modell- und Trainingsarchive überein. Das Host-Spitzen-RSS lag
+jeweils bei rund 6,35 GB. Die Messung erfasst den gemeinsamen
+Effekt der Builds auf diese vier Updates. Sie ermittelt weder
+Einzelbeiträge noch den Gewinn eines vollständigen Pilotlaufs.
+[Messbericht mit Prüfsummen](xl-combined-replay-final.json)
