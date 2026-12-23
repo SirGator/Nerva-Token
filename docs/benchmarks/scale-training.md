@@ -7169,3 +7169,23 @@ die hohen Langdistanzverluste. Der gespeicherte Zustand
 und die korrekten Abrufwechsel bleiben gleich.
 [Abruf](medium-paired-needle-additive-mix-seed37.tsv) ·
 [Zielwortverluste](medium-paired-needle-additive-mix-target-nll-seed37.tsv)
+
+Der Zwei-Update-Pilot zeigt auch Unterschiede in der
+Selektion der Schreibpositionen. Bei 242 Fülltokens ist
+die mittlere Gate-Öffnung am Zielwort mit additiver
+Schreibregel 0,00036, pro Füllposition dagegen 0,39149.
+NormalizedDelta erreicht in derselben Auswertung
+0,44552 am Zielwort und 0,43857 pro Füllposition.
+Der frühe additive Checkpoint schreibt damit das
+Zielwort schwächer als die Fülltokens. Eine geringere
+Ausgabemischung korrigiert diese Schreibrichtung nicht.
+
+Im 128-Update-Vergleich reproduziert der
+NormalizedDelta-Arm alle 128 Trainingsverluste und
+die Abruf-Tabelle des vorherigen Seed-37-Laufs exakt.
+Die frühe Abnahme des additiven Trainingsverlusts
+zwischen Update 2 und 8 von 35,014 auf 8,558 Nats
+betrifft verschiedene Trainingsbeispiele derselben
+Fülllänge. Die Selektivität des finalen Checkpoints
+wird auf denselben Validierungsprompts bestimmt.
+[Gate-Werte nach zwei Updates](medium-paired-needle-write-rule-gates-pilot-seed37.tsv)

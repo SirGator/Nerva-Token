@@ -1,0 +1,7 @@
+arm	document	filler_tokens	prompts	mean_needle_strength	mean_filler_strength	needle_minus_filler
+normalized-delta	pg514.txt	0	12	0.445523046	NA	NA
+normalized-delta	pg514.txt	32	12	0.445523046	0.445546006	-0.000022960
+normalized-delta	pg514.txt	242	12	0.445523046	0.438572566	+0.006950480
+additive	pg514.txt	0	12	0.000358766	NA	NA
+additive	pg514.txt	32	12	0.000358766	0.360195514	-0.359836749
+additive	pg514.txt	242	12	0.000358766	0.391486574	-0.391127808
