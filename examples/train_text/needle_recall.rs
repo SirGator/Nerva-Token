@@ -183,7 +183,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         export_declarative_model};
 
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
-        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed|masked-addressed|masked-diverse|unmasked-diverse|fixed-gate-diverse|learned-gate-diverse TRAIN...".into());
+        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES ARM [--long-filler=N] TRAIN...".into());
     };
     let gated = matches!(arm.as_str(), "fixed-gate-diverse" | "learned-gate-diverse");
     let memory = match arm.as_str() {
@@ -193,6 +193,12 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         _ => return Err("unknown needle training arm".into()),
     };
     let updates = updates.parse::<NonZeroUsize>()?;
+    let (long_filler, documents) = match documents.split_first() {
+        Some((option, remaining)) if option.starts_with("--long-filler=") => {
+            (option["--long-filler=".len()..].parse::<NonZeroUsize>()?.get(), remaining)
+        }
+        _ => (32, documents),
+    };
     if documents.is_empty() || std::path::Path::new(output).exists() {
         return Err("needle training requires training documents and a new export path".into());
     }
@@ -206,8 +212,8 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let training_words = diverse.as_ref().map(|words| words.iter().map(String::as_str).collect::<Vec<_>>());
     let training_words = training_words.as_deref().unwrap_or(TRAIN_WORDS);
     let train = texts.iter().map(|text| tokenizer.encode(text)).collect::<TokenResult<Vec<_>>>()?;
-    if train.iter().any(|tokens| tokens.len() <= 32) {
-        return Err("each needle training document must contain more than 32 tokens".into());
+    if train.iter().any(|tokens| tokens.len() <= long_filler) {
+        return Err(format!("each needle training document must contain more than {long_filler} tokens").into());
     }
     let block = NonZeroUsize::new(64).unwrap();
     let masked = matches!(arm.as_str(), "masked-addressed" | "masked-diverse");
@@ -236,15 +242,15 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let mut rng = SplitMix64::new(0xae71);
     let mut seen_targets = BTreeSet::new();
     for update in 0..updates.get() {
-        let delay = if update % 2 == 0 { 0 } else { 32 };
+        let delay = if update % 2 == 0 { 0 } else { long_filler };
         let mut batch = Vec::with_capacity(8);
         let mut history = 0;
         for _ in 0..4 {
             let tokens = &train[(rng.next_u64() % train.len() as u64) as usize];
-            let start = (rng.next_u64() % (tokens.len() - 32) as u64) as usize;
+            let start = (rng.next_u64() % (tokens.len() - long_filler) as u64) as usize;
             let word_offset = (rng.next_u64() % training_words.len() as u64) as usize;
             let (_, rows, first_prediction) = cases(
-                &tokenizer, &tokens[start..start + 32], word_offset, delay, training_words,
+                &tokenizer, &tokens[start..start + long_filler], word_offset, delay, training_words,
             )?;
             history = first_prediction;
             batch.extend(rows.into_iter().enumerate()

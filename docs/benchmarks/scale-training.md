@@ -6853,3 +6853,15 @@ dasselbe Validierungsbuch.
 [Abruf](medium-paired-needle-write-gate-seed37.tsv) ·
 [Ablationsdifferenz](medium-paired-needle-write-gate-residual-seed37.tsv) ·
 [Schreibstärken](medium-paired-needle-write-gate-strength-seed37.tsv)
+
+Der Vergleich mit `--long-filler 242` trainiert beide Gates
+abwechselnd ohne Fülltokens und mit 242. Die Auswertung
+bleibt bei 0, 32 und 242 Fülltokens auf dem
+Validierungsbuch. Das Zielbudget bleibt bei 1.024
+Übergängen je Arm. Wegen der längeren Trainingsfenster
+steigt die Zahl der verarbeiteten Eingaben. Die längeren
+Passagen können außerdem andere Kandidaten ausschließen.
+Der Vergleich von festem und trainierbarem Gate bei
+242 Trainingsfülltokens ist gepaart. Vergleiche mit dem
+früheren 32-Token-Lauf prüfen den geänderten Trainingsplan
+einschließlich dieses höheren Rechenbudgets.

@@ -21,8 +21,8 @@ def describe_input(path):
     return {"path": str(path.resolve()), "sha256": digest}
 
 
-def check_budget(log, updates):
-    expected = [(str(i + 1), str(32 * (i % 2)), "8") for i in range(updates)]
+def check_budget(log, updates, long_filler=32):
+    expected = [(str(i + 1), str(long_filler * (i % 2)), "8") for i in range(updates)]
     if UPDATE.findall(log) != expected:
         raise ValueError("the needle fit changed its update, context, or target budget")
 
@@ -62,6 +62,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("training_books", type=Path, nargs="+")
     parser.add_argument("--updates", type=int, default=32)
+    parser.add_argument("--long-filler", type=int, default=32,
+                        help="train on alternating zero and this many filler tokens")
     parser.add_argument("--snapshot-update", type=int, required=True)
     parser.add_argument("--addressed", action="store_true", help="include trainable key and query maps")
     parser.add_argument("--masked-addressed", action="store_true",
@@ -82,6 +84,8 @@ def main():
     args = parser.parse_args()
     if args.updates <= 0 or args.snapshot_update <= 0:
         parser.error("training and snapshot updates must be positive")
+    if args.long_filler <= 0:
+        parser.error("--long-filler must be positive")
     template = json.loads(args.paired_command.read_text())
     held_out = [Path(template[2]), Path(template[3]), *(
         Path(option.split("=", 1)[1]) for option in template[6:] if option.startswith("--test-extra=")
@@ -95,6 +99,7 @@ def main():
         "training_books": [describe_input(path) for path in args.training_books],
         "held_out_books": [describe_input(path) for path in held_out],
         "updates": args.updates,
+        "training_filler_tokens": [0, args.long_filler],
         "snapshot_update": args.snapshot_update,
         "evaluation_split": "validation" if args.validation_only else "test",
     }
@@ -116,12 +121,15 @@ def main():
     for arm in arms:
         archive = args.output / f"{arm}.nt"
         fit = [str(binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
-               str(archive), str(args.updates), arm, *map(str, args.training_books)]
+               str(archive), str(args.updates), arm]
+        if args.long_filler != 32:
+            fit.append(f"--long-filler={args.long_filler}")
+        fit.extend(map(str, args.training_books))
         (args.output / f"{arm}-training.command.json").write_text(json.dumps(fit, indent=2) + "\n")
         log = args.output / f"{arm}-training.log"
         with log.open("w") as stream:
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
-        check_budget(log.read_text(), args.updates)
+        check_budget(log.read_text(), args.updates, args.long_filler)
         probe = [sys.executable, snapshot_runner, args.paired_command]
         if args.validation_only:
             probe.append("--validation-only")

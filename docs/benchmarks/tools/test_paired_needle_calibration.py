@@ -24,6 +24,9 @@ class NeedleCalibrationTests(unittest.TestCase):
             check_budget(log.replace("targets=8", "targets=4", 1), 2)
         with self.assertRaisesRegex(ValueError, "changed"):
             check_budget(log, 3)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            check_budget(log, 2, long_filler=242)
+        check_budget(log.replace("filler=32", "filler=242"), 2, long_filler=242)
 
     def test_masked_only_runs_the_two_matched_word_pools(self):
         arms = training_arms(addressed=False, masked_addressed=False, diverse=False, only_masked=True)
