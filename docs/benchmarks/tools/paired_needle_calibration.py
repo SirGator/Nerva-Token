@@ -28,6 +28,7 @@ def main():
     parser.add_argument("training_books", type=Path, nargs="+")
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("--snapshot-update", type=int, required=True)
+    parser.add_argument("--addressed", action="store_true", help="include trainable key and query maps")
     args = parser.parse_args()
     if args.updates <= 0 or args.snapshot_update <= 0:
         parser.error("training and snapshot updates must be positive")
@@ -40,7 +41,8 @@ def main():
     args.output.mkdir()
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
-    for arm in ("backbone", "memory"):
+    arms = ("backbone", "memory", "addressed") if args.addressed else ("backbone", "memory")
+    for arm in arms:
         archive = args.output / f"{arm}.nt"
         fit = [str(args.binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
                str(archive), str(args.updates), arm, *map(str, args.training_books)]

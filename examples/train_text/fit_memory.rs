@@ -20,6 +20,24 @@ enum FitReadout {
     Addressed(AddressedAssociativeReadout, AssociativeTrainingRates),
 }
 
+pub(super) fn block_mean_address_map(
+    width: usize,
+    block: NonZeroUsize,
+) -> TokenResult<LinearAssociationProjection> {
+    let shape = AssociationProjectionShape {
+        input: NonZeroUsize::new(width).ok_or("linear addresses require positive feature width")?,
+        output: NonZeroUsize::new(width.div_ceil(block.get())).ok_or("linear addresses require positive key width")?,
+    };
+    let weights = (0..shape.coefficient_count()?).map(|index| {
+        let row = index / width;
+        let column = index % width;
+        let start = row * block.get();
+        let end = (start + block.get()).min(width);
+        if (start..end).contains(&column) { 1.0 / (end - start) as f32 } else { 0.0 }
+    }).collect();
+    Ok(LinearAssociationProjection::new(shape, weights)?)
+}
+
 pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
     let [checkpoint, output, updates, mix, validation, split @ ..] = args else {
         let options = if command == "--fit-memory" {
@@ -248,22 +266,9 @@ pub(super) fn run(args: &[String], command: &str) -> TokenResult<()> {
             eprintln!("associative_read_order={read_order:?}");
             let options = AssociativeReadout { retention, mix, write_rule };
             let addresses = if let Some(rate) = address_rate {
-                let shape = AssociationProjectionShape {
-                    input: NonZeroUsize::new(width).ok_or("linear addresses require positive feature width")?,
-                    output: NonZeroUsize::new(keys).ok_or("linear addresses require positive key width")?,
-                };
-                let block_width = block.get();
-                // Initialize both maps to the existing block-mean projection.
-                let weights = (0..shape.coefficient_count()?).map(|index| {
-                    let row = index / width;
-                    let column = index % width;
-                    let start = row * block_width;
-                    let end = (start + block_width).min(width);
-                    if (start..end).contains(&column) { 1.0 / (end - start) as f32 } else { 0.0 }
-                }).collect();
-                let key = LinearAssociationProjection::new(shape, weights)?;
+                let key = block_mean_address_map(width, block)?;
                 let query = Some(key.clone());
-                eprintln!("address_rate={rate} address_parameters={}", 2 * shape.coefficient_count()?);
+                eprintln!("address_rate={rate} address_parameters={}", 2 * key.coefficients().len());
                 AssociativeAddresses::Linear { key, query }
             } else {
                 AssociativeAddresses::Block(projection)

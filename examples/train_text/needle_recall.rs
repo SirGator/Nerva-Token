@@ -106,12 +106,12 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         AssociativeReadout, AssociativeTrainingRates, AssociativeWriteRule, export_declarative_model};
 
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
-        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory TRAIN...".into());
+        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed TRAIN...".into());
     };
     let memory = match arm.as_str() {
         "backbone" => false,
-        "memory" => true,
-        _ => return Err("needle training arm must be backbone or memory".into()),
+        "memory" | "addressed" => true,
+        _ => return Err("needle training arm must be backbone, memory or addressed".into()),
     };
     let updates = updates.parse::<NonZeroUsize>()?;
     if documents.is_empty() || std::path::Path::new(output).exists() {
@@ -124,12 +124,19 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     if train.iter().any(|tokens| tokens.len() <= 32) {
         return Err("each needle training document must contain more than 32 tokens".into());
     }
+    let block = NonZeroUsize::new(64).unwrap();
+    let (addresses, address_rate) = if arm == "addressed" {
+        let key = super::fit_memory::block_mean_address_map(model.config().readout_width, block)?;
+        (AssociativeAddresses::Linear { query: Some(key.clone()), key },
+         Some(nerva::training::Sgd::new(0.3)?))
+    } else {
+        (AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block)), None)
+    };
+    let rates = AssociativeTrainingRates { addresses: address_rate, ..AssociativeTrainingRates::default() };
     let mut readout = AddressedAssociativeReadout {
         options: AssociativeReadout { mix: 0.5, retention: 0.995,
                                       write_rule: AssociativeWriteRule::NormalizedDelta },
-        addresses: AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(
-            NonZeroUsize::new(64).unwrap(),
-        )),
+        addresses,
         gate: None,
     };
     let mut rng = SplitMix64::new(0xae71);
@@ -150,7 +157,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         }
         let report = if memory {
             model.train_batch_with_addressed_associative_memory_with_order_on_suffix(
-                &batch, &mut readout, (AssociativeTrainingRates::default(), AssociativeReadOrder::BeforeWrite),
+                &batch, &mut readout, (rates, AssociativeReadOrder::BeforeWrite),
                 NonZeroUsize::new(history + 1).unwrap(), history,
             )?
         } else {

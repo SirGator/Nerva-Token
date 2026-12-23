@@ -6489,3 +6489,23 @@ python3 docs/benchmarks/tools/paired_needle_calibration.py \
   "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" \
   "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" --snapshot-update 4096
 ```
+
+Die erste Kalibrierung erreichte mit beiden NERVA-Armen
+weiterhin null erfolgreiche Präferenzwechsel auf den
+unbekannten Testwörtern. Beim assoziativen Arm stieg die
+mittlere Marge im Nahvergleich auf 0,074884 Nats auf
+PG16 und 0,050454 auf PG55. Nach 32 Fülltokens war die
+Marge auf beiden Büchern leicht negativ. Nach 242
+Fülltokens lag sie nahe null. Die Vorhersagen des
+gepaarten, unkalibrierten Transformers waren in beiden
+Auswertungen identisch. Der Trainingsverlust sank,
+doch die gemessene Reaktion im Nahvergleich reichte
+noch für keine beidseitig richtige Entscheidung.
+[Gepaarte Kalibrierung](medium-paired-needle-calibrated-seed37.tsv)
+
+Der nächste Arm startet mit derselben BlockMean-Geometrie.
+Er trainiert die Projektionen für Schreibschlüssel und
+Abfragen getrennt mit SGD und Lernrate 0,3. Zieltokenbudget,
+Trainingsfenster, Retention und Lesereihenfolge bleiben
+gleich. Der Kalibrierungsrunner nimmt den zusätzlichen
+Arm mit `--addressed` auf.
