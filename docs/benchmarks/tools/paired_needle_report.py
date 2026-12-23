@@ -29,6 +29,30 @@ def write_state_report(stream, log):
             stream.write(line.removeprefix(STATE_PREFIX) + "\n")
 
 
+def write_state_summary(stream, log):
+    states = {}
+    for line in log.splitlines():
+        if not line.startswith(STATE_PREFIX):
+            continue
+        document, case, length, needle, norm = line.removeprefix(STATE_PREFIX).split("\t")
+        key = Path(json.loads(document)).name, int(case), int(length), json.loads(needle)
+        norm = float(norm)
+        if key in states or not math.isfinite(norm) or norm < 0:
+            raise ValueError(f"{key}: duplicate or invalid memory-state measurement")
+        states[key] = norm
+    expected = {(*case, needle) for case, rows in load_scores(log).items() for needle, _ in rows}
+    if states.keys() != expected:
+        raise ValueError("the memory-state probe did not cover the paired recall prompts")
+    groups = defaultdict(list)
+    for (document, _, length, _), norm in states.items():
+        groups[document, length].append(norm)
+    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+    writer.writerow(("document", "filler_tokens", "prompts", "min_norm", "mean_norm", "max_norm"))
+    for (document, length), norms in sorted(groups.items()):
+        writer.writerow((document, length, len(norms), f"{min(norms):.9f}",
+                         f"{math.fsum(norms) / len(norms):.9f}", f"{max(norms):.9f}"))
+
+
 def write_gate_summary(stream, log):
     """Compare mean needle strength with mean strength per filler position."""
     groups = defaultdict(list)

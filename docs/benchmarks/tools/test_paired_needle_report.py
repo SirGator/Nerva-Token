@@ -4,7 +4,7 @@ from itertools import product
 from io import StringIO
 import unittest
 
-from paired_needle_report import HEADER, compare_readouts, report, write_gate_report, write_gate_summary, write_state_report
+from paired_needle_report import HEADER, compare_readouts, report, write_gate_report, write_gate_summary, write_state_report, write_state_summary
 
 
 class NeedleReportTests(unittest.TestCase):
@@ -26,6 +26,16 @@ class NeedleReportTests(unittest.TestCase):
         state_report = StringIO()
         write_state_report(state_report, log_with_gate)
         self.assertEqual(state_report.getvalue().splitlines()[1:], [state_row])
+        states = [
+            f'needle_state\t"pg55.txt"\t{case}\t{length}\t"{needle}"\t1.25'
+            for case, length, needle in product(range(6), (0, 32, 240), ("red", "blue"))
+        ]
+        state_summary = StringIO()
+        write_state_summary(state_summary, "\n".join([*rows, *states]))
+        self.assertIn("pg55.txt\t32\t12\t1.250000000\t1.250000000\t1.250000000",
+                      state_summary.getvalue())
+        with self.assertRaisesRegex(ValueError, "did not cover"):
+            write_state_summary(StringIO(), "\n".join([*rows, *states[:-1]]))
         self.assertEqual(results[0][1], 0)
         self.assertEqual(results[0][3:], (6, 12, 6, 0, "+1.000000000"))
         self.assertEqual(results[1][3:], (6, 0, 0, 12, "+0.000000000"))

@@ -8,7 +8,7 @@ import time
 
 from paired_context_report import report as context_report, write_report as write_context_report
 from paired_needle_report import report as needle_report, write_report as write_needle_report
-from paired_needle_report import GATE_PREFIX, STATE_PREFIX, write_gate_report, write_gate_summary, write_state_report
+from paired_needle_report import GATE_PREFIX, STATE_PREFIX, write_gate_report, write_gate_summary, write_state_report, write_state_summary
 from paired_run_audit import process_identity
 from prose_paired_greedy import RECORD
 
@@ -147,6 +147,8 @@ def main():
         if args.needle_recall and any(line.startswith(STATE_PREFIX) for line in log_text.splitlines()):
             with (args.output / "memory-state.tsv").open("w") as stream:
                 write_state_report(stream, log_text)
+            with (args.output / "memory-state-summary.tsv").open("w") as stream:
+                write_state_summary(stream, log_text)
         print(f"verified {len(expected_documents)} {'validation' if args.validation_only else 'test'} documents")
         return
     lines = [line for line in log.read_text().splitlines() if line.startswith("comparison_prompt=")]
