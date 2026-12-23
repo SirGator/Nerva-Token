@@ -7103,3 +7103,21 @@ vor dem ausgewerteten Abfragetoken aus. So lässt sich
 prüfen, ob längere Füllpassagen mit größeren Speicherwerten
 einhergehen. Eine größere Norm kann auch aus Einträgen
 stammen, die für die gesuchte Information irrelevant sind.
+
+Die zusätzliche Zustandsdiagnose wurde mit dem
+`NormalizedDelta`-Archiv aus dem 242-Token-Training
+bei Seed 37 geprüft. Die Abruf-Tabelle stimmt bytegleich
+mit der ursprünglichen Auswertung überein. Alle 36
+Prompts lieferten eine positive Matrixnorm.
+
+| Fülltokens | Prompts | Mittlere Matrixnorm vor Abfrage | Spannweite |
+| ---: | ---: | ---: | ---: |
+| 0 | 12 | 9,237 | 8,844–10,048 |
+| 32 | 12 | 9,093 | 8,152–10,191 |
+| 242 | 12 | 11,017 | 10,517–11,745 |
+
+Die höhere mittlere Norm bei 242 Fülltokens geht in
+diesem Versuch mit null von sechs korrekten Wechseln
+einher. Ein gepaarter Zwei-Update-Pilot vergleicht die
+Matrixnormen der additiven und der NormalizedDelta-Regel
+bereits vor Abschluss der längeren Kalibrierung.
