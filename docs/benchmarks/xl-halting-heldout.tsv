@@ -1,0 +1,17 @@
+seed	document	policy	minimum	maximum	tolerance	targets	loss	seconds	iterations	packed_iterations	neuron_updates	peak_lanes
+17	"Messungen/token-text/gutenberg-expanded/pg55.txt"	full	2	2	0.001	512	6.283529282	3.168559	1024	512	49416192	2
+17	"Messungen/token-text/gutenberg-expanded/pg55.txt"	constant	1	2	0.001	512	8.169812202	1.901466	512	256	24708096	2
+17	"Messungen/token-text/gutenberg-expanded/pg55.txt"	adaptive	1	2	1.38	512	6.308402777	3.121099	1019	510	49174902	2
+17	"Messungen/token-text/gutenberg-expanded/pg55.txt"	adaptive	1	2	1.4	512	7.452385902	2.428225	737	431	35566146	2
+17	"Messungen/token-text/gutenberg-expanded/pg16.txt"	full	2	2	0.001	512	6.010796070	3.143484	1024	512	49416192	2
+17	"Messungen/token-text/gutenberg-expanded/pg16.txt"	constant	1	2	0.001	512	8.075639248	1.904927	512	256	24708096	2
+17	"Messungen/token-text/gutenberg-expanded/pg16.txt"	adaptive	1	2	1.38	512	6.017297745	3.114208	1020	510	49223160	2
+17	"Messungen/token-text/gutenberg-expanded/pg16.txt"	adaptive	1	2	1.4	512	7.244141579	2.420997	733	434	35373114	2
+37	"Messungen/token-text/gutenberg-expanded/pg55.txt"	full	2	2	0.001	512	6.327405214	3.145231	1024	512	49416192	2
+37	"Messungen/token-text/gutenberg-expanded/pg55.txt"	constant	1	2	0.001	512	8.228912354	1.882425	512	256	24708096	2
+37	"Messungen/token-text/gutenberg-expanded/pg55.txt"	adaptive	1	2	1.38	512	6.348623991	3.210807	1020	510	49223160	2
+37	"Messungen/token-text/gutenberg-expanded/pg55.txt"	adaptive	1	2	1.4	512	7.778785706	2.272938	676	391	32622408	2
+37	"Messungen/token-text/gutenberg-expanded/pg16.txt"	full	2	2	0.001	512	5.995755196	3.145161	1024	512	49416192	2
+37	"Messungen/token-text/gutenberg-expanded/pg16.txt"	constant	1	2	0.001	512	8.026736736	1.901521	512	256	24708096	2
+37	"Messungen/token-text/gutenberg-expanded/pg16.txt"	adaptive	1	2	1.38	512	6.014849424	3.141270	1018	510	49126644	2
+37	"Messungen/token-text/gutenberg-expanded/pg16.txt"	adaptive	1	2	1.4	512	7.382644415	2.354523	701	408	33828858	2

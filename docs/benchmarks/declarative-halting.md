@@ -1611,3 +1611,15 @@ Bei 1,44 erreichten beide Seeds durchgehend Tiefe eins.
 Die feinere Reihe findet somit einen Zwischenbereich
 mit messbarer Arbeitsreduktion und erheblichem Verlustanstieg.
 [Messwerte](xl-halting-transition.tsv)
+
+Die vorab aus der Validierungsreihe gewählten Schwellen
+1,38 und 1,40 wurden anschließend auf jeweils 512
+Zielübergängen aus PG55 und PG16 geprüft. Bei 1,38
+sank die gepackte Arbeit in allen vier Kombinationen
+aus Seed und Buch von 512 auf 510 Schritte. Der Verlust
+stieg gegenüber Tiefe zwei um 0,007 bis 0,025 Nats.
+Bei 1,40 sank die gepackte Arbeit auf 391 bis 434
+Schritte, während der Verlust um 1,169 bis 1,451 Nats
+stieg. Der starke Qualitätsabfall im Übergangsbereich
+trat damit auf beiden Testbüchern erneut auf.
+[Testmesswerte](xl-halting-heldout.tsv)
