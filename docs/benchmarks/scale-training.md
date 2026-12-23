@@ -7456,6 +7456,18 @@ identischem jüngstem Kontext und prüft je Variante zusätzlich den
 Backbone ohne den Speicher-Readout. Dieser Lauf untersucht den Abruf auf
 Validierungsdaten.
 
+Für eine Backbone-Featurebreite `d` verwendet der Delta-Readout eine
+Matrix mit `d × ceil(d / 64)` FP32-Werten. Seine Zustandsgröße
+wächst bei fester Featurebreite unabhängig von der Sequenzlänge.
+Der Attention-Readout belegt bei gefülltem Fenster `2 × W × d`
+FP32-Werte für Schlüssel und Werte. Bei `W = 256` sind das
+`2.048 × d` Byte gegenüber `4 × d × ceil(d / 64)` Byte für
+die Delta-Matrix. Diese Größen beschreiben die gespeicherten
+Nutzdaten eines einzelnen Kontextzustands. Modellparameter,
+Backbone-Zustand, Metadaten, temporäre Kopien und Trainingspuffer
+liegen außerhalb dieser Rechnung. Der tatsächliche Spitzenbedarf
+muss gemessen werden.
+
 ## Technische XL-Skalierung mit wiederverwendetem Gradientenpuffer
 
 Zwei Messpaare starten bei Seed 37 und Update 768. Je Variante
