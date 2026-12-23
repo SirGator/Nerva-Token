@@ -7503,3 +7503,33 @@ in beiden Paaren kürzer. Die gesamte Trainingszeit sank im ersten
 Paar und stieg im zweiten. Die beiden Einzelschrittmessungen belegen
 somit keinen reproduzierbaren Vorteil für die gesamte Update-Zeit.
 [Messbericht mit Prüfsummen](xl-replay-gradient-scratch-window.json)
+
+## Direkter Vergleich von Delta-Gedächtnis und Fenster-Attention
+
+Beide Varianten starteten beim Medium-Checkpoint nach Update 4.096
+mit Seed 37. Die Kalibrierung verwendete PG11, PG12 und PG76,
+128 Updates mit insgesamt 1.024 Zieltokens und 138.240 Eingabetokens
+pro Variante. PG514 diente ausschließlich der Validierung.
+Ein Paar zählt als erfolgreich, wenn beide vertauschten Präfixe
+das jeweils zugehörige Zielwort bevorzugen.
+
+| Variante | 0 Fülltokens | 32 Fülltokens | 242 Fülltokens | Kalibrierungsdauer (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Delta mit trainierbarem Schreibgate | 2/6 | 0/6 | 0/6 | 339,242 |
+| Fenster-Attention | 0/6 | 0/6 | 0/6 | 143,440 |
+| Jeweiliger Backbone ohne Readout | 0/6 | 0/6 | 0/6 | — |
+
+Bei 242 Fülltokens bewegten beide Readouts die mittlere
+Präferenzmarge nur geringfügig (Delta +0,00036, Attention +0,00156
+Nats). Die Attention-Kalibrierung dauerte in diesem Lauf weniger
+lang. Das Training umfasst unterschiedliche Readout-Berechnungen
+und der Vergleich verwendet einen Seed und ein Validierungsbuch.
+Die Daten liefern bei 32 und 242 Fülltokens keinen Nachweis für
+zuverlässigen Abruf. Ein kontrollierter Test mit festgelegten
+Schreibpositionen und eindeutig adressierten Schlüsseln kann prüfen,
+ob der Engpass bei Adressierung oder beim Lesen des Zustands liegt.
+
+[Abruf](medium-window-memory-seed37-comparison.tsv) ·
+[Ablation](medium-window-memory-seed37-memory-residual.tsv) ·
+[Trainingsbudget](medium-window-memory-seed37-training-budget.tsv) ·
+[Zielwortverluste](medium-window-memory-seed37-target-losses.tsv)

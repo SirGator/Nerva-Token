@@ -1,0 +1,3 @@
+arm	target_tokens	input_tokens	fit_seconds	reused
+learned-gate-diverse	1024	138240	339.242	False
+attention-diverse	1024	138240	143.440	False
