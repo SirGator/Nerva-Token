@@ -1513,17 +1513,24 @@ fn run(args: Vec<String>) -> TokenResult<()> {
                     _ => return Err("needle readout overrides require an addressed associative readout".into()),
                 }
             }
+            let control = if needle_single_write {
+                needle_recall::WriteControl::SingleWrite { aligned_query: needle_aligned_query }
+            } else if needle_mask_filler {
+                needle_recall::WriteControl::MaskFiller
+            } else {
+                needle_recall::WriteControl::Unrestricted
+            };
             if needle_validation_only {
                 return needle_recall::run(
                     &mut model, transformer, &tokenizer, eval_context, &inference_readout,
-                    needle_single_write, needle_aligned_query, needle_mask_filler, [(validation.as_str(), &documents[0])],
+                    control, [(validation.as_str(), &documents[0])],
                 );
             }
             let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
             let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());
             return needle_recall::run(
                 &mut model, transformer, &tokenizer, eval_context, &inference_readout,
-                needle_single_write, needle_aligned_query, needle_mask_filler, paths.zip(texts),
+                control, paths.zip(texts),
             );
         }
         if paired_boundary_swaps {

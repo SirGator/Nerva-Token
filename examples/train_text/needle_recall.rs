@@ -84,15 +84,20 @@ fn score_single_write(
     }).collect()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum WriteControl {
+    Unrestricted,
+    SingleWrite { aligned_query: bool },
+    MaskFiller,
+}
+
 pub(super) fn run(
     model: &mut TokenModel,
     transformer: &Transformer,
     tokenizer: &Tokenizer,
     context: NonZeroUsize,
     readout: &DeclarativeReadout,
-    single_write: bool,
-    aligned_query: bool,
-    mask_filler: bool,
+    control: WriteControl,
     documents: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
 ) -> TokenResult<()> {
     let write_position = tokenizer.encode(QUERY)?.len();
@@ -118,9 +123,9 @@ pub(super) fn run(
                 // Pick the alternatives against the same full filler in both arms.
                 let filler = &tokens[start..start + longest];
                 let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length, WORDS)?;
-                let reports = if single_write {
+                let reports = if let WriteControl::SingleWrite { aligned_query } = control {
                     score_single_write(model, readout, &windows, history, aligned_query)?
-                } else if mask_filler {
+                } else if control == WriteControl::MaskFiller {
                     let DeclarativeReadout::AddressedAssociativeReadBeforeWrite(addressed) = readout else {
                         return Err("filler masking requires an addressed read-before-write readout".into());
                     };
@@ -135,7 +140,7 @@ pub(super) fn run(
                 } else {
                     model.evaluate_declarative_batch_packed(&windows, history, readout.clone())?
                 };
-                if let Some(addressed) = addressed.filter(|readout| !single_write && !mask_filler && readout.gate.is_some())
+                if let Some(addressed) = addressed.filter(|readout| control == WriteControl::Unrestricted && readout.gate.is_some())
                 {
                     for (&needle, window) in words.iter().zip(windows.iter().step_by(2)) {
                         let mut session = model.addressed_associative_memory_session(addressed.clone())?;
