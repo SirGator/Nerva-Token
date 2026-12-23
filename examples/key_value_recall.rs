@@ -175,10 +175,17 @@ fn main() -> TokenResult<()> {
     let mode = arguments.next();
     let evaluation = arguments.next();
     let delayed = match arguments.next().as_deref() {
-        None => false,
-        Some("--long-recall") if matches!(evaluation.as_deref(),
-            Some("--previous-write-features" | "--train-previous-write-features")) => true,
-        _ => return Err("--long-recall requires a write-feature comparison".into()),
+        None => None,
+        Some(flag) if matches!(evaluation.as_deref(),
+            Some("--previous-write-features" | "--train-previous-write-features")) => {
+            Some(match flag {
+                "--long-recall" => addresses::LongRecall::Repeated,
+                "--long-recall-varied" => addresses::LongRecall::Varied,
+                "--long-recall-hold" => addresses::LongRecall::HoldFiller,
+                _ => return Err(format!("unknown long recall option {flag}").into()),
+            })
+        }
+        _ => return Err("long recall requires a write-feature comparison".into()),
     };
     if arguments.next().is_some() || evaluation.as_deref().is_some_and(|flag| {
         !matches!(flag, "--held-out-orders" | "--previous-write-features" | "--train-previous-write-features")

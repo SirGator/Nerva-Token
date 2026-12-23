@@ -53,6 +53,8 @@ enum ScoringPath {
     Packed,
     CurrentToken,
     PreviousToken,
+    CurrentTokenHoldFiller,
+    PreviousTokenHoldFiller,
 }
 
 fn previous_write_positions(inputs: usize) -> Vec<bool> {
@@ -71,12 +73,19 @@ fn outcomes(
             return Err("the previous-write intervention requires an addressed readout".into());
         };
         return examples.iter().map(|sequence| {
-            let select = if path == ScoringPath::PreviousToken {
+            let select = if matches!(path, ScoringPath::PreviousToken | ScoringPath::PreviousTokenHoldFiller) {
                 previous_write_positions(sequence.len() - 1)
             } else {
                 vec![false; sequence.len() - 1]
             };
-            let (report, correct) = model.addressed_associative_memory_session(readout.clone())?
+            let mut session = if matches!(path, ScoringPath::CurrentTokenHoldFiller | ScoringPath::PreviousTokenHoldFiller) {
+                let mut write_mask = [true; VOCABULARY + COPY_WIDTH];
+                write_mask[VOCABULARY - 1] = false;
+                model.masked_associative_memory_session(readout.clone(), &write_mask)?
+            } else {
+                model.addressed_associative_memory_session(readout.clone())?
+            };
+            let (report, correct) = session
                 .score_suffix_with_previous_write_features(sequence, FIRST_TARGET + delay, &select)?;
             Ok((f64::from(report.loss), correct == 1))
         }).collect();
@@ -232,6 +241,25 @@ fn address_geometry(
                mean(overlap, overlap_pairs), mean(drift, drift_pairs)))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LongRecall {
+    Repeated,
+    Varied,
+    HoldFiller,
+}
+
+fn long_delay_rows(rows: &[Vec<usize>], delay: usize, mode: LongRecall) -> Vec<Vec<usize>> {
+    let mut delayed = delayed_rows(rows, delay);
+    if mode == LongRecall::Varied {
+        for row in &mut delayed {
+            for (index, token) in row[2 * COPY_WIDTH..2 * COPY_WIDTH + delay].iter_mut().enumerate() {
+                *token = VALUES + index % COPY_WIDTH;
+            }
+        }
+    }
+    delayed
+}
+
 pub(super) struct RecallData<'a> {
     pub train: &'a [Vec<usize>],
     pub alternate_train: Option<&'a [Vec<usize>]>,
@@ -246,7 +274,7 @@ pub(super) fn run(
     write_rule: AssociativeWriteRule,
     previous_write_features: bool,
     train_previous_write_features: bool,
-    long_recall: bool,
+    long_recall: Option<LongRecall>,
 ) -> TokenResult<()> {
     let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
@@ -267,9 +295,9 @@ pub(super) fn run(
     if let Some((original, rows)) = held_out.zip(held_out_rows.as_deref()) {
         splits.push(("test-held-out-orders", original, rows, TEST_DELAY));
     }
-    let long_rows: Vec<_> = if long_recall {
+    let long_rows: Vec<_> = if let Some(mode) = long_recall {
         let orders = held_out.ok_or("long recall requires held-out write orders")?;
-        [256, 1024].into_iter().map(|delay| (delay, delayed_rows(orders, delay))).collect()
+        [256, 1024].into_iter().map(|delay| (delay, long_delay_rows(orders, delay, mode))).collect()
     } else {
         Vec::new()
     };
@@ -408,10 +436,12 @@ pub(super) fn run(
                 }
             }
             if let Some(orders) = held_out {
-                let (name, path) = if train_previous_write_features {
-                    ("test-held-out-address-token", ScoringPath::PreviousToken)
-                } else {
-                    ("test-held-out-value-token", ScoringPath::CurrentToken)
+                let hold_filler = long_recall == Some(LongRecall::HoldFiller);
+                let (name, path) = match (train_previous_write_features, hold_filler) {
+                    (true, false) => ("test-held-out-address-token", ScoringPath::PreviousToken),
+                    (false, false) => ("test-held-out-value-token", ScoringPath::CurrentToken),
+                    (true, true) => ("test-held-out-address-token", ScoringPath::PreviousTokenHoldFiller),
+                    (false, true) => ("test-held-out-value-token", ScoringPath::CurrentTokenHoldFiller),
                 };
                 for (delay, rows) in &long_rows {
                     score(&mut model, &[(name, orders, rows, *delay)], &readout, path, print)?;
@@ -425,6 +455,19 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn varied_fillers_preserve_the_written_pairs_marker_and_query() {
+        let examples = queries(&[vec![0, 2, 1, 0]], false);
+        let repeated = long_delay_rows(&examples, 4, LongRecall::Repeated);
+        let varied = long_delay_rows(&examples, 4, LongRecall::Varied);
+        for (control, other) in repeated.iter().zip(varied) {
+            assert_eq!(control[..2 * COPY_WIDTH], other[..2 * COPY_WIDTH]);
+            assert_eq!(control[2 * COPY_WIDTH + 4..], other[2 * COPY_WIDTH + 4..]);
+            assert_eq!(other[2 * COPY_WIDTH..2 * COPY_WIDTH + 4],
+                       [VALUES, VALUES + 1, VALUES + 2, VALUES + 3]);
+        }
+    }
 
     #[test]
     fn address_cosine_preserves_sign_and_excludes_zero_keys() {

@@ -1255,3 +1255,24 @@ target/release/examples/key_value_recall --learned-addresses-normalized --previo
 target/release/examples/key_value_recall --learned-addresses-normalized --train-previous-write-features --long-recall > address.csv
 python3 docs/benchmarks/tools/address_token_source_report.py value.csv --trained-address-source address.csv --long-recall
 ```
+
+Zwei zusätzliche Langkontextproben behalten das Training
+und die Auswertung bei 64 Fülltokens bei. Bei 256 und 1.024
+Fülltokens wechselt `--long-recall-varied` die vier bekannten
+Adresssymbole zyklisch durch. Der ursprüngliche Marker und die
+eigentliche Abfrage bleiben erhalten. Die stärkere Ablenkung
+kann sowohl den Backbone-Zustand als auch den Gedächtnisinhalt
+beeinflussen. `--long-recall-hold` behält die wiederholten
+Fülltokens und überspringt deren Schreibvorgänge über die
+vorhandene Vokabularmaske. Die Fülltokens durchlaufen weiterhin
+die neuronale Dynamik. Da Marker und Fülltoken dasselbe Symbol
+verwenden, ist auch der letzte Markerschreibvorgang unterdrückt.
+Die Probe prüft gemeinsam den Einfluss der durch dieses Symbol
+ausgelösten Schreibvorgänge und Retentionsschritte.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --train-previous-write-features --long-recall-varied > varied.csv
+target/release/examples/key_value_recall --learned-addresses-normalized --train-previous-write-features --long-recall-hold > hold.csv
+python3 docs/benchmarks/tools/address_token_source_report.py address.csv --filler-control varied.csv
+python3 docs/benchmarks/tools/address_token_source_report.py address.csv --filler-control hold.csv
+```
