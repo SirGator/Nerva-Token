@@ -1419,3 +1419,13 @@ wobei `sum(g)` die aufsummierte Gateöffnung bezeichnet.
 Für orthogonale Schreibschlüssel begrenzt dieser Faktor
 direkt den Anteil eines erhaltenen Lesewerts.
 [Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/b249dfe)
+
+Die skalare Abrufprobe verwendet für unbewertete Präfixtokens
+jetzt ausschließlich Backbone-Ausführung und Gedächtnisschreiben.
+Sie überspringt dort die beiden Vokabularprojektionen und den
+Gedächtnislesezugriff, deren Ergebnisse vor der ersten
+bewerteten Position verworfen wurden. Ein Rust-Test vergleicht
+den Verlust und die unmittelbar anschließende Vorhersage
+bei ausgewählten Adresstoken-Schlüsseln exakt mit dem
+vollständigen Ausführungspfad. Der Geschwindigkeitsgewinn
+muss separat gemessen werden.

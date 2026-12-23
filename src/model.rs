@@ -1528,6 +1528,18 @@ impl TokenModel {
         model.project(execution.outputs(), report.steps, report.spikes)
     }
 
+    pub(crate) fn advance_readout_features(&mut self, token: usize) -> TokenResult<TokenStep> {
+        let (model, execution) = self.sequence_parts();
+        let report = execution.run_inference(&model.token_input(token)?)?;
+        let raw = model.gather_readout(std::iter::once(execution.outputs()));
+        Ok(TokenStep {
+            logits: Vec::new(),
+            features: model.normalize_readout_rows(&raw)?,
+            spikes: report.spikes,
+            steps: report.steps,
+        })
+    }
+
     /// Runs one reference token and advances the supplied probe's error budget.
     /// The probe must have been built from this model's current parameters.
     pub fn forward_with_synapse_probe(

@@ -702,10 +702,12 @@ impl TokenMemorySession<'_> {
         };
         let mut previous = Vec::new();
         let mut current = Vec::new();
-        let mut positions = use_previous.iter().copied();
+        let mut positions = use_previous.iter().copied().enumerate();
         score_prediction_suffix(tokens, first_supervised_prediction, |token| {
-            let source = positions.next().expect("one flag per input").then_some(previous.as_slice());
-            let step = self.forward_with_write_features(token, source, Some(&mut current))?;
+            let (index, use_previous) = positions.next().expect("one flag per input");
+            let source = use_previous.then_some(previous.as_slice());
+            let score = index >= first_supervised_prediction;
+            let step = self.forward_with_write_features(token, source, Some(&mut current), score)?;
             std::mem::swap(&mut previous, &mut current);
             Ok((step.logits, step.spikes))
         })
@@ -755,7 +757,7 @@ impl TokenMemorySession<'_> {
     /// Process one token, then interpolate its features with the updated
     /// context and pass them through the existing vocabulary projection.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
-        self.forward_with_write_features(token, None, None)
+        self.forward_with_write_features(token, None, None, true)
     }
 
     fn forward_with_write_features(
@@ -763,8 +765,13 @@ impl TokenMemorySession<'_> {
         token: usize,
         source: Option<&[f32]>,
         saved: Option<&mut Vec<f32>>,
+        score: bool,
     ) -> TokenResult<TokenStep> {
-        let mut step = self.model.forward(token)?;
+        let mut step = if score {
+            self.model.forward(token)?
+        } else {
+            self.model.advance_readout_features(token)?
+        };
         if let Some(saved) = saved {
             saved.clone_from(&step.features);
         }
@@ -810,6 +817,12 @@ impl TokenMemorySession<'_> {
                     }
                     SessionAddressing::Keyed(addresses) => (addresses.input(token, &step.features), None),
                 };
+                if !score {
+                    // This path is used by the linear suffix probe. Only the
+                    // backbone and write state can affect subsequent tokens.
+                    *state = memory.advance_without_read(&projection.input, state)?;
+                    return Ok(step);
+                }
                 let (context, next) = memory.transition(&projection.input, state)?;
                 if matches!(addressing, SessionAddressing::Projected { .. })
                     || projection.input.association.query.contains(&1.0)
@@ -976,6 +989,22 @@ mod tests {
         let unchanged = probe.score_suffix_with_previous_write_features(&tokens, 1, &[false; 4])?;
         assert_eq!(normal, unchanged);
         assert!(probe.score_suffix_with_previous_write_features(&tokens, 1, &[true; 4]).is_err());
+        let select = [false, true, false, false];
+        probe.reset()?;
+        let optimized = probe.score_suffix_with_previous_write_features(&tokens, 3, &select)?;
+        let continuation = probe.forward(3)?;
+        probe.reset()?;
+        let mut previous = Vec::new();
+        let mut current = Vec::new();
+        let mut positions = select.into_iter();
+        let reference = score_prediction_suffix(&tokens, 3, |token| {
+            let source = positions.next().unwrap().then_some(previous.as_slice());
+            let step = probe.forward_with_write_features(token, source, Some(&mut current), true)?;
+            std::mem::swap(&mut previous, &mut current);
+            Ok((step.logits, step.spikes))
+        })?;
+        assert_eq!(optimized, reference);
+        assert_eq!(probe.forward(3)?, continuation);
         Ok(())
     }
 
