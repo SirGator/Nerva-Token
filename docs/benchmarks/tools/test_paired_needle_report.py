@@ -1,9 +1,10 @@
 """Verify the paired needle score uses both counterfactual records."""
 
 from itertools import product
+from io import StringIO
 import unittest
 
-from paired_needle_report import HEADER, compare_readouts, report
+from paired_needle_report import HEADER, compare_readouts, report, write_gate_report
 
 
 class NeedleReportTests(unittest.TestCase):
@@ -13,6 +14,12 @@ class NeedleReportTests(unittest.TestCase):
             loss = 1.0 if needle == candidate else 2.0
             rows.append(f'"pg55.txt"\t{case}\t{length}\t"{needle}"\t"{candidate}"\t{loss}\t2.0')
         results = list(report("\n".join(rows)))
+        gate_row = '"pg55.txt"\t0\t32\t"red"\t0.5\t16.0'
+        log_with_gate = "\n".join([*rows[:2], "needle_gate\t" + gate_row, *rows[2:]])
+        self.assertEqual(list(report(log_with_gate)), results)
+        gate_report = StringIO()
+        write_gate_report(gate_report, log_with_gate)
+        self.assertEqual(gate_report.getvalue().splitlines()[1:], [gate_row])
         self.assertEqual(results[0][1], 0)
         self.assertEqual(results[0][3:], (6, 12, 6, 0, "+1.000000000"))
         self.assertEqual(results[1][3:], (6, 0, 0, 12, "+0.000000000"))

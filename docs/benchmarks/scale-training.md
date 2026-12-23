@@ -6810,3 +6810,13 @@ python3 docs/benchmarks/tools/paired_needle_calibration.py \
   "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" \
   --snapshot-update 4096 --updates 128 --write-gate --ablate-mask --validation-only
 ```
+
+Die Gate-Auswertung schreibt zusätzlich `write-gates.tsv`,
+wenn ein Archiv ein aktives Schreibgate enthält und die
+Positionen nicht manuell maskiert werden. Für jede der
+beiden Varianten eines Satzes enthält die Tabelle die
+Stärke am zu speichernden Wort und die Summe der Stärken
+über die Fülltokens. Das Verhältnis hilft bei der Diagnose,
+ob das Gate den Schreibort selektiv bevorzugt. Die Summe
+misst Gate-Stärken, keine tatsächliche Änderung der
+Speichermatrix, die auch von Adressen und Werten abhängt.

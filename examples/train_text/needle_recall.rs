@@ -88,10 +88,16 @@ pub(super) fn run(
     single_write: bool,
     documents: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
 ) -> TokenResult<()> {
-    let framing = 2 * tokenizer.encode(QUERY)?.len()
-        + tokenizer.encode(". ")?.len() + 1;
+    let write_position = tokenizer.encode(QUERY)?.len();
+    let filler_start = write_position + 1 + tokenizer.encode(". ")?.len();
+    let framing = filler_start + write_position;
     let longest = context.get().checked_sub(framing)
         .filter(|&value| value > 32).ok_or("needle recall requires room for a 32-token distractor")?;
+    let gate = match readout {
+        DeclarativeReadout::AddressedAssociative(readout)
+        | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => readout.gate.as_ref(),
+        _ => None,
+    };
     println!("document\tcase\tfiller_tokens\tneedle\tcandidate\tnerva_loss\ttransformer_loss");
     for (name, text) in documents {
         let tokens = tokenizer.encode(text.as_ref())?;
@@ -110,6 +116,23 @@ pub(super) fn run(
                 } else {
                     model.evaluate_declarative_batch_packed(&windows, history, readout.clone())?
                 };
+                if let Some(gate) = gate.filter(|_| !single_write) {
+                    for (&needle, window) in words.iter().zip(windows.iter().step_by(2)) {
+                        model.reset_state()?;
+                        let mut write_strength = 0.0;
+                        let mut filler_sum = 0.0;
+                        for (position, &token) in window.iter().take(filler_start + length).enumerate() {
+                            let step = model.forward(token)?;
+                            if position == write_position {
+                                write_strength = gate.write_strength(&step.features)?;
+                            } else if position >= filler_start {
+                                filler_sum += f64::from(gate.write_strength(&step.features)?);
+                            }
+                        }
+                        println!("needle_gate\t{:?}\t{ordinal}\t{length}\t{needle:?}\t{write_strength:.9}\t{filler_sum:.9}",
+                                 name.as_ref());
+                    }
+                }
                 for ((window, (report, _)), (needle, candidate)) in windows.iter().zip(reports)
                     .zip(words.iter().flat_map(|needle| words.iter().map(move |candidate| (needle, candidate))))
                 {
