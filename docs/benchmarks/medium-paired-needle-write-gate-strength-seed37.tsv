@@ -1,0 +1,7 @@
+arm	document	filler_tokens	prompts	mean_needle_strength	mean_filler_strength	needle_minus_filler
+fixed	pg514.txt	0	12	0.500000000	NA	NA
+fixed	pg514.txt	32	12	0.500000000	0.500000000	+0.000000000
+fixed	pg514.txt	242	12	0.500000000	0.500000000	+0.000000000
+learned	pg514.txt	0	12	0.963230654	NA	NA
+learned	pg514.txt	32	12	0.963230654	0.243143425	+0.720087230
+learned	pg514.txt	242	12	0.963230654	0.249653191	+0.713577464

@@ -44,8 +44,8 @@ def write_gate_summary(stream, log):
         needle_mean = math.fsum(strength for strength, _ in rows) / len(rows)
         filler_mean = math.fsum(mass for _, mass in rows) / (len(rows) * length) if length else None
         writer.writerow((document, length, len(rows), f"{needle_mean:.9f}",
-                         "" if filler_mean is None else f"{filler_mean:.9f}",
-                         "" if filler_mean is None else f"{needle_mean - filler_mean:+.9f}"))
+                         "NA" if filler_mean is None else f"{filler_mean:.9f}",
+                         "NA" if filler_mean is None else f"{needle_mean - filler_mean:+.9f}"))
 
 
 def load_scores(log):

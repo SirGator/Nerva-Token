@@ -39,7 +39,7 @@ class NeedleReportTests(unittest.TestCase):
         result = StringIO()
         write_gate_summary(result, "\n".join(rows))
         self.assertEqual(result.getvalue().splitlines()[1:], [
-            "pg55.txt\t0\t1\t0.500000000\t\t",
+            "pg55.txt\t0\t1\t0.500000000\tNA\tNA",
             "pg55.txt\t32\t2\t0.625000000\t0.375000000\t+0.250000000",
         ])
         with self.assertRaisesRegex(ValueError, "duplicate or invalid"):

@@ -1,0 +1,7 @@
+arm	document	filler_tokens	model	pairs	correct_choices	both_choices_correct	ties	mean_margin
+fixed-gate-diverse	pg514.txt	0	nerva_memory_delta	6	7	1	0	+0.060614189
+fixed-gate-diverse	pg514.txt	32	nerva_memory_delta	6	6	0	0	+0.004382690
+fixed-gate-diverse	pg514.txt	242	nerva_memory_delta	6	6	0	0	+0.000342051
+learned-gate-diverse	pg514.txt	0	nerva_memory_delta	6	7	1	0	+0.148746530
+learned-gate-diverse	pg514.txt	32	nerva_memory_delta	6	6	0	0	+0.019562880
+learned-gate-diverse	pg514.txt	242	nerva_memory_delta	6	6	0	0	-0.000495434

@@ -6826,6 +6826,30 @@ Buch und Distanz getrennt über Zielwörter und Füllpositionen.
 Ein Gate, das alle Schreibvorgänge gleichermaßen dämpft,
 kann dadurch von einem Gate unterschieden werden, das
 dem Zielwort im Mittel eine höhere Stärke gibt. Bei null
-Fülltokens bleibt die Vergleichsspalte leer. Das feste Gate
+Fülltokens ist die Vergleichsspalte mit `NA` markiert. Das feste Gate
 ergab in der Kontrollmessung bei 32 und 242 Fülltokens
 jeweils 0,5 für beide Mittelwerte.
+
+Bei Seed 37 bevorzugt das trainierbare Gate auf dem
+Validierungsbuch das Zielwort. Über zwölf Prompts mit
+242 Fülltokens liegt die mittlere Stärke am Zielwort bei
+0,963 und je Füllposition bei 0,250. Beim festen Gate
+sind es jeweils 0,500. Die aufsummierte Stärke über die
+242 Füllpositionen sinkt von 121 auf rund 60,4 pro Prompt.
+
+| Fülltokens | Festes Gate | Trainierbares Gate |
+| ---: | ---: | ---: |
+| 0 | 1 von 6 | 2 von 6 |
+| 32 | 0 von 6 | 1 von 6 |
+| 242 | 0 von 6 | 0 von 6 |
+
+Die Tabelle zählt Abrufwechsel in beiden Zielrichtungen.
+Die Ablationsdifferenz ergibt für das trainierbare Gate
+einen Wechsel bei null Fülltokens und null bei 32 sowie
+242. Der Versuch zeigt selektive Schreibstärken, aber
+nach 242 Fülltokens keinen erfolgreichen Abruf. Die
+Replikation auf Seed 91 verwendet dasselbe Budget und
+dasselbe Validierungsbuch.
+[Abruf](medium-paired-needle-write-gate-seed37.tsv) ·
+[Ablationsdifferenz](medium-paired-needle-write-gate-residual-seed37.tsv) ·
+[Schreibstärken](medium-paired-needle-write-gate-strength-seed37.tsv)
