@@ -6638,7 +6638,7 @@ des Trainingsjobs. Ein beendeter Prozess oder eine
 wiederverwendete Prozessnummer beendet die Wartephase,
 falls der geforderte Snapshot noch fehlt.
 
-Die längere Medium-Kalibrierung läuft mit 128 Updates und
+Die längere Medium-Kalibrierung verwendet 128 Updates und
 1.024 Zieltokens je Arm. Sie vergleicht den kompakten und
 den größeren Wortpool bei identischem Budget und prüft
 beide Archive zusätzlich ohne assoziativen Readout.
@@ -6652,3 +6652,15 @@ python3 docs/benchmarks/tools/paired_needle_calibration.py \
   "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" \
   --snapshot-update 4096 --updates 128 --only-masked --ablate-mask
 ```
+
+Mit dem größeren Pool erreichte Seed 37 bei 242 Fülltokens
+drei von zwölf korrekten Präferenzwechseln. Beim kompakten
+Pool und bei beiden Ablationen waren es null von zwölf.
+Der breitere Lauf verwendete 525 verschiedene Zielwörter
+aus 681 möglichen. Beim kleineren Budget von 256 Zieltokens
+hatten beide Pools zwei korrekte Wechsel erreicht. Mehr
+Kalibrierung verbesserte in diesem Seed den breiten Arm von
+zwei auf drei und verschlechterte den kompakten von zwei
+auf null. Die Befunde gelten für Auswertung mit vorgegebenem
+Schreibort und zwei Testbüchern.
+[Auswertung mit 1.024 Zieltokens](medium-paired-needle-mask-budget128-seed37.tsv)
