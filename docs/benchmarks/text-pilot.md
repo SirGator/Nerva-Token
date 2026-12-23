@@ -3238,3 +3238,21 @@ for rate in 0 0.5; do
     "$out/history" --order before --rule delta
 done
 ```
+
+Die archivierten Gates wurden anschließend auf den ersten
+1.024 Tokens je Testbuch und Seed gemessen. Das feste Gate
+blieb bei 0,5. Für die gelernten Gates lagen die Mittelwerte
+zwischen 0,4981 und 0,4997, die 5. Perzentile zwischen
+0,4945 und 0,4965 und die 95. Perzentile zwischen 0,4999 und
+0,5028. Damit blieb die Schreibstärke in diesem Textversuch
+fast konstant, auch bei tatsächlich vom Modell verarbeiteten
+Tokens. Der Diagnosebefehl berechnet das Produkt der
+effektiven Retentionsfaktoren für den orthogonalen
+Idealfall. Dieses Produkt ist keine Messung des erhaltenen
+semantischen Inhalts.
+[Schreibstärken](text-pilot-associative-gate-distribution.tsv)
+
+```sh
+cargo build --offline --locked --release --example train_text --features checkpoint
+target/release/examples/train_text --probe-write-gate "$ARCHIVE" 1024 "$CORPUS/pg16.txt" "$CORPUS/pg55.txt"
+```

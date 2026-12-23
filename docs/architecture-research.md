@@ -1371,3 +1371,16 @@ Störsequenzen.
 target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-mixed-fillers --long-recall-varied > mixed.csv
 python3 docs/benchmarks/tools/address_token_source_report.py learned.csv --curriculum-control mixed.csv
 ```
+
+Bei wiederholtem Fülltoken und 1.024 Positionen stiegen die
+korrekten Abrufe mit getrennten Projektionen durch das
+gelernte Gate von 896 auf 2.002 von 2.880. Die korrekten
+Schreibpaare stiegen von null auf 438 von 768. Der Vorteil
+verteilte sich ungleich über die Seeds. Die mittlere
+Gateöffnung am letzten Fülltoken lag bei 0,089 für Seed 11,
+bei 0,418 für Seed 37 und bei 0,999 für Seed 91.
+Die korrekten Einzelabrufe lagen entsprechend bei 960,
+738 und 304 von je 960. Damit reproduziert das gelernte
+Gate den vollen Effekt der Maske bisher nur in einem Seed.
+[Langkontextvergleich](benchmarks/learned-address-write-gate-long.tsv) ·
+[Gateöffnungen](benchmarks/learned-address-write-gate-openings.tsv)

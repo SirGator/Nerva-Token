@@ -20,6 +20,9 @@ mod profile_cuda;
 mod halting;
 #[path = "train_text/routing_budget.rs"]
 mod routing_budget;
+#[path = "train_text/write_gate.rs"]
+mod write_gate;
+
 
 #[path = "train_text/transformer_checkpoint.rs"]
 mod transformer_checkpoint;
@@ -765,6 +768,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         && matches!(command.as_str(), "--fit-memory" | "--fit-attention" | "--fit-associative")
     {
         return fit_memory::run(parameters, command);
+    }
+    if let Some((command, parameters)) = args.split_first()
+        && command == "--probe-write-gate"
+    {
+        return write_gate::run(parameters);
     }
     if let Some((command, parameters)) = args.split_first()
         && command == "--probe-memory"

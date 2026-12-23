@@ -1,0 +1,7 @@
+arm	split	delay	seeds	targets	fixed_gate_correct	learned_gate_correct	fixed_gate_query_pair_correct	learned_gate_query_pair_correct	fixed_gate_write_pair_correct	learned_gate_write_pair_correct	fixed_gate_nll	learned_gate_nll	nll_change
+identity	test-held-out-orders	256	3	2880	768	2880	288	2976	0	768	1.177029384	0.002745312	-1.174284072
+identity	test-held-out-orders	1024	3	2880	768	2880	288	2976	0	768	1.262104420	0.006474605	-1.255629815
+separate	test-held-out-orders	256	3	2880	2880	2880	2976	2976	768	768	0.181819081	0.079604411	-0.102214670
+separate	test-held-out-orders	1024	3	2880	896	2002	48	1619	0	438	1.127842106	0.603701773	-0.524140333
+shared	test-held-out-orders	256	3	2880	845	2880	346	2976	32	768	1.168975774	0.001956066	-1.167019708
+shared	test-held-out-orders	1024	3	2880	768	2880	288	2976	0	768	1.267182986	0.002564156	-1.264618830
