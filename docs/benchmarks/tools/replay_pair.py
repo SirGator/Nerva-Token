@@ -115,6 +115,12 @@ def equivalent_runs(baseline, candidate):
     return all(baseline.get(key) == candidate.get(key) for key in keys)
 
 
+def save_report(path, report):
+    pending = path.with_suffix(".json.tmp")
+    pending.write_text(json.dumps(report, indent=2) + "\n")
+    pending.replace(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("baseline", "candidate", "checkpoint", "document", "output"):
@@ -139,7 +145,7 @@ def main():
               "updates_per_run": args.updates, "segments": segments, "pairs": []}
     update_flag = [] if args.updates == 1 else [f"--updates={args.updates}"]
     report_file = args.output / "report.json"
-    report_file.write_text(json.dumps(report, indent=2) + "\n")
+    save_report(report_file, report)
     for index in range(args.rounds):
         names = list(binaries) if index % 2 == 0 else list(reversed(binaries))
         pair = {}
@@ -148,18 +154,22 @@ def main():
             command = [str(binaries[name]), "--profile-cuda-replay", str(inputs["checkpoint"]),
                        str(inputs["document"]), str(directory), str(segments[name]),
                        str(args.targets), *update_flag, *map(str, args.offsets)]
+            report.update(current_round=index + 1, current_arm=name, partial_pair=pair)
+            save_report(report_file, report)
             try:
                 pair[name] = measure(command, directory, expected * args.updates, args.updates)
             except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
                 report.update(status="failed", failed_round=index + 1, failed_arm=name,
                               partial_pair=pair, error=str(error))
-                report_file.write_text(json.dumps(report, indent=2) + "\n")
+                save_report(report_file, report)
                 raise SystemExit(f"pair {index + 1} {name} failed, see {report_file}") from error
         pair["equivalent"] = equivalent_runs(pair["baseline"], pair["candidate"])
         report["pairs"].append(pair)
+        for field in ("current_round", "current_arm", "partial_pair"):
+            del report[field]
         if not pair["equivalent"]:
             report.update(status="failed", failed_round=index + 1)
-        report_file.write_text(json.dumps(report, indent=2) + "\n")
+        save_report(report_file, report)
         if not pair["equivalent"]:
             raise SystemExit(f"pair {index + 1} differs, see {report_file}")
     report["status"] = "verified"
@@ -176,7 +186,7 @@ def main():
             report.setdefault("median_phase_seconds", {})[name] = {
                 phase: statistics.median(sample[phase] for sample in phases) for phase in sorted(common)
             }
-    report_file.write_text(json.dumps(report, indent=2) + "\n")
+    save_report(report_file, report)
     print(report["median_seconds"])
 
 
