@@ -7030,3 +7030,20 @@ auf. Die maximale Nutzlast der Kantenfelder betrug
 Sekunden, davon 4,012 Sekunden Replay-Vorwärtsrechnung.
 Beide Checkpoints stimmen mit den Prüfsummen des
 gepaarten kombinierten Versuchs überein.
+
+## Abruf nach Training mit 242 Fülltokens bei Seed 37
+
+Die Auswertung auf PG514 ergibt für das feste Gate bei
+0, 32 und 242 Fülltokens jeweils null korrekte Wechsel
+von sechs. Das trainierbare Gate erreicht zwei, null
+und null. Beide Arme verarbeiteten dieselben 1.024
+Zielübergänge mit 527 unterschiedlichen Zielwörtern.
+Die mittlere Gewichtung bei 242 Fülltokens betrug
+0,761 am Zielwort und 0,287 je Füllposition. Beim
+32-Token-Trainingsplan waren es 0,963 und 0,250.
+Der längere Plan stellte bei Seed 37 keinen Abruf
+über 242 Fülltokens her. Seed 91 repliziert diesen
+Versuch mit identischem Protokoll.
+[Abruf](medium-paired-needle-write-gate-long-seed37.tsv) ·
+[Ablationsdifferenz](medium-paired-needle-write-gate-long-residual-seed37.tsv) ·
+[Schreibstärken](medium-paired-needle-write-gate-long-strength-seed37.tsv)
