@@ -6430,3 +6430,30 @@ Arme verwenden denselben trainierten Ausgabe-Head.
 Die Ablation deaktiviert den assoziativen Readout.
 Damit lässt sich dessen aktueller Beitrag vom Effekt
 des zuvor mittrainierten Ausgabe-Heads unterscheiden.
+
+Im Medium-Vergleich bei 32 und 242 Fülltokens gelang
+weder mit dem ursprünglichen Backbone noch mit dem
+mittrainierten Ausgabe-Head und deaktiviertem Speicher
+ein korrekter Präferenzwechsel. Mit aktivem Speicher
+blieb die Zahl korrekter Wechsel ebenfalls null. Der
+Speicher veränderte die mittlere Marge bei 32 Fülltokens
+auf beiden Büchern geringfügig um rund 0,0014 Nats.
+Bei 242 Fülltokens blieb der Effekt nahe null.
+Alle 96 Fälle und die Transformer-Werte waren zwischen
+den drei Armen identisch zugeordnet.
+[Gepaarte Medium-Auswertung](medium-paired-needle-seed37-update4096.tsv)
+
+Die Probe enthält nun zusätzlich einen Nahvergleich
+ohne Fülltokens. Das Medium-Ausgangsmodell und die
+Transformer-Referenz erzielten auch dort jeweils null
+korrekte Präferenzwechsel. Die Daten erlauben deshalb
+für diese Modelle keine eindeutige Zuschreibung der
+Fehler zu langen Kontexten. Der Vergleich mit aktivem
+und deaktiviertem Medium-Speicher bei null Fülltokens
+verwendet denselben Ausgabe-Head.
+
+```sh
+python3 docs/benchmarks/tools/paired_needle_report.py backbone/needle.log \
+  --compare-readout memory-ablated=memory-ablated/needle.log \
+  --compare-readout memory=memory/needle.log
+```

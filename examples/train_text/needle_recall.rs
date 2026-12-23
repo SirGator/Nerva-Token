@@ -69,7 +69,7 @@ pub(super) fn run(
         let stride = tokens.len() / CASES_PER_BOOK;
         for ordinal in 0..CASES_PER_BOOK {
             let start = ordinal * stride;
-            for length in [32, longest] {
+            for length in [0, 32, longest] {
                 // Pick the alternatives against the same full filler in both arms.
                 let filler = &tokens[start..start + longest];
                 let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length)?;
