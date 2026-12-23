@@ -7338,3 +7338,17 @@ Trainingsarme erneut. Die Tabellen der Abrufwechsel und
 Zielwortverluste waren bytegleich. Die Budgetdatei weist
 für beide übernommenen Arme je acht Ziele und 112 Eingaben
 aus und markiert sie als wiederverwendet.
+
+## Direkte Abfrage des gespeicherten Schlüssels
+
+Die Kontrolle `--single-write --aligned-query` erlaubt
+weiterhin nur den Schreibvorgang am Zielwort. Für die
+letzte Abfrage verwendet sie den Schlüssel dieses
+Schreibvorgangs direkt. Das Backbone verarbeitet
+denselben Prompt. Trainierte Gewichte, Ausgabemischung,
+Schreibgate und Speicherwert bleiben dieselben wie
+bei `--single-write` mit gelernter Abfrage. Dieser
+Versuch verwendet die bekannte Zielwortposition
+und prüft, ob die gelernte Abfrageadresse einen
+Teil des Fehlers erklärt. Die Auswertung läuft auf
+dem Validierungsbuch für beide Trainingsseeds.

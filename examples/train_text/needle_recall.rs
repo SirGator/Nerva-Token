@@ -59,6 +59,7 @@ fn score_single_write(
     readout: &DeclarativeReadout,
     windows: &[Vec<usize>],
     history: usize,
+    aligned_query: bool,
 ) -> TokenResult<Vec<(nerva_token::SequenceReport, usize)>> {
     let (DeclarativeReadout::AddressedAssociative(readout)
         | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout)) = readout else {
@@ -74,8 +75,12 @@ fn score_single_write(
         }
         // The query token is always masked, so reading before or after its
         // absent write sees the very same matrix.
-        model.masked_associative_memory_session(readout.clone(), &write_mask)?
-            .score_suffix(window, history)
+        let mut session = model.masked_associative_memory_session(readout.clone(), &write_mask)?;
+        if aligned_query {
+            session.score_single_write_with_aligned_query(window)
+        } else {
+            session.score_suffix(window, history)
+        }
     }).collect()
 }
 
@@ -86,6 +91,7 @@ pub(super) fn run(
     context: NonZeroUsize,
     readout: &DeclarativeReadout,
     single_write: bool,
+    aligned_query: bool,
     documents: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
 ) -> TokenResult<()> {
     let write_position = tokenizer.encode(QUERY)?.len();
@@ -112,7 +118,7 @@ pub(super) fn run(
                 let filler = &tokens[start..start + longest];
                 let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length, WORDS)?;
                 let reports = if single_write {
-                    score_single_write(model, readout, &windows, history)?
+                    score_single_write(model, readout, &windows, history, aligned_query)?
                 } else {
                     model.evaluate_declarative_batch_packed(&windows, history, readout.clone())?
                 };

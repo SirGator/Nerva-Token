@@ -667,6 +667,47 @@ impl TokenModel {
 }
 
 impl TokenMemorySession<'_> {
+    /// Score the final target with the sole written key as the query.
+    /// This diagnostic requires a projected session with a vocabulary write mask.
+    pub fn score_single_write_with_aligned_query(
+        &mut self,
+        tokens: &[usize],
+    ) -> TokenResult<(SequenceReport, usize)> {
+        let history = tokens.len().checked_sub(2).ok_or("aligned query needs a prediction")?;
+        self.model.validate_prediction_suffix(tokens, history)?;
+        let Some(MemoryContext::Associative {
+            addressing: SessionAddressing::Projected { write_mask: Some(mask), .. }, ..
+        }) = &self.context else {
+            return Err("aligned query requires a projected associative write mask".into());
+        };
+        let mut writes = tokens[..history].iter().enumerate().filter(|&(_, &token)| mask[token]);
+        let (position, _) = writes.next().ok_or("aligned query needs one prior write")?;
+        if writes.next().is_some() || mask[tokens[history]] {
+            return Err("aligned query requires exactly one prior write and a read-only query".into());
+        }
+        let mut features = Vec::new();
+        for (index, &token) in tokens[..history].iter().enumerate() {
+            self.forward_with_write_features(token, None, (index == position).then_some(&mut features), false)?;
+        }
+        let Some(MemoryContext::Associative {
+            memory, state, addressing: SessionAddressing::Projected { addresses, .. },
+        }) = &mut self.context else {
+            unreachable!("advancing tokens preserves the session layout");
+        };
+        let write = associative_input(&features, addresses, true)?
+            .input.association.write.ok_or("aligned query could not reconstruct the write key")?;
+        let read = GatedAssociativeInput {
+            association: AssociativeInput { query: write.key, write: None },
+            strength: None,
+        };
+        score_prediction_suffix(&tokens[history..], 0, |token, _| {
+            let mut step = self.model.advance_readout_features(token)?;
+            let (context, _) = memory.transition(&read, state)?;
+            mix_associative_features(&mut step.features, &context, self.mix);
+            Ok((self.model.project_readout_features(&step.features)?, step.spikes))
+        })
+    }
+
     /// Advance a gated projected associative session without reading or scoring.
     /// Returns the strength of the write performed at this token.
     pub fn advance_gated_associative_write(&mut self, token: usize) -> TokenResult<f32> {
@@ -952,6 +993,31 @@ pub(crate) fn score_prediction_suffix(
 mod tests {
     use super::*;
     use nerva::framework::mechanism::AssociationProjectionShape;
+
+    #[test]
+    fn aligned_query_requires_one_prior_write() -> TokenResult<()> {
+        let mut model = TokenModel::new(5, crate::TokenConfig::default())?;
+        let readout = AddressedAssociativeReadout {
+            options: AssociativeReadout {
+                mix: 0.5,
+                retention: 0.995,
+                write_rule: AssociativeWriteRule::NormalizedDelta,
+            },
+            addresses: AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(NonZeroUsize::MIN)),
+            gate: None,
+        };
+        let mut session = model.masked_associative_memory_session(
+            readout, &[false, true, false, false, false],
+        )?;
+        assert!(session.score_single_write_with_aligned_query(&[1, 1, 2, 1]).is_err());
+        assert!(session.score_single_write_with_aligned_query(&[2, 1, 1]).is_err());
+        assert_eq!(session.associative_state_l2_norm(), Some(0.0));
+        let (report, _) = session.score_single_write_with_aligned_query(&[1, 2, 3, 1])?;
+        assert_eq!(report.tokens, 1);
+        assert!(report.loss.is_finite());
+        assert!(session.associative_state_l2_norm().unwrap() > 0.0);
+        Ok(())
+    }
 
     #[test]
     fn write_only_probe_preserves_gated_context_and_following_logits() -> TokenResult<()> {

@@ -80,6 +80,8 @@ def main():
                         help="use a fitted declarative NERVA readout for the needle probe")
     parser.add_argument("--single-write", action="store_true",
                         help="allow only the stored word to write into the archived readout")
+    parser.add_argument("--aligned-query", action="store_true",
+                        help="use the single written key as the final query")
     parser.add_argument("--validation-only", action="store_true",
                         help="score the validation document for a needle development probe")
     parser.add_argument("--ablate-archive", action="store_true",
@@ -102,6 +104,8 @@ def main():
         parser.error("--ablate-archive requires --nerva-archive")
     if args.single_write and (not args.nerva_archive or args.ablate_archive):
         parser.error("--single-write requires an active archived readout")
+    if args.aligned_query and not args.single_write:
+        parser.error("--aligned-query requires --single-write")
     if args.validation_only and not args.needle_recall:
         parser.error("--validation-only requires --needle-recall")
     if args.memory_mix is not None and (
@@ -130,6 +134,8 @@ def main():
         command[0] = str(args.binary.resolve())
     if args.validation_only:
         command.append("--needle-validation-only")
+    if args.aligned_query:
+        command.append("--needle-aligned-query")
     if args.memory_mix is not None:
         command.append(f"--needle-memory-mix={args.memory_mix}")
     if args.gate_bias_shift is not None:
