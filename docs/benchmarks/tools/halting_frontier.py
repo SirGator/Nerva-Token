@@ -11,16 +11,19 @@ def load_sweep(path):
     with path.open(newline="") as stream:
         for row in csv.DictReader(stream, delimiter="\t"):
             key = row["policy"], int(row["minimum"]), int(row["maximum"]), float(row["tolerance"])
-            metrics = tuple(float(row[name]) for name in ("loss", "iterations", "packed_iterations"))
-            if key in rows or not all(math.isfinite(value) and value >= 0 for value in metrics):
+            loss = float(row["loss"])
+            if key in rows or not math.isfinite(loss) or loss < 0 or not math.isfinite(key[3]) or key[3] < 0:
                 raise ValueError(f"{path}: invalid or duplicate policy {key}")
-            loss, iterations, packed = metrics
             targets = int(row["targets"])
-            if not (0 < targets <= iterations <= targets * key[2] and 0 < packed <= iterations):
+            iterations = int(row["iterations"])
+            packed = int(row["packed_iterations"])
+            lanes = int(row["peak_lanes"])
+            if not (0 < key[1] <= key[2] and 0 < targets and targets * key[1] <= iterations <= targets * key[2]
+                    and 0 < lanes <= targets and 0 < packed <= iterations <= packed * lanes):
                 raise ValueError(f"{path}: invalid work counts for {key}")
-            rows[key] = loss, iterations, packed, targets
-    if not rows or len({values[-1] for values in rows.values()}) != 1:
-        raise ValueError(f"{path}: inconsistent target counts")
+            rows[key] = loss, iterations, packed, targets, row["document"]
+    if not rows or len({values[3:] for values in rows.values()}) != 1:
+        raise ValueError(f"{path}: inconsistent document or target count")
     return rows
 
 
@@ -28,8 +31,8 @@ def frontier(sweeps):
     grid = sweeps[0].keys()
     if any(sweep.keys() != grid for sweep in sweeps):
         raise ValueError("policy grids differ")
-    if len({values[-1] for sweep in sweeps for values in sweep.values()}) != 1:
-        raise ValueError("target counts differ across sweeps")
+    if len({values[3:] for sweep in sweeps for values in sweep.values()}) != 1:
+        raise ValueError("documents or target counts differ across sweeps")
     vectors = {key: tuple(value for sweep in sweeps for value in sweep[key][:3]) for key in grid}
     for key, values in vectors.items():
         dominated = any(
