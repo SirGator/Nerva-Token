@@ -188,6 +188,7 @@ fn main() -> TokenResult<()> {
             Some(match flag {
                 "--long-recall" => addresses::LongRecall::Repeated,
                 "--long-recall-varied" => addresses::LongRecall::Varied,
+                "--long-recall-shuffled" => addresses::LongRecall::Shuffled,
                 "--long-recall-hold" => addresses::LongRecall::HoldFiller,
                 _ => return Err(format!("unknown long recall option {flag}").into()),
             })

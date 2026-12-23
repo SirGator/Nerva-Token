@@ -1,0 +1,7 @@
+arm	split	delay	seeds	targets	train_delay_16_correct	train_delay_64_correct	train_delay_16_query_pair_correct	train_delay_64_query_pair_correct	train_delay_16_write_pair_correct	train_delay_64_write_pair_correct	train_delay_16_nll	train_delay_64_nll	nll_change
+identity	test-held-out-orders	256	3	2880	2190	2282	1850	2094	488	516	0.444020102	0.363264305	-0.080755797
+identity	test-held-out-orders	1024	3	2880	1616	2224	928	2048	320	512	1.060193808	0.458036219	-0.602157590
+separate	test-held-out-orders	256	3	2880	2317	1589	1888	839	512	116	0.506766784	0.951361368	+0.444594584
+separate	test-held-out-orders	1024	3	2880	1424	964	602	211	124	0	1.065117948	1.216627956	+0.151510008
+shared	test-held-out-orders	256	3	2880	2224	2314	2080	2115	512	592	0.392045318	0.383609356	-0.008435962
+shared	test-held-out-orders	1024	3	2880	2002	2176	1732	2080	512	512	0.534173583	0.443565211	-0.090608372

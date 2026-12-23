@@ -1,0 +1,7 @@
+arm	split	delay	seeds	targets	trained_repeated_fillers_correct	trained_mixed_fillers_correct	trained_repeated_fillers_query_pair_correct	trained_mixed_fillers_query_pair_correct	trained_repeated_fillers_write_pair_correct	trained_mixed_fillers_write_pair_correct	trained_repeated_fillers_nll	trained_mixed_fillers_nll	nll_change
+identity	test-held-out-orders	256	3	2880	1271	2282	594	2094	64	516	1.300615255	0.363264305	-0.937350949
+identity	test-held-out-orders	1024	3	2880	896	2224	272	2048	0	512	1.579184153	0.458036219	-1.121147935
+separate	test-held-out-orders	256	3	2880	832	1589	192	839	0	116	2.646717518	0.951361368	-1.695356150
+separate	test-held-out-orders	1024	3	2880	832	964	192	211	0	0	2.648689253	1.216627956	-1.432061297
+shared	test-held-out-orders	256	3	2880	1526	2314	786	2115	352	592	0.946926023	0.383609356	-0.563316667
+shared	test-held-out-orders	1024	3	2880	1360	2176	608	2080	224	512	1.373843018	0.443565211	-0.930277808

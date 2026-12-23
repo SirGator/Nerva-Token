@@ -1457,3 +1457,33 @@ und getrennte Projektionen.
 ```sh
 python3 docs/benchmarks/tools/address_gate_study.py target/release/examples/key_value_recall "$NEW_OUTPUT" --varied --curriculum --extended
 ```
+
+| Getrennte Projektionen bei 1.024 wechselnden Distraktoren | Einzelabrufe | Schreibpaare | NLL in Nats |
+| --- | ---: | ---: | ---: |
+| 64 Trainingspositionen, wiederholte Fülltokens | 832 / 2.880 | 0 / 768 | 2,648689 |
+| 64 Trainingspositionen, gemischte Fülltokens | 964 / 2.880 | 0 / 768 | 1,216628 |
+| 16 Trainingspositionen, gemischte Fülltokens | 1.424 / 2.880 | 124 / 768 | 1,065118 |
+
+Bei 64 Trainingspositionen reduzierte die Mischung den Verlust
+gegenüber der gleich langen Wiederholung deutlich. Der kürzere
+gemischte Lauf war jedoch bei 256 und 1.024 Testpositionen besser.
+Bei 256 wechselnden Distraktoren fielen die korrekten Abrufe
+durch die Verlängerung des gemischten Trainings von 2.317 auf 1.589.
+Die Lernraten und die Zahl bewerteter Zieltokens blieben
+gleich. Längere Eingabesequenzen erhöhen den Rechenaufwand.
+Der Vergleich liefert für diese Konfiguration keinen Vorteil
+einer bloßen Verlängerung des Trainingsabstands.
+[Vergleich bei 64 Trainingspositionen](benchmarks/learned-address-gate-extended.tsv) ·
+[Vergleich der Trainingsabstände](benchmarks/learned-address-gate-training-delay.tsv)
+
+Eine zusätzliche Probe prüft das kürzere gemischte Training
+auf einer ungesehenen Abfolge der Adresssymbole. Der bisherige
+zyklische Distraktor wird in jedem Viererblock mit festem Seed
+neu permutiert. Beide Varianten sehen dieselben Symbole mit
+denselben Häufigkeiten, haben eine für alle Nutzlasten gemeinsame
+Distraktorfolge und dieselben Abfragen. Diese Probe misst
+den Einfluss der Distraktorreihenfolge beim Abruf.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-mixed-fillers --long-recall-shuffled > shuffled.csv
+```

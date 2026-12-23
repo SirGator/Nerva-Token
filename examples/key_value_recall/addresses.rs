@@ -245,16 +245,25 @@ fn address_geometry(
 pub(super) enum LongRecall {
     Repeated,
     Varied,
+    Shuffled,
     HoldFiller,
 }
 
 fn long_delay_rows(rows: &[Vec<usize>], delay: usize, mode: LongRecall) -> Vec<Vec<usize>> {
     let mut delayed = delayed_rows(rows, delay);
-    if mode == LongRecall::Varied {
-        for row in &mut delayed {
-            for (index, token) in row[2 * COPY_WIDTH..2 * COPY_WIDTH + delay].iter_mut().enumerate() {
-                *token = VALUES + index % COPY_WIDTH;
+    if matches!(mode, LongRecall::Varied | LongRecall::Shuffled) {
+        let mut fillers: Vec<_> = (0..delay).map(|index| VALUES + index % COPY_WIDTH).collect();
+        if mode == LongRecall::Shuffled {
+            let mut rng = nerva_token::SplitMix64::new(0xb24e19);
+            for block in fillers.chunks_exact_mut(COPY_WIDTH) {
+                for index in (1..block.len()).rev() {
+                    let other = (rng.next_u64() % (index as u64 + 1)) as usize;
+                    block.swap(index, other);
+                }
             }
+        }
+        for row in &mut delayed {
+            row[2 * COPY_WIDTH..2 * COPY_WIDTH + delay].copy_from_slice(&fillers);
         }
     }
     delayed
@@ -505,6 +514,25 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shuffled_fillers_keep_counts_and_share_prefixes_across_delays() {
+        let examples = queries(&[vec![0, 2, 1, 0]], false);
+        let short = long_delay_rows(&examples, 16, LongRecall::Shuffled);
+        let long = long_delay_rows(&examples, 32, LongRecall::Shuffled);
+        let cyclic = long_delay_rows(&examples, 16, LongRecall::Varied);
+        let filler_start = 2 * COPY_WIDTH;
+        assert_ne!(short[0], cyclic[0]);
+        for ((short, long), cyclic) in short.iter().zip(long).zip(cyclic) {
+            assert_eq!(short[..filler_start + 16], long[..filler_start + 16]);
+            assert_eq!(short[filler_start + 16..], long[filler_start + 32..]);
+            let mut reordered = short[filler_start..filler_start + 16].to_vec();
+            let mut control = cyclic[filler_start..filler_start + 16].to_vec();
+            reordered.sort_unstable();
+            control.sort_unstable();
+            assert_eq!(reordered, control);
+        }
+    }
 
     #[test]
     fn varied_fillers_preserve_the_written_pairs_marker_and_query() {
