@@ -6585,3 +6585,25 @@ Vorliebe des Ausgabe-Heads erklärt den Befund damit
 nicht allein.
 [Maskiertes Training](medium-paired-needle-mask-trained-residual-seed37.tsv) ·
 [Nachträgliche Maske](medium-paired-needle-single-write-residual-seed37.tsv)
+
+Die Seed-91-Replikation erreichte mit positionell maskiertem
+Training drei von zwölf korrekten Präferenzwechseln.
+Die Trefferzahl blieb von null bis 242 Fülltokens gleich.
+Die Ablation desselben Archivs erreichte null von zwölf.
+Auch der Residualbericht ergibt drei korrekte Wechsel,
+verteilt über beide Testbücher. Zusammen mit Seed 37
+ergibt das bei 242 Fülltokens fünf von 24 Wechseln mit
+aktivem Speicher und null von 24 ohne Speicher.
+[Seed 91](medium-paired-needle-mask-trained-seed91.tsv) ·
+[Residualvergleich](medium-paired-needle-mask-trained-residual-seed91.tsv)
+
+Der nächste Arm erweitert nur den Wortpool der
+positionsmaskierten Kalibrierung. Er verwendet
+gewöhnliche Wörter aus den Trainingsbüchern, die der
+Tokenizer jeweils als ein einzelnes Token kodiert.
+Alle vorgegebenen Testwörter sind ausgeschlossen.
+Der Pool enthält in diesem Lauf 681 Wörter. Von den
+256 bewerteten Trainingsübergängen betreffen 217
+verschiedene Zielwörter. Füllfenster, Schreibpositionen,
+Startcheckpoint und Zahl der Updates bleiben gleich.
+Der Runner nimmt den Arm mit `--diverse` auf.

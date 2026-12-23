@@ -31,6 +31,8 @@ def main():
     parser.add_argument("--addressed", action="store_true", help="include trainable key and query maps")
     parser.add_argument("--masked-addressed", action="store_true",
                         help="include trainable maps with one supervised write per sequence")
+    parser.add_argument("--diverse", action="store_true",
+                        help="include masked training with diverse words from the training books")
     args = parser.parse_args()
     if args.updates <= 0 or args.snapshot_update <= 0:
         parser.error("training and snapshot updates must be positive")
@@ -44,10 +46,12 @@ def main():
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
     arms = ["backbone", "memory"]
-    if args.addressed or args.masked_addressed:
+    if args.addressed or args.masked_addressed or args.diverse:
         arms.append("addressed")
-    if args.masked_addressed:
+    if args.masked_addressed or args.diverse:
         arms.append("masked-addressed")
+    if args.diverse:
+        arms.append("masked-diverse")
     for arm in arms:
         archive = args.output / f"{arm}.nt"
         fit = [str(args.binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
@@ -58,7 +62,7 @@ def main():
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
         check_budget(log.read_text(), args.updates)
         result = args.output / arm
-        mask = ["--single-write"] if arm == "masked-addressed" else []
+        mask = ["--single-write"] if arm.startswith("masked-") else []
         subprocess.run([sys.executable, snapshot_runner, args.paired_command, result, "--needle-recall",
                         "--update", str(args.snapshot_update), "--binary", args.binary,
                         "--nerva-archive", archive, *mask], check=True)

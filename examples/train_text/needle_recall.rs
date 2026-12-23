@@ -14,13 +14,13 @@ const TRAIN_WORDS: &[&str] = &[
 const QUERY: &str = " the secret word is ";
 const CASES_PER_BOOK: usize = 6;
 
-fn cases(
+fn cases<'a>(
     tokenizer: &Tokenizer,
     filler: &[usize],
     offset: usize,
     length: usize,
-    words: &[&'static str],
-) -> TokenResult<([&'static str; 2], Vec<Vec<usize>>, usize)> {
+    words: &[&'a str],
+) -> TokenResult<([&'a str; 2], Vec<Vec<usize>>, usize)> {
     let line = tokenizer.encode(QUERY)?;
     let separator = tokenizer.encode(". ")?;
     let choices = words.iter().cycle().skip(offset % words.len()).take(words.len())
@@ -126,6 +126,31 @@ pub(super) fn run(
     Ok(())
 }
 
+fn diverse_training_words(tokenizer: &Tokenizer, documents: &[String]) -> TokenResult<Vec<String>> {
+    let source_words: BTreeSet<_> = documents.iter().flat_map(|text| {
+        text.split(|character: char| !character.is_ascii_lowercase())
+            .filter(|word| (3..=8).contains(&word.len()))
+    }).collect();
+    let mut words = Vec::new();
+    for token in 0..tokenizer.vocab_size() {
+        let word = tokenizer.decode(&[token])?;
+        if source_words.contains(word.as_str()) && !WORDS.contains(&word.as_str())
+            && tokenizer.encode(&word)? == [token]
+        {
+            words.push(word);
+        }
+    }
+    let mut rng = SplitMix64::new(0xd163);
+    for index in (1..words.len()).rev() {
+        let other = (rng.next_u64() % (index as u64 + 1)) as usize;
+        words.swap(index, other);
+    }
+    if words.len() < 2 {
+        return Err("diverse needle training requires at least two eligible training words".into());
+    }
+    Ok(words)
+}
+
 /// Task calibration on separate books and candidate words, starting at an
 /// existing training checkpoint and scoring only the recalled target.
 pub(super) fn fit(args: &[String]) -> TokenResult<()> {
@@ -134,11 +159,11 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         AssociativeReadout, AssociativeTrainingRates, AssociativeWriteRule, export_declarative_model};
 
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
-        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed|masked-addressed TRAIN...".into());
+        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed|masked-addressed|masked-diverse TRAIN...".into());
     };
     let memory = match arm.as_str() {
         "backbone" => false,
-        "memory" | "addressed" | "masked-addressed" => true,
+        "memory" | "addressed" | "masked-addressed" | "masked-diverse" => true,
         _ => return Err("unknown needle training arm".into()),
     };
     let updates = updates.parse::<NonZeroUsize>()?;
@@ -146,14 +171,19 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         return Err("needle training requires training documents and a new export path".into());
     }
     let (mut model, tokenizer) = load_training_file(checkpoint)?;
-    let train = documents.iter().map(|document| {
-        tokenizer.encode(&normalize(&fs::read_to_string(document)?))
-    }).collect::<TokenResult<Vec<_>>>()?;
+    let texts = documents.iter().map(|document| {
+        fs::read_to_string(document).map(|text| normalize(&text))
+    }).collect::<Result<Vec<_>, _>>()?;
+    let diverse = (arm == "masked-diverse").then(|| diverse_training_words(&tokenizer, &texts)).transpose()?;
+    let training_words = diverse.as_ref().map(|words| words.iter().map(String::as_str).collect::<Vec<_>>());
+    let training_words = training_words.as_deref().unwrap_or(TRAIN_WORDS);
+    let train = texts.iter().map(|text| tokenizer.encode(text)).collect::<TokenResult<Vec<_>>>()?;
     if train.iter().any(|tokens| tokens.len() <= 32) {
         return Err("each needle training document must contain more than 32 tokens".into());
     }
     let block = NonZeroUsize::new(64).unwrap();
-    let (addresses, address_rate) = if matches!(arm.as_str(), "addressed" | "masked-addressed") {
+    let masked = matches!(arm.as_str(), "masked-addressed" | "masked-diverse");
+    let (addresses, address_rate) = if arm == "addressed" || masked {
         let key = super::fit_memory::block_mean_address_map(model.config().readout_width, block)?;
         (AssociativeAddresses::Linear { query: Some(key.clone()), key },
          Some(nerva::training::Sgd::new(0.3)?))
@@ -169,6 +199,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     };
     let write_position = tokenizer.encode(QUERY)?.len();
     let mut rng = SplitMix64::new(0xae71);
+    let mut seen_targets = BTreeSet::new();
     for update in 0..updates.get() {
         let delay = if update % 2 == 0 { 0 } else { 32 };
         let mut batch = Vec::with_capacity(8);
@@ -176,15 +207,16 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         for _ in 0..4 {
             let tokens = &train[(rng.next_u64() % train.len() as u64) as usize];
             let start = (rng.next_u64() % (tokens.len() - 32) as u64) as usize;
-            let word_offset = (rng.next_u64() % TRAIN_WORDS.len() as u64) as usize;
+            let word_offset = (rng.next_u64() % training_words.len() as u64) as usize;
             let (_, rows, first_prediction) = cases(
-                &tokenizer, &tokens[start..start + 32], word_offset, delay, TRAIN_WORDS,
+                &tokenizer, &tokens[start..start + 32], word_offset, delay, training_words,
             )?;
             history = first_prediction;
             batch.extend(rows.into_iter().enumerate()
                 .filter_map(|(index, row)| (index == 0 || index == 3).then_some(row)));
         }
-        let report = if arm == "masked-addressed" {
+        seen_targets.extend(batch.iter().filter_map(|row| row.last().copied()));
+        let report = if masked {
             let mut writes = vec![false; history + 1];
             writes[write_position] = true;
             model.train_batch_with_position_masked_associative_memory_on_suffix(
@@ -206,12 +238,22 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     }
     let readout = if memory { DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) }
         else { DeclarativeReadout::Backbone };
+    println!("needle_training_pool={} needle_distinct_targets={}", training_words.len(), seen_targets.len());
     export_declarative_model(&mut model, &tokenizer, &readout, output)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diverse_word_pool_uses_training_words_and_excludes_test_candidates() -> TokenResult<()> {
+        let tokenizer = Tokenizer::train_bpe("oakelmrd", &["oak", "elm", "red", "oak", "elm", "red"], 12)?;
+        let words = diverse_training_words(&tokenizer, &["oak elm red".to_owned()])?;
+        assert_eq!(words.into_iter().collect::<BTreeSet<_>>(),
+                   BTreeSet::from(["elm".to_owned(), "oak".to_owned()]));
+        Ok(())
+    }
 
     #[test]
     fn needle_training_and_test_candidate_words_are_disjoint() {
