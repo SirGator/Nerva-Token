@@ -6559,3 +6559,29 @@ Zielübergänge wie der unmaskierte Arm. Bei Auswertung
 wird wieder nur das gespeicherte Wort zum Schreiben
 zugelassen. Der Runner nimmt diesen versuchsweise
 vorgegebenen Schreibort mit `--masked-addressed` auf.
+
+Mit der Ein-Schreib-Maske schon während der Kalibrierung
+erreichte Seed 37 bei beiden Testbüchern jeweils einen
+korrekten Präferenzwechsel von sechs und damit insgesamt
+zwei von zwölf. Die Zahl blieb von null bis 242 Fülltokens
+gleich. Der identische Ausgabe-Head ohne Gedächtnis
+erreichte keinen Wechsel. Der Effekt ist damit unter
+kontrolliertem Schreiben messbar, aber bei der Mehrheit
+der unbekannten Wortpaare bleibt die richtige Entscheidung
+aus. Die zweite Seed-Replikation verwendet dasselbe Budget
+und dieselbe Maske.
+[Messwerte](medium-paired-needle-mask-trained-seed37.tsv)
+
+Der Residualbericht zieht für jeden Kandidaten den Verlust
+desselben Archivs mit deaktiviertem Speicher ab, bevor er
+die Kandidaten vergleicht. Dadurch lässt sich prüfen, ob
+sich allein der Beitrag des Readouts in die richtige
+Richtung ändert. Differenzen bis 0,00001 Nats gelten in
+diesem Bericht als Gleichstand. Beim maskiert trainierten
+Archiv erreichte auch der Residualbericht zwei von zwölf
+korrekten Präferenzwechseln. Beim nachträglich maskierten
+BlockMean-Archiv blieb die Zahl null. Die unveränderte
+Vorliebe des Ausgabe-Heads erklärt den Befund damit
+nicht allein.
+[Maskiertes Training](medium-paired-needle-mask-trained-residual-seed37.tsv) ·
+[Nachträgliche Maske](medium-paired-needle-single-write-residual-seed37.tsv)

@@ -32,7 +32,7 @@ def report(log):
     yield from summarize(load_scores(log))
 
 
-def summarize(cases):
+def summarize(cases, *, models=("nerva", "transformer"), tolerance=0.0):
     groups = defaultdict(list)
     for (document, case, length), rows in sorted(cases.items()):
         words = sorted({needle for needle, _ in rows})
@@ -54,23 +54,36 @@ def summarize(cases):
         original = groups[document, 32]
         if [words for _, words, _ in original] != [words for _, words, _ in rows]:
             raise ValueError(f"{document}: candidate words changed across distances")
-        for index, model in enumerate(("nerva", "transformer")):
+        for index, model in enumerate(models):
             pairs = []
             for _, (left, right), scores in rows:
                 pairs.append((scores[left, right][index] - scores[left, left][index],
                               scores[right, left][index] - scores[right, right][index]))
             flat = [margin for pair in pairs for margin in pair]
-            yield (document, length, model, len(pairs), sum(value > 0 for value in flat),
-                   sum(a > 0 and b > 0 for a, b in pairs), sum(value == 0 for value in flat),
+            yield (document, length, model, len(pairs), sum(value > tolerance for value in flat),
+                   sum(a > tolerance and b > tolerance for a, b in pairs),
+                   sum(abs(value) <= tolerance for value in flat),
                    f"{math.fsum(flat) / len(flat):+.9f}")
+
+
+def transformer_scores(scores):
+    return {case: {pair: loss[1] for pair, loss in rows.items()} for case, rows in scores.items()}
+
+
+def ablation_residual(active, ablated):
+    active_scores, ablated_scores = load_scores(active), load_scores(ablated)
+    if transformer_scores(active_scores) != transformer_scores(ablated_scores):
+        raise ValueError("ablation scored different cases or different Transformer values")
+    residual = {case: {pair: (loss[0] - ablated_scores[case][pair][0],)
+                       for pair, loss in rows.items()} for case, rows in active_scores.items()}
+    yield from summarize(residual, models=("nerva_memory_delta",), tolerance=1e-5)
 
 
 def compare_readouts(logs):
     reference = None
     for label, log in logs.items():
         scores = load_scores(log)
-        transformer = {case: {pair: loss[1] for pair, loss in rows.items()}
-                       for case, rows in scores.items()}
+        transformer = transformer_scores(scores)
         if reference is not None and transformer != reference:
             raise ValueError(f"{label}: different cases or different Transformer scores")
         reference = transformer
@@ -89,10 +102,15 @@ def write_report(stream, rows, *, multiple=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--compare-readout", action="append", default=[], metavar="ARM=LOG",
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--compare-readout", action="append", default=[], metavar="ARM=LOG",
                         help="compare another readout to the primary backbone log")
+    options.add_argument("--ablation-residual", type=Path,
+                         help="score only the change in preference against the same archive with memory disabled")
     args = parser.parse_args()
-    if args.compare_readout:
+    if args.ablation_residual:
+        write_report(sys.stdout, list(ablation_residual(args.log.read_text(), args.ablation_residual.read_text())))
+    elif args.compare_readout:
         logs = {"backbone": args.log.read_text()}
         for entry in args.compare_readout:
             label, separator, path = entry.partition("=")

@@ -1,0 +1,7 @@
+document	filler_tokens	model	pairs	correct_choices	both_choices_correct	ties	mean_margin
+pg16.txt	0	nerva_memory_delta	6	6	0	0	+0.072595716
+pg16.txt	32	nerva_memory_delta	6	6	0	0	+0.072595597
+pg16.txt	242	nerva_memory_delta	6	6	0	0	+0.072595597
+pg55.txt	0	nerva_memory_delta	6	6	0	0	+0.071244280
+pg55.txt	32	nerva_memory_delta	6	6	0	0	+0.071243683
+pg55.txt	242	nerva_memory_delta	6	6	0	0	+0.071243683

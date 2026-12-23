@@ -22,3 +22,15 @@ class NeedleReportTests(unittest.TestCase):
         changed = reference.replace("\t2.0\n", "\t2.1\n", 1)
         with self.assertRaisesRegex(ValueError, "different Transformer scores"):
             list(compare_readouts({"backbone": reference, "memory": changed}))
+
+    def test_residual_cancels_the_fixed_word_preference(self):
+        from paired_needle_report import ablation_residual
+
+        active, baseline = ["\t".join(HEADER)], ["\t".join(HEADER)]
+        for case, length, needle, candidate in product(range(6), (0, 32, 240), ("red", "blue"), ("red", "blue")):
+            prefix = f'"pg55.txt"\t{case}\t{length}\t"{needle}"\t"{candidate}"'
+            prior = 1.0 if candidate == "red" else 3.0
+            active.append(f"{prefix}\t{prior - 0.5 * (needle == candidate)}\t2.0")
+            baseline.append(f"{prefix}\t{prior}\t2.0")
+        rows = list(ablation_residual("\n".join(active), "\n".join(baseline)))
+        self.assertEqual(rows[0][2:], ("nerva_memory_delta", 6, 12, 6, 0, "+0.500000000"))
