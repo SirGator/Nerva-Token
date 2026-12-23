@@ -6865,3 +6865,16 @@ Der Vergleich von festem und trainierbarem Gate bei
 242 Trainingsfülltokens ist gepaart. Vergleiche mit dem
 früheren 32-Token-Lauf prüfen den geänderten Trainingsplan
 einschließlich dieses höheren Rechenbudgets.
+
+Der Runner protokolliert je Arm Eingabe- und Zieltokens
+sowie die verstrichene Zeit des Fit-Prozesses in
+`training-budget.tsv`. Er prüft identische Eingabebudgets
+der Vergleichsarme, wenn das gewählte Binary Eingaben
+ausweist. Der Zwei-Update-Test des neuen Binaries ergab
+112 beziehungsweise 2.048 Eingaben für acht Ziele je
+Update. Daraus ergeben sich für 128 Updates mit
+wechselnden Distanzen 138.240 Eingaben pro Arm bei
+0/242 und rechnerisch 30.720 bei 0/32. Beide Pläne
+haben 1.024 Ziele. Das Verhältnis von 4,5 gilt für
+Eingabetokens. Rechenoperationen und Laufzeit hängen
+zusätzlich vom ausgeführten Pfad ab.

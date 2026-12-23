@@ -1,6 +1,7 @@
 """Fit matched Token recall arms and audit their paired held-out results."""
 
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -8,11 +9,12 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 from paired_needle_report import ablation_residual, compare_readouts, write_report
 
 
-UPDATE = re.compile(r"needle_update=(\d+) filler=(\d+) targets=(\d+) loss=\S+")
+UPDATE = re.compile(r"^needle_update=(\d+) filler=(\d+) targets=(\d+) loss=\S+(?: inputs=(\d+))?$", re.MULTILINE)
 
 
 def describe_input(path):
@@ -23,8 +25,17 @@ def describe_input(path):
 
 def check_budget(log, updates, long_filler=32):
     expected = [(str(i + 1), str(long_filler * (i % 2)), "8") for i in range(updates)]
-    if UPDATE.findall(log) != expected:
+    records = UPDATE.findall(log)
+    if [row[:3] for row in records] != expected:
         raise ValueError("the needle fit changed its update, context, or target budget")
+    if not any(row[3] for row in records):
+        return None
+    if not all(row[3] for row in records):
+        raise ValueError("the needle fit only reported some input counts")
+    framing = {int(inputs) - int(targets) * int(filler) for _, filler, targets, inputs in records}
+    if len(framing) != 1 or min(framing) < 8:
+        raise ValueError("the needle fit changed its input framing")
+    return sum(int(row[3]) for row in records)
 
 
 def training_arms(*, addressed, masked_addressed, diverse, only_masked):
@@ -111,6 +122,7 @@ def main():
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
     residuals = []
+    budgets = []
     if args.write_gate:
         arms = ["fixed-gate-diverse", "learned-gate-diverse"]
     elif args.unmasked_diverse:
@@ -127,9 +139,14 @@ def main():
         fit.extend(map(str, args.training_books))
         (args.output / f"{arm}-training.command.json").write_text(json.dumps(fit, indent=2) + "\n")
         log = args.output / f"{arm}-training.log"
+        started = time.monotonic()
         with log.open("w") as stream:
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
-        check_budget(log.read_text(), args.updates, args.long_filler)
+        seconds = time.monotonic() - started
+        inputs = check_budget(log.read_text(), args.updates, args.long_filler)
+        if budgets and budgets[0][2] != inputs:
+            raise ValueError("the needle arms used different input token budgets")
+        budgets.append((arm, args.updates * 8, inputs, f"{seconds:.3f}"))
         probe = [sys.executable, snapshot_runner, args.paired_command]
         if args.validation_only:
             probe.append("--validation-only")
@@ -151,6 +168,10 @@ def main():
                     )
     with (args.output / "comparison.tsv").open("w") as stream:
         write_report(stream, list(compare_readouts(logs)), multiple=True)
+    with (args.output / "training-budget.tsv").open("w") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(("arm", "target_tokens", "input_tokens", "fit_seconds"))
+        writer.writerows(budgets)
     if residuals:
         with (args.output / "memory-residual.tsv").open("w") as stream:
             write_report(stream, residuals, multiple=True)

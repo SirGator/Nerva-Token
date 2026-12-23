@@ -275,7 +275,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         if report.tokens != batch.len() {
             return Err("needle training changed the supervised target budget".into());
         }
-        println!("needle_update={} filler={delay} targets={} loss={:.9}", update + 1, report.tokens, report.loss);
+        let inputs = batch.iter().map(|sequence| sequence.len() - 1).sum::<usize>();
+        println!("needle_update={} filler={delay} targets={} loss={:.9} inputs={inputs}",
+                 update + 1, report.tokens, report.loss);
     }
     let readout = if memory { DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) }
         else { DeclarativeReadout::Backbone };

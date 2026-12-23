@@ -27,6 +27,14 @@ class NeedleCalibrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed"):
             check_budget(log, 2, long_filler=242)
         check_budget(log.replace("filler=32", "filler=242"), 2, long_filler=242)
+        counted = log.replace("loss=3.0", "loss=3.0 inputs=112").replace(
+            "loss=2.0", "loss=2.0 inputs=368"
+        )
+        self.assertEqual(check_budget(counted, 2), 480)
+        with self.assertRaisesRegex(ValueError, "changed its input framing"):
+            check_budget(counted.replace("inputs=368", "inputs=369"), 2)
+        with self.assertRaisesRegex(ValueError, "only reported some"):
+            check_budget(counted.replace(" inputs=368", ""), 2)
 
     def test_masked_only_runs_the_two_matched_word_pools(self):
         arms = training_arms(addressed=False, masked_addressed=False, diverse=False, only_masked=True)
