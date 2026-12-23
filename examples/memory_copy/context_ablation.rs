@@ -3,7 +3,7 @@ use super::{
     TokenResult, VALIDATION_ROWS, VOCABULARY, parameter_count, score_reports,
     shuffled_copy_sequences,
 };
-use nerva::{framework::mechanism::RmsGate, training::Sgd};
+use nerva::{framework::mechanism::{AssociativeReadOrder, RmsGate}, training::Sgd};
 use nerva_token::{
     AssociativeKeyProjection, AssociativeReadout, AssociativeWriteRule, AttentionReadout,
     DeclarativeReadout, MultiScaleReadout, RmsGateTraining, WindowAttentionSelection,
@@ -120,6 +120,11 @@ fn train(
         NonZeroUsize::new(sequences[0].len() - 1).expect("nonempty prediction sequence");
     let retention = Sgd::new(0.1)?;
     let start = Instant::now();
+    let order = match readout {
+        DeclarativeReadout::AssociativeReadBeforeWrite { .. }
+        | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(_) => AssociativeReadOrder::BeforeWrite,
+        _ => AssociativeReadOrder::AfterWrite,
+    };
     for _ in 0..EPOCHS {
         match readout {
             DeclarativeReadout::Backbone => {
@@ -144,20 +149,21 @@ fn train(
                     first,
                 )?;
             }
-            DeclarativeReadout::AddressedAssociative(readout) => {
+            DeclarativeReadout::AddressedAssociative(readout)
+            | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => {
                 let addresses = matches!(
                     readout.addresses,
                     nerva_token::AssociativeAddresses::Linear { .. }
                 );
                 let gate = readout.gate.is_some();
-                model.train_batch_with_addressed_associative_memory_on_suffix(
+                model.train_batch_with_addressed_associative_memory_with_order_on_suffix(
                     sequences,
                     readout,
-                    nerva_token::AssociativeTrainingRates {
+                    (nerva_token::AssociativeTrainingRates {
                         retention: Some(retention),
                         addresses: addresses.then_some(retention),
                         gate: gate.then_some(retention),
-                    },
+                    }, order),
                     tape_budget,
                     first,
                 )?;
@@ -165,11 +171,11 @@ fn train(
             DeclarativeReadout::Associative {
                 options,
                 key_projection,
-            } => {
-                model.train_batch_with_projected_associative_memory_on_suffix(
+            } | DeclarativeReadout::AssociativeReadBeforeWrite { options, key_projection } => {
+                model.train_batch_with_projected_associative_memory_with_order_on_suffix(
                     sequences,
                     options,
-                    *key_projection,
+                    (*key_projection, order),
                     retention,
                     tape_budget,
                     first,
