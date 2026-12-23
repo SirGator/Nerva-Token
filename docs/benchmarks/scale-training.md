@@ -7977,3 +7977,20 @@ rund 6,35 GB. Die unterschiedliche Zahl der Optimizer-Schritte
 verändert den Trainingsverlauf. Der Durchsatzvergleich mit
 verschiedenen Fenstern pro Update wird separat gemessen.
 [Messbericht](xl-repeated-window-batching.json)
+
+Der Folgeversuch verwendete acht verschiedene, nicht überlappende
+PG11-Fenster in identischer Reihenfolge. Derselbe Build verarbeitete
+sie ab dem finalen Seed-37-Checkpoint in vier Zweier- oder zwei
+Viererbatches. Pro Lauf wurden 2.048 Zieltokens gezählt.
+
+| Paar | Trainingszeit zwei / vier Fenster (s) | Optimizer-Zeit zwei / vier Fenster (s) |
+| --- | ---: | ---: |
+| 1 | 57,735 / 51,874 | 13,621 / 7,808 |
+| 2 | 59,704 / 51,511 | 15,245 / 7,875 |
+
+Die Trainingszeit sank um 10,2 % und 13,7 %. Der
+Host-Spitzenspeicher lag weiterhin bei rund 6,35 GB.
+Die Messung bestätigt den Durchsatzvorteil auf diesen
+unterschiedlichen Fenstern. Validierungsqualität bei
+unterschiedlichen Batchgrößen wurde hier nicht gemessen.
+[Messbericht mit Prüfsummen](xl-distinct-window-batching.json)

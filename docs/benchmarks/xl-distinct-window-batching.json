@@ -1,0 +1,125 @@
+{
+  "inputs_sha256": {
+    "binary": "25c58fb2b92499fb7b0ec3af38e395137887563eaad31453ab591f615bca798d",
+    "checkpoint": "22c452144de3ef7c0d5d1ede8a79b57d9949ab9cfdd6c6b6be6d4e83c15fbab4",
+    "document": "c701e9faf7f01bff16a74fe9ed553ade2f6efef0fe580a3b21f0e19bfff9cf3c"
+  },
+  "offsets": [
+    "400",
+    "710",
+    "1020",
+    "1330",
+    "1640",
+    "1950",
+    "2260",
+    "2570"
+  ],
+  "targets_per_window": 256,
+  "segment": 12,
+  "pairs": [
+    {
+      "2": {
+        "loss": 6.125249267,
+        "seconds": 57.735339,
+        "artifacts": {
+          "model.nt": "b90a694d49c80c94f2d91df57799ea66edf147fd8fe3c5bcf795eee1183b958f",
+          "training.nt": "cf0553ec72ecb912a1c9573cc8485ff4d02a8258bdeee67651f65fb00e0e4f63"
+        },
+        "peak_host_rss_bytes": 6349103104,
+        "update_losses": [
+          6.411016941,
+          6.440209389,
+          5.446167946,
+          6.203602791
+        ],
+        "phases": {
+          "preparation": 0.024336,
+          "accumulation": 43.772942,
+          "gradient_preparation": 0.317329,
+          "optimizer": 13.620549,
+          "initial_forward": 11.059641,
+          "replay_forward": 12.886778,
+          "replay_backward": 18.260638
+        },
+        "replay_recorded_steps": 4096,
+        "peak_replay_edge_field_bytes": 111186432
+      },
+      "4": {
+        "loss": 6.139367819,
+        "seconds": 51.874396,
+        "artifacts": {
+          "model.nt": "e862882be1c945d90ef04d6e87624e1f79d5f0baf4c35ae6d504f54f008aea7c",
+          "training.nt": "76765be5ef3fa4bf22efe80b5b2df7728cc5884d757091aabf4257b5722c0a18"
+        },
+        "peak_host_rss_bytes": 6347685888,
+        "update_losses": [
+          6.433655739,
+          5.845079899
+        ],
+        "phases": {
+          "preparation": 0.011207,
+          "accumulation": 43.898999,
+          "gradient_preparation": 0.15653,
+          "optimizer": 7.807558,
+          "initial_forward": 11.111197,
+          "replay_forward": 13.709358,
+          "replay_backward": 18.278837
+        },
+        "replay_recorded_steps": 4096,
+        "peak_replay_edge_field_bytes": 111186432
+      }
+    },
+    {
+      "4": {
+        "loss": 6.139367819,
+        "seconds": 51.510735,
+        "artifacts": {
+          "model.nt": "e862882be1c945d90ef04d6e87624e1f79d5f0baf4c35ae6d504f54f008aea7c",
+          "training.nt": "76765be5ef3fa4bf22efe80b5b2df7728cc5884d757091aabf4257b5722c0a18"
+        },
+        "peak_host_rss_bytes": 6347608064,
+        "update_losses": [
+          6.433655739,
+          5.845079899
+        ],
+        "phases": {
+          "preparation": 0.0107,
+          "accumulation": 43.460867,
+          "gradient_preparation": 0.163883,
+          "optimizer": 7.875178,
+          "initial_forward": 10.836416,
+          "replay_forward": 13.519593,
+          "replay_backward": 18.274414
+        },
+        "replay_recorded_steps": 4096,
+        "peak_replay_edge_field_bytes": 111186432
+      },
+      "2": {
+        "loss": 6.125249267,
+        "seconds": 59.704307,
+        "artifacts": {
+          "model.nt": "b90a694d49c80c94f2d91df57799ea66edf147fd8fe3c5bcf795eee1183b958f",
+          "training.nt": "cf0553ec72ecb912a1c9573cc8485ff4d02a8258bdeee67651f65fb00e0e4f63"
+        },
+        "peak_host_rss_bytes": 6348320768,
+        "update_losses": [
+          6.411016941,
+          6.440209389,
+          5.446167946,
+          6.203602791
+        ],
+        "phases": {
+          "preparation": 0.022548,
+          "accumulation": 44.122595,
+          "gradient_preparation": 0.313854,
+          "optimizer": 15.245095,
+          "initial_forward": 11.159211,
+          "replay_forward": 13.148614,
+          "replay_backward": 18.247418
+        },
+        "replay_recorded_steps": 4096,
+        "peak_replay_edge_field_bytes": 111186432
+      }
+    }
+  ]
+}
