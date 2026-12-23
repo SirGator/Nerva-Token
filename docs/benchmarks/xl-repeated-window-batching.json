@@ -1,0 +1,106 @@
+[
+  {
+    "two": {
+      "loss": 5.856328011,
+      "seconds": 58.452089,
+      "artifacts": {
+        "model.nt": "f41eee90e848e31b5a3aae9832dd132df3b114c1b5939fe9c2e4ea907ec35236",
+        "training.nt": "2ff467ae8a80111b16bd1464d477269599ef0f30ea07f141edf3dcba4c43fe68"
+      },
+      "peak_host_rss_bytes": 6348824576,
+      "update_losses": [
+        6.411016941,
+        6.162415504,
+        5.72320509,
+        5.128674507
+      ],
+      "phases": {
+        "preparation": 0.022348,
+        "accumulation": 42.874641,
+        "gradient_preparation": 0.321638,
+        "optimizer": 15.233288,
+        "initial_forward": 10.683484,
+        "replay_forward": 12.43568,
+        "replay_backward": 18.254561
+      },
+      "replay_recorded_steps": 4096,
+      "peak_replay_edge_field_bytes": 111186432
+    },
+    "four": {
+      "loss": 6.286713839,
+      "seconds": 50.206687,
+      "artifacts": {
+        "model.nt": "3e3d0faf4f60c80e8d5af2e80e85aa454cd0e38d9504f6f0747247d67a3bacce",
+        "training.nt": "e7bbfe64e30367ddd058a7fa043d7ab5717e0ce53da9c9830662e3f336648372"
+      },
+      "peak_host_rss_bytes": 6349041664,
+      "update_losses": [
+        6.411015987,
+        6.16241169
+      ],
+      "phases": {
+        "preparation": 0.011421,
+        "accumulation": 42.378847,
+        "gradient_preparation": 0.156014,
+        "optimizer": 7.660322,
+        "initial_forward": 10.489853,
+        "replay_forward": 12.979091,
+        "replay_backward": 18.122569
+      },
+      "replay_recorded_steps": 4096,
+      "peak_replay_edge_field_bytes": 111186432
+    }
+  },
+  {
+    "four": {
+      "loss": 6.286713839,
+      "seconds": 49.764355,
+      "artifacts": {
+        "model.nt": "3e3d0faf4f60c80e8d5af2e80e85aa454cd0e38d9504f6f0747247d67a3bacce",
+        "training.nt": "e7bbfe64e30367ddd058a7fa043d7ab5717e0ce53da9c9830662e3f336648372"
+      },
+      "peak_host_rss_bytes": 6348918784,
+      "update_losses": [
+        6.411015987,
+        6.16241169
+      ],
+      "phases": {
+        "preparation": 0.011373,
+        "accumulation": 42.414015,
+        "gradient_preparation": 0.156342,
+        "optimizer": 7.182531,
+        "initial_forward": 10.57086,
+        "replay_forward": 12.921797,
+        "replay_backward": 18.134708
+      },
+      "replay_recorded_steps": 4096,
+      "peak_replay_edge_field_bytes": 111186432
+    },
+    "two": {
+      "loss": 5.856328011,
+      "seconds": 57.336862,
+      "artifacts": {
+        "model.nt": "f41eee90e848e31b5a3aae9832dd132df3b114c1b5939fe9c2e4ea907ec35236",
+        "training.nt": "2ff467ae8a80111b16bd1464d477269599ef0f30ea07f141edf3dcba4c43fe68"
+      },
+      "peak_host_rss_bytes": 6349238272,
+      "update_losses": [
+        6.411016941,
+        6.162415504,
+        5.72320509,
+        5.128674507
+      ],
+      "phases": {
+        "preparation": 0.022449,
+        "accumulation": 43.141624,
+        "gradient_preparation": 0.316708,
+        "optimizer": 13.855894,
+        "initial_forward": 10.726834,
+        "replay_forward": 12.549086,
+        "replay_backward": 18.353347
+      },
+      "replay_recorded_steps": 4096,
+      "peak_replay_edge_field_bytes": 111186432
+    }
+  }
+]

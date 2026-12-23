@@ -7955,3 +7955,25 @@ jeweils bei rund 6,35 GB. Die Messung erfasst den gemeinsamen
 Effekt der Builds auf diese vier Updates. Sie ermittelt weder
 Einzelbeiträge noch den Gewinn eines vollständigen Pilotlaufs.
 [Messbericht mit Prüfsummen](xl-combined-replay-final.json)
+
+## XL-Batchgröße bei gleichem Tokenbudget
+
+Am finalen Seed-37-Checkpoint wurden vier Updates mit je zwei
+Fenstern gegen zwei Updates mit je vier Fenstern verglichen.
+Beide Varianten verarbeiteten 2.048 Zieltokens aus PG11 mit
+Replay-Segmentlänge 12. Pro Viererbatch wurden die Offsets 400
+und 710 jeweils zweimal verwendet. Das Binary entsprach dem
+Kandidaten aus dem Vergleich der Gewichtsgradienten bei festen
+Routing-Parametern.
+
+| Paar | Trainingszeit zwei / vier Fenster (s) | Optimizer-Zeit zwei / vier Fenster (s) |
+| --- | ---: | ---: |
+| 1 | 58,452 / 50,207 | 15,233 / 7,660 |
+| 2 | 57,337 / 49,764 | 13,856 / 7,183 |
+
+Bei vier Fenstern sank die Trainingszeit in den beiden Paaren
+um 14,1 % und 13,2 %. Das Host-Spitzen-RSS lag weiterhin bei
+rund 6,35 GB. Die unterschiedliche Zahl der Optimizer-Schritte
+verändert den Trainingsverlauf. Der Durchsatzvergleich mit
+verschiedenen Fenstern pro Update wird separat gemessen.
+[Messbericht](xl-repeated-window-batching.json)
