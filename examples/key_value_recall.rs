@@ -175,10 +175,10 @@ fn main() -> TokenResult<()> {
     let mode = arguments.next();
     let evaluation = arguments.next();
     if arguments.next().is_some() || evaluation.as_deref().is_some_and(|flag| {
-        !matches!(flag, "--held-out-orders" | "--previous-write-features")
+        !matches!(flag, "--held-out-orders" | "--previous-write-features" | "--train-previous-write-features")
             || !mode.as_deref().is_some_and(|mode| mode.starts_with("--learned-addresses"))
     }) {
-        return Err("only a learned-address study accepts --held-out-orders or --previous-write-features".into());
+        return Err("only a learned-address study accepts --held-out-orders, --previous-write-features or --train-previous-write-features".into());
     }
     let projected_mode =
         match mode.as_deref() {
@@ -197,7 +197,8 @@ fn main() -> TokenResult<()> {
                         train: &train, alternate_train: alternate_train.as_deref(), validation: &validation,
                         test: &test, reverse: &reverse, held_out: held_out.as_deref(),
                     },
-                    rule, evaluation.as_deref() == Some("--previous-write-features"),
+                    rule, matches!(evaluation.as_deref(), Some("--previous-write-features" | "--train-previous-write-features")),
+                    evaluation.as_deref() == Some("--train-previous-write-features"),
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),

@@ -231,6 +231,24 @@ pub(crate) struct ProjectedAssociation {
     pub(crate) query_norm: Option<f64>,
 }
 
+impl ProjectedAssociation {
+    pub(crate) fn replace_write_key(
+        &mut self,
+        key: &LinearAssociationProjection,
+        source: &[f32],
+    ) -> TokenResult<()> {
+        if let Some(write) = &mut self.input.association.write {
+            let (unit, norm) = unit_address(&key.forward(source)?);
+            if self.query_norm.is_none() {
+                self.query_norm = Some(self.norm);
+            }
+            write.key = unit;
+            self.norm = norm;
+        }
+        Ok(())
+    }
+}
+
 impl std::borrow::Borrow<GatedAssociativeInput> for ProjectedAssociation {
     fn borrow(&self) -> &GatedAssociativeInput {
         &self.input
@@ -777,10 +795,8 @@ impl TokenMemorySession<'_> {
                         let write_enabled = write_mask.as_ref().is_none_or(|mask| mask[token]);
                         let mut projection =
                             associative_input(&step.features, addresses, write_enabled)?;
-                        if let (Some(source), AssociativeAddresses::Linear { key, .. }, Some(write)) =
-                            (source, addresses, &mut projection.input.association.write)
-                        {
-                            write.key = unit_address(&key.forward(source)?).0;
+                        if let (Some(source), AssociativeAddresses::Linear { key, .. }) = (source, addresses) {
+                            projection.replace_write_key(key, source)?;
                         }
                         if write_enabled {
                             projection.input.strength =

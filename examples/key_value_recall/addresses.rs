@@ -55,6 +55,10 @@ enum ScoringPath {
     PreviousToken,
 }
 
+fn previous_write_positions(inputs: usize) -> Vec<bool> {
+    (0..inputs).map(|index| index < 2 * COPY_WIDTH && index % 2 == 1).collect()
+}
+
 fn outcomes(
     model: &mut TokenModel,
     readout: &DeclarativeReadout,
@@ -67,10 +71,11 @@ fn outcomes(
             return Err("the previous-write intervention requires an addressed readout".into());
         };
         return examples.iter().map(|sequence| {
-            let mut select = vec![false; sequence.len() - 1];
-            for index in (1..2 * COPY_WIDTH).step_by(2) {
-                select[index] = path == ScoringPath::PreviousToken;
-            }
+            let select = if path == ScoringPath::PreviousToken {
+                previous_write_positions(sequence.len() - 1)
+            } else {
+                vec![false; sequence.len() - 1]
+            };
             let (report, correct) = model.addressed_associative_memory_session(readout.clone())?
                 .score_suffix_with_previous_write_features(sequence, FIRST_TARGET + delay, &select)?;
             Ok((f64::from(report.loss), correct == 1))
@@ -240,6 +245,7 @@ pub(super) fn run(
     data: RecallData<'_>,
     write_rule: AssociativeWriteRule,
     previous_write_features: bool,
+    train_previous_write_features: bool,
 ) -> TokenResult<()> {
     let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
@@ -324,15 +330,17 @@ pub(super) fn run(
                 };
                 for (short, long) in rows[0].chunks(BATCH).zip(rows[1].chunks(BATCH)) {
                     for (delay, batch) in TRAIN_DELAYS.into_iter().zip([short, long]) {
-                        targets += model
-                            .train_batch_with_addressed_associative_memory_on_suffix(
-                                batch,
-                                &mut memory,
-                                rates,
-                                limit,
-                                FIRST_TARGET + delay,
+                        let report = if train_previous_write_features {
+                            model.train_batch_with_previous_associative_write_features(
+                                batch, &mut memory, rates, limit, FIRST_TARGET + delay,
+                                &previous_write_positions(FIRST_TARGET + delay + 1),
                             )?
-                            .tokens;
+                        } else {
+                            model.train_batch_with_addressed_associative_memory_on_suffix(
+                                batch, &mut memory, rates, limit, FIRST_TARGET + delay,
+                            )?
+                        };
+                        targets += report.tokens;
                         updates += 1;
                     }
                 }

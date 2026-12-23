@@ -113,24 +113,29 @@ fn add_address_seed(
     gradient: &AssociativeGradients,
     key: &LinearAssociationProjection,
     query: Option<&LinearAssociationProjection>,
+    previous: Option<(&mut [f32], &[f32])>,
     mut parameters: Option<&mut AddressGradients>,
 ) -> TokenResult<()> {
     let association = &projection.input.association;
     let write = gradient.write.as_ref();
     let mut features = vec![0.0; direct.len()];
-    if let Some(query) = query {
+    if query.is_some() || previous.is_some() {
+        let query_projection = query.unwrap_or(key);
         let seed = address_seed(
             &association.query,
             projection.query_norm.expect("recorded query norm"),
             gradient.query.iter().copied().map(f64::from).collect(),
         );
-        query.accumulate_pullback(
+        query_projection.accumulate_pullback(
             input_features,
             &seed,
             &mut features,
             parameters
                 .as_mut()
-                .and_then(|gradient| gradient.query.as_deref_mut()),
+                .and_then(|gradient| {
+                    if query.is_some() { gradient.query.as_deref_mut() }
+                    else { Some(gradient.key.as_mut_slice()) }
+                }),
         )?;
         if let Some((entry, write)) = association.write.as_ref().zip(write) {
             let seed = address_seed(
@@ -138,12 +143,16 @@ fn add_address_seed(
                 projection.norm,
                 write.key.iter().copied().map(f64::from).collect(),
             );
-            key.accumulate_pullback(
-                input_features,
-                &seed,
-                &mut features,
-                parameters.map(|gradient| gradient.key.as_mut_slice()),
-            )?;
+            let parameter_seed = parameters.map(|gradient| gradient.key.as_mut_slice());
+            if let Some((direct, source)) = previous {
+                let mut upstream = vec![0.0; direct.len()];
+                key.accumulate_pullback(source, &seed, &mut upstream, parameter_seed)?;
+                for (destination, seed) in direct.iter_mut().zip(upstream) {
+                    *destination += seed as f32;
+                }
+            } else {
+                key.accumulate_pullback(input_features, &seed, &mut features, parameter_seed)?;
+            }
         }
     } else {
         let combined = gradient
@@ -225,6 +234,7 @@ struct MemoryTraining<'a> {
     supervision_start: usize,
     joint: bool,
     write_mask: Option<&'a [bool]>,
+    previous_write: Option<&'a [bool]>,
 }
 
 impl TokenModel {
@@ -281,6 +291,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: false,
                 write_mask: None,
+                previous_write: None,
             },
         )
     }
@@ -326,6 +337,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: true,
                 write_mask: None,
+                previous_write: None,
             },
         )
     }
@@ -390,6 +402,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: false,
                 write_mask: None,
+                previous_write: None,
             },
         )
     }
@@ -457,6 +470,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: true,
                 write_mask: None,
+                previous_write: None,
             },
         )
     }
@@ -489,6 +503,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: true,
                 write_mask: None,
+                previous_write: None,
             },
         )
     }
@@ -529,6 +544,33 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: true,
                 write_mask: None,
+                previous_write: None,
+            },
+        )
+    }
+
+    /// Train a linear addressed readout with selected write keys routed
+    /// through the preceding token's backbone features.
+    pub fn train_batch_with_previous_associative_write_features(
+        &mut self,
+        sequences: &[Vec<usize>],
+        readout: &mut AddressedAssociativeReadout,
+        rates: AssociativeTrainingRates,
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+        previous_write: &[bool],
+    ) -> TokenResult<SequenceReport> {
+        if !matches!(readout.addresses, AssociativeAddresses::Linear { .. }) {
+            return Err("previous-token write features require a linear associative address map".into());
+        }
+        self.train_addressed_memory(
+            sequences, readout, rates, AssociativeReadOrder::AfterWrite,
+            MemoryTraining {
+                step_limit,
+                supervision_start: first_supervised_prediction,
+                joint: true,
+                write_mask: None,
+                previous_write: Some(previous_write),
             },
         )
     }
@@ -555,6 +597,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: true,
                 write_mask: Some(write_mask),
+                previous_write: None,
             },
         )
     }
@@ -586,6 +629,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: true,
                 write_mask: None,
+                previous_write: None,
             },
         )
     }
@@ -616,6 +660,7 @@ impl TokenModel {
                 supervision_start: first_supervised_prediction,
                 joint: true,
                 write_mask: None,
+                previous_write: None,
             },
         )
     }
@@ -662,6 +707,7 @@ impl TokenModel {
             supervision_start,
             joint,
             write_mask,
+            previous_write,
         } = training;
         if self.inference || self.quantized.is_some() {
             return Err("memory readout training requires a trainable unquantized model".into());
@@ -671,6 +717,9 @@ impl TokenModel {
         }
         for sequence in sequences {
             self.validate_sequence(sequence)?;
+            if previous_write.is_some_and(|mask| mask.len() != sequence.len() - 1 || mask[0]) {
+                return Err("select write positions after the first token and before the final target".into());
+            }
             if supervision_start >= sequence.len() - 1 {
                 return Err("each sequence must contain a supervised prediction".into());
             }
@@ -812,26 +861,33 @@ impl TokenModel {
                         associative_inputs = features
                             .iter()
                             .zip(sequence)
-                            .map(|(features, &token)| {
+                            .enumerate()
+                            .map(|(index, (current, &token))| {
                                 let projection = match addresses {
                                     TrainingAddresses::Projected(addresses) => {
                                         let write_enabled =
                                             write_mask.is_none_or(|mask| mask[token]);
                                         let mut projection =
-                                            associative_input(features, addresses, write_enabled)?;
+                                            associative_input(current, addresses, write_enabled)?;
+                                        if previous_write.is_some_and(|mask| mask[index]) {
+                                            let AssociativeAddresses::Linear { key, .. } = addresses.as_ref() else {
+                                                unreachable!("previous-token sources require linear addresses");
+                                            };
+                                            projection.replace_write_key(key, features[index - 1])?;
+                                        }
                                         if write_enabled {
                                             projection.input.strength =
-                                                write_gate.map(|(gate, _)| gate.strength(features));
+                                                write_gate.map(|(gate, _)| gate.strength(current));
                                         }
                                         projection
                                     }
                                     TrainingAddresses::Ordered(addresses) => {
                                         let (projection, next) =
-                                            addresses.input(token, features, &cursor);
+                                            addresses.input(token, current, &cursor);
                                         cursor = next;
                                         projection
                                     }
-                                    TrainingAddresses::Keyed(addresses) => addresses.input(token, features),
+                                    TrainingAddresses::Keyed(addresses) => addresses.input(token, current),
                                 };
                                 Ok::<_, Box<dyn std::error::Error>>(projection)
                             })
@@ -963,8 +1019,9 @@ impl TokenModel {
                         // Inputs and gradients share the forward step order.
                         for (index, (input, gradient)) in inputs.iter().zip(&gradients).enumerate()
                         {
-                            let direct = direct_seeds.get_mut(index);
-                            if let Some(direct) = direct {
+                            if index < direct_seeds.len() {
+                                let (earlier, current_and_later) = direct_seeds.split_at_mut(index);
+                                let direct = &mut current_and_later[0];
                                 match projections {
                                     Some(AssociativeAddresses::Block(projection)) => {
                                         add_associative_seed(
@@ -982,6 +1039,9 @@ impl TokenModel {
                                             &gradient.association,
                                             key,
                                             query.as_ref(),
+                                            previous_write.filter(|mask| mask[index]).map(|_| {
+                                                (earlier[index - 1].as_mut_slice(), features[index - 1])
+                                            }),
                                             address_gradients.as_mut(),
                                         )?
                                     }
@@ -1319,11 +1379,14 @@ mod tests {
         use nerva::framework::mechanism::AssociationProjectionShape;
         let sequence = vec![0, 1, 2, 0, 1];
         let masked = [true, false, false, true, true, true];
-        for (separate, mask) in [
-            (false, None),
-            (true, None),
-            (false, Some(&masked[..])),
-            (true, Some(&masked[..])),
+        let shifted = [false, true, false, true];
+        for (separate, mask, previous) in [
+            (false, None, None),
+            (true, None, None),
+            (false, Some(&masked[..]), None),
+            (true, Some(&masked[..]), None),
+            (false, None, Some(&shifted[..])),
+            (true, None, Some(&shifted[..])),
         ] {
             let mut model = TokenModel::new(6, TokenConfig::default())?;
             model.use_continuous_backbone(ContinuousParams {
@@ -1359,7 +1422,10 @@ mod tests {
             };
             let mut expected = Vec::new();
             let evaluate = |model: &mut TokenModel, candidate| {
-                if let Some(mask) = mask {
+                if let Some(previous) = previous {
+                    model.addressed_associative_memory_session(candidate)?
+                        .score_suffix_with_previous_write_features(&sequence, 2, previous)
+                } else if let Some(mask) = mask {
                     model
                         .masked_associative_memory_session(candidate, mask)?
                         .score_suffix(&sequence, 2)
@@ -1401,7 +1467,11 @@ mod tests {
             };
             let batch = std::slice::from_ref(&sequence);
             let limit = NonZeroUsize::new(4).unwrap();
-            let report = if let Some(mask) = mask {
+            let report = if let Some(previous) = previous {
+                model.train_batch_with_previous_associative_write_features(
+                    batch, &mut readout, rates, limit, 2, previous,
+                )?
+            } else if let Some(mask) = mask {
                 model.train_batch_with_masked_associative_memory_on_suffix(
                     batch,
                     &mut readout,
@@ -1447,7 +1517,7 @@ mod tests {
                     mask.is_some()
                 );
             }
-            if mask.is_some() {
+            if mask.is_some() || previous.is_some() {
                 continue;
             }
             let expected = model.evaluate_addressed_associative_memory_suffix(

@@ -1197,3 +1197,30 @@ in beiden Armen.
 ```sh
 python3 docs/benchmarks/tools/address_token_source_report.py address-token-source.csv
 ```
+
+Die Geometriemessung reproduzierte alle Abrufmetriken des Eingriffs.
+Bei getrennten Projektionen und ungesehenen Reihenfolgen senkte
+der Adresstoken-Eingriff den mittleren absoluten Schlüssel-Kosinus
+bei Seed 37 von 0,998 auf 0,501 und bei Seed 91 von 0,983 auf
+0,592. Bei Seed 11 stieg er von 0,699 auf 0,872. Gleichzeitig
+stieg der mittlere Kosinusabstand desselben Schlüssels bei
+geänderter Reihenfolge in allen drei Seeds. Der Verlust stieg
+auch in den Seeds mit verringerter Überlappung. Die Verringerung
+der Überlappung allein reichte bei der unveränderten Projektion
+daher für bessere Abrufe nicht aus.
+[Schlüsselgeometrie des Eingriffs](benchmarks/learned-address-token-geometry.tsv)
+
+Der Folgelauf trainiert dieselbe Architektur von Anfang an mit
+Adresstoken-Schlüsseln an den vier Wertpositionen. Die Werte und
+Abfragen verwenden weiterhin die Merkmale des aktuellen Tokens.
+Beim Rückwärtslauf erreicht der Gradient des Schreibschlüssels
+den vorangehenden Backboneschritt. Geteilte Projektionsparameter
+erhalten weiterhin die Gradienten beider Rollen. Numerische
+Differenzen prüfen die Adresskoeffizienten für gemeinsame
+und getrennte Projektionen. Trainingsnutzlasten, Initialisierungen,
+Updates und überwachte Zielübergänge entsprechen der bestehenden
+NormalizedDelta-Referenz.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --train-previous-write-features > trained-address-token-source.csv
+```
