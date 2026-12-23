@@ -6533,3 +6533,29 @@ Retentionsschritte unterdrückt werden.
 python3 docs/benchmarks/tools/paired_snapshot_generation.py "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" \
   --update 4096 --needle-recall --nerva-archive "$CALIBRATED_MEMORY_ARCHIVE" --single-write
 ```
+
+Die Ein-Schreib-Kontrolle hält die Nahmarge des
+BlockMean-Readouts auch nach 242 Fülltokens bei rund
+0,073 Nats auf PG16 und 0,071 auf PG55. Die Margen
+ändern sich über die drei Distanzen um weniger als
+0,000001 Nats. Trotzdem wechselt das Modell in keinem
+Fall korrekt zwischen beiden Zielwörtern. Die getrennt
+trainierten Projektionen zeigen ebenfalls eine
+nahezu distanzunabhängige Reaktion, dort jedoch mit
+negativer Marge. Das Ausschalten späterer Writes
+erhält den gemessenen Einfluss des gespeicherten Worts.
+Die Übersetzung dieses Einflusses in die richtige
+Ausgabeentscheidung bleibt offen.
+[Ein-Schreib-Kontrolle](medium-paired-needle-single-write-seed37.tsv)
+
+Der Folgelauf trainiert Schlüssel- und Abfrageprojektionen
+mit nur einem erlaubten Schreibvorgang pro Fenster. Der
+Schreibort ist die vorgegebene Position des zu speichernden
+Worts. Die positionale Maske gilt für alle Beispiele eines
+Batches. Unterdrückte Schreibpositionen berechnen ihre
+neuronalen Zustände und Abfragen weiterhin. Der Fit
+verwendet denselben Checkpoint und dieselben 256
+Zielübergänge wie der unmaskierte Arm. Bei Auswertung
+wird wieder nur das gespeicherte Wort zum Schreiben
+zugelassen. Der Runner nimmt diesen versuchsweise
+vorgegebenen Schreibort mit `--masked-addressed` auf.

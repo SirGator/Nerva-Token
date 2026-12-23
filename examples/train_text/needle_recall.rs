@@ -134,12 +134,12 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         AssociativeReadout, AssociativeTrainingRates, AssociativeWriteRule, export_declarative_model};
 
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
-        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed TRAIN...".into());
+        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed|masked-addressed TRAIN...".into());
     };
     let memory = match arm.as_str() {
         "backbone" => false,
-        "memory" | "addressed" => true,
-        _ => return Err("needle training arm must be backbone, memory or addressed".into()),
+        "memory" | "addressed" | "masked-addressed" => true,
+        _ => return Err("unknown needle training arm".into()),
     };
     let updates = updates.parse::<NonZeroUsize>()?;
     if documents.is_empty() || std::path::Path::new(output).exists() {
@@ -153,7 +153,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         return Err("each needle training document must contain more than 32 tokens".into());
     }
     let block = NonZeroUsize::new(64).unwrap();
-    let (addresses, address_rate) = if arm == "addressed" {
+    let (addresses, address_rate) = if matches!(arm.as_str(), "addressed" | "masked-addressed") {
         let key = super::fit_memory::block_mean_address_map(model.config().readout_width, block)?;
         (AssociativeAddresses::Linear { query: Some(key.clone()), key },
          Some(nerva::training::Sgd::new(0.3)?))
@@ -167,6 +167,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         addresses,
         gate: None,
     };
+    let write_position = tokenizer.encode(QUERY)?.len();
     let mut rng = SplitMix64::new(0xae71);
     for update in 0..updates.get() {
         let delay = if update % 2 == 0 { 0 } else { 32 };
@@ -183,7 +184,14 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
             batch.extend(rows.into_iter().enumerate()
                 .filter_map(|(index, row)| (index == 0 || index == 3).then_some(row)));
         }
-        let report = if memory {
+        let report = if arm == "masked-addressed" {
+            let mut writes = vec![false; history + 1];
+            writes[write_position] = true;
+            model.train_batch_with_position_masked_associative_memory_on_suffix(
+                &batch, &mut readout, (rates, AssociativeReadOrder::BeforeWrite),
+                NonZeroUsize::new(history + 1).unwrap(), history, &writes,
+            )?
+        } else if memory {
             model.train_batch_with_addressed_associative_memory_with_order_on_suffix(
                 &batch, &mut readout, (rates, AssociativeReadOrder::BeforeWrite),
                 NonZeroUsize::new(history + 1).unwrap(), history,

@@ -229,11 +229,28 @@ fn add_associative_seed(
 }
 
 #[derive(Clone, Copy)]
+enum WriteSelection<'a> {
+    All,
+    Vocabulary(&'a [bool]),
+    Position(&'a [bool]),
+}
+
+impl WriteSelection<'_> {
+    fn allows(self, token: usize, position: usize) -> bool {
+        match self {
+            Self::All => true,
+            Self::Vocabulary(mask) => mask[token],
+            Self::Position(mask) => mask[position],
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct MemoryTraining<'a> {
     step_limit: NonZeroUsize,
     supervision_start: usize,
     joint: bool,
-    write_mask: Option<&'a [bool]>,
+    writes: WriteSelection<'a>,
     previous_write: Option<&'a [bool]>,
 }
 
@@ -290,7 +307,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: false,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -336,7 +353,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -401,7 +418,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: false,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -469,7 +486,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -502,7 +519,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -543,7 +560,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -569,7 +586,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: Some(previous_write),
             },
         )
@@ -596,7 +613,31 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: Some(write_mask),
+                writes: WriteSelection::Vocabulary(write_mask),
+                previous_write: None,
+            },
+        )
+    }
+
+    /// Train with the same write-enable positions in every sequence of a batch.
+    /// An excluded position still advances the backbone and computes its query.
+    pub fn train_batch_with_position_masked_associative_memory_on_suffix(
+        &mut self,
+        sequences: &[Vec<usize>],
+        readout: &mut AddressedAssociativeReadout,
+        settings: (AssociativeTrainingRates, AssociativeReadOrder),
+        step_limit: NonZeroUsize,
+        first_supervised_prediction: usize,
+        write_positions: &[bool],
+    ) -> TokenResult<SequenceReport> {
+        let (rates, read_order) = settings;
+        self.train_addressed_memory(
+            sequences, readout, rates, read_order,
+            MemoryTraining {
+                step_limit,
+                supervision_start: first_supervised_prediction,
+                joint: true,
+                writes: WriteSelection::Position(write_positions),
                 previous_write: None,
             },
         )
@@ -628,7 +669,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -659,7 +700,7 @@ impl TokenModel {
                 step_limit,
                 supervision_start: first_supervised_prediction,
                 joint: true,
-                write_mask: None,
+                writes: WriteSelection::All,
                 previous_write: None,
             },
         )
@@ -706,7 +747,7 @@ impl TokenModel {
             step_limit,
             supervision_start,
             joint,
-            write_mask,
+            writes,
             previous_write,
         } = training;
         if self.inference || self.quantized.is_some() {
@@ -717,6 +758,11 @@ impl TokenModel {
         }
         for sequence in sequences {
             self.validate_sequence(sequence)?;
+            if let WriteSelection::Position(mask) = writes
+                && mask.len() != sequence.len() - 1
+            {
+                return Err("positional write mask requires one flag per input token".into());
+            }
             if previous_write.is_some_and(|mask| mask.len() != sequence.len() - 1 || mask[0]) {
                 return Err("select write positions after the first token and before the final target".into());
             }
@@ -865,8 +911,7 @@ impl TokenModel {
                             .map(|(index, (current, &token))| {
                                 let projection = match addresses {
                                     TrainingAddresses::Projected(addresses) => {
-                                        let write_enabled =
-                                            write_mask.is_none_or(|mask| mask[token]);
+                                        let write_enabled = writes.allows(token, index);
                                         let mut projection =
                                             associative_input(current, addresses, write_enabled)?;
                                         if previous_write.is_some_and(|mask| mask[index]) {
@@ -1380,13 +1425,15 @@ mod tests {
         let sequence = vec![0, 1, 2, 0, 1];
         let masked = [true, false, false, true, true, true];
         let shifted = [false, true, false, true];
-        for (separate, mask, previous) in [
-            (false, None, None),
-            (true, None, None),
-            (false, Some(&masked[..]), None),
-            (true, Some(&masked[..]), None),
-            (false, None, Some(&shifted[..])),
-            (true, None, Some(&shifted[..])),
+        let positions = [true, false, false, true];
+        for (separate, mask, previous, position_mask) in [
+            (false, None, None, None),
+            (true, None, None, None),
+            (false, Some(&masked[..]), None, None),
+            (true, Some(&masked[..]), None, None),
+            (false, None, Some(&shifted[..]), None),
+            (true, None, Some(&shifted[..]), None),
+            (true, Some(&masked[..]), None, Some(&positions[..])),
         ] {
             let mut model = TokenModel::new(6, TokenConfig::default())?;
             model.use_continuous_backbone(ContinuousParams {
@@ -1470,6 +1517,10 @@ mod tests {
             let report = if let Some(previous) = previous {
                 model.train_batch_with_previous_associative_write_features(
                     batch, &mut readout, rates, limit, 2, previous,
+                )?
+            } else if let Some(positions) = position_mask {
+                model.train_batch_with_position_masked_associative_memory_on_suffix(
+                    batch, &mut readout, (rates, AssociativeReadOrder::AfterWrite), limit, 2, positions,
                 )?
             } else if let Some(mask) = mask {
                 model.train_batch_with_masked_associative_memory_on_suffix(
