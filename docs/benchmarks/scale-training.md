@@ -7370,3 +7370,17 @@ Schreibposition den Abruf, während die direkte
 Schlüsselabfrage allein keinen zusätzlichen Vorteil
 liefert. Die Replikation prüft den zweiten Seed.
 [Seed 37](medium-paired-needle-aligned-query-seed37.tsv)
+
+Seed 91 zeigt die umgekehrte Rangfolge. Bei
+vorgegebener Schreibposition erzielt die gelernte
+Abfrage null von sechs korrekten Wechseln und die
+direkte Schlüsselabfrage einen von sechs. Seed 37
+erzielt drei beziehungsweise einen Wechsel. Diese
+Werte bleiben innerhalb jedes Laufs bei 0, 32 und
+242 Fülltokens gleich. Die direkte Schlüsselabfrage
+ergibt damit je einen Wechsel in beiden Seeds. Die
+gelernte Abfrage variiert zwischen den Seeds.
+Das Experiment identifiziert eine Wechselwirkung
+zwischen Schreibposition und Abfrage. Eine einzige
+Fehlerursache lässt sich daraus nicht ableiten.
+[Seed 91](medium-paired-needle-aligned-query-seed91.tsv)
