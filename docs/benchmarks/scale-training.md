@@ -7330,3 +7330,11 @@ Arme ohne gültig abgeschlossene Ergebnisdatei werden neu
 trainiert. Auswertungen und ergänzende Kontrollen laufen
 im neuen Ausgabeordner. Die ursprünglichen Dateien bleiben dort,
 wo sie erzeugt wurden.
+
+Die Ende-zu-Ende-Prüfung verwendete den Medium-Checkpoint
+von Seed 37 und je ein Update für beide positionsmaskierten
+Wortpools. Der zweite Lauf verwendete beide aufgezeichneten
+Trainingsarme erneut. Die Tabellen der Abrufwechsel und
+Zielwortverluste waren bytegleich. Die Budgetdatei weist
+für beide übernommenen Arme je acht Ziele und 112 Eingaben
+aus und markiert sie als wiederverwendet.
