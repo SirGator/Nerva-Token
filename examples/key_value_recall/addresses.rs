@@ -246,6 +246,7 @@ pub(super) fn run(
     write_rule: AssociativeWriteRule,
     previous_write_features: bool,
     train_previous_write_features: bool,
+    long_recall: bool,
 ) -> TokenResult<()> {
     let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
@@ -266,6 +267,12 @@ pub(super) fn run(
     if let Some((original, rows)) = held_out.zip(held_out_rows.as_deref()) {
         splits.push(("test-held-out-orders", original, rows, TEST_DELAY));
     }
+    let long_rows: Vec<_> = if long_recall {
+        let orders = held_out.ok_or("long recall requires held-out write orders")?;
+        [256, 1024].into_iter().map(|delay| (delay, delayed_rows(orders, delay))).collect()
+    } else {
+        Vec::new()
+    };
     let size = ModelSize {
         neurons: 32,
         layers: 4,
@@ -398,6 +405,16 @@ pub(super) fn run(
                         .map(|(&(_, original, rows, delay), name)| (name, original, rows, delay))
                         .collect::<Vec<_>>();
                     score(&mut model, &matched, &readout, path, print)?;
+                }
+            }
+            if let Some(orders) = held_out {
+                let (name, path) = if train_previous_write_features {
+                    ("test-held-out-address-token", ScoringPath::PreviousToken)
+                } else {
+                    ("test-held-out-value-token", ScoringPath::CurrentToken)
+                };
+                for (delay, rows) in &long_rows {
+                    score(&mut model, &[(name, orders, rows, *delay)], &readout, path, print)?;
                 }
             }
         }

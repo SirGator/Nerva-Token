@@ -1224,3 +1224,34 @@ NormalizedDelta-Referenz.
 ```sh
 target/release/examples/key_value_recall --learned-addresses-normalized --train-previous-write-features > trained-address-token-source.csv
 ```
+
+| Getrennt gelernte Projektionen, 64 Fülltokens, ungesehene Reihenfolgen | Einzelabfragen | Abfragepaare | Schreibpaare | NLL in Nats |
+| --- | ---: | ---: | ---: | ---: |
+| Werttoken-Schlüssel trainiert und ausgewertet | 1.438 / 2.880 | 466 / 2.976 | 184 / 768 | 1,563661 |
+| Adresstoken-Schlüssel trainiert und ausgewertet | 2.880 / 2.880 | 2.976 / 2.976 | 768 / 768 | 0,007191 |
+
+Jeder der drei Seeds erreichte mit der getrennten,
+auf Adresstokens trainierten Projektion 960 von 960
+korrekten Abrufen auf den 16 ungesehenen Reihenfolgen.
+Der mittlere absolute Schreibschlüssel-Kosinus lag
+zwischen 0,029 und 0,040. Feste und gemeinsam gelernte
+Projektionen blieben bei 1.056 von 2.880 korrekten Abrufen.
+Die Trainingsbudgets waren über beide Quellen gleich.
+Der Aufbau kennt die Positionen, an denen er das zuvor
+gesehene Adresstoken als Schlüsselquelle nutzen soll.
+Diese Positionswahl wurde vorgegeben. Die Adressvektoren
+selbst wurden gelernt.
+[Rohdaten](benchmarks/learned-address-trained-source.csv) ·
+[Gepaarte Auswertung](benchmarks/learned-address-trained-source.tsv)
+
+Mit `--long-recall` werden die ungesehenen Reihenfolgen
+zusätzlich bei 256 und 1.024 Fülltokens geprüft. Beide Arme
+verwenden dabei die Schlüsselquelle, auf der sie trainiert
+wurden. Daten und Modellkonfiguration des Trainings bleiben
+gleich.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --previous-write-features --long-recall > value.csv
+target/release/examples/key_value_recall --learned-addresses-normalized --train-previous-write-features --long-recall > address.csv
+python3 docs/benchmarks/tools/address_token_source_report.py value.csv --trained-address-source address.csv --long-recall
+```

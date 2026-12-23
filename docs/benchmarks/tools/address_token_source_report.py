@@ -21,19 +21,45 @@ def paired_rows(rows):
         expected = {(seed, arm, f"{prefix}-{label}-token", "64"): (seed, arm, split, "64")
                     for seed, arm, (split, prefix) in product(
                         ("11", "37", "91"), ("identity", "shared", "separate"), SPLITS.items())}
-        observed = {key for key in rows if key[2].endswith(f"-{label}-token")}
+        observed = {key for key in rows if key[3] == "64" and key[2].endswith(f"-{label}-token")}
         if observed != expected.keys():
             raise ValueError(f"{label}: missing or unexpected intervention conditions")
         results.append({common: rows[key] for key, common in expected.items()})
     return results
 
 
+def long_recall_rows(rows, source):
+    expected = {(seed, arm, f"test-held-out-{source}-token", delay):
+                (seed, arm, "test-held-out-orders", delay)
+                for seed, arm, delay in product(
+                    ("11", "37", "91"), ("identity", "shared", "separate"), ("256", "1024"))}
+    observed = {key for key in rows if key[3] in ("256", "1024")}
+    if observed != expected.keys():
+        raise ValueError(f"{source}: missing or unexpected long-recall conditions")
+    return {common: rows[key] for key, common in expected.items()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scores", type=Path)
+    parser.add_argument("--trained-address-source", type=Path,
+                        help="compare models trained and scored with matched key sources")
+    parser.add_argument("--long-recall", action="store_true",
+                        help="include the matched held-out rows at delays 256 and 1024")
     args = parser.parse_args()
-    control, intervention = paired_rows(load(args.scores))
-    write_report(sys.stdout, control, intervention, ("value_token", "address_token"))
+    if args.long_recall and not args.trained_address_source:
+        parser.error("--long-recall requires --trained-address-source")
+    original = load(args.scores)
+    control, intervention = paired_rows(original)
+    if args.trained_address_source:
+        changed = load(args.trained_address_source)
+        _, trained = paired_rows(changed)
+        if args.long_recall:
+            control.update(long_recall_rows(original, "value"))
+            trained.update(long_recall_rows(changed, "address"))
+        write_report(sys.stdout, control, trained, ("trained_value_token", "trained_address_token"))
+    else:
+        write_report(sys.stdout, control, intervention, ("value_token", "address_token"))
 
 
 if __name__ == "__main__":

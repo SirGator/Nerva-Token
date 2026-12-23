@@ -174,6 +174,12 @@ fn main() -> TokenResult<()> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
     let evaluation = arguments.next();
+    let delayed = match arguments.next().as_deref() {
+        None => false,
+        Some("--long-recall") if matches!(evaluation.as_deref(),
+            Some("--previous-write-features" | "--train-previous-write-features")) => true,
+        _ => return Err("--long-recall requires a write-feature comparison".into()),
+    };
     if arguments.next().is_some() || evaluation.as_deref().is_some_and(|flag| {
         !matches!(flag, "--held-out-orders" | "--previous-write-features" | "--train-previous-write-features")
             || !mode.as_deref().is_some_and(|mode| mode.starts_with("--learned-addresses"))
@@ -198,7 +204,7 @@ fn main() -> TokenResult<()> {
                         test: &test, reverse: &reverse, held_out: held_out.as_deref(),
                     },
                     rule, matches!(evaluation.as_deref(), Some("--previous-write-features" | "--train-previous-write-features")),
-                    evaluation.as_deref() == Some("--train-previous-write-features"),
+                    evaluation.as_deref() == Some("--train-previous-write-features"), delayed,
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),
