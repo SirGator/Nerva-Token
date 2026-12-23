@@ -7617,3 +7617,23 @@ pro Variante, während der XL-Pilot parallel lief.
 [Additives Gate](medium-write-rule-seed91-additive-gate-summary.tsv) ·
 [Delta-Matrixnorm](medium-write-rule-seed91-diverse-state-summary.tsv) ·
 [Additive Matrixnorm](medium-write-rule-seed91-additive-state-summary.tsv)
+
+Die Schreib- und Abfragekontrollen auf dem Delta-Checkpoint
+mit Seed 91 ergaben bei 242 Fülltokens folgende Werte.
+
+| Kontrolle | Seed 37 | Seed 91 |
+| --- | ---: | ---: |
+| Freie Schreibpositionen und gelernte Abfrage | 0/6 | 0/6 |
+| Geschützte Schreibposition und gelernte Abfrage | 3/6 | 0/6 |
+| Geschützte Schreibposition und direkter Schlüssel | 1/6 | 1/6 |
+
+Bei Seed 91 stieg die mittlere Präferenzmarge zwischen
+geschütztem Schreiben mit gelernter Abfrage und direktem
+Schlüssel von −0,03091 auf +0,16118 Nats. Bei Seed 37
+sank sie von +0,11123 auf +0,08797 Nats. Der Vorteil der
+geschützten Schreibposition mit gelernter Abfrage trat
+nur in Seed 37 auf. Die Abfrage ist damit neben dem
+Schreiben ein messbarer Engpass. Die direkte Schlüsselabfrage
+dient der Diagnose und erhält den Schlüssel aus der bekannten
+Schreibposition.
+[Schreib- und Abfragekontrollen für Seed 91](medium-write-rule-seed91-write-controls.tsv)
