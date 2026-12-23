@@ -7021,3 +7021,12 @@ Nutzlast der Gate- und Signalfelder eines Segments.
 Der Wert enthält weder andere Tape-Daten noch
 temporäre Puffer und ist daher getrennt von der
 gemessenen Host-RSS-Spitze.
+
+Ein instrumentierter Kontrolllauf am selben Checkpoint
+zeichnete bei 512 Zielübergängen 1.024 Rekurrenzschritte
+auf. Die maximale Nutzlast der Kantenfelder betrug
+111.186.432 Bytes und stimmt mit der Rechnung für ein
+12-Token-Segment überein. Das Update dauerte 15,552
+Sekunden, davon 4,012 Sekunden Replay-Vorwärtsrechnung.
+Beide Checkpoints stimmen mit den Prüfsummen des
+gepaarten kombinierten Versuchs überein.
