@@ -7455,3 +7455,20 @@ Delta-Speicher. Die Auswertung vergleicht vertauschte Präfixe bei
 identischem jüngstem Kontext und prüft je Variante zusätzlich den
 Backbone ohne den Speicher-Readout. Dieser Lauf untersucht den Abruf auf
 Validierungsdaten.
+
+## Technische XL-Skalierung mit wiederverwendetem Gradientenpuffer
+
+Zwei Messpaare starten bei Seed 37 und Update 768. Je Variante
+läuft ein Update mit 512 Zieltokens und Replay-Segmentlänge 12.
+
+| Paar | Trainingszeit Basis / Puffer (s) | Replay-Backward Basis / Puffer (s) |
+| --- | ---: | ---: |
+| 1 | 15,407 / 15,307 | 5,729 / 5,506 |
+| 2 | 15,435 / 14,810 | 5,422 / 5,364 |
+
+Der Verlust war in beiden Paaren identisch. Modell- und
+Trainingsarchive stimmten bytegenau überein. Das Host-RSS lag
+bei rund 6,35 GB. Die Messung erfasst eine Änderung am temporären
+Puffer pro Replay-Segment. Aussagen zum Durchsatz vollständiger
+Trainingsläufe oder zur Sprachqualität bleiben offen.
+[Messbericht mit Prüfsummen](xl-replay-gradient-scratch.json)
