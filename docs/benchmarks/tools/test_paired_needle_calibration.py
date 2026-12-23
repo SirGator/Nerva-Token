@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from paired_needle_calibration import check_budget, describe_input, readout_controls, reuse_completed_fit, training_arms
+from paired_needle_calibration import (
+    check_budget, describe_book_splits, describe_input, readout_controls, reuse_completed_fit, training_arms,
+)
 
 
 class NeedleCalibrationTests(unittest.TestCase):
@@ -40,6 +42,21 @@ class NeedleCalibrationTests(unittest.TestCase):
             stored_archive.write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "failed its recorded checksum"):
                 reuse_completed_fit(source, "arm", manifest, archive, log)
+
+    def test_rejects_copied_held_out_book_in_training(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            training = root / "training.txt"
+            validation = root / "validation.txt"
+            training.write_text("shared content")
+            validation.write_text("shared content")
+            with self.assertRaisesRegex(ValueError, "must be separate"):
+                describe_book_splits([training], [validation])
+            training.write_text("different content")
+            self.assertEqual(
+                describe_book_splits([training], [validation]),
+                ([describe_input(training)], [describe_input(validation)]),
+            )
 
     def test_hashes_input_contents_at_a_resolved_path(self):
         with TemporaryDirectory() as directory:

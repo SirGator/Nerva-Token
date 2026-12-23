@@ -26,6 +26,14 @@ def describe_input(path):
     return {"path": str(path.resolve()), "sha256": digest}
 
 
+def describe_book_splits(training, held_out):
+    training_books = [describe_input(path) for path in training]
+    held_out_books = [describe_input(path) for path in held_out]
+    if {book["sha256"] for book in training_books} & {book["sha256"] for book in held_out_books}:
+        raise ValueError("calibration books must be separate from validation and test books")
+    return training_books, held_out_books
+
+
 def reuse_completed_fit(source, arm, current_manifest, archive, log):
     receipt_path = source / f"{arm}-training.result.json"
     if not receipt_path.is_file():
@@ -146,8 +154,10 @@ def main():
     held_out = [Path(template[2]), Path(template[3]), *(
         Path(option.split("=", 1)[1]) for option in template[6:] if option.startswith("--test-extra=")
     )]
-    if set(path.resolve() for path in held_out) & set(path.resolve() for path in args.training_books):
-        parser.error("calibration books must be separate from validation and test books")
+    try:
+        training_books, held_out_books = describe_book_splits(args.training_books, held_out)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.window_memory:
         arms = ["learned-gate-diverse", "attention-diverse"]
     elif args.mixed_writes:
@@ -172,8 +182,8 @@ def main():
         "binary_source": str(args.binary.resolve()),
         "checkpoint": describe_input(args.checkpoint),
         "paired_command": describe_input(args.paired_command),
-        "training_books": [describe_input(path) for path in args.training_books],
-        "held_out_books": [describe_input(path) for path in held_out],
+        "training_books": training_books,
+        "held_out_books": held_out_books,
         "updates": args.updates,
         "training_filler_tokens": [0, args.long_filler],
         "snapshot_update": args.snapshot_update,
