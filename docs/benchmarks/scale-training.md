@@ -8004,3 +8004,11 @@ Nats gilt für diesen Ausschnitt nach 2.048 Trainingstokens.
 Die zwei Zeitmesspaare reproduzierten für jede Batchgröße
 dasselbe Archiv und bilden keine unabhängigen Modell-Seeds.
 [Validierungsausschnitt](xl-distinct-window-validation.tsv)
+
+Der Replay-Runner automatisiert diesen Aufbau mit
+`--window-batches 2 4`. Die gemeinsame Offset-Liste muss
+durch beide Batchgrößen teilbar sein. Der Runner leitet
+die Update-Zahl je Arm ab, protokolliert das gemeinsame
+Tokenbudget und prüft die vollständige Verarbeitung.
+In diesem Durchsatzmodus ist Archivgleichheit kein
+Erfolgskriterium.

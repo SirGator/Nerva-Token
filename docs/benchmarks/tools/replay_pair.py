@@ -129,12 +129,18 @@ def main():
     parser.add_argument("--segment", default=12, type=int)
     parser.add_argument("--candidate-segment", type=int)
     parser.add_argument("--updates", default=1, type=int)
+    parser.add_argument("--window-batches", nargs=2, type=int, metavar=("BASELINE", "CANDIDATE"),
+                        help="partition the same offsets into per-update groups for a throughput comparison")
     parser.add_argument("--targets", default=256, type=int)
     parser.add_argument("offsets", type=int, nargs="+")
     args = parser.parse_args()
     candidate_segment = args.segment if args.candidate_segment is None else args.candidate_segment
     if min(args.rounds, args.segment, candidate_segment, args.targets, args.updates) <= 0 or min(args.offsets) < 0:
         parser.error("use positive rounds, segment and targets, and nonnegative offsets")
+    if args.window_batches and (args.updates != 1 or any(
+        batch <= 0 or len(args.offsets) % batch for batch in args.window_batches
+    )):
+        parser.error("--window-batches requires positive divisors of the offset count and derives update counts")
     binaries = {"baseline": args.baseline.resolve(), "candidate": args.candidate.resolve()}
     inputs = {"checkpoint": args.checkpoint.resolve(), "document": args.document.resolve(), **binaries}
     hashes = {name: fingerprint(path) for name, path in inputs.items()}
@@ -143,7 +149,14 @@ def main():
     segments = {"baseline": args.segment, "candidate": candidate_segment}
     report = {"status": "running", "inputs_sha256": hashes, "targets_per_update": expected,
               "updates_per_run": args.updates, "segments": segments, "pairs": []}
-    update_flag = [] if args.updates == 1 else [f"--updates={args.updates}"]
+    batches = dict(zip(binaries, args.window_batches)) if args.window_batches else {}
+    if batches:
+        del report["targets_per_update"], report["updates_per_run"]
+        report.update(comparison="throughput", offsets=args.offsets, targets_per_run=expected,
+                      windows_per_update=batches,
+                      updates_per_run={name: len(args.offsets) // size for name, size in batches.items()})
+    else:
+        report["comparison"] = "equivalence"
     report_file = args.output / "report.json"
     save_report(report_file, report)
     for index in range(args.rounds):
@@ -151,26 +164,31 @@ def main():
         pair = {}
         for name in names:
             directory = args.output / f"{index + 1}-{name}"
+            updates = len(args.offsets) // batches[name] if batches else args.updates
+            update_flags = [] if updates == 1 else [f"--updates={updates}"]
+            if batches:
+                update_flags.append(f"--windows-per-update={batches[name]}")
             command = [str(binaries[name]), "--profile-cuda-replay", str(inputs["checkpoint"]),
                        str(inputs["document"]), str(directory), str(segments[name]),
-                       str(args.targets), *update_flag, *map(str, args.offsets)]
+                       str(args.targets), *update_flags, *map(str, args.offsets)]
             report.update(current_round=index + 1, current_arm=name, partial_pair=pair)
             save_report(report_file, report)
             try:
-                pair[name] = measure(command, directory, expected * args.updates, args.updates)
+                pair[name] = measure(command, directory, expected if batches else expected * updates, updates)
             except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
                 report.update(status="failed", failed_round=index + 1, failed_arm=name,
                               partial_pair=pair, error=str(error))
                 save_report(report_file, report)
                 raise SystemExit(f"pair {index + 1} {name} failed, see {report_file}") from error
-        pair["equivalent"] = equivalent_runs(pair["baseline"], pair["candidate"])
+        if not batches:
+            pair["equivalent"] = equivalent_runs(pair["baseline"], pair["candidate"])
         report["pairs"].append(pair)
         for field in ("current_round", "current_arm", "partial_pair"):
             del report[field]
-        if not pair["equivalent"]:
+        if not pair.get("equivalent", True):
             report.update(status="failed", failed_round=index + 1)
         save_report(report_file, report)
-        if not pair["equivalent"]:
+        if not pair.get("equivalent", True):
             raise SystemExit(f"pair {index + 1} differs, see {report_file}")
     report["status"] = "verified"
     report["median_seconds"] = {
