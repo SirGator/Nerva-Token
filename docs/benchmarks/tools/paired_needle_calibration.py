@@ -148,28 +148,6 @@ def main():
     )]
     if set(path.resolve() for path in held_out) & set(path.resolve() for path in args.training_books):
         parser.error("calibration books must be separate from validation and test books")
-    manifest = {
-        "binary_source": str(args.binary.resolve()),
-        "checkpoint": describe_input(args.checkpoint),
-        "paired_command": describe_input(args.paired_command),
-        "training_books": [describe_input(path) for path in args.training_books],
-        "held_out_books": [describe_input(path) for path in held_out],
-        "updates": args.updates,
-        "training_filler_tokens": [0, args.long_filler],
-        "snapshot_update": args.snapshot_update,
-        "evaluation_split": "validation" if args.validation_only else "test",
-    }
-    args.output.mkdir()
-    binary = args.output / "train_text"
-    shutil.copy2(args.binary, binary)
-    manifest["binary"] = describe_input(binary)
-    (args.output / "inputs.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
-    logs = {}
-    residuals = []
-    empty_residuals = []
-    budgets = []
-    probe_timings = []
     if args.window_memory:
         arms = ["learned-gate-diverse", "attention-diverse"]
     elif args.mixed_writes:
@@ -183,6 +161,40 @@ def main():
     else:
         arms = training_arms(addressed=args.addressed, masked_addressed=args.masked_addressed,
                              diverse=args.diverse, only_masked=args.only_masked)
+    probes = {
+        arm: readout_controls(
+            arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse,
+            empty_memory=args.empty_memory, query_controls=args.query_controls,
+        )
+        for arm in arms
+    }
+    manifest = {
+        "binary_source": str(args.binary.resolve()),
+        "checkpoint": describe_input(args.checkpoint),
+        "paired_command": describe_input(args.paired_command),
+        "training_books": [describe_input(path) for path in args.training_books],
+        "held_out_books": [describe_input(path) for path in held_out],
+        "updates": args.updates,
+        "training_filler_tokens": [0, args.long_filler],
+        "snapshot_update": args.snapshot_update,
+        "arms": arms,
+        "probes": {
+            arm: [{"label": label, "flag": flag} for flag, label in controls]
+            for arm, controls in probes.items()
+        },
+        "evaluation_split": "validation" if args.validation_only else "test",
+    }
+    args.output.mkdir()
+    binary = args.output / "train_text"
+    shutil.copy2(args.binary, binary)
+    manifest["binary"] = describe_input(binary)
+    (args.output / "inputs.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
+    logs = {}
+    residuals = []
+    empty_residuals = []
+    budgets = []
+    probe_timings = []
     for arm in arms:
         archive = args.output / f"{arm}.nt"
         fit = [str(binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
@@ -224,11 +236,7 @@ def main():
         probe = [sys.executable, snapshot_runner, args.paired_command]
         if args.validation_only:
             probe.append("--validation-only")
-        controls = readout_controls(
-            arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse,
-            empty_memory=args.empty_memory,
-            query_controls=args.query_controls,
-        )
+        controls = probes[arm]
         for flag, label in controls:
             result = args.output / label
             flags = [flag] if flag else []
