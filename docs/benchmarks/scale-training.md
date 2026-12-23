@@ -7417,3 +7417,29 @@ mit aktivem Speicher. Das gemischte Training
 Schreibposition nicht auf freie Schreibpositionen.
 [Abruf](medium-paired-needle-mixed-writes-seed37.tsv) ·
 [Zielwortverluste](medium-paired-needle-mixed-writes-losses-seed37.tsv)
+
+## Abgeschlossener XL-Pilot mit Seed 17
+
+Der Audit prüft den Abschluss bei Update 1.024,
+das gemeinsame Budget von 524.288 Zieltokens
+und die drei exportierten Modell- und Trainingsarchive.
+
+| Messwert | NERVA | SwiGLU-Referenz |
+| --- | ---: | ---: |
+| Reine Trainingszeit (s) | 30.403,966 | 2.443,224 |
+| Zieltokens pro Sekunde | 17,244 | 214,589 |
+| Validierungsverlust | 6,464851 | 6,284846 |
+| Testverlust PG55 | 6,392391 | 6,140085 |
+| Testverlust PG16 | 6,370757 | 6,163966 |
+
+Die Referenz erreicht beim gleichen Zielbudget rund
+den 12,44-fachen Trainingsdurchsatz und den niedrigeren
+Verlust auf beiden Testbüchern. Die Timer erfassen
+die Trainingsarbeit der ausgeführten Pfade. Auswertung,
+Checkpoint-Ausgabe und der Einfluss nebenläufiger
+Prozesse gehen nicht als eigene Messwerte in den
+Vergleich ein. Die später geprüften Änderungen an der
+Replay-Aufzeichnung waren in diesem Lauf noch nicht
+aktiv. Die Laufdaten liegen unter
+`modern-reference-100m-cuda-sbp44bi8/paired-1024-seed17`.
+[Zeitintervalle beider Seeds](xl-paired-training-intervals.tsv)
