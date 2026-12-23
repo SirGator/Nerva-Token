@@ -7861,3 +7861,14 @@ einzelnen Zielwortverluste beider Varianten in beiden Seeds exakt
 den Abruf verbessern. Ob die vorhandene Abfrage das erhaltene
 Signal nutzt, hängt in diesen Messungen vom Checkpoint ab.
 [Replikation mit getrennten Projektionen](medium-separate-address-mask-filler.tsv)
+
+Bei Retention 1 löste der Seed-37-Checkpoint mit getrennten
+Adressprojektionen bei 242 Fülltokens 0 von 6 Paaren mit
+freien Schreibpositionen und 2 von 6 mit Fülltextmaske.
+Die mittlere Präferenzmarge stieg von +0,00050 auf +0,19605 Nats.
+Ohne Fülltext waren alle einzelnen Zielwortverluste exakt gleich.
+Die explizite Dämpfung ist in beiden Armen abgeschaltet. Der
+Unterschied zeigt damit einen Einfluss der Delta-Schreibupdates
+im Fülltext auf den Abruf in diesem Versuch. Die Kontrolle
+verwendet die bekannte Füllspanne auf PG514.
+[Schreibmaske bei Retention 1](medium-seed37-unit-retention-mask-filler.tsv)
