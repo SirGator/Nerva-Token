@@ -1,0 +1,19 @@
+"""Verify the paired needle score uses both counterfactual records."""
+
+from itertools import product
+import unittest
+
+from paired_needle_report import HEADER, report
+
+
+class NeedleReportTests(unittest.TestCase):
+    def test_requires_both_words_and_reuses_them_at_both_distances(self):
+        rows = ["\t".join(HEADER)]
+        for case, length, needle, candidate in product(range(6), (32, 240), ("red", "blue"), ("red", "blue")):
+            loss = 1.0 if needle == candidate else 2.0
+            rows.append(f'"pg55.txt"\t{case}\t{length}\t"{needle}"\t"{candidate}"\t{loss}\t2.0')
+        results = list(report("\n".join(rows)))
+        self.assertEqual(results[0][3:], (6, 12, 6, 0, "+1.000000000"))
+        self.assertEqual(results[1][3:], (6, 0, 0, 12, "+0.000000000"))
+        with self.assertRaisesRegex(ValueError, "missing counterfactual"):
+            list(report("\n".join(rows[:-1])))

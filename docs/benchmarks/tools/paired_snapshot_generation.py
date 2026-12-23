@@ -8,6 +8,7 @@ import subprocess
 import time
 
 from paired_context_report import report as context_report, write_report as write_context_report
+from paired_needle_report import report as needle_report, write_report as write_needle_report
 from prose_paired_greedy import RECORD
 
 TRAINING_FLAGS = (
@@ -17,27 +18,28 @@ TRAINING_FLAGS = (
 )
 
 
-def generation_command(template, output, update, sample_seed, *, context_swaps=False):
+def generation_command(template, output, update, sample_seed, *, context_swaps=False, needle_recall=False):
     if len(template) < 6 or "--transformer" not in template:
         raise ValueError("expected a paired train_text training command")
+    probe = context_swaps or needle_recall
     options = template[6:]
     transformer = next((arg.split("=", 1)[1] for arg in options
                         if arg.startswith("--transformer-checkpoint=")), None)
     prompts = next((arg.split("=", 1)[1] for arg in options if arg.startswith("--compare-prompts=")), None)
-    if transformer is None or (prompts is None and not context_swaps):
+    if transformer is None or (prompts is None and not probe):
         raise ValueError("the training command must specify Transformer checkpoints and comparison prompts")
     archive = Path(template[4]) / f"validation-{update}" / "model.nt"
     reference = Path(transformer if update == int(template[5]) else f"{transformer}.update-{update}")
-    prompts = None if context_swaps else Path(prompts)
+    prompts = None if probe else Path(prompts)
     for path in (archive, reference, *([prompts] if prompts is not None else [])):
         if not path.is_file() or path.stat().st_size == 0:
             raise ValueError(f"missing paired input: {path}")
     command = [*template[:4], str(output / "generation"), str(update)]
     command.extend(arg for arg in options if arg != "--keep-validation-checkpoints"
                    and not arg.startswith(TRAINING_FLAGS))
-    if context_swaps:
+    if probe:
         command = [arg for arg in command if not arg.startswith("--compare-prompts=")]
-        command.append("--paired-boundary-swaps")
+        command.append("--paired-needle-recall" if needle_recall else "--paired-boundary-swaps")
     else:
         command.extend(("--generation-only", f"--compare-sample-seed={sample_seed}"))
     command.extend((f"--reference-from={archive}", f"--transformer-resume-from={reference}"))
@@ -73,6 +75,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sample-seed", type=int)
     mode.add_argument("--context-swaps", action="store_true")
+    mode.add_argument("--needle-recall", action="store_true")
     args = parser.parse_args()
     if args.update <= 0 or (args.sample_seed is not None and args.sample_seed < 0):
         parser.error("provide a positive checkpoint update and nonnegative sampling seed")
@@ -83,26 +86,33 @@ def main():
             parser.error("--wait requires a positive process ID")
         wait_for_validation(Path(log), args.update, int(pid), final=args.update == int(template[5]))
     command, prompts = generation_command(template, args.output,
-                                          args.update, args.sample_seed, context_swaps=args.context_swaps)
+                                          args.update, args.sample_seed, context_swaps=args.context_swaps,
+                                          needle_recall=args.needle_recall)
     if args.binary is not None:
         command[0] = str(args.binary.resolve())
     args.output.mkdir()
     (args.output / "command.json").write_text(json.dumps(command, indent=2) + "\n")
-    log = args.output / ("context.log" if args.context_swaps else "generation.log")
+    name = "needle.log" if args.needle_recall else "context.log" if args.context_swaps else "generation.log"
+    log = args.output / name
     with log.open("w") as stream:
         result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT)
     if result.returncode:
         raise SystemExit(f"snapshot evaluation failed, see {log}")
-    if args.context_swaps:
+    if args.context_swaps or args.needle_recall:
         expected_documents = {Path(command[3]).name, *(
             Path(arg.split("=", 1)[1]).name for arg in command if arg.startswith("--test-extra=")
         )}
-        rows = list(context_report(log.read_text(), window_details=True))
+        parse = needle_report if args.needle_recall else lambda log: context_report(log, window_details=True)
+        rows = list(parse(log.read_text()))
         if {row[0] for row in rows} != expected_documents:
-            raise ValueError("paired context swaps did not cover all supplied test documents")
-        with (args.output / "context-windows.tsv").open("w") as stream:
-            write_context_report(stream, rows, window_details=True)
-        print(f"verified context results on {len(expected_documents)} test documents")
+            raise ValueError("paired context probe did not cover all supplied test documents")
+        name = "needle.tsv" if args.needle_recall else "context-windows.tsv"
+        with (args.output / name).open("w") as stream:
+            if args.needle_recall:
+                write_needle_report(stream, rows)
+            else:
+                write_context_report(stream, rows, window_details=True)
+        print(f"verified {len(expected_documents)} test documents")
         return
     lines = [line for line in log.read_text().splitlines() if line.startswith("comparison_prompt=")]
     expected = [line for line in prompts.read_text().splitlines() if line.strip()]

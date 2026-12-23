@@ -6364,3 +6364,35 @@ positive, negative und unveränderte Fenster aus sowie
 die größte absolute Fensterdifferenz. Damit bleibt
 sichtbar, ob sich Effekte verschiedener Vorzeichen im
 Mittel aufheben.
+
+### Freie XL-Generierung und kontrollierter Buchkontext
+
+Die finalen Archive von Seed 17 erzeugten für dieselben
+24 Buchprompts je eine Fortsetzung mit Sampling-Seed 149.
+Beide Modelle trafen null der exakten nächsten Buchwörter.
+NERVA erzeugte 37 wiederholte Zeichen-Viererfolgen und der
+Transformer 28 bei jeweils 1.464 bewerteten Viererfolgen.
+In einer verblindeten KI-Pilotbewertung von sechs Paaren
+war die Referenz viermal relativ lesbarer. Zwei Paare
+waren gleichauf. Beide Modelle erhielten in allen sechs
+Paaren null Punkte für Kohärenz. Der einzelne Sampling-Seed
+und das kleine Bewertungsset begrenzen die Aussagekraft.
+[Fortsetzungen](xl-seed17-update1024-generation.tsv) ·
+[Bewertungsbogen](xl-seed17-update1024-blind-pilot.tsv)
+
+Der zusätzliche Needle-Versuch bettet eine kurze Festlegung
+eines Geheimworts in unveränderte Tokens aus den Testbüchern
+ein und fragt es nach einem gemeinsamen Textsuffix ab.
+Jeder Fall verwendet zwei unterschiedliche Einzeltokens,
+die weder in den Fülltokens noch in der Frage vorkommen.
+Beide Kandidaten werden sowohl beim ersten als auch beim
+zweiten gespeicherten Wort bewertet. Ein erfolgreicher
+Paarabruf erfordert, dass die Präferenz bei derselben Frage
+mit dem gespeicherten Wort wechselt. Beide Kontextlängen
+verwenden dieselben Kandidaten und dasselbe Ende des
+Fülltexts. Der kontrollierte Versuch dient der Prüfung eines
+gezielt abrufbaren Details im Buchkontext.
+
+```sh
+python3 docs/benchmarks/tools/paired_snapshot_generation.py "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" --update 1024 --needle-recall
+```

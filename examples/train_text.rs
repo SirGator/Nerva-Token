@@ -22,6 +22,9 @@ mod halting;
 mod routing_budget;
 #[path = "train_text/write_gate.rs"]
 mod write_gate;
+#[path = "train_text/needle_recall.rs"]
+mod needle_recall;
+
 
 
 #[path = "train_text/transformer_checkpoint.rs"]
@@ -797,7 +800,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return evaluate_export(path, documents);
     }
     let [train, validation, test, output, updates, options @ ..] = args.as_slice() else {
-        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only | --paired-boundary-swaps] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N | --replay-segment=N | --reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--slow-retentions=R1,R2,...] [--no-preview]".into());
+        return Err("usage: train_text TRAIN VALIDATION TEST OUTPUT_DIRECTORY UPDATES [--seed=N] [--transformer] [--transformer-lr=RATE] [--transformer-feed-forward=relu|swiglu] [--transformer-schedule=WARMUP,TOTAL] [--transformer-weight-decay=VALUE] [--transformer-cuda-device=N] [--transformer-checkpoint=PATH] [--transformer-checkpoint-every=N] [--transformer-resume-from=PATH] [--compare-prompts=PATH] [--generation-only | --paired-evaluation-only | --paired-boundary-swaps | --paired-needle-recall] [--reference-readout=archived|backbone] [--compare-sample-seed=N] [--compare-temperature=VALUE] [--compare-top-p=VALUE] [--compare-repetition-penalty=RATE] [--train-extra=PATH] [--reference-from=MODEL] [--resume-from=CHECKPOINT] [--test-extra=PATH] [--best-validation-every=N] [--keep-validation-checkpoints] [--train-context=N] [--bptt-window=N | --replay-segment=N | --reset-training-every=N] [--predictions-per-update=N] [--eval-context=N] [--cuda-device=N] [--prefix-ablation=warm|cold] [--neurons=N] [--backbone-lr=RATE] [--head-lr=RATE] [--head-init-reference-width=N] [--bpe-merges=N | --vocab-size=N] [--tokenizer-from=MODEL] [--train-memory] [--slow-state=RETENTION,INPUT_GAIN,COUPLING] [--slow-retentions=R1,R2,...] [--no-preview]".into());
     };
     let updates: NonZeroUsize = updates.parse()?;
     let mut seed = None;
@@ -814,6 +817,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut generation_only = false;
     let mut paired_evaluation_only = false;
     let mut paired_boundary_swaps = false;
+    let mut paired_needle_recall = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -875,6 +879,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         } else if option == "--paired-boundary-swaps" {
             paired_evaluation_only = true;
             paired_boundary_swaps = true;
+        } else if option == "--paired-needle-recall" {
+            paired_evaluation_only = true;
+            paired_needle_recall = true;
         } else if option == "--paired-evaluation-only" {
             paired_evaluation_only = true;
         } else if let Some(value) = option.strip_prefix("--reference-readout=") {
@@ -962,6 +969,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         || compare_prompts.is_none() || transformer_checkpoint.is_some())
     {
         return Err("--generation-only requires saved NERVA and Transformer models, prompts, and no checkpoint output".into());
+    }
+    if paired_boundary_swaps && paired_needle_recall {
+        return Err("choose one paired context probe".into());
     }
     if paired_evaluation_only && (reference_from.is_none() || transformer_resume.is_none()
         || transformer_checkpoint.is_some() || generation_only)
@@ -1405,6 +1415,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             "seed={seed} transformer_parameters={} transformer_width={width} transformer_ff={hidden}",
             Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
+        if paired_needle_recall {
+            let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
+            let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());
+            return needle_recall::run(&mut model, transformer, &tokenizer, eval_context, paths.zip(texts));
+        }
         if paired_boundary_swaps {
             let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
             let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());

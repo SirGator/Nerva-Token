@@ -1544,3 +1544,14 @@ Verlust durch das Entfernen der Abschwächung beheben lässt.
 target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-mixed-fillers --long-recall-shuffled --unit-retention > unit.csv
 python3 docs/benchmarks/tools/address_token_source_report.py shuffled.csv --retention-control unit.csv
 ```
+
+Bei neu gemischten Distraktoren und 1.024 Fülltokens
+steigerte Retention 1 die korrekten Abrufe mit getrennten
+Projektionen von 997 auf 1.201 von 2.880 und die
+korrekten Schreibpaare von 86 auf 118 von 768.
+Mit gemeinsamer Projektion änderten sich die Einzelabrufe
+von 2.006 auf 2.008 und die Schreibpaare blieben bei
+512 von 768. Das Entfernen der direkten Abschwächung
+hilft somit in diesem Versuch bei getrennter Adressierung,
+während ein großer Teil der Abruffehler bestehen bleibt.
+[Gepaarte Auswertung](benchmarks/learned-address-gate-unit-retention.tsv)

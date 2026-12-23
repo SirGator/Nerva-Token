@@ -1,0 +1,7 @@
+arm	split	delay	seeds	targets	trained_retention_correct	unit_retention_correct	trained_retention_query_pair_correct	unit_retention_query_pair_correct	trained_retention_write_pair_correct	unit_retention_write_pair_correct	trained_retention_nll	unit_retention_nll	nll_change
+identity	test-held-out-orders	256	3	2880	2204	2263	1993	2015	512	528	0.475328987	0.470992795	-0.004336192
+identity	test-held-out-orders	1024	3	2880	1434	1480	756	780	256	262	1.065973881	1.051882581	-0.014091300
+separate	test-held-out-orders	256	3	2880	1510	1632	774	905	252	304	0.939438636	0.923606649	-0.015831987
+separate	test-held-out-orders	1024	3	2880	997	1201	298	478	86	118	1.262293459	1.195943850	-0.066349610
+shared	test-held-out-orders	256	3	2880	2176	2165	2080	2069	512	512	0.429519055	0.416115635	-0.013403419
+shared	test-held-out-orders	1024	3	2880	2006	2008	1740	1744	512	512	0.512348226	0.499843578	-0.012504648
