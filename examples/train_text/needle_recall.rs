@@ -199,7 +199,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     };
     let mixed_writes = arm == "learned-gate-mixed-writes";
     let window_attention = arm == "attention-diverse";
-    let learned_gate = mixed_writes || matches!(arm.as_str(), "learned-gate-diverse" | "learned-gate-additive");
+    let shared_address = arm == "learned-gate-shared-address";
+    let learned_gate = mixed_writes || shared_address
+        || matches!(arm.as_str(), "learned-gate-diverse" | "learned-gate-additive");
     let gated = learned_gate || arm == "fixed-gate-diverse";
     let memory = match arm.as_str() {
         "backbone" | "attention-diverse" => false,
@@ -234,7 +236,8 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let masked = matches!(arm.as_str(), "masked-addressed" | "masked-diverse");
     let (addresses, address_rate) = if gated || masked || matches!(arm.as_str(), "addressed" | "unmasked-diverse") {
         let key = super::fit_memory::block_mean_address_map(model.config().readout_width, block)?;
-        (AssociativeAddresses::Linear { query: Some(key.clone()), key },
+        let query = (!shared_address).then(|| key.clone());
+        (AssociativeAddresses::Linear { query, key },
          Some(nerva::training::Sgd::new(0.3)?))
     } else {
         (AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(block)), None)

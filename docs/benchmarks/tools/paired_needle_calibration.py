@@ -139,6 +139,8 @@ def main():
                             help="compare normalized-delta and additive writes with trainable gates")
     comparison.add_argument("--mixed-writes", action="store_true",
                             help="compare all-write training with alternating masked and unmasked pairs")
+    comparison.add_argument("--shared-address", action="store_true",
+                            help="compare separate key and query maps with a shared trainable map")
     comparison.add_argument("--window-memory", action="store_true",
                             help="compare trainable-gate delta memory and bounded feature attention")
     parser.add_argument("--validation-only", action="store_true",
@@ -158,7 +160,9 @@ def main():
         training_books, held_out_books = describe_book_splits(args.training_books, held_out)
     except ValueError as exc:
         parser.error(str(exc))
-    if args.window_memory:
+    if args.shared_address:
+        arms = ["learned-gate-diverse", "learned-gate-shared-address"]
+    elif args.window_memory:
         arms = ["learned-gate-diverse", "attention-diverse"]
     elif args.mixed_writes:
         arms = ["learned-gate-diverse", "learned-gate-mixed-writes"]

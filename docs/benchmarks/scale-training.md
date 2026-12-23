@@ -7745,3 +7745,17 @@ ersten Paar 6,9 % und im zweiten Paar 6,4 % kürzer.
 Die gesamte Trainingszeit sank in dieser Stichprobe
 um 8,5 % beziehungsweise 3,4 %.
 [Messbericht mit Prüfsummen](xl-fixed-routing-gradients.json)
+
+## Gemeinsame Adressprojektion für Lesen und Schreiben
+
+`paired_needle_calibration.py --shared-address --ablate-mask
+--validation-only --long-filler 242` vergleicht zwei trainierbare
+Adressprojektionen mit einer gemeinsamen trainierbaren Projektion
+für Schlüssel und Abfragen. Beide Varianten verwenden dieselbe
+Blockmittelwert-Initialisierung, dieselbe Adresslernraten-Einstellung,
+normalisierte Delta-Updates und ein trainierbares Schreibgate.
+Die gemeinsame Projektion spart eine der beiden Adressmatrizen.
+Die Größe des temporären Gedächtniszustands bleibt gleich.
+Das Experiment prüft, ob die gemeinsame Projektion die Abfrage
+nach Fülltext zuverlässiger macht. Die Eingaben an den
+Schreib- und Abfragepositionen können sich weiterhin unterscheiden.
