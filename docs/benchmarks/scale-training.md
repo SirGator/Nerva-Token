@@ -7542,9 +7542,13 @@ Schlüssel waren es jeweils 1 von 6. Bei freigegebenen
 Schreibpositionen waren es bei 242 Fülltokens 0 von 6.
 Damit hat der Readout in diesem Versuch Zugriff auf einen Teil der
 Information, solange Fülltokens vom Schreiben ausgeschlossen sind.
-Die Kontrolle verändert sowohl spätere Schreibvorgänge als auch
-die Dauer mit Retentionsupdates. Sie isoliert daher weder Interferenz
-noch Vergessen als alleinige Ursache. Die vorgegebene Position ist
+Retentionsupdates erfolgen nur beim Schreiben. Die Maske
+entfernt daher sowohl neue Beiträge als auch spätere
+Retentionsschritte. Für die Gegenprobe hält
+`paired_snapshot_generation.py --retention 1` die Schreibpositionen
+und Gate-Parameter fest und deaktiviert die explizite Dämpfung
+der Matrix bei Schreibupdates. Normalisierte Delta-Korrekturen
+bleiben aktiv und können weiterhin gespeicherte Inhalte verändern. Die vorgegebene Position ist
 Versuchsinformation und kein Nachweis selbstständiger Schreibselektion.
 [Schreib- und Abfragekontrollen](medium-window-memory-seed37-write-controls.tsv)
 
@@ -7558,3 +7562,12 @@ erstellt beide Zusammenfassungen jetzt automatisch, wenn die
 Auswertung die entsprechenden Diagnosedaten enthält.
 [Gate-Öffnung](medium-window-memory-seed37-gate-summary.tsv) ·
 [Matrixnorm](medium-window-memory-seed37-state-summary.tsv)
+
+Die Retentions-Gegenprobe auf demselben Seed-37-Checkpoint
+und Validierungsbuch ließ die korrekt gewechselten Paare bei
+2/6, 0/6 und 0/6 (0, 32 und 242 Fülltokens). Bei 242
+Fülltokens stieg die mittlere Marge von 0,00036 auf 0,00050 Nats.
+Damit beseitigt das Abschalten der expliziten Dämpfung in dieser
+Konfiguration den Abrufverlust nicht. Die Delta-Korrekturen bei
+späteren Schreibvorgängen bleiben eine mögliche Ursache.
+[Retentions-Gegenprobe](medium-window-memory-seed37-retention.tsv)

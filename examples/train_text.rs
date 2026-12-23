@@ -829,6 +829,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut needle_memory_mix = None;
     let mut needle_gate_bias_shift = None;
     let mut needle_empty_memory = false;
+    let mut needle_retention = None;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -910,6 +911,12 @@ fn run(args: Vec<String>) -> TokenResult<()> {
                 return Err("needle gate bias shift must be finite".into());
             }
             needle_gate_bias_shift = Some(shift);
+        } else if let Some(value) = option.strip_prefix("--needle-retention=") {
+            let retention = value.parse::<f32>()?;
+            if !(0.0..=1.0).contains(&retention) {
+                return Err("needle retention must lie in [0, 1]".into());
+            }
+            needle_retention = Some(retention);
         } else if option == "--needle-empty-memory" {
             needle_empty_memory = true;
         } else if option == "--paired-evaluation-only" {
@@ -1006,7 +1013,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     if needle_validation_only && !paired_needle_recall {
         return Err("--needle-validation-only requires a paired needle probe".into());
     }
-    if (needle_memory_mix.is_some() || needle_gate_bias_shift.is_some() || needle_empty_memory)
+    if (needle_memory_mix.is_some() || needle_gate_bias_shift.is_some() || needle_empty_memory || needle_retention.is_some())
         && (!paired_needle_recall || !matches!(reference_readout, EvaluationReadout::Archived))
     {
         return Err("needle readout overrides require a paired needle probe with an archived readout".into());
@@ -1460,10 +1467,13 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
         if paired_needle_recall {
-            if needle_memory_mix.is_some() || needle_gate_bias_shift.is_some() || needle_empty_memory {
+            if needle_memory_mix.is_some() || needle_gate_bias_shift.is_some() || needle_empty_memory || needle_retention.is_some() {
                 match &mut inference_readout {
                     DeclarativeReadout::AddressedAssociative(readout)
                     | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => {
+                        if let Some(retention) = needle_retention {
+                            readout.options.retention = retention;
+                        }
                         if let Some(mix) = needle_memory_mix {
                             readout.options.mix = mix;
                         }

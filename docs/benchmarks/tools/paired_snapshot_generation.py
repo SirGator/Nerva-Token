@@ -86,6 +86,7 @@ def main():
                         help="score the validation document for a needle development probe")
     parser.add_argument("--ablate-archive", action="store_true",
                         help="score the supplied NERVA archive with its memory readout disabled")
+    parser.add_argument("--retention", type=float, help="override associative retention during recall")
     parser.add_argument("--memory-mix", type=float, help="override the archived associative readout mix")
     parser.add_argument("--gate-bias-shift", type=float, help="shift the archived write gate bias during recall")
     parser.add_argument("--empty-memory", action="store_true", help="disable all writes while preserving the readout mix")
@@ -108,6 +109,10 @@ def main():
         parser.error("--aligned-query requires --single-write")
     if args.validation_only and not args.needle_recall:
         parser.error("--validation-only requires --needle-recall")
+    if args.retention is not None and (
+        not 0 <= args.retention <= 1 or not args.nerva_archive or args.ablate_archive
+    ):
+        parser.error("--retention requires a value in [0, 1] and an active archived readout")
     if args.memory_mix is not None and (
         not 0 < args.memory_mix <= 1 or not args.nerva_archive or args.ablate_archive
     ):
@@ -136,6 +141,8 @@ def main():
         command.append("--needle-validation-only")
     if args.aligned_query:
         command.append("--needle-aligned-query")
+    if args.retention is not None:
+        command.append(f"--needle-retention={args.retention}")
     if args.memory_mix is not None:
         command.append(f"--needle-memory-mix={args.memory_mix}")
     if args.gate_bias_shift is not None:
