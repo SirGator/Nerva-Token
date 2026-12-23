@@ -7723,3 +7723,25 @@ Verluste und Checkpoints waren innerhalb beider Paare identisch.
 Die Zeit der Rückwärtsphase blieb annähernd gleich.
 Die Stichprobe zeigt keinen reproduzierbaren Laufzeitgewinn.
 [Messbericht mit Prüfsummen](medium-static-backward.json)
+
+## Gewichtsgradienten bei festen Routing-Parametern
+
+Framework-Commit `ff9e408` iteriert direkt über die Kanten und
+deren Gewichtsgradienten, wenn die Routing-Parameter feststehen
+und die Kantentabelle keine Gate-Kanäle enthält. Die
+aufgezeichneten Gates bleiben maßgeblich. Jeder Durchlauf
+startete vom finalen XL-Checkpoint mit Seed 37 und verarbeitete
+zwei Updates mit je 512 Zieltokens. Die Builds teilten den
+lokalen Stand der Struktur-API.
+
+| Paar | Trainingszeit Basis / Änderung (s) | Replay-Backward Basis / Änderung (s) |
+| --- | ---: | ---: |
+| 1 | 29,430 / 26,916 | 9,699 / 9,033 |
+| 2 | 29,377 / 28,377 | 9,640 / 9,026 |
+
+Die Einzelverluste und beide finalen Archive waren
+in jedem Paar identisch. Der Replay-Backward war im
+ersten Paar 6,9 % und im zweiten Paar 6,4 % kürzer.
+Die gesamte Trainingszeit sank in dieser Stichprobe
+um 8,5 % beziehungsweise 3,4 %.
+[Messbericht mit Prüfsummen](xl-fixed-routing-gradients.json)
