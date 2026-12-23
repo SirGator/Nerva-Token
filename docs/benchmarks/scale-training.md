@@ -7144,3 +7144,13 @@ Der längere Versuch zeigt, ob die Unterschiede nach
 128 Updates bestehen bleiben.
 [Abruf](medium-paired-needle-write-rule-pilot-seed37.tsv) ·
 [Matrixnormen](medium-paired-needle-write-rule-state-pilot-seed37.tsv)
+
+Der Validierungsrunner unterstützt `--memory-mix` für
+archivierte assoziative Readouts. Die Kontrolle setzt
+beim additiven Zwei-Update-Checkpoint die Beimischung
+für die Ausgabe von 0,5 auf 0,05. Die gespeicherten
+Parameter, Adressen, Gates und Schreibregeln sind
+identisch. Die aufgezeichneten Matrixnormen werden
+zwischen beiden Auswertungen direkt verglichen. Damit
+lässt sich der Einfluss der Ausgabemischung vom
+Wachstum der Matrix unterscheiden.

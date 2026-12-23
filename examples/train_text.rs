@@ -825,6 +825,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut paired_needle_recall = false;
     let mut needle_single_write = false;
     let mut needle_validation_only = false;
+    let mut needle_memory_mix = None;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -892,6 +893,12 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             needle_single_write = option == "--paired-needle-single-write";
         } else if option == "--needle-validation-only" {
             needle_validation_only = true;
+        } else if let Some(value) = option.strip_prefix("--needle-memory-mix=") {
+            let mix = value.parse::<f32>()?;
+            if !(mix > 0.0 && mix <= 1.0) {
+                return Err("needle memory mix must lie in (0, 1]".into());
+            }
+            needle_memory_mix = Some(mix);
         } else if option == "--paired-evaluation-only" {
             paired_evaluation_only = true;
         } else if let Some(value) = option.strip_prefix("--reference-readout=") {
@@ -985,6 +992,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     }
     if needle_validation_only && !paired_needle_recall {
         return Err("--needle-validation-only requires a paired needle probe".into());
+    }
+    if needle_memory_mix.is_some() && (!paired_needle_recall || !matches!(reference_readout, EvaluationReadout::Archived)) {
+        return Err("--needle-memory-mix requires a paired needle probe with an archived readout".into());
     }
     if paired_evaluation_only && (reference_from.is_none() || transformer_resume.is_none()
         || transformer_checkpoint.is_some() || generation_only)
@@ -1429,6 +1439,15 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
         if paired_needle_recall {
+            if let Some(mix) = needle_memory_mix {
+                match &mut inference_readout {
+                    DeclarativeReadout::AddressedAssociative(readout)
+                    | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => {
+                        readout.options.mix = mix;
+                    }
+                    _ => return Err("needle memory mix requires an addressed associative readout".into()),
+                }
+            }
             if needle_validation_only {
                 return needle_recall::run(
                     &mut model, transformer, &tokenizer, eval_context, &inference_readout,

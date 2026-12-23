@@ -83,6 +83,7 @@ def main():
                         help="score the validation document for a needle development probe")
     parser.add_argument("--ablate-archive", action="store_true",
                         help="score the supplied NERVA archive with its memory readout disabled")
+    parser.add_argument("--memory-mix", type=float, help="override the archived associative readout mix")
     parser.add_argument("--wait", nargs=2, metavar=("TRAINING_LOG", "PID"),
                         help="wait for the paired validation record before loading the archives")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -100,6 +101,10 @@ def main():
         parser.error("--single-write requires an active archived readout")
     if args.validation_only and not args.needle_recall:
         parser.error("--validation-only requires --needle-recall")
+    if args.memory_mix is not None and (
+        not 0 < args.memory_mix <= 1 or not args.nerva_archive or args.ablate_archive
+    ):
+        parser.error("--memory-mix requires a mix in (0, 1] and an active archived readout")
     template = json.loads(args.training_command.read_text())
     if args.wait:
         log, pid = args.wait
@@ -114,6 +119,8 @@ def main():
         command[0] = str(args.binary.resolve())
     if args.validation_only:
         command.append("--needle-validation-only")
+    if args.memory_mix is not None:
+        command.append(f"--needle-memory-mix={args.memory_mix}")
     args.output.mkdir()
     (args.output / "command.json").write_text(json.dumps(command, indent=2) + "\n")
     name = "needle.log" if args.needle_recall else "context.log" if args.context_swaps else "generation.log"
