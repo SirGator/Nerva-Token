@@ -7468,6 +7468,11 @@ Backbone-Zustand, Metadaten, temporäre Kopien und Trainingspuffer
 liegen außerhalb dieser Rechnung. Der tatsächliche Spitzenbedarf
 muss gemessen werden.
 
+Neu gestartete Läufe protokollieren die Dauer jeder Auswertung
+in `evaluation-time.tsv`. Die Zeit umfasst Modellladen, Vorbereitung,
+Vorhersagen und Berichtserzeugung. Für isolierte Inferenzlatenz bleibt
+eine Messung innerhalb des Modellpfads erforderlich.
+
 ## Technische XL-Skalierung mit wiederverwendetem Gradientenpuffer
 
 Zwei Messpaare starten bei Seed 37 und Update 768. Je Variante

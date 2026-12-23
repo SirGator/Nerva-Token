@@ -166,6 +166,7 @@ def main():
     residuals = []
     empty_residuals = []
     budgets = []
+    probe_timings = []
     if args.window_memory:
         arms = ["learned-gate-diverse", "attention-diverse"]
     elif args.mixed_writes:
@@ -230,9 +231,11 @@ def main():
             flags = [flag] if flag else []
             if flag == "--aligned-query":
                 flags.append("--single-write")
+            started = time.monotonic()
             subprocess.run([*probe, result, "--needle-recall", "--update", str(args.snapshot_update),
                             "--binary", binary, "--nerva-archive", archive,
                             *flags], check=True)
+            probe_timings.append((label, f"{time.monotonic() - started:.3f}"))
             logs[label] = (result / "needle.log").read_text()
         ablation_label = f"{arm}-ablated"
         if ablation_label in logs:
@@ -254,6 +257,10 @@ def main():
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(("arm", "target_tokens", "input_tokens", "fit_seconds", "reused"))
         writer.writerows(budgets)
+    with (args.output / "evaluation-time.tsv").open("w") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(("readout", "elapsed_seconds"))
+        writer.writerows(probe_timings)
     if residuals:
         with (args.output / "memory-residual.tsv").open("w") as stream:
             write_report(stream, residuals, multiple=True)
