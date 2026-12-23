@@ -1601,3 +1601,13 @@ einer Ausführung pro Politik. Die Auswertung nutzt ausschließlich
 den Validierungsausschnitt und bestätigt keinen belastbaren
 Laufzeitgewinn einer verlustarmen adaptiven Politik.
 [Messwerte](xl-final-halting-validation.tsv)
+
+Die feinere Schwellenreihe von 1,36 bis 1,48 verwendete
+dieselben Archive und 512 Validierungsziele. Bei 1,38
+liefen beide Seeds mit 510 statt 512 gepackten Schritten.
+Bei 1,40 waren es 433 und 424 Schritte, der Verlust
+stieg dabei um 0,905 und 1,000 Nats gegenüber Tiefe zwei.
+Bei 1,44 erreichten beide Seeds durchgehend Tiefe eins.
+Die feinere Reihe findet somit einen Zwischenbereich
+mit messbarer Arbeitsreduktion und erheblichem Verlustanstieg.
+[Messwerte](xl-halting-transition.tsv)
