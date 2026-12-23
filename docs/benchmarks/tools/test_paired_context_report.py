@@ -22,6 +22,15 @@ class PairedContextReportTests(unittest.TestCase):
         self.assertEqual(rows[1], ("pg55.txt", 64, 16, "transformer", 1, 16,
                                    "2.000000000", "2.250000000", "+0.250000000"))
 
+    def test_window_details_distinguish_zero_margin_from_no_effect(self):
+        lines = sample()
+        for history, condition in product((64, 240), ("actual", "swapped")):
+            transformer = "1.75" if condition == "swapped" else "2.0"
+            lines.append(f'"pg55.txt"\t{history}\t16\t513\t16\t{condition}\t3.0\t{transformer}')
+        rows = list(report("\n".join(lines), window_details=True))
+        self.assertEqual(rows[0][-5:], ("+0.000000000", 0, 0, 2, "0.000000000"))
+        self.assertEqual(rows[1][-5:], ("+0.000000000", 1, 1, 0, "0.250000000"))
+
     def test_rejects_different_targets_and_missing_pairs(self):
         with self.assertRaisesRegex(ValueError, "target windows differ"):
             list(report("\n".join(sample(changed_position=True))))

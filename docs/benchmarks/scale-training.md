@@ -6343,3 +6343,24 @@ Validierungseintrag. Beim letzten Update wartet er auf den
 gespeicherten finalen Transformer-Checkpoint und verwendet
 dessen Basisdatei. Dadurch kann die Präfixtauschmessung
 bereits vor Erreichen des gewünschten Updates gestartet werden.
+
+Am letzten Checkpoint von Seed 17 (Update 1.024) blieb der
+NERVA-Verlust bei jedem der 60 gepaarten Fenstervergleiche
+über beide Bücher und Historienlängen gleich, bis zur
+ausgegebenen Genauigkeit. Nullmargen entstanden hier
+durch gleiche Fensterwerte. Die moderne Referenz reagierte
+in allen geprüften Fenstern. Bei 240 Historientokens war
+der echte Präfix im Mittel um 0,015047 Nats pro Token auf
+PG16 und um 0,023301 auf PG55 günstiger. Auf PG55 gewann
+der echte Präfix in sieben von 15 Fenstern. Die Größe
+der einzelnen Effekte erklärt dort die positive Marge.
+Das Ergebnis betrifft feste Fenster mit 16 gemeinsamen
+jüngsten Tokens und denselben Textsplit.
+[Messwerte](xl-paired-context-seed17-update1024.tsv)
+
+Der Snapshot-Runner schreibt jetzt zusätzlich
+`context-windows.tsv`. Er weist je Modell und Historie
+positive, negative und unveränderte Fenster aus sowie
+die größte absolute Fensterdifferenz. Damit bleibt
+sichtbar, ob sich Effekte verschiedener Vorzeichen im
+Mittel aufheben.

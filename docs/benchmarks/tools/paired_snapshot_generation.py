@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from paired_context_report import report as context_report
+from paired_context_report import report as context_report, write_report as write_context_report
 from prose_paired_greedy import RECORD
 
 TRAINING_FLAGS = (
@@ -97,9 +97,11 @@ def main():
         expected_documents = {Path(command[3]).name, *(
             Path(arg.split("=", 1)[1]).name for arg in command if arg.startswith("--test-extra=")
         )}
-        rows = list(context_report(log.read_text()))
+        rows = list(context_report(log.read_text(), window_details=True))
         if {row[0] for row in rows} != expected_documents:
             raise ValueError("paired context swaps did not cover all supplied test documents")
+        with (args.output / "context-windows.tsv").open("w") as stream:
+            write_context_report(stream, rows, window_details=True)
         print(f"verified context results on {len(expected_documents)} test documents")
         return
     lines = [line for line in log.read_text().splitlines() if line.startswith("comparison_prompt=")]
