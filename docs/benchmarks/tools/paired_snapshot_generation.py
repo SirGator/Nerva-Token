@@ -18,7 +18,7 @@ TRAINING_FLAGS = (
 )
 
 
-def generation_command(template, output, update, sample_seed, *, context_swaps=False, needle_recall=False, nerva_archive=None):
+def generation_command(template, output, update, sample_seed, *, context_swaps=False, needle_recall=False, nerva_archive=None, ablate_archive=False):
     if len(template) < 6 or "--transformer" not in template:
         raise ValueError("expected a paired train_text training command")
     probe = context_swaps or needle_recall
@@ -44,7 +44,7 @@ def generation_command(template, output, update, sample_seed, *, context_swaps=F
         command.extend(("--generation-only", f"--compare-sample-seed={sample_seed}"))
     command.extend((f"--reference-from={archive}", f"--transformer-resume-from={reference}"))
     if nerva_archive:
-        command.append("--reference-readout=archived")
+        command.append("--reference-readout=backbone" if ablate_archive else "--reference-readout=archived")
     return command, prompts
 
 
@@ -74,6 +74,8 @@ def main():
     parser.add_argument("--update", type=int, required=True)
     parser.add_argument("--nerva-archive", type=Path,
                         help="use a fitted declarative NERVA readout for the needle probe")
+    parser.add_argument("--ablate-archive", action="store_true",
+                        help="score the supplied NERVA archive with its memory readout disabled")
     parser.add_argument("--wait", nargs=2, metavar=("TRAINING_LOG", "PID"),
                         help="wait for the paired validation record before loading the archives")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -85,6 +87,8 @@ def main():
         parser.error("provide a positive checkpoint update and nonnegative sampling seed")
     if args.nerva_archive and not args.needle_recall:
         parser.error("--nerva-archive requires --needle-recall")
+    if args.ablate_archive and not args.nerva_archive:
+        parser.error("--ablate-archive requires --nerva-archive")
     template = json.loads(args.training_command.read_text())
     if args.wait:
         log, pid = args.wait
@@ -93,7 +97,8 @@ def main():
         wait_for_validation(Path(log), args.update, int(pid), final=args.update == int(template[5]))
     command, prompts = generation_command(template, args.output,
                                           args.update, args.sample_seed, context_swaps=args.context_swaps,
-                                          needle_recall=args.needle_recall, nerva_archive=args.nerva_archive)
+                                          needle_recall=args.needle_recall, nerva_archive=args.nerva_archive,
+                                          ablate_archive=args.ablate_archive)
     if args.binary is not None:
         command[0] = str(args.binary.resolve())
     args.output.mkdir()

@@ -42,6 +42,12 @@ class PairedSnapshotGenerationTests(unittest.TestCase):
             transformer.write_bytes(b"transformer")
             final_command, _ = generation_command(template, root / "final", 1024, 149)
             self.assertIn(f"--transformer-resume-from={transformer}", final_command)
+            ablated, _ = generation_command(
+                template, root / "ablated", 512, None, needle_recall=True,
+                nerva_archive=checkpoint / "model.nt", ablate_archive=True,
+            )
+            self.assertIn("--paired-needle-recall", ablated)
+            self.assertIn("--reference-readout=backbone", ablated)
             with self.assertRaisesRegex(ValueError, "missing paired input"):
                 generation_command(template, root / "output", 256, 149)
 

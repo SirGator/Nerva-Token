@@ -6423,3 +6423,10 @@ und die Tokenisierung bleiben gleich. Der assoziative
 Arm verwendet den bereits trainierten Medium-Readout mit
 Retention 0,9995 und langem Trainingspräfix. Der zugehörige
 Ausgabe-Head wurde bei dessen Fit mittrainiert.
+
+Der Medium-Vergleich umfasst zusätzlich eine Ablation
+aus demselben Fit-Archiv mit `--ablate-archive`. Beide
+Arme verwenden denselben trainierten Ausgabe-Head.
+Die Ablation deaktiviert den assoziativen Readout.
+Damit lässt sich dessen aktueller Beitrag vom Effekt
+des zuvor mittrainierten Ausgabe-Heads unterscheiden.
