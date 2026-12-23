@@ -176,6 +176,7 @@ fn main() -> TokenResult<()> {
     let evaluation = arguments.next();
     let gate = match evaluation.as_deref() {
         Some("--train-learned-write-gate") => Some(addresses::GateTraining::Learned),
+        Some("--train-learned-write-gate-mixed-fillers") => Some(addresses::GateTraining::LearnedMixedFillers),
         Some("--train-fixed-write-gate") => Some(addresses::GateTraining::Fixed),
         _ => None,
     };

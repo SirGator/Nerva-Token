@@ -264,6 +264,7 @@ fn long_delay_rows(rows: &[Vec<usize>], delay: usize, mode: LongRecall) -> Vec<V
 pub(super) enum GateTraining {
     Fixed,
     Learned,
+    LearnedMixedFillers,
 }
 
 fn gate_summary(
@@ -311,9 +312,13 @@ pub(super) fn run(
     gate_training: Option<GateTraining>,
 ) -> TokenResult<()> {
     let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
-    let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
-    let alternate_train_rows =
-        alternate_train.map(|rows| TRAIN_DELAYS.map(|delay| delayed_rows(rows, delay)));
+    let training_rows = |rows, mode| TRAIN_DELAYS.map(|delay| long_delay_rows(rows, delay, mode));
+    let train_rows = training_rows(train, LongRecall::Repeated);
+    let alternate_train_rows = alternate_train.map(|rows| training_rows(rows, LongRecall::Repeated));
+    let mixed_fillers = gate_training == Some(GateTraining::LearnedMixedFillers);
+    let varied_train_rows = mixed_fillers.then(|| training_rows(train, LongRecall::Varied));
+    let alternate_varied_rows = alternate_train.filter(|_| mixed_fillers)
+        .map(|rows| training_rows(rows, LongRecall::Varied));
     let validation_rows = TRAIN_DELAYS.map(|delay| delayed_rows(validation, delay));
     let test_rows = [0, 16, TEST_DELAY].map(|delay| delayed_rows(test, delay));
     let reverse_rows = delayed_rows(reverse, TEST_DELAY);
@@ -390,17 +395,19 @@ pub(super) fn run(
             };
             let rates = AssociativeTrainingRates {
                 addresses: train_addresses.then(|| Sgd::new(0.3)).transpose()?,
-                gate: (gate_training == Some(GateTraining::Learned)).then(|| Sgd::new(0.3)).transpose()?,
+                gate: gate_training.filter(|mode| *mode != GateTraining::Fixed).map(|_| Sgd::new(0.3)).transpose()?,
                 ..AssociativeTrainingRates::default()
             };
             let time = Instant::now();
             let mut updates = 0;
             let mut targets = 0;
             for epoch in 0..EPOCHS {
-                let rows = if epoch % 2 == 0 {
-                    &train_rows
-                } else {
-                    alternate_train_rows.as_ref().unwrap_or(&train_rows)
+                let rows = match (epoch % 2, epoch % 4 >= 2 && mixed_fillers) {
+                    (0, false) => &train_rows,
+                    (_, false) => alternate_train_rows.as_ref().unwrap_or(&train_rows),
+                    (0, true) => varied_train_rows.as_ref().expect("varied training rows"),
+                    (_, true) => alternate_varied_rows.as_ref().or(varied_train_rows.as_ref())
+                        .expect("varied training rows"),
                 };
                 for (short, long) in rows[0].chunks(BATCH).zip(rows[1].chunks(BATCH)) {
                     for (delay, batch) in TRAIN_DELAYS.into_iter().zip([short, long]) {

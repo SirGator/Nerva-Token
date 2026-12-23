@@ -1348,3 +1348,26 @@ Trainingsdaten bleiben auch in dieser Einstellung gleich.
 ```sh
 python3 docs/benchmarks/tools/address_gate_study.py target/release/examples/key_value_recall "$NEW_OUTPUT" --varied
 ```
+
+Die wechselnden Adresssymbole belasteten den Abruf bereits
+bei 256 Fülltokens. Mit getrennten Projektionen und ohne
+gelerntes Gate fielen die korrekten Abrufe dort von 2.880
+auf 864 von 2.880 und die korrekten Schreibpaare von
+768 auf null. Bei 1.024 Fülltokens blieben es 864 korrekte
+Abrufe. Die zyklisch wechselnden Adresssymbole stammen
+aus dem bekannten Vokabular.
+[Gepaarte Auswertung](benchmarks/learned-address-filler-varied.tsv)
+
+Ein weiterer Lauf verwendet für das gelernte Gate in sechs
+der zwölf Epochen wechselnde Adresssymbole statt des
+wiederholten Fülltokens bei Trainingsbeispielen mit 16
+Füllpositionen. Die Beispiele ohne Füllpositionen, die Zahl
+der Eingabetokens, die bewerteten Ziele und die übrigen
+Trainingsparameter bleiben gleich. Die Probe prüft den
+Transfer desselben Gate-Mechanismus auf längere wechselnde
+Störsequenzen.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-mixed-fillers --long-recall-varied > mixed.csv
+python3 docs/benchmarks/tools/address_token_source_report.py learned.csv --curriculum-control mixed.csv
+```

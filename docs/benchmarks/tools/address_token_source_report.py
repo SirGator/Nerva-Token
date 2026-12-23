@@ -51,16 +51,23 @@ def main():
                           help="compare two address-trained runs at delays 256 and 1024")
     controls.add_argument("--gate-control", type=Path,
                           help="compare the original fixed gate with this learned-gate run")
+    controls.add_argument("--curriculum-control", type=Path,
+                          help="compare repeated-filler training with a mixed-filler curriculum")
     args = parser.parse_args()
     if args.long_recall and not args.trained_address_source:
         parser.error("--long-recall requires --trained-address-source")
     original = load(args.scores)
-    if control_path := args.filler_control or args.gate_control:
+    if control_path := args.filler_control or args.gate_control or args.curriculum_control:
         if args.long_recall or args.trained_address_source:
             parser.error("this control already selects the long address-trained comparison")
         control = long_recall_rows(original, "address")
         candidate = long_recall_rows(load(control_path), "address")
-        labels = ("fixed_gate", "learned_gate") if args.gate_control else ("repeated_filler", "filler_control")
+        if args.curriculum_control:
+            labels = ("trained_repeated_fillers", "trained_mixed_fillers")
+        elif args.gate_control:
+            labels = ("fixed_gate", "learned_gate")
+        else:
+            labels = ("repeated_filler", "filler_control")
         write_report(sys.stdout, control, candidate, labels)
         return
     control, intervention = paired_rows(original)
