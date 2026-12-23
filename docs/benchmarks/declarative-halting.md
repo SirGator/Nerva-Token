@@ -1630,3 +1630,26 @@ Der Nachtrainingsrunner akzeptiert vorhandene Trainingsarchive
 laufen die Fits standardmäßig sequenziell, um den Speicherbedarf
 großer Modelle zu begrenzen. `--validation-only` führt die
 Schwellenauswahl aus und lässt die Testbücher unangetastet.
+
+## Nachtraining der Rechentiefe am finalen XL-Checkpoint
+
+Beide Varianten starteten bei Seed 37, Update 1.024 und
+verarbeiteten 3.072 Zieltokens in 32 Updates. Beim wechselnden
+Training entfielen 1.536 Zieltokens auf Tiefe eins. Die folgende
+Auswertung umfasst 1.024 Ziele aus PG514 bei Kontextlänge 48.
+
+| Training | Tiefe 2 | Tiefe 1 | Adaptiv bei 1,38 | Gepackte Schritte bei 1,38 |
+| --- | ---: | ---: | ---: | ---: |
+| Startcheckpoint | 6,56206 | 8,16496 | 6,64543 | 282 |
+| Nachtraining mit voller Tiefe | 7,03937 | 8,62791 | 7,10736 | 282 |
+| Nachtraining mit wechselnder Tiefe | 6,88752 | 8,40171 | 6,95801 | 282 |
+
+Das wechselnde Nachtraining lag bei beiden festen Tiefen
+vor dem Nachtraining mit voller Tiefe. Der unveränderte
+Startcheckpoint erreichte bei allen abgefragten Politiken
+den niedrigeren Verlust. Bei Schwelle 1,38 sparte das
+wechselnde Modell 6 von 288 gepackten Schritten, genauso
+viele wie vor dem Nachtraining. Die Daten stammen aus einem
+Seed und einem Validierungsausschnitt bei kurzer Kontextlänge.
+[Validierung](xl-depth-fit-seed37.tsv) ·
+[Eingabeprüfsummen](xl-depth-fit-seed37-inputs.json)

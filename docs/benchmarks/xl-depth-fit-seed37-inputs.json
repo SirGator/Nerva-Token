@@ -1,0 +1,35 @@
+{
+  "seed": 37,
+  "start_update": 1024,
+  "updates": 32,
+  "training_context": 48,
+  "training_windows_per_update": 2,
+  "validation_targets": 1024,
+  "validation_context": 48,
+  "inputs": {
+    "binary": {
+      "file": "train_text",
+      "sha256": "467ae2cb4d1894ad81e3884c05fb427807a66e292875fcbf12a2986874408d49"
+    },
+    "checkpoint": {
+      "file": "training.nt",
+      "sha256": "22c452144de3ef7c0d5d1ede8a79b57d9949ab9cfdd6c6b6be6d4e83c15fbab4"
+    },
+    "train_pg11": {
+      "file": "pg11.txt",
+      "sha256": "c701e9faf7f01bff16a74fe9ed553ade2f6efef0fe580a3b21f0e19bfff9cf3c"
+    },
+    "train_pg12": {
+      "file": "pg12.txt",
+      "sha256": "99fcd74fc6a5248fb5214d0b64bd0fcd3df5b80ae5b7bd1a927c8153a4ed0778"
+    },
+    "train_pg76": {
+      "file": "pg76.txt",
+      "sha256": "843e79947962f632416817944957ea1f670be47b012fdbf4c693a7a030877797"
+    },
+    "validation": {
+      "file": "pg514.txt",
+      "sha256": "141b52cdb020edf50734c603fa3a745970a04af8c9db251c70383e446fd9ed7d"
+    }
+  }
+}

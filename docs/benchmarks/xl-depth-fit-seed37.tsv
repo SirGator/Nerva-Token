@@ -1,0 +1,16 @@
+training_mode	document	policy	minimum	maximum	tolerance	targets	loss	seconds	iterations	packed_iterations	neuron_updates	peak_lanes
+start	"Messungen/token-text/gutenberg-expanded/pg514.txt"	full	2	2	0.001	1024	6.562057376	6.685110	2048	288	98832384	8
+start	"Messungen/token-text/gutenberg-expanded/pg514.txt"	constant	1	2	0.001	1024	8.164963551	4.169150	1024	144	49416192	8
+start	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.35	1024	6.645981126	6.549039	2006	284	96805548	8
+start	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.38	1024	6.645427585	6.584813	2002	282	96612516	8
+start	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.4	1024	7.667889737	5.054010	1411	273	68092038	8
+full	"Messungen/token-text/gutenberg-expanded/pg514.txt"	full	2	2	0.001	1024	7.039370380	6.662465	2048	288	98832384	8
+full	"Messungen/token-text/gutenberg-expanded/pg514.txt"	constant	1	2	0.001	1024	8.627908602	4.181140	1024	144	49416192	8
+full	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.35	1024	7.107952498	6.537661	2007	284	96853806	8
+full	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.38	1024	7.107356243	6.566754	2002	282	96612516	8
+full	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.4	1024	8.103875816	5.154031	1432	279	69105456	8
+alternating	"Messungen/token-text/gutenberg-expanded/pg514.txt"	full	2	2	0.001	1024	6.887524493	6.802358	2048	288	98832384	8
+alternating	"Messungen/token-text/gutenberg-expanded/pg514.txt"	constant	1	2	0.001	1024	8.401707597	4.295350	1024	144	49416192	8
+alternating	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.35	1024	6.962026209	6.599002	2006	284	96805548	8
+alternating	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.38	1024	6.958007924	6.576019	2002	282	96612516	8
+alternating	"Messungen/token-text/gutenberg-expanded/pg514.txt"	adaptive	1	2	1.4	1024	7.914563142	5.377417	1428	279	68912424	8
