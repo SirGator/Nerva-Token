@@ -6920,3 +6920,23 @@ bei diesem Trainingsplan offen.
 [Abruf](medium-paired-needle-write-gate-seed91.tsv) ·
 [Ablationsdifferenz](medium-paired-needle-write-gate-residual-seed91.tsv) ·
 [Schreibstärken](medium-paired-needle-write-gate-strength-seed91.tsv)
+
+## Ressourcenmessung im späteren XL-Trainingsabschnitt
+
+Nach der protokollierten Meldung für Update 856 wurde
+derselbe Seed-37-Prozess 25-mal im Abstand von etwa
+einer Sekunde abgefragt. Während der Stichprobe erschien
+keine weitere Acht-Update-Meldung. Der Prozess nutzte
+im Median 99,88 % eines CPU-Kerns und 5,87 GiB residenten
+Hostspeicher. Die beobachtete Hostspitze lag bei 7,71 GiB.
+Der CUDA-Speicher des Prozesses lag durchgehend bei
+788 MiB. Auf dem gesamten Gerät waren bis zu 5.163 von
+12.288 MiB belegt. Die geräteweite GPU-Auslastung lag
+im Median bei 2 % und erreichte in der Stichprobe 45 %.
+
+Die Stichprobe wiederholt damit das Ressourcenmuster
+des Abschnitts um Update 608. Die geräteweite Auslastung
+kann keinem einzelnen Prozess zugeordnet werden. Die
+Werte beschreiben die gemessenen Intervalle und geben
+keine Obergrenze für den gesamten Lauf.
+[25 Abfragen nach Update 856](xl-seed37-live-resource-sample-update856.tsv)
