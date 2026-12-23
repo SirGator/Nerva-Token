@@ -7264,3 +7264,25 @@ der Faktor vor dem maximalen Schreibbeitrag daher 200.
 Das Resultat gilt für reelle Matrixeinträge und hängt
 von einer Schranke auf die eingehenden Beiträge ab.
 [Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/243d20a/Token/Memory/DeltaRead.lean)
+
+## Additive Schreibregel nach 128 Updates
+
+Beide Varianten trainierten auf 138.240 Eingabe-
+und 1.024 Zieltokens. Auf PG514 erzielten beide bei
+242 Fülltokens null von sechs korrekten Abrufwechseln.
+Der additive Arm erzielte auch bei 0 und 32
+Fülltokens keinen korrekten Wechsel. NormalizedDelta
+erreichte bei null Fülltokens zwei Wechsel.
+
+Die mittlere additive Matrixnorm bei der langen
+Distanz fiel vom frühen Wert 178,186 auf 3,303.
+NormalizedDelta lag beim 128-Update-Checkpoint bei
+11,017. Das additive Gate erreicht am Zielwort eine
+mittlere Öffnung von 0,00342 und pro Füllposition
+0,00212. Das hohe frühe Normwachstum setzte sich somit
+nicht fort. Am Ende dämpft das Gate allerdings auch
+die Zielwort-Writes stark. Die Zusatzdiagnose reproduziert
+die ursprünglichen Abrufwerte bytegleich.
+[Abruf](medium-paired-needle-write-rule-long-seed37.tsv) ·
+[Ablationsdifferenzen](medium-paired-needle-write-rule-long-residual-seed37.tsv) ·
+[Matrixnormen](medium-paired-needle-write-rule-long-state-seed37.tsv)
