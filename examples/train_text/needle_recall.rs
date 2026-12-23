@@ -226,10 +226,11 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
         return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES ARM [--long-filler=N] TRAIN...".into());
     };
+    let mixed_filler = arm == "learned-gate-mixed-filler";
     let mixed_writes = arm == "learned-gate-mixed-writes";
     let window_attention = arm == "attention-diverse";
     let shared_address = arm == "learned-gate-shared-address";
-    let learned_gate = mixed_writes || shared_address
+    let learned_gate = mixed_writes || mixed_filler || shared_address
         || matches!(arm.as_str(), "learned-gate-diverse" | "learned-gate-additive");
     let gated = learned_gate || arm == "fixed-gate-diverse";
     let memory = match arm.as_str() {
@@ -317,12 +318,19 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
                 .filter_map(|(index, row)| (index == 0 || index == 3).then_some(row)));
         }
         seen_targets.extend(batch.iter().filter_map(|row| row.last().copied()));
+        let mask_filler_update = mixed_filler && update % 4 == 1;
         let report = if window_attention {
             model.train_batch_with_attention_on_suffix(&batch, attention, history)?
-        } else if masked || (mixed_writes && update % 4 < 2) {
+        } else if masked || (mixed_writes && update % 4 < 2) || mask_filler_update {
             masked_updates += 1;
             let mut writes = vec![false; history + 1];
-            writes[write_position] = true;
+            if mask_filler_update {
+                let filler_start = write_position + 1 + tokenizer.encode(". ")?.len();
+                writes.fill(true);
+                writes[filler_start..filler_start + delay].fill(false);
+            } else {
+                writes[write_position] = true;
+            }
             model.train_batch_with_position_masked_associative_memory_on_suffix(
                 &batch, &mut readout, (rates, AssociativeReadOrder::BeforeWrite),
                 NonZeroUsize::new(history + 1).unwrap(), history, &writes,
@@ -350,7 +358,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         DeclarativeReadout::Backbone
     };
     println!("needle_training_pool={} needle_distinct_targets={}", training_words.len(), seen_targets.len());
-    if mixed_writes {
+    if mixed_writes || mixed_filler {
         println!("needle_masked_updates={masked_updates}");
     }
     export_declarative_model(&mut model, &tokenizer, &readout, output)

@@ -137,6 +137,8 @@ def main():
                             help="compare fixed and trainable write gates on the diverse pool")
     comparison.add_argument("--write-rule", action="store_true",
                             help="compare normalized-delta and additive writes with trainable gates")
+    comparison.add_argument("--mixed-filler", action="store_true",
+                            help="mask filler writes on half the long-context training batches")
     comparison.add_argument("--mixed-writes", action="store_true",
                             help="compare all-write training with alternating masked and unmasked pairs")
     comparison.add_argument("--shared-address", action="store_true",
@@ -164,6 +166,8 @@ def main():
         arms = ["learned-gate-diverse", "learned-gate-shared-address"]
     elif args.window_memory:
         arms = ["learned-gate-diverse", "attention-diverse"]
+    elif args.mixed_filler:
+        arms = ["learned-gate-diverse", "learned-gate-mixed-filler"]
     elif args.mixed_writes:
         arms = ["learned-gate-diverse", "learned-gate-mixed-writes"]
     elif args.write_rule:
@@ -229,9 +233,12 @@ def main():
             seconds = time.monotonic() - started
         training_log = log.read_text()
         inputs = check_budget(training_log, args.updates, args.long_filler)
-        if arm == "learned-gate-mixed-writes":
+        if arm in ("learned-gate-mixed-writes", "learned-gate-mixed-filler"):
             groups, remainder = divmod(args.updates, 4)
-            expected_masked = 2 * groups + min(remainder, 2)
+            if arm == "learned-gate-mixed-filler":
+                expected_masked = groups + int(remainder >= 2)
+            else:
+                expected_masked = 2 * groups + min(remainder, 2)
             if re.findall(r"^needle_masked_updates=(\d+)$", training_log, re.MULTILINE) != [str(expected_masked)]:
                 raise ValueError("the mixed-write arm changed its masked update budget")
         if budgets and budgets[0][2] != inputs:

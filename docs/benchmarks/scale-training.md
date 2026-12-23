@@ -7872,3 +7872,14 @@ Unterschied zeigt damit einen Einfluss der Delta-Schreibupdates
 im Fülltext auf den Abruf in diesem Versuch. Die Kontrolle
 verwendet die bekannte Füllspanne auf PG514.
 [Schreibmaske bei Retention 1](medium-seed37-unit-retention-mask-filler.tsv)
+
+## Gemischtes Training mit maskierten Fülltextschreibvorgängen
+
+`--mixed-filler --long-filler 242 --validation-only` vergleicht
+das reguläre Delta-Training mit einem Arm, der in jeder zweiten
+Charge mit langem Fülltext die Schreibvorgänge ausschließlich
+im Fülltext unterdrückt. Beide Arme sehen dieselben Sequenzen
+und dieselben Zielpositionen. Bei 128 Updates werden 32 Chargen
+maskiert. Die Auswertung verwendet freie Schreibpositionen.
+Damit prüft der Lauf, ob das teilweise geschützte Training
+den späteren Abruf ohne Positionsinformation verbessert.
