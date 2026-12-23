@@ -11,7 +11,10 @@ import subprocess
 import sys
 import time
 
-from paired_needle_report import ablation_residual, compare_readouts, write_report, write_target_losses
+from paired_needle_report import (
+    GATE_PREFIX, STATE_PREFIX, ablation_residual, compare_readouts, write_gate_summary,
+    write_report, write_state_summary, write_target_losses,
+)
 
 
 UPDATE = re.compile(r"^needle_update=(\d+) filler=(\d+) targets=(\d+) loss=\S+(?: inputs=(\d+))?$", re.MULTILINE)
@@ -236,7 +239,15 @@ def main():
                             "--binary", binary, "--nerva-archive", archive,
                             *flags], check=True)
             probe_timings.append((label, f"{time.monotonic() - started:.3f}"))
-            logs[label] = (result / "needle.log").read_text()
+            log_text = (result / "needle.log").read_text()
+            logs[label] = log_text
+            for prefix, filename, summarize_trace in (
+                (GATE_PREFIX, "gate-summary.tsv", write_gate_summary),
+                (STATE_PREFIX, "state-summary.tsv", write_state_summary),
+            ):
+                if any(line.startswith(prefix) for line in log_text.splitlines()):
+                    with (result / filename).open("w") as stream:
+                        summarize_trace(stream, log_text)
         ablation_label = f"{arm}-ablated"
         if ablation_label in logs:
             for flag, label in controls:

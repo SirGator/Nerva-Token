@@ -7547,3 +7547,14 @@ die Dauer mit Retentionsupdates. Sie isoliert daher weder Interferenz
 noch Vergessen als alleinige Ursache. Die vorgegebene Position ist
 Versuchsinformation und kein Nachweis selbstständiger Schreibselektion.
 [Schreib- und Abfragekontrollen](medium-window-memory-seed37-write-controls.tsv)
+
+Bei 242 Fülltokens betrug die mittlere Gate-Öffnung am Zielwort
+0,761 und pro Fülltoken 0,287. Die mittlere Matrixnorm stieg
+gegenüber der Variante ohne Fülltext von 9,237 auf 11,017.
+Die Gate-Werte zeigen eine Bevorzugung der Zielposition bei
+fortgesetztem Schreiben an Füllpositionen. Die größere Norm
+belegt keinen Erhalt der abrufrelevanten Information. Der Runner
+erstellt beide Zusammenfassungen jetzt automatisch, wenn die
+Auswertung die entsprechenden Diagnosedaten enthält.
+[Gate-Öffnung](medium-window-memory-seed37-gate-summary.tsv) ·
+[Matrixnorm](medium-window-memory-seed37-state-summary.tsv)
