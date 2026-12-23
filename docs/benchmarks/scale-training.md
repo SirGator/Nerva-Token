@@ -7297,3 +7297,25 @@ gleicher Mischung prüft den eigentlichen Speicherbeitrag
 an den gleichen Zielwörtern. Die Validierung prüft
 für alle Prompts, dass die Matrixnorm bei der
 Leer-Kontrolle null bleibt.
+
+Die Leer-Kontrolle bestätigt für jeden der beiden
+Checkpoints null Matrixnorm bei allen 36 Prompts.
+Nach 242 Fülltokens ergeben sich folgende mittlere
+Verluste der zwölf korrekten Zielwörter.
+
+| Schreibregel | Backbone allein | Leerer Speicher bei gleicher Mischung | Aktiver Speicher |
+| --- | ---: | ---: | ---: |
+| NormalizedDelta | 12,323 | 9,118 | 9,138 |
+| Additiv | 10,895 | 8,654 | 8,777 |
+
+Der Verlust ist beim leeren Speicher geringfügig
+niedriger als beim aktiven. Der Vorteil gegenüber
+dem Backbone allein tritt damit bereits bei
+abgeschwächtem Backbone-Signal auf. Bei gleicher
+Mischung ergibt die Differenz zwischen aktivem und
+leerem Speicher weiterhin für beide Varianten null
+korrekte Wechsel nach 242 Fülltokens. Künftige
+Kalibrierungen können diese Kontrolle mit
+`--empty-memory` automatisch mitführen.
+[Zielwortverluste](medium-paired-needle-empty-memory-losses-seed37.tsv) ·
+[Ablationsdifferenzen](medium-paired-needle-empty-memory-residual-seed37.tsv)
