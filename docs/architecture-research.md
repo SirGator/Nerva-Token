@@ -1384,3 +1384,38 @@ Die korrekten Einzelabrufe lagen entsprechend bei 960,
 Gate den vollen Effekt der Maske bisher nur in einem Seed.
 [Langkontextvergleich](benchmarks/learned-address-write-gate-long.tsv) ·
 [Gateöffnungen](benchmarks/learned-address-write-gate-openings.tsv)
+
+| Getrennte Projektionen bei 1.024 wechselnden Distraktoren | Einzelabrufe | Schreibpaare | NLL in Nats |
+| --- | ---: | ---: | ---: |
+| Festes Gate, wiederholte Fülltokens im Training | 768 / 2.880 | 0 / 768 | 2,183930 |
+| Gelerntes Gate, wiederholte Fülltokens im Training | 864 / 2.880 | 0 / 768 | 2,469604 |
+| Gelerntes Gate, gemischte Fülltokens im Training | 1.424 / 2.880 | 124 / 768 | 1,065118 |
+
+Mit gemischten Fülltokens im Training verbesserte sich die
+Einzelgenauigkeit nach 1.024 Positionen bei allen drei Seeds.
+Bei 256 Positionen stieg sie von 864 auf 2.317 von 2.880.
+Das gemischte Training stellt bei langen Störsequenzen
+einen Teil des Abrufs wieder her. Eine vollständige
+Stabilisierung über alle Seeds steht aus.
+[Festes und gelerntes Gate](benchmarks/learned-address-write-gate-varied.tsv) ·
+[Gemischte Trainingsdaten](benchmarks/learned-address-write-gate-curriculum.tsv)
+
+Die nächste Probe verlängert in beiden Trainingsarmen
+die zweite Fülllänge von 16 auf 64. Einer verwendet
+ausschließlich wiederholte Fülltokens, der andere mischt
+wechselnde Adresssymbole in sechs Epochen ein.
+Trainingsfenster, Zielbudgets, Eingabelängen und Auswertung
+sind zwischen diesen beiden Armen gleich.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate --long-recall-varied --extended-gate-training > repeated64.csv
+target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-mixed-fillers --long-recall-varied --extended-gate-training > mixed64.csv
+python3 docs/benchmarks/tools/address_token_source_report.py repeated64.csv --curriculum-control mixed64.csv
+```
+
+Der Lean-Beweis begrenzt das Produkt effektiver
+Retentionsfaktoren durch `exp(-(1 - r) * sum(g))`,
+wobei `sum(g)` die aufsummierte Gateöffnung bezeichnet.
+Für orthogonale Schreibschlüssel begrenzt dieser Faktor
+direkt den Anteil eines erhaltenen Lesewerts.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/b249dfe)

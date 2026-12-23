@@ -310,9 +310,11 @@ pub(super) fn run(
     train_previous_write_features: bool,
     long_recall: Option<LongRecall>,
     gate_training: Option<GateTraining>,
+    extended_gate_training: bool,
 ) -> TokenResult<()> {
     let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
-    let training_rows = |rows, mode| TRAIN_DELAYS.map(|delay| long_delay_rows(rows, delay, mode));
+    let training_delays = if extended_gate_training { [0, 64] } else { TRAIN_DELAYS };
+    let training_rows = |rows, mode| training_delays.map(|delay| long_delay_rows(rows, delay, mode));
     let train_rows = training_rows(train, LongRecall::Repeated);
     let alternate_train_rows = alternate_train.map(|rows| training_rows(rows, LongRecall::Repeated));
     let mixed_fillers = gate_training == Some(GateTraining::LearnedMixedFillers);
@@ -348,7 +350,7 @@ pub(super) fn run(
         context_length: (FIRST_TARGET + TEST_DELAY + 2) as u64,
         vocabulary_size: (VOCABULARY + COPY_WIDTH) as u64,
     };
-    let limit = NonZeroUsize::new(FIRST_TARGET + TRAIN_DELAYS[1] + 1).unwrap();
+    let limit = NonZeroUsize::new(FIRST_TARGET + training_delays[1] + 1).unwrap();
     let geometry_columns = held_out.map_or("", |_| {
         ",mean_abs_key_cosine,key_pairs,mean_key_cosine_distance,matched_keys,zero_keys"
     });
@@ -410,7 +412,7 @@ pub(super) fn run(
                         .expect("varied training rows"),
                 };
                 for (short, long) in rows[0].chunks(BATCH).zip(rows[1].chunks(BATCH)) {
-                    for (delay, batch) in TRAIN_DELAYS.into_iter().zip([short, long]) {
+                    for (delay, batch) in training_delays.into_iter().zip([short, long]) {
                         let report = if train_previous_write_features {
                             model.train_batch_with_previous_associative_write_features(
                                 batch, &mut memory, rates, limit, FIRST_TARGET + delay,

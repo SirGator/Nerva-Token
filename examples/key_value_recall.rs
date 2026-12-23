@@ -194,6 +194,11 @@ fn main() -> TokenResult<()> {
         }
         _ => return Err("long recall requires a write-feature comparison".into()),
     };
+    let extended_gate_training = match arguments.next().as_deref() {
+        None => false,
+        Some("--extended-gate-training") if gate.is_some() && delayed.is_some() => true,
+        _ => return Err("--extended-gate-training requires a gate study with long recall".into()),
+    };
     if arguments.next().is_some() || evaluation.as_deref().is_some_and(|flag| {
         (flag != "--held-out-orders" && !compare_sources)
             || !mode.as_deref().is_some_and(|mode| mode.starts_with("--learned-addresses"))
@@ -217,7 +222,7 @@ fn main() -> TokenResult<()> {
                         train: &train, alternate_train: alternate_train.as_deref(), validation: &validation,
                         test: &test, reverse: &reverse, held_out: held_out.as_deref(),
                     },
-                    rule, compare_sources, train_previous, delayed, gate,
+                    rule, compare_sources, train_previous, delayed, gate, extended_gate_training,
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),
