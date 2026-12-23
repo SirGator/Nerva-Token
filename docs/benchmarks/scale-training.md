@@ -6777,3 +6777,36 @@ Validierungsbuch statt der Testbücher bewerten. Der Modus
 wird in `inputs.json` erfasst. Der Runner speichert vor
 dem Training eine Kopie des Binaries pro Lauf, damit ein
 späterer Build die anschließenden Auswertungen nicht ändert.
+
+## Direktes Training mit allen Schreibpositionen
+
+Das Training mit allen Schreibpositionen erreichte nach
+242 Fülltokens bei beiden Seeds null von zwölf Abrufwechseln.
+Ohne Fülltokens erreichte jeder Seed einen von zwölf
+Wechseln. Bei 32 Fülltokens blieb Seed 37 bei einem Wechsel
+und Seed 91 fiel auf null. Beide Ablationen blieben bei
+null. Je Arm wurden 1.024 Zielübergänge und 525 verschiedene
+Zielwörter aus demselben Pool mit 681 Wörtern verarbeitet.
+Die Auswertungen liefen teilweise mit einem neu gebauten
+Binary, dessen zusätzlicher Validierungsmodus bei diesen
+Testfällen deaktiviert war.
+[Seed 37](medium-paired-needle-unmasked-fit-seed37.tsv) ·
+[Seed 91](medium-paired-needle-unmasked-fit-seed91.tsv)
+
+Der nächste Validierungsversuch vergleicht ein festes
+Schreibgate mit einem trainierbaren Gate. Beide starten mit
+demselben Gate-Wert von 0,5 und erlauben Schreibvorgänge
+an jeder Position. Im trainierbaren Arm fließt der Gradient
+des Abrufverlusts über die vorhandene adressierte
+Gedächtniskomponente auch in das Gate. Damit prüft der
+Versuch, ob die Eingabe das Schreiben sinnvoll steuern
+kann. Die Vergleichsgruppe hält das Gate bei 0,5, bei
+gleichem Wortpool, Zielbudget und Adressinitialisierung.
+
+```sh
+python3 docs/benchmarks/tools/paired_needle_calibration.py \
+  target/release/examples/train_text "$NERVA_TRAINING_CHECKPOINT" \
+  "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" \
+  "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" \
+  --snapshot-update 4096 --updates 128 --write-gate --ablate-mask --validation-only
+```

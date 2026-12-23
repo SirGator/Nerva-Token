@@ -43,3 +43,8 @@ class NeedleCalibrationTests(unittest.TestCase):
             readout_controls("unmasked-diverse", ablate_mask=True, all_writes=True),
             [(None, "unmasked-diverse"), ("--ablate-archive", "unmasked-diverse-ablated")],
         )
+        for arm in ("fixed-gate-diverse", "learned-gate-diverse"):
+            self.assertEqual(
+                readout_controls(arm, ablate_mask=True, all_writes=False),
+                [(None, arm), ("--ablate-archive", f"{arm}-ablated")],
+            )

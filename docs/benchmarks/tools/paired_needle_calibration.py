@@ -43,7 +43,7 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
 def readout_controls(arm, *, ablate_mask, all_writes):
     if not arm.startswith("masked-"):
         controls = [(None, arm)]
-        if ablate_mask and arm == "unmasked-diverse":
+        if ablate_mask and arm in ("unmasked-diverse", "fixed-gate-diverse", "learned-gate-diverse"):
             controls.append(("--ablate-archive", f"{arm}-ablated"))
         return controls
     controls = [("--single-write", arm)]
@@ -72,8 +72,11 @@ def main():
     parser.add_argument("--ablate-mask", action="store_true", help="also evaluate the write-mask comparison arms without memory")
     parser.add_argument("--all-writes", action="store_true",
                         help="also evaluate each masked archive without a positional write mask")
-    parser.add_argument("--unmasked-diverse", action="store_true",
-                        help="compare diverse training with and without the positional write mask")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--unmasked-diverse", action="store_true",
+                            help="compare diverse training with and without the positional write mask")
+    comparison.add_argument("--write-gate", action="store_true",
+                            help="compare fixed and trainable write gates on the diverse pool")
     parser.add_argument("--validation-only", action="store_true",
                         help="score the validation document during mechanism development")
     args = parser.parse_args()
@@ -103,7 +106,9 @@ def main():
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
     residuals = []
-    if args.unmasked_diverse:
+    if args.write_gate:
+        arms = ["fixed-gate-diverse", "learned-gate-diverse"]
+    elif args.unmasked_diverse:
         arms = ["masked-diverse", "unmasked-diverse"]
     else:
         arms = training_arms(addressed=args.addressed, masked_addressed=args.masked_addressed,
