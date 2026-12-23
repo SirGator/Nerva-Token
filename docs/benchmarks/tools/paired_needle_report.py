@@ -31,29 +31,37 @@ def write_state_report(stream, log):
 
 
 def write_state_summary(stream, log, *, require_empty=False):
-    states = {}
+    write_prompt_scalar_summary(stream, log, STATE_PREFIX, "norm", require_empty=require_empty)
+
+
+def write_key_overlap_summary(stream, log):
+    write_prompt_scalar_summary(stream, log, KEY_OVERLAP_PREFIX, "weighted_overlap_sq")
+
+
+def write_prompt_scalar_summary(stream, log, prefix, name, *, require_empty=False):
+    measurements = {}
     for line in log.splitlines():
-        if not line.startswith(STATE_PREFIX):
+        if not line.startswith(prefix):
             continue
-        document, case, length, needle, norm = line.removeprefix(STATE_PREFIX).split("\t")
+        document, case, length, needle, value = line.removeprefix(prefix).split("\t")
         key = Path(json.loads(document)).name, int(case), int(length), json.loads(needle)
-        norm = float(norm)
-        if key in states or not math.isfinite(norm) or norm < 0:
-            raise ValueError(f"{key}: duplicate or invalid memory-state measurement")
-        if require_empty and norm != 0:
+        value = float(value)
+        if key in measurements or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{key}: duplicate or invalid {name} measurement")
+        if require_empty and value != 0:
             raise ValueError(f"{key}: empty-memory control produced a nonzero state")
-        states[key] = norm
+        measurements[key] = value
     expected = {(*case, needle) for case, rows in load_scores(log).items() for needle, _ in rows}
-    if states.keys() != expected:
-        raise ValueError("the memory-state probe did not cover the paired recall prompts")
+    if measurements.keys() != expected:
+        raise ValueError(f"the {name} probe did not cover the paired recall prompts")
     groups = defaultdict(list)
-    for (document, _, length, _), norm in states.items():
-        groups[document, length].append(norm)
+    for (document, _, length, _), value in measurements.items():
+        groups[document, length].append(value)
     writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-    writer.writerow(("document", "filler_tokens", "prompts", "min_norm", "mean_norm", "max_norm"))
-    for (document, length), norms in sorted(groups.items()):
-        writer.writerow((document, length, len(norms), f"{min(norms):.9f}",
-                         f"{math.fsum(norms) / len(norms):.9f}", f"{max(norms):.9f}"))
+    writer.writerow(("document", "filler_tokens", "prompts", f"min_{name}", f"mean_{name}", f"max_{name}"))
+    for (document, length), values in sorted(groups.items()):
+        writer.writerow((document, length, len(values), f"{min(values):.9f}",
+                         f"{math.fsum(values) / len(values):.9f}", f"{max(values):.9f}"))
 
 
 def write_gate_summary(stream, log):

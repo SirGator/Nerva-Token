@@ -1,0 +1,4 @@
+document	filler_tokens	prompts	min_weighted_overlap_sq	mean_weighted_overlap_sq	max_weighted_overlap_sq
+pg514.txt	0	12	0.000000000	0.000000000	0.000000000
+pg514.txt	32	12	2.524269605	4.180638534	5.239425763
+pg514.txt	242	12	24.928081502	28.917680144	32.420695956

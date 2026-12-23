@@ -7782,3 +7782,8 @@ zum Zielwortschlüssel. Die Summe misst weder den erhaltenen
 Zielwert noch die Abfrageüberlappung und belegt keinen
 kausalen Anteil am Abrufverlust. Die protokollierten
 Zielwortverluste stimmten mit der früheren Auswertung überein.
+
+Die Auswertung prüft den vollständigen Messsatz pro Prompt und
+schreibt Minimum, Mittelwert und Maximum nach Fülllänge in
+`write-key-overlap-summary.tsv`.
+[Schlüsselüberlappung für Seed 91](medium-write-rule-seed91-key-overlap.tsv)
