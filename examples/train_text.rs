@@ -830,6 +830,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut needle_gate_bias_shift = None;
     let mut needle_empty_memory = false;
     let mut needle_retention = None;
+    let mut needle_additive_writes = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -917,6 +918,8 @@ fn run(args: Vec<String>) -> TokenResult<()> {
                 return Err("needle retention must lie in [0, 1]".into());
             }
             needle_retention = Some(retention);
+        } else if option == "--needle-additive-writes" {
+            needle_additive_writes = true;
         } else if option == "--needle-empty-memory" {
             needle_empty_memory = true;
         } else if option == "--paired-evaluation-only" {
@@ -1013,7 +1016,12 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     if needle_validation_only && !paired_needle_recall {
         return Err("--needle-validation-only requires a paired needle probe".into());
     }
-    if (needle_memory_mix.is_some() || needle_gate_bias_shift.is_some() || needle_empty_memory || needle_retention.is_some())
+    let needle_readout_override = needle_memory_mix.is_some()
+        || needle_gate_bias_shift.is_some()
+        || needle_empty_memory
+        || needle_retention.is_some()
+        || needle_additive_writes;
+    if needle_readout_override
         && (!paired_needle_recall || !matches!(reference_readout, EvaluationReadout::Archived))
     {
         return Err("needle readout overrides require a paired needle probe with an archived readout".into());
@@ -1467,10 +1475,13 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
         if paired_needle_recall {
-            if needle_memory_mix.is_some() || needle_gate_bias_shift.is_some() || needle_empty_memory || needle_retention.is_some() {
+            if needle_readout_override {
                 match &mut inference_readout {
                     DeclarativeReadout::AddressedAssociative(readout)
                     | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => {
+                        if needle_additive_writes {
+                            readout.options.write_rule = nerva_token::AssociativeWriteRule::Additive;
+                        }
                         if let Some(retention) = needle_retention {
                             readout.options.retention = retention;
                         }

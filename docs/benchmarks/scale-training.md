@@ -7571,3 +7571,16 @@ Damit beseitigt das Abschalten der expliziten Dämpfung in dieser
 Konfiguration den Abrufverlust nicht. Die Delta-Korrekturen bei
 späteren Schreibvorgängen bleiben eine mögliche Ursache.
 [Retentions-Gegenprobe](medium-window-memory-seed37-retention.tsv)
+
+Mit `--additive-writes --retention 1` wurde am selben
+Checkpoint nur für die Diagnose die normalisierte Delta-Regel
+durch additive Updates ersetzt. Beide Varianten liefen mit
+Retention 1 und denselben Gate-Öffnungen. Bei 242 Fülltokens
+stieg die mittlere Marge von 0,00050 auf 0,09481 Nats.
+Die Zahl korrekt gewechselter Paare blieb bei 32 und 242
+Fülltokens bei 0/6 und ohne Fülltext bei 2/6. Der Test
+ändert zugleich die Korrektur des vorhandenen Inhalts und die
+Normierung neuer Beiträge. Er belegt daher einen Einfluss der
+Schreibregel auf die Marge. Der Nutzen separat trainierter
+additiver Modelle lässt sich daraus nicht ableiten.
+[Vergleich der Schreibregeln](medium-window-memory-seed37-write-rule.tsv)
