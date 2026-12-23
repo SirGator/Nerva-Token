@@ -3265,19 +3265,19 @@ impl SequenceModel<'_> {
         activity: &mut Vec<f32>,
         slow: &mut Vec<f32>,
     ) -> TokenResult<()> {
+        let mut graph = Gradients::zeros(kernel.edges().len());
         for (token, tape, mut local) in sequence_tape.drain(..).rev() {
             for (value, carry) in local.rows.iter_mut().zip(activity.iter()) {
                 *value += carry;
             }
-            let gradients = if self.train_routing {
-                kernel.backward_continuous_with_state(&tape, &local, slow)?
-            } else {
-                kernel.backward_continuous_with_fixed_routing(&tape, &local, slow)?
-            };
+            let gradients = kernel.backward_continuous_reusing_graph(
+                &tape, &local, slow, graph, self.train_routing,
+            )?;
             batch.accumulate_continuous(&gradients)?;
             self.accumulate_embedding(batch, token, &gradients.input_seeds);
             *activity = gradients.initial_seed;
             *slow = gradients.initial_slow_seed;
+            graph = gradients.graph;
         }
         Ok(())
     }
