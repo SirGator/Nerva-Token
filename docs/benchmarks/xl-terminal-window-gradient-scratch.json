@@ -1,0 +1,147 @@
+{
+  "status": "verified",
+  "inputs_sha256": {
+    "checkpoint": "22c452144de3ef7c0d5d1ede8a79b57d9949ab9cfdd6c6b6be6d4e83c15fbab4",
+    "document": "c701e9faf7f01bff16a74fe9ed553ade2f6efef0fe580a3b21f0e19bfff9cf3c",
+    "baseline": "80b45c8a80773609553230cbcfd95290b94e56140e9d5ab1a86c51e648d9ad9d",
+    "candidate": "8e2f2f0689ec9b0b2036000473a32b832253cb58aad2547a8c5eb400d73573fc"
+  },
+  "targets_per_update": 512,
+  "updates_per_run": 4,
+  "segments": {
+    "baseline": 12,
+    "candidate": 12
+  },
+  "pairs": [
+    {
+      "baseline": {
+        "loss": 5.856328011,
+        "seconds": 64.123217,
+        "artifacts": {
+          "model.nt": "f41eee90e848e31b5a3aae9832dd132df3b114c1b5939fe9c2e4ea907ec35236",
+          "training.nt": "2ff467ae8a80111b16bd1464d477269599ef0f30ea07f141edf3dcba4c43fe68"
+        },
+        "peak_host_rss_bytes": 6347214848,
+        "update_losses": [
+          6.411016941,
+          6.162415504,
+          5.72320509,
+          5.128674507
+        ],
+        "phases": {
+          "preparation": 0.024756,
+          "accumulation": 49.032096,
+          "gradient_preparation": 0.330898,
+          "optimizer": 14.735272,
+          "initial_forward": 11.87028,
+          "replay_forward": 13.513529,
+          "replay_backward": 22.068043
+        }
+      },
+      "candidate": {
+        "loss": 5.856328011,
+        "seconds": 61.360552,
+        "artifacts": {
+          "model.nt": "f41eee90e848e31b5a3aae9832dd132df3b114c1b5939fe9c2e4ea907ec35236",
+          "training.nt": "2ff467ae8a80111b16bd1464d477269599ef0f30ea07f141edf3dcba4c43fe68"
+        },
+        "peak_host_rss_bytes": 6348156928,
+        "update_losses": [
+          6.411016941,
+          6.162415504,
+          5.72320509,
+          5.128674507
+        ],
+        "phases": {
+          "preparation": 0.024555,
+          "accumulation": 47.776685,
+          "gradient_preparation": 0.339556,
+          "optimizer": 13.219553,
+          "initial_forward": 11.623806,
+          "replay_forward": 13.305335,
+          "replay_backward": 21.268599
+        }
+      },
+      "equivalent": true
+    },
+    {
+      "candidate": {
+        "loss": 5.856328011,
+        "seconds": 59.905314,
+        "artifacts": {
+          "model.nt": "f41eee90e848e31b5a3aae9832dd132df3b114c1b5939fe9c2e4ea907ec35236",
+          "training.nt": "2ff467ae8a80111b16bd1464d477269599ef0f30ea07f141edf3dcba4c43fe68"
+        },
+        "peak_host_rss_bytes": 6349172736,
+        "update_losses": [
+          6.411016941,
+          6.162415504,
+          5.72320509,
+          5.128674507
+        ],
+        "phases": {
+          "preparation": 0.022708,
+          "accumulation": 46.856426,
+          "gradient_preparation": 0.330319,
+          "optimizer": 12.695691,
+          "initial_forward": 11.15303,
+          "replay_forward": 13.052178,
+          "replay_backward": 21.071523
+        }
+      },
+      "baseline": {
+        "loss": 5.856328011,
+        "seconds": 60.480563,
+        "artifacts": {
+          "model.nt": "f41eee90e848e31b5a3aae9832dd132df3b114c1b5939fe9c2e4ea907ec35236",
+          "training.nt": "2ff467ae8a80111b16bd1464d477269599ef0f30ea07f141edf3dcba4c43fe68"
+        },
+        "peak_host_rss_bytes": 6348533760,
+        "update_losses": [
+          6.411016941,
+          6.162415504,
+          5.72320509,
+          5.128674507
+        ],
+        "phases": {
+          "preparation": 0.023507,
+          "accumulation": 46.381959,
+          "gradient_preparation": 0.326859,
+          "optimizer": 13.74807,
+          "initial_forward": 11.032047,
+          "replay_forward": 12.741068,
+          "replay_backward": 21.087371
+        }
+      },
+      "equivalent": true
+    }
+  ],
+  "median_seconds": {
+    "baseline": 62.30189,
+    "candidate": 60.632932999999994
+  },
+  "median_peak_host_rss_bytes": {
+    "baseline": 6347874304.0,
+    "candidate": 6348664832.0
+  },
+  "median_phase_seconds": {
+    "baseline": {
+      "accumulation": 47.7070275,
+      "gradient_preparation": 0.3288785,
+      "initial_forward": 11.4511635,
+      "optimizer": 14.241671,
+      "preparation": 0.0241315,
+      "replay_backward": 21.577707,
+      "replay_forward": 13.1272985
+    },
+    "candidate": {
+      "accumulation": 47.3165555,
+      "gradient_preparation": 0.3349375,
+      "initial_forward": 11.388418,
+      "optimizer": 12.957622,
+      "preparation": 0.0236315,
+      "replay_backward": 21.170060999999997,
+      "replay_forward": 13.178756499999999
+    }
+  }
+}

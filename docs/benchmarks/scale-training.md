@@ -7660,3 +7660,26 @@ Zieltokenbudget und die ausgeführten Trainingspfade.
 Die Timer schließen Auswertungen und Exporte aus. Die Messung
 lief teilweise neben anderen Experimenten.
 [Zeitintervalle beider Seeds](xl-paired-training-intervals.tsv)
+
+## Replay-Puffer über vier Updates am finalen XL-Checkpoint
+
+Zwei Messpaare starteten vom exportierten Trainingscheckpoint
+mit Seed 37 und Update 1.024. Jedes Binary verarbeitete je Paar
+vier Updates mit 512 Zieltokens, Replay-Segmentlänge 12 und
+PG11-Fenstern an den Tokenpositionen 400 und 710. Die
+Reihenfolge der Binaries wurde zwischen den Paaren gewechselt.
+
+| Paar | Trainingszeit Basis / Fensterpuffer (s) | Replay-Backward Basis / Fensterpuffer (s) |
+| --- | ---: | ---: |
+| 1 | 64,123 / 61,361 | 22,068 / 21,269 |
+| 2 | 60,481 / 59,905 | 21,087 / 21,072 |
+
+Alle vier Einzelverluste und beide finalen Archive
+stimmten pro Paar überein. Die gesamte Trainingszeit
+lag mit dem Fensterpuffer um 4,3 % beziehungsweise 1,0 %
+niedriger. Die Host-RSS-Spitze blieb bei rund 6,35 GB.
+Bei den vorangegangenen Einzelschrittmessungen war der
+Laufzeitvorteil uneinheitlich. Die kurze Messserie weist
+die Gleichwertigkeit für diese Updates nach. Der
+Durchsatzeffekt über einen vollständigen Lauf bleibt offen.
+[Messbericht mit Prüfsummen](xl-terminal-window-gradient-scratch.json)
