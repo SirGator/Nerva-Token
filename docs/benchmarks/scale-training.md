@@ -6734,3 +6734,19 @@ der Beitrag des Speichers allein bei diesem Entscheidungskriterium
 keinen der drei Wechsel liefert. Künftige Kalibrierungsläufe
 schreiben diesen Vergleich automatisch nach `memory-residual.tsv`.
 [Auswertung der Ablationsdifferenzen](medium-paired-needle-mask-transfer-residual-seed37.tsv)
+
+Der maskiert trainierte breite Arm repliziert das Verhalten
+bei Seed 91. Nach 242 Fülltokens erreicht er mit vorgegebenem
+Schreibort fünf von zwölf korrekten Wechseln. Alle
+Schreibpositionen zugelassen oder den Speicher deaktiviert
+ergibt jeweils null von zwölf. Seed 37 erreichte in denselben
+drei Bedingungen drei, null und null. Im Residualvergleich
+mit vorgegebenem Schreibort erreicht Seed 91 fünf von zwölf
+Wechseln, Seed 37 null von zwölf. Der isolierte Beitrag des
+Speichers variiert damit zwischen den Seeds, während der
+Verlust der Abruffähigkeit beim Wegfall der Maske in beiden
+Läufen auftritt. Das sind die Ergebnisse der maskiert
+trainierten Arme. Die ohne Maske trainierten Arme gehören
+zur anschließenden Auswertung.
+[Seed 91](medium-paired-needle-mask-transfer-seed91.tsv) ·
+[Ablationsdifferenzen](medium-paired-needle-mask-transfer-residual-seed91.tsv)

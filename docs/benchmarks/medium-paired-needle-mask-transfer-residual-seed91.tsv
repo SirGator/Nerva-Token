@@ -1,0 +1,13 @@
+arm	document	filler_tokens	model	pairs	correct_choices	both_choices_correct	ties	mean_margin
+masked-diverse	pg16.txt	0	nerva_memory_delta	6	8	2	0	+0.413316647
+masked-diverse	pg16.txt	32	nerva_memory_delta	6	8	2	0	+0.413316131
+masked-diverse	pg16.txt	242	nerva_memory_delta	6	8	2	0	+0.413316131
+masked-diverse	pg55.txt	0	nerva_memory_delta	6	8	3	0	+0.212311943
+masked-diverse	pg55.txt	32	nerva_memory_delta	6	8	3	0	+0.212311149
+masked-diverse	pg55.txt	242	nerva_memory_delta	6	8	3	0	+0.212311149
+masked-diverse-all-writes	pg16.txt	0	nerva_memory_delta	6	6	0	0	-0.023819248
+masked-diverse-all-writes	pg16.txt	32	nerva_memory_delta	6	6	0	0	+0.001489162
+masked-diverse-all-writes	pg16.txt	242	nerva_memory_delta	6	6	0	0	+0.000067870
+masked-diverse-all-writes	pg55.txt	0	nerva_memory_delta	6	6	0	0	-0.007417162
+masked-diverse-all-writes	pg55.txt	32	nerva_memory_delta	6	6	0	0	-0.002859632
+masked-diverse-all-writes	pg55.txt	242	nerva_memory_delta	6	6	0	0	+0.000021259
