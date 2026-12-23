@@ -22,10 +22,11 @@ fn policies(max_steps: u32, selection: &str) -> TokenResult<Vec<(&'static str, H
         "sweep-large" => policies.extend(LARGER_TOLERANCES.into_iter().map(adaptive)),
         "fixed" => {}
         value => {
-            let tolerance = value.parse::<f32>()?;
-            let policy = adaptive(tolerance);
-            policy.1.validate()?;
-            policies.push(policy);
+            for tolerance in value.split(',') {
+                let policy = adaptive(tolerance.parse::<f32>()?);
+                policy.1.validate()?;
+                policies.push(policy);
+            }
         }
     }
     Ok(policies)
@@ -52,7 +53,7 @@ fn depth_counts(
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [path, context, target_budget, selection, documents @ ..] = args else {
-        return Err("usage: train_text --score-halting MODEL CONTEXT TARGETS {sweep|sweep-large|fixed|TOLERANCE} [--packed=LANES] [--cuda-device=N] DOCUMENT...".into());
+        return Err("usage: train_text --score-halting MODEL CONTEXT TARGETS {sweep|sweep-large|fixed|TOLERANCE[,TOLERANCE...]} [--packed=LANES] [--cuda-device=N] DOCUMENT...".into());
     };
     let (packed, documents) = match documents.split_first() {
         Some((arg, rest)) if arg.starts_with("--packed=") => (
