@@ -1,0 +1,13 @@
+arm	document	filler_tokens	model	pairs	correct_choices	both_choices_correct	ties	mean_margin
+original	pg514.txt	0	nerva	6	8	2	0	+0.200023254
+original	pg514.txt	0	transformer	6	6	0	0	+0.008431355
+original	pg514.txt	32	nerva	6	6	0	0	+0.015240987
+original	pg514.txt	32	transformer	6	6	0	0	+0.008496682
+original	pg514.txt	242	nerva	6	6	0	0	+0.000359694
+original	pg514.txt	242	transformer	6	6	0	0	+0.005126397
+bias-minus-2	pg514.txt	0	nerva	6	7	1	0	+0.102561315
+bias-minus-2	pg514.txt	0	transformer	6	6	0	0	+0.008431355
+bias-minus-2	pg514.txt	32	nerva	6	6	0	0	+0.033086220
+bias-minus-2	pg514.txt	32	transformer	6	6	0	0	+0.008496682
+bias-minus-2	pg514.txt	242	nerva	6	6	0	0	+0.002134005
+bias-minus-2	pg514.txt	242	transformer	6	6	0	0	+0.005126397

@@ -7223,3 +7223,17 @@ bleiben für den Vergleich identisch. Gate-Messwerte,
 Matrixnormen und korrekte Abrufwechsel zeigen gemeinsam,
 ob die Dämpfung der Fülltoken-Writes beim gegebenen
 Profil des trainierten Gates ausreicht.
+
+Die Bias-Absenkung bei der Auswertung senkt die mittlere
+Gate-Öffnung pro Füllposition bei 242 Fülltokens von
+0,287 auf 0,072 bei Seed 37 und von 0,199 auf 0,046 bei
+Seed 91. Am Zielwort sinken die Öffnungen von 0,761 auf
+0,342 beziehungsweise von 0,904 auf 0,590. Beide Seeds
+bleiben bei null von sechs korrekten Wechseln an der
+langen Distanz. Die Dämpfung verringert also die
+Fülltoken-Writes, zugleich aber auch den Zielwort-Write.
+Diese Kontrolle prüft die gemeinsame Absenkung des
+Gates und liefert keinen Nachweis für eine unabhängig
+wirkende Unterdrückung der Fülltoken-Writes.
+[Seed 37](medium-paired-needle-gate-shift-seed37.tsv) ·
+[Seed 91](medium-paired-needle-gate-shift-seed91.tsv)
