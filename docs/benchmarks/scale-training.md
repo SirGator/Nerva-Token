@@ -6699,3 +6699,26 @@ Läufen bei rund 6,35 GB. Die geringere Zahl temporärer
 Allokationen zeigt in dieser Stichprobe keinen reproduzierbaren
 Vorteil bei Laufzeit oder Speicherspitze.
 [Messprotokoll mit Eingabe- und Archivprüfsummen](xl-replay-reused-transport.json)
+
+## Abruf nach Training mit allen Schreibpositionen
+
+Die Kontrollhypothese ist, dass das Modell mit zusätzlichen
+Schreibvorgängen besser umgehen kann, wenn diese bereits beim
+Training auftreten. Der Runner trainiert deshalb zwei Varianten
+mit demselben breiten Wortpool, denselben Beispielen, derselben
+Adressinitialisierung und demselben Zielbudget. Ein Arm schreibt
+beim Training nur an der vorgegebenen Wortposition, der andere
+an allen Positionen. Beide Archive werden mit allen erlaubten
+Schreibpositionen und mit deaktiviertem Speicher ausgewertet.
+Das maskiert trainierte Archiv wird zusätzlich mit der
+vorgegebenen Schreibposition ausgewertet. Das Kriterium ist ein
+korrekter Präferenzwechsel bei vertauschtem gespeichertem Wort
+und sonst gleichem Kontext.
+
+```sh
+python3 docs/benchmarks/tools/paired_needle_calibration.py \
+  target/release/examples/train_text "$NERVA_TRAINING_CHECKPOINT" \
+  "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" \
+  "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" \
+  --snapshot-update 4096 --updates 128 --unmasked-diverse --ablate-mask
+```

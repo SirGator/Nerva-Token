@@ -159,11 +159,11 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         AssociativeReadout, AssociativeTrainingRates, AssociativeWriteRule, export_declarative_model};
 
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
-        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed|masked-addressed|masked-diverse TRAIN...".into());
+        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory|addressed|masked-addressed|masked-diverse|unmasked-diverse TRAIN...".into());
     };
     let memory = match arm.as_str() {
         "backbone" => false,
-        "memory" | "addressed" | "masked-addressed" | "masked-diverse" => true,
+        "memory" | "addressed" | "masked-addressed" | "masked-diverse" | "unmasked-diverse" => true,
         _ => return Err("unknown needle training arm".into()),
     };
     let updates = updates.parse::<NonZeroUsize>()?;
@@ -174,7 +174,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let texts = documents.iter().map(|document| {
         fs::read_to_string(document).map(|text| normalize(&text))
     }).collect::<Result<Vec<_>, _>>()?;
-    let diverse = (arm == "masked-diverse").then(|| diverse_training_words(&tokenizer, &texts)).transpose()?;
+    let diverse = matches!(arm.as_str(), "masked-diverse" | "unmasked-diverse")
+        .then(|| diverse_training_words(&tokenizer, &texts))
+        .transpose()?;
     let training_words = diverse.as_ref().map(|words| words.iter().map(String::as_str).collect::<Vec<_>>());
     let training_words = training_words.as_deref().unwrap_or(TRAIN_WORDS);
     let train = texts.iter().map(|text| tokenizer.encode(text)).collect::<TokenResult<Vec<_>>>()?;
@@ -183,7 +185,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     }
     let block = NonZeroUsize::new(64).unwrap();
     let masked = matches!(arm.as_str(), "masked-addressed" | "masked-diverse");
-    let (addresses, address_rate) = if arm == "addressed" || masked {
+    let (addresses, address_rate) = if masked || matches!(arm.as_str(), "addressed" | "unmasked-diverse") {
         let key = super::fit_memory::block_mean_address_map(model.config().readout_width, block)?;
         (AssociativeAddresses::Linear { query: Some(key.clone()), key },
          Some(nerva::training::Sgd::new(0.3)?))

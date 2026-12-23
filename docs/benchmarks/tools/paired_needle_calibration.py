@@ -34,7 +34,10 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
 
 def readout_controls(arm, *, ablate_mask, all_writes):
     if not arm.startswith("masked-"):
-        return [(None, arm)]
+        controls = [(None, arm)]
+        if ablate_mask and arm == "unmasked-diverse":
+            controls.append(("--ablate-archive", f"{arm}-ablated"))
+        return controls
     controls = [("--single-write", arm)]
     if ablate_mask:
         controls.append(("--ablate-archive", f"{arm}-ablated"))
@@ -58,9 +61,11 @@ def main():
     parser.add_argument("--diverse", action="store_true",
                         help="include masked training with diverse words from the training books")
     parser.add_argument("--only-masked", action="store_true", help="compare only the compact and diverse masked word pools")
-    parser.add_argument("--ablate-mask", action="store_true", help="also evaluate each masked archive without the memory readout")
+    parser.add_argument("--ablate-mask", action="store_true", help="also evaluate the write-mask comparison arms without memory")
     parser.add_argument("--all-writes", action="store_true",
                         help="also evaluate each masked archive without a positional write mask")
+    parser.add_argument("--unmasked-diverse", action="store_true",
+                        help="compare diverse training with and without the positional write mask")
     args = parser.parse_args()
     if args.updates <= 0 or args.snapshot_update <= 0:
         parser.error("training and snapshot updates must be positive")
@@ -73,8 +78,11 @@ def main():
     args.output.mkdir()
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
-    arms = training_arms(addressed=args.addressed, masked_addressed=args.masked_addressed,
-                         diverse=args.diverse, only_masked=args.only_masked)
+    if args.unmasked_diverse:
+        arms = ["masked-diverse", "unmasked-diverse"]
+    else:
+        arms = training_arms(addressed=args.addressed, masked_addressed=args.masked_addressed,
+                             diverse=args.diverse, only_masked=args.only_masked)
     for arm in arms:
         archive = args.output / f"{arm}.nt"
         fit = [str(args.binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
@@ -85,7 +93,9 @@ def main():
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
         check_budget(log.read_text(), args.updates)
         probe = [sys.executable, snapshot_runner, args.paired_command]
-        controls = readout_controls(arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes)
+        controls = readout_controls(
+            arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse
+        )
         for flag, label in controls:
             result = args.output / label
             subprocess.run([*probe, result, "--needle-recall", "--update", str(args.snapshot_update),

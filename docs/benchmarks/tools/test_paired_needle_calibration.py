@@ -28,3 +28,7 @@ class NeedleCalibrationTests(unittest.TestCase):
         self.assertEqual(
             readout_controls("memory", ablate_mask=True, all_writes=True), [(None, "memory")]
         )
+        self.assertEqual(
+            readout_controls("unmasked-diverse", ablate_mask=True, all_writes=True),
+            [(None, "unmasked-diverse"), ("--ablate-archive", "unmasked-diverse-ablated")],
+        )
