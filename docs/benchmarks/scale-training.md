@@ -7788,6 +7788,16 @@ schreibt Minimum, Mittelwert und Maximum nach Fülllänge in
 `write-key-overlap-summary.tsv`.
 [Schlüsselüberlappung für Seed 91](medium-write-rule-seed91-key-overlap.tsv)
 
+Für einen einzelnen gemeinsamen Delta-Schreibvorgang bei Retention 1
+gilt im reellen Modell eine exakte Beziehung. Sind Schreibschlüssel
+`k` und Abfrage `q` normiert und liegt der anfängliche Unterschied
+der beiden Gedächtniszustände entlang von `q`, bleibt der Anteil
+`1 - g × <k,q>²` des Abrufunterschieds erhalten. Der Schreibvorgang
+kann den Zustandsunterschied drehen. Die Summe der gemessenen
+quadratischen Überlappungen über einen ganzen Fülltext lässt sich
+deshalb nicht direkt in einen Abrufverlust umrechnen.
+[Lean-Beweis für einen Schritt](https://github.com/SirGator/NERVA_Math/commit/7defb8a)
+
 ## Abruf mit gemeinsamer Adressprojektion bei Seed 91
 
 Beide Varianten trainierten 128 Updates mit je insgesamt
