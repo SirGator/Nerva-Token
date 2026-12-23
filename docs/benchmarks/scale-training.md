@@ -7994,3 +7994,13 @@ Die Messung bestätigt den Durchsatzvorteil auf diesen
 unterschiedlichen Fenstern. Validierungsqualität bei
 unterschiedlichen Batchgrößen wurde hier nicht gemessen.
 [Messbericht mit Prüfsummen](xl-distinct-window-batching.json)
+
+Die vier exportierten Modelle wurden anschließend mit ihrer
+archivierten Routing-Konfiguration auf den ersten 512
+Zielübergängen von PG514 bei Kontextlänge 256 ausgewertet.
+Beide Zweierbatch-Arme erreichten einen Verlust von 6,593375444,
+beide Viererbatch-Arme 6,592073679. Die Differenz von 0,00130
+Nats gilt für diesen Ausschnitt nach 2.048 Trainingstokens.
+Die zwei Zeitmesspaare reproduzierten für jede Batchgröße
+dasselbe Archiv und bilden keine unabhängigen Modell-Seeds.
+[Validierungsausschnitt](xl-distinct-window-validation.tsv)

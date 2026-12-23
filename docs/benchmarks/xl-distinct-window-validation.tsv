@@ -1,0 +1,5 @@
+pair	windows_per_update	document	budget	targets	loss	seconds	steps	aggregated_edges
+1	2	"Messungen/token-text/gutenberg-expanded/pg514.txt"	archive	512	6.593375444	17.507326	1024	1185988608
+1	4	"Messungen/token-text/gutenberg-expanded/pg514.txt"	archive	512	6.592073679	17.443239	1024	1185988608
+2	2	"Messungen/token-text/gutenberg-expanded/pg514.txt"	archive	512	6.593375444	17.456949	1024	1185988608
+2	4	"Messungen/token-text/gutenberg-expanded/pg514.txt"	archive	512	6.592073679	17.501608	1024	1185988608
