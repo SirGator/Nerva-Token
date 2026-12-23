@@ -1623,3 +1623,10 @@ Schritte, während der Verlust um 1,169 bis 1,451 Nats
 stieg. Der starke Qualitätsabfall im Übergangsbereich
 trat damit auf beiden Testbüchern erneut auf.
 [Testmesswerte](xl-halting-heldout.tsv)
+
+Der Nachtrainingsrunner akzeptiert vorhandene Trainingsarchive
+über wiederholbare Argumente `--checkpoint SEED=PFAD`.
+`--updates N` setzt das Budget je Arm. Mit expliziten Archiven
+laufen die Fits standardmäßig sequenziell, um den Speicherbedarf
+großer Modelle zu begrenzen. `--validation-only` führt die
+Schwellenauswahl aus und lässt die Testbücher unangetastet.
