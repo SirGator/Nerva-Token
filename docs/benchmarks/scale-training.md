@@ -7787,3 +7787,20 @@ Die Auswertung prüft den vollständigen Messsatz pro Prompt und
 schreibt Minimum, Mittelwert und Maximum nach Fülllänge in
 `write-key-overlap-summary.tsv`.
 [Schlüsselüberlappung für Seed 91](medium-write-rule-seed91-key-overlap.tsv)
+
+## Abruf mit gemeinsamer Adressprojektion bei Seed 91
+
+Beide Varianten trainierten 128 Updates mit je insgesamt
+138.240 Eingabetokens und 1.024 Zieltokens. Auf PG514 löste
+die gemeinsame Projektion ohne Fülltext 1 von 6 Abrufpaaren.
+Die getrennten Projektionen lösten dort 0 von 6. Bei 32
+und 242 Fülltokens lösten beide Varianten jeweils 0 von 6.
+Auch ohne Gedächtnis-Readout blieben alle Paarwerte bei 0.
+Die Parameterersparnis ging in diesem Versuch mit keinem
+messbaren Abrufvorteil über längere Abstände einher.
+
+Nach dem Abbruch des übergeordneten Runners beendete der
+Trainingsprozess Update 128 und exportierte das Archiv.
+Die beiden fehlenden Validierungen wurden mit diesem Archiv
+und dem bereits gesicherten Binary nachgeholt.
+[Vergleichstabelle](medium-shared-address-seed91.tsv)
