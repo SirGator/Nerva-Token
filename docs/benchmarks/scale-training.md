@@ -7237,3 +7237,18 @@ Gates und liefert keinen Nachweis für eine unabhängig
 wirkende Unterdrückung der Fülltoken-Writes.
 [Seed 37](medium-paired-needle-gate-shift-seed37.tsv) ·
 [Seed 91](medium-paired-needle-gate-shift-seed91.tsv)
+
+## Gemischtes Training mit geschützten Schreibpositionen
+
+Der Modus `--mixed-writes --long-filler 242 --validation-only`
+vergleicht zwei trainierbare NormalizedDelta-Gates. Der
+Kontrollarm schreibt während des gesamten Trainings an
+allen Positionen. Im neuen Arm erhält jeweils ein Paar
+mit 0 und 242 Fülltokens die bekannte Zielwortposition
+als Schreibmaske. Im nächsten Paar sind alle
+Schreibpositionen freigegeben. Damit bekommt bei 128
+Updates jede Fülllänge 32 maskierte und 32 unmaskierte
+Updates. Die Auswertung beider Archive verwendet alle
+Positionen und optional die Ablation ohne Speicher.
+Die Trainingsmaske ändert weder Eingabesequenzen noch
+Zielbudget.

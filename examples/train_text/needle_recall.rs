@@ -191,7 +191,8 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
         return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES ARM [--long-filler=N] TRAIN...".into());
     };
-    let learned_gate = matches!(arm.as_str(), "learned-gate-diverse" | "learned-gate-additive");
+    let mixed_writes = arm == "learned-gate-mixed-writes";
+    let learned_gate = mixed_writes || matches!(arm.as_str(), "learned-gate-diverse" | "learned-gate-additive");
     let gated = learned_gate || arm == "fixed-gate-diverse";
     let memory = match arm.as_str() {
         "backbone" => false,
@@ -255,6 +256,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let write_position = tokenizer.encode(QUERY)?.len();
     let mut rng = SplitMix64::new(0xae71);
     let mut seen_targets = BTreeSet::new();
+    let mut masked_updates = 0;
     for update in 0..updates.get() {
         let delay = if update % 2 == 0 { 0 } else { long_filler };
         let mut batch = Vec::with_capacity(8);
@@ -271,7 +273,8 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
                 .filter_map(|(index, row)| (index == 0 || index == 3).then_some(row)));
         }
         seen_targets.extend(batch.iter().filter_map(|row| row.last().copied()));
-        let report = if masked {
+        let report = if masked || (mixed_writes && update % 4 < 2) {
+            masked_updates += 1;
             let mut writes = vec![false; history + 1];
             writes[write_position] = true;
             model.train_batch_with_position_masked_associative_memory_on_suffix(
@@ -296,6 +299,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let readout = if memory { DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) }
         else { DeclarativeReadout::Backbone };
     println!("needle_training_pool={} needle_distinct_targets={}", training_words.len(), seen_targets.len());
+    if mixed_writes {
+        println!("needle_masked_updates={masked_updates}");
+    }
     export_declarative_model(&mut model, &tokenizer, &readout, output)
 }
 

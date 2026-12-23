@@ -92,6 +92,8 @@ def main():
                             help="compare fixed and trainable write gates on the diverse pool")
     comparison.add_argument("--write-rule", action="store_true",
                             help="compare normalized-delta and additive writes with trainable gates")
+    comparison.add_argument("--mixed-writes", action="store_true",
+                            help="compare all-write training with alternating masked and unmasked pairs")
     parser.add_argument("--validation-only", action="store_true",
                         help="score the validation document during mechanism development")
     args = parser.parse_args()
@@ -125,7 +127,9 @@ def main():
     logs = {}
     residuals = []
     budgets = []
-    if args.write_rule:
+    if args.mixed_writes:
+        arms = ["learned-gate-diverse", "learned-gate-mixed-writes"]
+    elif args.write_rule:
         arms = ["learned-gate-diverse", "learned-gate-additive"]
     elif args.write_gate:
         arms = ["fixed-gate-diverse", "learned-gate-diverse"]
@@ -147,7 +151,13 @@ def main():
         with log.open("w") as stream:
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
         seconds = time.monotonic() - started
-        inputs = check_budget(log.read_text(), args.updates, args.long_filler)
+        training_log = log.read_text()
+        inputs = check_budget(training_log, args.updates, args.long_filler)
+        if arm == "learned-gate-mixed-writes":
+            groups, remainder = divmod(args.updates, 4)
+            expected_masked = 2 * groups + min(remainder, 2)
+            if re.findall(r"^needle_masked_updates=(\d+)$", training_log, re.MULTILINE) != [str(expected_masked)]:
+                raise ValueError("the mixed-write arm changed its masked update budget")
         if budgets and budgets[0][2] != inputs:
             raise ValueError("the needle arms used different input token budgets")
         budgets.append((arm, args.updates * 8, inputs, f"{seconds:.3f}"))
