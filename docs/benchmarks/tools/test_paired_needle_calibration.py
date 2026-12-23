@@ -96,3 +96,8 @@ class NeedleCalibrationTests(unittest.TestCase):
                 readout_controls(arm, ablate_mask=False, all_writes=False, empty_memory=True),
                 [(None, arm), ("--empty-memory", f"{arm}-empty")],
             )
+            self.assertEqual(
+                readout_controls(arm, ablate_mask=False, all_writes=False, query_controls=True),
+                [(None, arm), ("--single-write", f"{arm}-single-write"),
+                 ("--aligned-query", f"{arm}-aligned-query")],
+            )

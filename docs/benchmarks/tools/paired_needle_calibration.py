@@ -72,13 +72,18 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
     return arms
 
 
-def readout_controls(arm, *, ablate_mask, all_writes, empty_memory=False):
+def readout_controls(arm, *, ablate_mask, all_writes, empty_memory=False, query_controls=False):
     if not arm.startswith("masked-"):
         controls = [(None, arm)]
         if ablate_mask and (arm == "unmasked-diverse" or "-gate-" in arm):
             controls.append(("--ablate-archive", f"{arm}-ablated"))
         if empty_memory and "-gate-" in arm:
             controls.append(("--empty-memory", f"{arm}-empty"))
+        if query_controls and "-gate-" in arm:
+            controls.extend([
+                ("--single-write", f"{arm}-single-write"),
+                ("--aligned-query", f"{arm}-aligned-query"),
+            ])
         return controls
     controls = [("--single-write", arm)]
     if ablate_mask:
@@ -110,6 +115,8 @@ def main():
     parser.add_argument("--ablate-mask", action="store_true", help="also evaluate the write-mask comparison arms without memory")
     parser.add_argument("--empty-memory", action="store_true",
                         help="also score each gated archive with no writes and its own readout mix")
+    parser.add_argument("--query-controls", action="store_true",
+                        help="also score each gated archive with a single write and learned or aligned query")
     parser.add_argument("--all-writes", action="store_true",
                         help="also evaluate each masked archive without a positional write mask")
     comparison = parser.add_mutually_exclusive_group()
@@ -212,12 +219,16 @@ def main():
         controls = readout_controls(
             arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse,
             empty_memory=args.empty_memory,
+            query_controls=args.query_controls,
         )
         for flag, label in controls:
             result = args.output / label
+            flags = [flag] if flag else []
+            if flag == "--aligned-query":
+                flags.append("--single-write")
             subprocess.run([*probe, result, "--needle-recall", "--update", str(args.snapshot_update),
                             "--binary", binary, "--nerva-archive", archive,
-                            *([flag] if flag else [])], check=True)
+                            *flags], check=True)
             logs[label] = (result / "needle.log").read_text()
         ablation_label = f"{arm}-ablated"
         if ablation_label in logs:

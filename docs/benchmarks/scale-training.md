@@ -7384,3 +7384,11 @@ Das Experiment identifiziert eine Wechselwirkung
 zwischen Schreibposition und Abfrage. Eine einzige
 Fehlerursache lässt sich daraus nicht ableiten.
 [Seed 91](medium-paired-needle-aligned-query-seed91.tsv)
+
+Der Kalibrierungsrunner führt beide Ein-Schreib-Kontrollen
+für trainierte Gate-Arme mit `--query-controls` aus. Die
+Tabellen vergleichen dann an denselben Prompts alle
+Schreibpositionen, einen Write mit gelernter Abfrage und
+einen Write mit direkter Schlüsselabfrage. Zusammen mit
+`--empty-memory` bietet der Lauf außerdem die Ablation
+bei gleicher Ausgabemischung.
