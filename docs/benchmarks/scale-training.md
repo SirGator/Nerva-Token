@@ -6894,3 +6894,29 @@ identische Schreibfolgen, keine Abrufmessungen. Beim
 Wechsel des Zielworts können sich die späteren
 Backbone-Zustände, Schlüssel, Werte und Gates unterscheiden.
 [Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/cb716f2/Token/Memory/DeltaRead.lean)
+
+Seed 91 bestätigt die selektive Gewichtung nach Training
+mit 0 und 32 Fülltokens. Das trainierbare Gate erreicht
+nach 242 Fülltokens im Mittel 0,925 am Zielwort und
+0,353 je Füllposition. Beim festen Gate bleiben beide
+Werte bei 0,500. Die Abrufwerte jeder Variante stimmen
+zwischen ursprünglichem Lauf und zusätzlicher Gate-Diagnose
+überein.
+
+| Fülltokens | Festes Gate, korrekte Wechsel | Trainierbares Gate, korrekte Wechsel |
+| ---: | ---: | ---: |
+| 0 | 1 von 6 | 1 von 6 |
+| 32 | 0 von 6 | 0 von 6 |
+| 242 | 0 von 6 | 0 von 6 |
+
+Der kurze Vorteil aus Seed 37 repliziert sich im
+vollständigen Modell nicht. Bei null Fülltokens enthält
+die Ablationsdifferenz von Seed 91 drei korrekte Wechsel
+mit trainierbarem Gate und einen mit festem Gate. Bei
+32 und 242 Fülltokens ergibt die Ablationsdifferenz
+für beide Gates null Wechsel. Die Selektivität ist in
+beiden Seeds messbar. Ein stabiler Abrufvorteil bleibt
+bei diesem Trainingsplan offen.
+[Abruf](medium-paired-needle-write-gate-seed91.tsv) ·
+[Ablationsdifferenz](medium-paired-needle-write-gate-residual-seed91.tsv) ·
+[Schreibstärken](medium-paired-needle-write-gate-strength-seed91.tsv)
