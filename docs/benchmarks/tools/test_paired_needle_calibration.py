@@ -1,13 +1,46 @@
 """Ensure calibration runs are compared only at matched target budgets."""
 
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from paired_needle_calibration import check_budget, describe_input, readout_controls, training_arms
+from paired_needle_calibration import check_budget, describe_input, readout_controls, reuse_completed_fit, training_arms
 
 
 class NeedleCalibrationTests(unittest.TestCase):
+    def test_only_reuses_verified_fits_with_the_same_inputs(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            source.mkdir()
+            archive, log = root / "arm.nt", root / "arm-training.log"
+            self.assertIsNone(reuse_completed_fit(source, "arm", {}, archive, log))
+            stored_archive = source / archive.name
+            stored_log = source / log.name
+            stored_archive.write_bytes(b"trained model")
+            stored_log.write_text("completed")
+            manifest = {
+                "binary": {"sha256": "binary"},
+                "checkpoint": {"sha256": "checkpoint"},
+                "training_books": [{"sha256": "book"}],
+                "updates": 128,
+                "training_filler_tokens": [0, 242],
+            }
+            (source / "inputs.json").write_text(json.dumps(manifest))
+            (source / "arm-training.result.json").write_text(json.dumps({
+                "fit_seconds": 20.0,
+                "archive_sha256": describe_input(stored_archive)["sha256"],
+                "log_sha256": describe_input(stored_log)["sha256"],
+            }))
+            self.assertEqual(reuse_completed_fit(source, "arm", manifest, archive, log), 20.0)
+            self.assertEqual(archive.read_bytes(), stored_archive.read_bytes())
+            with self.assertRaisesRegex(ValueError, "different training inputs"):
+                reuse_completed_fit(source, "arm", {**manifest, "updates": 32}, archive, log)
+            stored_archive.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "failed its recorded checksum"):
+                reuse_completed_fit(source, "arm", manifest, archive, log)
+
     def test_hashes_input_contents_at_a_resolved_path(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "input.txt"

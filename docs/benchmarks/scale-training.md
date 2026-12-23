@@ -7319,3 +7319,14 @@ Kalibrierungen können diese Kontrolle mit
 `--empty-memory` automatisch mitführen.
 [Zielwortverluste](medium-paired-needle-empty-memory-losses-seed37.tsv) ·
 [Ablationsdifferenzen](medium-paired-needle-empty-memory-residual-seed37.tsv)
+
+Der Kalibrierungsrunner schreibt nach einem erfolgreichen
+Fit pro Arm eine Ergebnisdatei mit Laufzeit und Prüfsummen
+für Archiv und Trainingslog. Mit `--reuse-training-from`
+kann ein neuer Lauf fertige Arme übernehmen. Dazu müssen
+Binary, Startcheckpoint, Trainingsbücher in derselben
+Reihenfolge, Updatezahl und Fülllängen übereinstimmen.
+Arme ohne gültig abgeschlossene Ergebnisdatei werden neu
+trainiert. Auswertungen und ergänzende Kontrollen laufen
+im neuen Ausgabeordner. Die ursprünglichen Dateien bleiben dort,
+wo sie erzeugt wurden.

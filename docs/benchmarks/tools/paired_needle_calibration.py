@@ -23,6 +23,27 @@ def describe_input(path):
     return {"path": str(path.resolve()), "sha256": digest}
 
 
+def reuse_completed_fit(source, arm, current_manifest, archive, log):
+    receipt_path = source / f"{arm}-training.result.json"
+    if not receipt_path.is_file():
+        return None
+    manifest = json.loads((source / "inputs.json").read_text())
+    settings = ("updates", "training_filler_tokens")
+    files = ("binary", "checkpoint")
+    same_settings = all(manifest[key] == current_manifest[key] for key in settings)
+    same_files = all(manifest[key]["sha256"] == current_manifest[key]["sha256"] for key in files)
+    current_books = [book["sha256"] for book in current_manifest["training_books"]]
+    source_books = [book["sha256"] for book in manifest["training_books"]]
+    if not (same_settings and same_files and current_books == source_books):
+        raise ValueError("the completed fit used different training inputs")
+    receipt = json.loads(receipt_path.read_text())
+    for name, destination in (("archive", archive), ("log", log)):
+        shutil.copy2(source / destination.name, destination)
+        if describe_input(destination)["sha256"] != receipt[f"{name}_sha256"]:
+            raise ValueError(f"{arm}: the reused {name} failed its recorded checksum")
+    return receipt["fit_seconds"]
+
+
 def check_budget(log, updates, long_filler=32):
     expected = [(str(i + 1), str(long_filler * (i % 2)), "8") for i in range(updates)]
     records = UPDATE.findall(log)
@@ -77,6 +98,8 @@ def main():
     parser.add_argument("--updates", type=int, default=32)
     parser.add_argument("--long-filler", type=int, default=32,
                         help="train on alternating zero and this many filler tokens")
+    parser.add_argument("--reuse-training-from", type=Path,
+                        help="read verified completed fits from a previous run into the new output")
     parser.add_argument("--snapshot-update", type=int, required=True)
     parser.add_argument("--addressed", action="store_true", help="include trainable key and query maps")
     parser.add_argument("--masked-addressed", action="store_true",
@@ -105,6 +128,8 @@ def main():
         parser.error("training and snapshot updates must be positive")
     if args.long_filler <= 0:
         parser.error("--long-filler must be positive")
+    if args.reuse_training_from is not None and not (args.reuse_training_from / "inputs.json").is_file():
+        parser.error("--reuse-training-from requires a previous run with an input manifest")
     template = json.loads(args.paired_command.read_text())
     held_out = [Path(template[2]), Path(template[3]), *(
         Path(option.split("=", 1)[1]) for option in template[6:] if option.startswith("--test-extra=")
@@ -152,10 +177,15 @@ def main():
         fit.extend(map(str, args.training_books))
         (args.output / f"{arm}-training.command.json").write_text(json.dumps(fit, indent=2) + "\n")
         log = args.output / f"{arm}-training.log"
-        started = time.monotonic()
-        with log.open("w") as stream:
-            subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
-        seconds = time.monotonic() - started
+        seconds = None
+        if args.reuse_training_from is not None:
+            seconds = reuse_completed_fit(args.reuse_training_from, arm, manifest, archive, log)
+        reused = seconds is not None
+        if not reused:
+            started = time.monotonic()
+            with log.open("w") as stream:
+                subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
+            seconds = time.monotonic() - started
         training_log = log.read_text()
         inputs = check_budget(training_log, args.updates, args.long_filler)
         if arm == "learned-gate-mixed-writes":
@@ -165,7 +195,17 @@ def main():
                 raise ValueError("the mixed-write arm changed its masked update budget")
         if budgets and budgets[0][2] != inputs:
             raise ValueError("the needle arms used different input token budgets")
-        budgets.append((arm, args.updates * 8, inputs, f"{seconds:.3f}"))
+        receipt = {
+            "fit_seconds": seconds,
+            "archive_sha256": describe_input(archive)["sha256"],
+            "log_sha256": describe_input(log)["sha256"],
+            "reused_from": str(args.reuse_training_from.resolve()) if reused else None,
+        }
+        receipt_path = args.output / f"{arm}-training.result.json"
+        temporary = receipt_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(receipt, indent=2) + "\n")
+        temporary.replace(receipt_path)
+        budgets.append((arm, args.updates * 8, inputs, f"{seconds:.3f}", reused))
         probe = [sys.executable, snapshot_runner, args.paired_command]
         if args.validation_only:
             probe.append("--validation-only")
@@ -197,7 +237,7 @@ def main():
         write_target_losses(stream, logs)
     with (args.output / "training-budget.tsv").open("w") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-        writer.writerow(("arm", "target_tokens", "input_tokens", "fit_seconds"))
+        writer.writerow(("arm", "target_tokens", "input_tokens", "fit_seconds", "reused"))
         writer.writerows(budgets)
     if residuals:
         with (args.output / "memory-residual.tsv").open("w") as stream:
