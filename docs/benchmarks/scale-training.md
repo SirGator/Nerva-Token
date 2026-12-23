@@ -7683,3 +7683,23 @@ Laufzeitvorteil uneinheitlich. Die kurze Messserie weist
 die Gleichwertigkeit für diese Updates nach. Der
 Durchsatzeffekt über einen vollständigen Lauf bleibt offen.
 [Messbericht mit Prüfsummen](xl-terminal-window-gradient-scratch.json)
+
+## Rückwärtsrechnung für reine Amplitudenkanten
+
+Framework-Commit `6989b34` überspringt bei Soft- und Sparse-Routing
+die Kanalprüfung pro Kante, sobald die Kantentabelle keine Gate-Kanäle
+enthält und die Ableitungen pro Quellneuron vorliegen. Die Schleife
+prüft weiterhin das aufgezeichnete Gate und erhält die Summationsfolge.
+Beide Builds verwendeten denselben lokalen Stand der Struktur-API.
+Der Vergleich startete vom finalen XL-Checkpoint mit Seed 37 und
+verarbeitete je Variante zwei Updates mit je 512 Zieltokens.
+
+| Paar | Trainingszeit Basis / Änderung (s) | Replay-Backward Basis / Änderung (s) |
+| --- | ---: | ---: |
+| 1 | 30,829 / 29,892 | 10,281 / 9,834 |
+| 2 | 29,825 / 29,693 | 9,852 / 9,824 |
+
+Die Einzelverluste und beide finalen Archive stimmten pro Paar
+überein. Das zweite Paar zeigt einen kleinen Zeitunterschied.
+Die Messung erfasst zwei Updates pro Variante.
+[Messbericht mit Prüfsummen](xl-amplitude-transport.json)
