@@ -7096,3 +7096,10 @@ Satz betrifft den Unterschied zweier Zustände bei gleicher
 Schreibfolge. Die absoluten Werte der gespeicherten Matrix
 können sich trotzdem durch die addierten Einträge ändern.
 [Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/d9f358b/Token/Memory/DeltaRead.lean)
+
+Die Gate-Diagnose gibt in `memory-state.tsv` zusätzlich
+die euklidische Norm der assoziativen Matrix unmittelbar
+vor dem ausgewerteten Abfragetoken aus. So lässt sich
+prüfen, ob längere Füllpassagen mit größeren Speicherwerten
+einhergehen. Eine größere Norm kann auch aus Einträgen
+stammen, die für die gesuchte Information irrelevant sind.

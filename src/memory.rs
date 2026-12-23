@@ -667,6 +667,14 @@ impl TokenModel {
 }
 
 impl TokenMemorySession<'_> {
+    /// Euclidean norm of the current associative matrix, when the session uses one.
+    pub fn associative_state_l2_norm(&self) -> Option<f64> {
+        let Some(MemoryContext::Associative { state, .. }) = &self.context else {
+            return None;
+        };
+        Some(state.as_ref().iter().map(|&value| f64::from(value).powi(2)).sum::<f64>().sqrt())
+    }
+
     /// Score a prediction suffix from this session's current state.
     pub fn score_suffix(
         &mut self,

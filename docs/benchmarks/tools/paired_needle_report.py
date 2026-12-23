@@ -11,6 +11,7 @@ import sys
 
 HEADER = ("document", "case", "filler_tokens", "needle", "candidate", "nerva_loss", "transformer_loss")
 GATE_PREFIX = "needle_gate\t"
+STATE_PREFIX = "needle_state\t"
 GATE_FIELDS = ("document", "case", "filler_tokens", "needle", "needle_strength", "filler_strength_sum")
 
 
@@ -19,6 +20,13 @@ def write_gate_report(stream, log):
     stream.write("\t".join(GATE_FIELDS) + "\n")
     for row in rows:
         stream.write(row + "\n")
+
+
+def write_state_report(stream, log):
+    stream.write("document\tcase\tfiller_tokens\tneedle\tprequery_state_l2_norm\n")
+    for line in log.splitlines():
+        if line.startswith(STATE_PREFIX):
+            stream.write(line.removeprefix(STATE_PREFIX) + "\n")
 
 
 def write_gate_summary(stream, log):
@@ -52,7 +60,7 @@ def load_scores(log):
     lines = log.splitlines()
     start = lines.index("\t".join(HEADER))
     cases = defaultdict(dict)
-    score_lines = (line for line in lines[start:] if not line.startswith(GATE_PREFIX))
+    score_lines = (line for line in lines[start:] if not line.startswith((GATE_PREFIX, STATE_PREFIX)))
     for row in csv.DictReader(score_lines, delimiter="\t", quoting=csv.QUOTE_NONE):
         key = Path(json.loads(row["document"])).name, int(row["case"]), int(row["filler_tokens"])
         pair = tuple(json.loads(row[name]) for name in ("needle", "candidate"))

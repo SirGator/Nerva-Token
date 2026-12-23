@@ -93,9 +93,9 @@ pub(super) fn run(
     let framing = filler_start + write_position;
     let longest = context.get().checked_sub(framing)
         .filter(|&value| value > 32).ok_or("needle recall requires room for a 32-token distractor")?;
-    let gate = match readout {
+    let addressed = match readout {
         DeclarativeReadout::AddressedAssociative(readout)
-        | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => readout.gate.as_ref(),
+        | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => Some(readout),
         _ => None,
     };
     println!("document\tcase\tfiller_tokens\tneedle\tcandidate\tnerva_loss\ttransformer_loss");
@@ -116,7 +116,10 @@ pub(super) fn run(
                 } else {
                     model.evaluate_declarative_batch_packed(&windows, history, readout.clone())?
                 };
-                if let Some(gate) = gate.filter(|_| !single_write) {
+                if let Some((addressed, gate)) = addressed
+                    .and_then(|readout| readout.gate.as_ref().map(|gate| (readout, gate)))
+                    .filter(|_| !single_write)
+                {
                     for (&needle, window) in words.iter().zip(windows.iter().step_by(2)) {
                         model.reset_state()?;
                         let mut write_strength = 0.0;
@@ -130,6 +133,14 @@ pub(super) fn run(
                             }
                         }
                         println!("needle_gate\t{:?}\t{ordinal}\t{length}\t{needle:?}\t{write_strength:.9}\t{filler_sum:.9}",
+                                 name.as_ref());
+                        let mut session = model.addressed_associative_memory_session(addressed.clone())?;
+                        // Stop before the scored query token writes. Read order
+                        // changes the projection, not the matrix update.
+                        session.score_suffix(&window[..window.len() - 1], history - 1)?;
+                        let norm = session.associative_state_l2_norm()
+                            .ok_or("gate diagnostics require an associative state")?;
+                        println!("needle_state\t{:?}\t{ordinal}\t{length}\t{needle:?}\t{norm:.9}",
                                  name.as_ref());
                     }
                 }
