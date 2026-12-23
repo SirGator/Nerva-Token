@@ -125,6 +125,16 @@ Skalierungsfreigabe erfordert einen längeren Durchsatztest
 mit gemessenem VRAM und Auswertungs- und Checkpointkosten.
 [Gepaarter XL-Kurztest und Medium-/Large-Kontrollen](benchmarks/scale-training.md#geb%C3%BCndelter-cuda-ausgabekopf-beim-ersten-replay-durchlauf)
 
+Beim kontinuierlichen Backward verwendet das Framework die
+Puffer für den Kantentransport und den direkten Zustandsgradienten
+über die internen Schritte hinweg wieder. Bei `R` Zustandszeilen und
+`K` Schritten sinkt das insgesamt für diese temporären Vektoren
+neu angeforderte Speichervolumen von O(RK) auf O(R) pro Backward-Aufruf.
+Die Kantenzahl und das Speichervolumen der weiterhin aufbewahrten
+Eingabegradienten ändern sich dadurch nicht. Der technische XL-Vergleich
+misst Laufzeit und prüft die resultierenden Checkpoints am selben
+Ausgangspunkt. Er setzt keinen neuen Nachweis zur Kontextfähigkeit voraus.
+
 | Priorität | Arbeit und Messkriterium |
 | --- | --- |
 | Sehr hoch | Vorwärts- und Rückwärtsrechnung, Routing, Zustände und Optimierer schrittweise GPU-resident halten. Transfers, Synchronisationen und Host-RAM instrumentieren. |
