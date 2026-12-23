@@ -7252,3 +7252,15 @@ Updates. Die Auswertung beider Archive verwendet alle
 Positionen und optional die Ablation ohne Speicher.
 Die Trainingsmaske ändert weder Eingabesequenzen noch
 Zielbudget.
+
+Für additive Writes zeigt Lean außerdem eine Schranke für
+einzelne Matrixeinträge. Bei anfänglich höchstens `B` im
+Betrag bleibt diese Schranke unter beliebig vielen
+Schreibvorgängen erhalten, wenn jeder ungewichtete
+Schreibbeitrag höchstens `(1 - retention) * B` beträgt.
+Vorausgesetzt sind eine nichtnegative Retention und
+Gates zwischen 0 und 1. Bei Retention 0,995 entspricht
+der Faktor vor dem maximalen Schreibbeitrag daher 200.
+Das Resultat gilt für reelle Matrixeinträge und hängt
+von einer Schranke auf die eingehenden Beiträge ab.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/243d20a/Token/Memory/DeltaRead.lean)
