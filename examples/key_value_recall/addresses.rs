@@ -1,6 +1,6 @@
 use super::*;
 use nerva::framework::mechanism::{AssociationProjectionShape, LinearAssociationProjection};
-use nerva_token::{AddressedAssociativeReadout, AssociativeAddresses, AssociativeTrainingRates};
+use nerva_token::{AddressedAssociativeReadout, AssociativeAddresses, AssociativeTrainingRates, AssociativeWriteGate};
 use std::time::Instant;
 
 const TRAIN_DELAYS: [usize; 2] = [0, 16];
@@ -260,6 +260,39 @@ fn long_delay_rows(rows: &[Vec<usize>], delay: usize, mode: LongRecall) -> Vec<V
     delayed
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum GateTraining {
+    Fixed,
+    Learned,
+}
+
+fn gate_summary(
+    model: &mut TokenModel,
+    gate: &AssociativeWriteGate,
+    rows: &[Vec<usize>],
+) -> TokenResult<String> {
+    let mut totals = [0.0; 3];
+    let mut count = 0;
+    for row in rows.iter().step_by(COPY_WIDTH * COPY_WIDTH) {
+        model.reset_state()?;
+        for (index, &token) in row.iter().take(2 * COPY_WIDTH + TEST_DELAY).enumerate() {
+            let features = model.forward(token)?.features;
+            let position = match index {
+                1 => Some(0),
+                index if index == 2 * COPY_WIDTH => Some(1),
+                index if index == 2 * COPY_WIDTH + TEST_DELAY - 1 => Some(2),
+                _ => None,
+            };
+            if let Some(position) = position {
+                totals[position] += f64::from(gate.write_strength(&features)?);
+            }
+        }
+        count += 1;
+    }
+    let [value, first, last] = totals.map(|value| value / f64::from(count));
+    Ok(format!(",{value:.9},{first:.9},{last:.9}"))
+}
+
 pub(super) struct RecallData<'a> {
     pub train: &'a [Vec<usize>],
     pub alternate_train: Option<&'a [Vec<usize>]>,
@@ -275,6 +308,7 @@ pub(super) fn run(
     previous_write_features: bool,
     train_previous_write_features: bool,
     long_recall: Option<LongRecall>,
+    gate_training: Option<GateTraining>,
 ) -> TokenResult<()> {
     let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
     let train_rows = TRAIN_DELAYS.map(|delay| delayed_rows(train, delay));
@@ -313,8 +347,9 @@ pub(super) fn run(
     let geometry_columns = held_out.map_or("", |_| {
         ",mean_abs_key_cosine,key_pairs,mean_key_cosine_distance,matched_keys,zero_keys"
     });
+    let gate_columns = gate_training.map_or("", |_| ",gate_first_value,gate_first_filler,gate_last_filler");
     println!(
-        "seed,arm,trained_address_coefficients,address_coefficients,state_floats,updates,train_targets,train_seconds,split,delay,nll,correct,targets,query_pair_correct,query_pairs,write_pair_correct,write_pairs,write_swap_margin{geometry_columns}"
+        "seed,arm,trained_address_coefficients,address_coefficients,state_floats,updates,train_targets,train_seconds,split,delay,nll,correct,targets,query_pair_correct,query_pairs,write_pair_correct,write_pairs,write_swap_margin{geometry_columns}{gate_columns}"
     );
     for seed in [11, 37, 91] {
         let checkpoint = TokenModel::from_size_with_seed(size, seed)?
@@ -348,10 +383,14 @@ pub(super) fn run(
                     query: separate.then(|| identity.clone()),
                     key: identity,
                 },
-                gate: None,
+                gate: gate_training.map(|_| AssociativeWriteGate {
+                    weights: vec![0.0; width.get()],
+                    bias: 9.0_f32.ln(),
+                }),
             };
             let rates = AssociativeTrainingRates {
                 addresses: train_addresses.then(|| Sgd::new(0.3)).transpose()?,
+                gate: (gate_training == Some(GateTraining::Learned)).then(|| Sgd::new(0.3)).transpose()?,
                 ..AssociativeTrainingRates::default()
             };
             let time = Instant::now();
@@ -403,6 +442,8 @@ pub(super) fn run(
                     geometry.insert(name, baseline);
                 }
             }
+            let gate_stats = memory.gate.as_ref().map(|gate| gate_summary(&mut model, gate, &test_rows[2]))
+                .transpose()?.unwrap_or_default();
             let print = |split: &str, delay, metrics: Metrics| {
                     let geometry = if delay == TEST_DELAY {
                         geometry.get(split).map(String::as_str)
@@ -410,7 +451,7 @@ pub(super) fn run(
                         None
                     }.unwrap_or(if held_out.is_some() { ",,,,," } else { "" });
                     println!(
-                        "{seed},{arm},{trained},{count},{coefficients},{updates},{targets},{seconds:.6},{split},{delay},{:.9},{},{},{},{},{},{},{:.9}{geometry}",
+                        "{seed},{arm},{trained},{count},{coefficients},{updates},{targets},{seconds:.6},{split},{delay},{:.9},{},{},{},{},{},{},{:.9}{geometry}{gate_stats}",
                         metrics.nll,
                         metrics.correct,
                         metrics.targets,

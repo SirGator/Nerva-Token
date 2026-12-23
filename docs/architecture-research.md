@@ -1288,3 +1288,43 @@ weiterhin schreibenden Fülltokens. Die Vergleichsarme
 prüfen die Rolle der Schreibvorgänge und die Belastung durch
 wechselnde Distraktoren.
 [Rohdaten](benchmarks/learned-address-trained-long-recall.csv)
+
+Die Maske für Füllsymbol und Marker stellte bei getrennten
+Projektionen den Abruf nach 1.024 Fülltokens in allen drei
+Seeds wieder her. Statt 912 von 2.880 waren 2.880 von 2.880
+Einzelabrufen korrekt. Statt null waren alle 768
+kontrastiven Schreibpaare korrekt. Die Backbone-Eingabe
+war dieselbe. Der Eingriff überspringt sowohl die
+Gedächtniskorrektur als auch den Retentionsschritt der
+maskierten Schreibvorgänge.
+[Gepaarte Auswertung](benchmarks/learned-address-filler-hold.tsv)
+
+Lean bestätigt für einen festen Queryvektor und eine Folge
+dazu orthogonaler Schreibschlüssel, dass jeder Schreibschritt
+den gelesenen Wert mit seiner effektiven Retention multipliziert.
+Bei Gatewert `g` und Retention `r` ist der Faktor
+`(1 - g) + g * r`. Über mehrere Schreibschritte ergibt sich
+das Produkt der Faktoren. Bei vollständigen Schreibvorgängen
+mit Retention 0,995 sind es rechnerisch rund 27,7 % nach 256
+und 0,59 % nach 1.024 Schritten. Diese Werte betreffen den
+orthogonalen Idealzustand. Die experimentellen Schlüssel
+können zusätzlich interferieren.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/7f12d9d)
+
+Die nächste Gegenprobe vergleicht ein festes Schreibgate
+mit einem aus dem Abrufverlust gelernten Gate. Beide
+beginnen bei Schreibstärke 0,9, verwenden dieselben
+Adressmerkmale und haben gleich viele Gatekoeffizienten.
+Nur die lernende Variante aktualisiert die Gatekoeffizienten
+mit SGD und Lernrate 0,3. Zieltokenbudget und Initialisierung
+der übrigen Parameter sind gleich. Das Gate erhält keine
+vorgegebene Fülltokenmaske. Die Auswertung protokolliert
+die mittlere Gateöffnung am ersten Werttoken und am
+ersten und letzten Fülltoken der kanonischen Testreihenfolge.
+
+```sh
+cargo build --offline --locked --release --example key_value_recall
+target/release/examples/key_value_recall --learned-addresses-normalized --train-fixed-write-gate --long-recall > fixed.csv
+target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate --long-recall > learned.csv
+python3 docs/benchmarks/tools/address_token_source_report.py fixed.csv --gate-control learned.csv
+```

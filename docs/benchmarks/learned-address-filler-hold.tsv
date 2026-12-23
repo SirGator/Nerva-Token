@@ -1,0 +1,7 @@
+arm	split	delay	seeds	targets	repeated_filler_correct	filler_control_correct	repeated_filler_query_pair_correct	filler_control_query_pair_correct	repeated_filler_write_pair_correct	filler_control_write_pair_correct	repeated_filler_nll	filler_control_nll	nll_change
+identity	test-held-out-orders	256	3	2880	1056	1056	304	304	0	0	1.114403370	1.114403369	-0.000000000
+identity	test-held-out-orders	1024	3	2880	1056	1056	304	304	0	0	1.114403368	1.114403369	+0.000000001
+separate	test-held-out-orders	256	3	2880	2880	2880	2976	2976	768	768	0.224340728	0.000926812	-0.223413916
+separate	test-held-out-orders	1024	3	2880	912	2880	256	2976	0	768	1.160290754	0.000926812	-1.159363942
+shared	test-held-out-orders	256	3	2880	1056	1056	304	304	0	0	1.114403324	1.114403317	-0.000000007
+shared	test-held-out-orders	1024	3	2880	1056	1056	304	304	0	0	1.114403324	1.114403317	-0.000000007

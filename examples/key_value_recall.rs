@@ -174,10 +174,16 @@ fn main() -> TokenResult<()> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
     let evaluation = arguments.next();
+    let gate = match evaluation.as_deref() {
+        Some("--train-learned-write-gate") => Some(addresses::GateTraining::Learned),
+        Some("--train-fixed-write-gate") => Some(addresses::GateTraining::Fixed),
+        _ => None,
+    };
+    let train_previous = gate.is_some() || evaluation.as_deref() == Some("--train-previous-write-features");
+    let compare_sources = train_previous || evaluation.as_deref() == Some("--previous-write-features");
     let delayed = match arguments.next().as_deref() {
         None => None,
-        Some(flag) if matches!(evaluation.as_deref(),
-            Some("--previous-write-features" | "--train-previous-write-features")) => {
+        Some(flag) if compare_sources => {
             Some(match flag {
                 "--long-recall" => addresses::LongRecall::Repeated,
                 "--long-recall-varied" => addresses::LongRecall::Varied,
@@ -188,10 +194,10 @@ fn main() -> TokenResult<()> {
         _ => return Err("long recall requires a write-feature comparison".into()),
     };
     if arguments.next().is_some() || evaluation.as_deref().is_some_and(|flag| {
-        !matches!(flag, "--held-out-orders" | "--previous-write-features" | "--train-previous-write-features")
+        (flag != "--held-out-orders" && !compare_sources)
             || !mode.as_deref().is_some_and(|mode| mode.starts_with("--learned-addresses"))
     }) {
-        return Err("only a learned-address study accepts --held-out-orders, --previous-write-features or --train-previous-write-features".into());
+        return Err("unknown evaluation option for the selected study".into());
     }
     let projected_mode =
         match mode.as_deref() {
@@ -210,8 +216,7 @@ fn main() -> TokenResult<()> {
                         train: &train, alternate_train: alternate_train.as_deref(), validation: &validation,
                         test: &test, reverse: &reverse, held_out: held_out.as_deref(),
                     },
-                    rule, matches!(evaluation.as_deref(), Some("--previous-write-features" | "--train-previous-write-features")),
-                    evaluation.as_deref() == Some("--train-previous-write-features"), delayed,
+                    rule, compare_sources, train_previous, delayed, gate,
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),

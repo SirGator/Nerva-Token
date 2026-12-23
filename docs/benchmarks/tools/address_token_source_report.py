@@ -46,18 +46,22 @@ def main():
                         help="compare models trained and scored with matched key sources")
     parser.add_argument("--long-recall", action="store_true",
                         help="include the matched held-out rows at delays 256 and 1024")
-    parser.add_argument("--filler-control", type=Path,
-                        help="compare two address-trained runs at delays 256 and 1024")
+    controls = parser.add_mutually_exclusive_group()
+    controls.add_argument("--filler-control", type=Path,
+                          help="compare two address-trained runs at delays 256 and 1024")
+    controls.add_argument("--gate-control", type=Path,
+                          help="compare the original fixed gate with this learned-gate run")
     args = parser.parse_args()
     if args.long_recall and not args.trained_address_source:
         parser.error("--long-recall requires --trained-address-source")
     original = load(args.scores)
-    if args.filler_control:
+    if control_path := args.filler_control or args.gate_control:
         if args.long_recall or args.trained_address_source:
-            parser.error("--filler-control already selects the long address-trained comparison")
+            parser.error("this control already selects the long address-trained comparison")
         control = long_recall_rows(original, "address")
-        candidate = long_recall_rows(load(args.filler_control), "address")
-        write_report(sys.stdout, control, candidate, ("repeated_filler", "filler_control"))
+        candidate = long_recall_rows(load(control_path), "address")
+        labels = ("fixed_gate", "learned_gate") if args.gate_control else ("repeated_filler", "filler_control")
+        write_report(sys.stdout, control, candidate, labels)
         return
     control, intervention = paired_rows(original)
     if args.trained_address_source:
