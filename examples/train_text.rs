@@ -823,6 +823,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut paired_evaluation_only = false;
     let mut paired_boundary_swaps = false;
     let mut paired_needle_recall = false;
+    let mut needle_single_write = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -884,9 +885,10 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         } else if option == "--paired-boundary-swaps" {
             paired_evaluation_only = true;
             paired_boundary_swaps = true;
-        } else if option == "--paired-needle-recall" {
+        } else if matches!(option.as_str(), "--paired-needle-recall" | "--paired-needle-single-write") {
             paired_evaluation_only = true;
             paired_needle_recall = true;
+            needle_single_write = option == "--paired-needle-single-write";
         } else if option == "--paired-evaluation-only" {
             paired_evaluation_only = true;
         } else if let Some(value) = option.strip_prefix("--reference-readout=") {
@@ -1424,7 +1426,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
             let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());
             return needle_recall::run(
-                &mut model, transformer, &tokenizer, eval_context, &inference_readout, paths.zip(texts),
+                &mut model, transformer, &tokenizer, eval_context, &inference_readout, needle_single_write, paths.zip(texts),
             );
         }
         if paired_boundary_swaps {

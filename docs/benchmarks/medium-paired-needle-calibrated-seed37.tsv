@@ -23,3 +23,15 @@ memory	pg55.txt	32	nerva	6	6	0	0	-0.003678719
 memory	pg55.txt	32	transformer	6	6	0	0	+0.006836812
 memory	pg55.txt	242	nerva	6	6	0	0	+0.000000000
 memory	pg55.txt	242	transformer	6	6	0	0	+0.004074136
+addressed	pg16.txt	0	nerva	6	6	0	0	-0.009595156
+addressed	pg16.txt	0	transformer	6	6	0	0	+0.001793146
+addressed	pg16.txt	32	nerva	6	6	0	0	-0.009858052
+addressed	pg16.txt	32	transformer	6	6	0	0	-0.000858744
+addressed	pg16.txt	242	nerva	6	6	0	0	-0.001112382
+addressed	pg16.txt	242	transformer	6	6	0	0	-0.000740011
+addressed	pg55.txt	0	nerva	6	6	0	0	+0.005365849
+addressed	pg55.txt	0	transformer	6	6	0	0	+0.007856210
+addressed	pg55.txt	32	nerva	6	6	0	0	+0.010209481
+addressed	pg55.txt	32	transformer	6	6	0	0	+0.006836812
+addressed	pg55.txt	242	nerva	6	6	0	0	-0.000795524
+addressed	pg55.txt	242	transformer	6	6	0	0	+0.004074136

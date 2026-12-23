@@ -6509,3 +6509,27 @@ Abfragen getrennt mit SGD und Lernrate 0,3. Zieltokenbudget,
 Trainingsfenster, Retention und Lesereihenfolge bleiben
 gleich. Der Kalibrierungsrunner nimmt den zusätzlichen
 Arm mit `--addressed` auf.
+
+Die getrennt trainierten Adressprojektionen erreichten
+ebenfalls null korrekte Präferenzwechsel. Bei 242
+Fülltokens waren die mittleren Margen auf beiden Büchern
+leicht negativ (PG16 −0,001112, PG55 −0,000796 Nats).
+Die ursprünglichen drei Trainingsarme sind im selben
+Bericht mit identischen Fällen und Referenzwerten enthalten.
+
+Die Ein-Schreib-Kontrolle aktiviert im vorhandenen
+assoziativen Archiv nur die Schreibvorgänge für die
+beiden möglichen Geheimworttokens. Jeder Kontext enthält
+genau einen dieser Tokens. Alle Fülltokens, die Frage
+und der Satzrahmen laufen weiterhin durch den Backbone.
+Sie ändern die assoziative Matrix und ihre Retention
+in dieser Auswertung nicht. Der Eingriff verwendet
+die bereits trainierten Projektionen und den gleichen
+Ausgabe-Head. Er misst, ob die gespeicherte Information
+abrufbar bleibt, wenn spätere Writes und deren
+Retentionsschritte unterdrückt werden.
+
+```sh
+python3 docs/benchmarks/tools/paired_snapshot_generation.py "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" \
+  --update 4096 --needle-recall --nerva-archive "$CALIBRATED_MEMORY_ARCHIVE" --single-write
+```

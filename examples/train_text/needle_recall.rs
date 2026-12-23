@@ -54,12 +54,38 @@ fn cases(
     Ok(([*left_word, *right_word], windows, history))
 }
 
+fn score_single_write(
+    model: &mut TokenModel,
+    readout: &DeclarativeReadout,
+    windows: &[Vec<usize>],
+    history: usize,
+) -> TokenResult<Vec<(nerva_token::SequenceReport, usize)>> {
+    let (DeclarativeReadout::AddressedAssociative(readout)
+        | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout)) = readout else {
+        return Err("single-write control requires an archived addressed associative readout".into());
+    };
+    let mut write_mask = vec![false; model.vocab_size()];
+    for window in windows {
+        write_mask[*window.last().ok_or("missing needle target")?] = true;
+    }
+    windows.iter().map(|window| {
+        if window[..window.len() - 1].iter().filter(|&&token| write_mask[token]).count() != 1 {
+            return Err("single-write control requires exactly one marked input token".into());
+        }
+        // The query token is always masked, so reading before or after its
+        // absent write sees the very same matrix.
+        model.masked_associative_memory_session(readout.clone(), &write_mask)?
+            .score_suffix(window, history)
+    }).collect()
+}
+
 pub(super) fn run(
     model: &mut TokenModel,
     transformer: &Transformer,
     tokenizer: &Tokenizer,
     context: NonZeroUsize,
     readout: &DeclarativeReadout,
+    single_write: bool,
     documents: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
 ) -> TokenResult<()> {
     let framing = 2 * tokenizer.encode(QUERY)?.len()
@@ -79,9 +105,11 @@ pub(super) fn run(
                 // Pick the alternatives against the same full filler in both arms.
                 let filler = &tokens[start..start + longest];
                 let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length, WORDS)?;
-                let reports = model.evaluate_declarative_batch_packed(
-                    &windows, history, readout.clone(),
-                )?;
+                let reports = if single_write {
+                    score_single_write(model, readout, &windows, history)?
+                } else {
+                    model.evaluate_declarative_batch_packed(&windows, history, readout.clone())?
+                };
                 for ((window, (report, _)), (needle, candidate)) in windows.iter().zip(reports)
                     .zip(words.iter().flat_map(|needle| words.iter().map(move |candidate| (needle, candidate))))
                 {

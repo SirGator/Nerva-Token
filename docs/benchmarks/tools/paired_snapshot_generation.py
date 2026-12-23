@@ -18,7 +18,7 @@ TRAINING_FLAGS = (
 )
 
 
-def generation_command(template, output, update, sample_seed, *, context_swaps=False, needle_recall=False, nerva_archive=None, ablate_archive=False):
+def generation_command(template, output, update, sample_seed, *, context_swaps=False, needle_recall=False, nerva_archive=None, ablate_archive=False, single_write=False):
     if len(template) < 6 or "--transformer" not in template:
         raise ValueError("expected a paired train_text training command")
     probe = context_swaps or needle_recall
@@ -39,7 +39,10 @@ def generation_command(template, output, update, sample_seed, *, context_swaps=F
                    and not arg.startswith(TRAINING_FLAGS))
     if probe:
         command = [arg for arg in command if not arg.startswith("--compare-prompts=")]
-        command.append("--paired-needle-recall" if needle_recall else "--paired-boundary-swaps")
+        if single_write:
+            command.append("--paired-needle-single-write")
+        else:
+            command.append("--paired-needle-recall" if needle_recall else "--paired-boundary-swaps")
     else:
         command.extend(("--generation-only", f"--compare-sample-seed={sample_seed}"))
     command.extend((f"--reference-from={archive}", f"--transformer-resume-from={reference}"))
@@ -74,6 +77,8 @@ def main():
     parser.add_argument("--update", type=int, required=True)
     parser.add_argument("--nerva-archive", type=Path,
                         help="use a fitted declarative NERVA readout for the needle probe")
+    parser.add_argument("--single-write", action="store_true",
+                        help="allow only the stored word to write into the archived readout")
     parser.add_argument("--ablate-archive", action="store_true",
                         help="score the supplied NERVA archive with its memory readout disabled")
     parser.add_argument("--wait", nargs=2, metavar=("TRAINING_LOG", "PID"),
@@ -89,6 +94,8 @@ def main():
         parser.error("--nerva-archive requires --needle-recall")
     if args.ablate_archive and not args.nerva_archive:
         parser.error("--ablate-archive requires --nerva-archive")
+    if args.single_write and (not args.nerva_archive or args.ablate_archive):
+        parser.error("--single-write requires an active archived readout")
     template = json.loads(args.training_command.read_text())
     if args.wait:
         log, pid = args.wait
@@ -98,7 +105,7 @@ def main():
     command, prompts = generation_command(template, args.output,
                                           args.update, args.sample_seed, context_swaps=args.context_swaps,
                                           needle_recall=args.needle_recall, nerva_archive=args.nerva_archive,
-                                          ablate_archive=args.ablate_archive)
+                                          ablate_archive=args.ablate_archive, single_write=args.single_write)
     if args.binary is not None:
         command[0] = str(args.binary.resolve())
     args.output.mkdir()
