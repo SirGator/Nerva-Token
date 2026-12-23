@@ -7392,3 +7392,28 @@ Schreibpositionen, einen Write mit gelernter Abfrage und
 einen Write mit direkter Schlüsselabfrage. Zusammen mit
 `--empty-memory` bietet der Lauf außerdem die Ablation
 bei gleicher Ausgabemischung.
+
+Der gemischt trainierte Arm von Seed 37 verarbeitete
+64 maskierte und 64 unmaskierte Updates. Das
+Eingabe- und Zielbudget war in beiden Armen gleich.
+Bei 242 Fülltokens ergab die Validierung auf PG514:
+
+| Auswertung | Korrekte Wechsel | Verlust der korrekten Zielwörter (Nats) |
+| --- | ---: | ---: |
+| Training mit allen Schreibpositionen | 0 von 6 | 9,138 |
+| Gemischtes Training, alle Schreibpositionen | 0 von 6 | 8,669 |
+| Gemischtes Training, leerer Speicher | 0 von 6 | 8,517 |
+| Gemischtes Training, einzelner Write und gelernte Abfrage | 1 von 6 | 8,859 |
+| Gemischtes Training, einzelner Write und direkte Schlüsselabfrage | 1 von 6 | 9,056 |
+
+Das gemischte Training erhöhte bei freigegebenen
+Schreibpositionen die mittlere Gate-Öffnung am
+Zielwort von 0,761 auf 0,995, an Füllpositionen
+von 0,287 auf 0,366. Die mittlere Matrixnorm stieg
+von 11,017 auf 19,881. Bei gleicher Mischung lag
+der Zielwortverlust mit leerem Speicher unter dem
+mit aktivem Speicher. Das gemischte Training
+überträgt in diesem Seed den Abruf mit geschützter
+Schreibposition nicht auf freie Schreibpositionen.
+[Abruf](medium-paired-needle-mixed-writes-seed37.tsv) ·
+[Zielwortverluste](medium-paired-needle-mixed-writes-losses-seed37.tsv)
