@@ -1517,3 +1517,30 @@ gegen die bestehende zyklische Referenz prüfen.
 target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-shuffled-fillers --long-recall-shuffled > shuffled-training.csv
 python3 docs/benchmarks/tools/address_token_source_report.py shuffled.csv --shuffle-training-control shuffled-training.csv
 ```
+
+Bei neu gemischten Distraktorfolgen veränderte das permutierte
+Training den 1.024-Token-Abruf mit getrennten Projektionen
+von 997 auf 1.086 korrekte Einzelabfragen. Die Zahl korrekter
+Schreibpaare fiel von 86 auf 82. Der Verlust sank von 1,262
+auf 1,194 Nats. Die gemeinsame Projektion erzielte in diesem
+Test mit beiden Trainingsreihenfolgen deutlich mehr Abrufe
+als die getrennte (2.006 beziehungsweise 2.015 von 2.880)
+und in beiden Fällen 512 von 768 korrekte Schreibpaare.
+Der Vorteil getrennter Projektionen im Kurztest überträgt
+sich damit nicht automatisch auf diesen Langzeittest mit
+Störsequenzen.
+[Gepaarte Auswertung](benchmarks/learned-address-gate-shuffled-training.tsv)
+
+Die nächste Ablation verwendet das zyklisch gemischte
+Training und setzt die Retention nur in der langen
+Auswertung auf 1. Dadurch entfällt die direkte Abschwächung
+durch den Retentionsfaktor. Die Delta-Korrekturen der
+Schreibvorgänge bleiben aktiv und verwenden die geänderte
+Retention. Die Probe ändert weder die Abfragen noch die
+Gateparameter. Sie prüft, wie weit sich der beobachtete
+Verlust durch das Entfernen der Abschwächung beheben lässt.
+
+```sh
+target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-mixed-fillers --long-recall-shuffled --unit-retention > unit.csv
+python3 docs/benchmarks/tools/address_token_source_report.py shuffled.csv --retention-control unit.csv
+```

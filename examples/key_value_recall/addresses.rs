@@ -249,6 +249,12 @@ pub(super) enum LongRecall {
     HoldFiller,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct LongRecallSettings {
+    pub mode: LongRecall,
+    pub unit_retention: bool,
+}
+
 pub(super) const HELD_OUT_FILLER_SEED: u64 = 0xb24e19;
 
 fn long_delay_rows(rows: &[Vec<usize>], delay: usize, mode: LongRecall) -> Vec<Vec<usize>> {
@@ -320,7 +326,7 @@ pub(super) fn run(
     write_rule: AssociativeWriteRule,
     previous_write_features: bool,
     train_previous_write_features: bool,
-    long_recall: Option<LongRecall>,
+    long_recall: Option<LongRecallSettings>,
     gate_training: Option<GateTraining>,
     extended_gate_training: bool,
 ) -> TokenResult<()> {
@@ -349,9 +355,9 @@ pub(super) fn run(
     if let Some((original, rows)) = held_out.zip(held_out_rows.as_deref()) {
         splits.push(("test-held-out-orders", original, rows, TEST_DELAY));
     }
-    let long_rows: Vec<_> = if let Some(mode) = long_recall {
+    let long_rows: Vec<_> = if let Some(settings) = long_recall {
         let orders = held_out.ok_or("long recall requires held-out write orders")?;
-        [256, 1024].into_iter().map(|delay| (delay, long_delay_rows(orders, delay, mode))).collect()
+        [256, 1024].into_iter().map(|delay| (delay, long_delay_rows(orders, delay, settings.mode))).collect()
     } else {
         Vec::new()
     };
@@ -505,16 +511,26 @@ pub(super) fn run(
                     score(&mut model, &matched, &readout, path, print)?;
                 }
             }
-            if let Some(orders) = held_out {
-                let hold_filler = long_recall == Some(LongRecall::HoldFiller);
+            if let Some((orders, settings)) = held_out.zip(long_recall) {
+                let hold_filler = settings.mode == LongRecall::HoldFiller;
                 let (name, path) = match (train_previous_write_features, hold_filler) {
                     (true, false) => ("test-held-out-address-token", ScoringPath::PreviousToken),
                     (false, false) => ("test-held-out-value-token", ScoringPath::CurrentToken),
                     (true, true) => ("test-held-out-address-token", ScoringPath::PreviousTokenHoldFiller),
                     (false, true) => ("test-held-out-value-token", ScoringPath::CurrentTokenHoldFiller),
                 };
+                let long_readout = if settings.unit_retention {
+                    let mut modified = readout.clone();
+                    let DeclarativeReadout::AddressedAssociative(readout) = &mut modified else {
+                        unreachable!("recall benchmark uses an addressed readout");
+                    };
+                    readout.options.retention = 1.0;
+                    modified
+                } else {
+                    readout
+                };
                 for (delay, rows) in &long_rows {
-                    score(&mut model, &[(name, orders, rows, *delay)], &readout, path, print)?;
+                    score(&mut model, &[(name, orders, rows, *delay)], &long_readout, path, print)?;
                 }
             }
         }

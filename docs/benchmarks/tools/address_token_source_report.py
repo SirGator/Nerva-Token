@@ -55,17 +55,21 @@ def main():
                           help="compare repeated-filler training with a mixed-filler curriculum")
     controls.add_argument("--shuffle-training-control", type=Path,
                           help="compare cyclic and shuffled training on the same shuffled test")
+    controls.add_argument("--retention-control", type=Path,
+                          help="compare the trained retention with unit retention at inference")
     args = parser.parse_args()
     if args.long_recall and not args.trained_address_source:
         parser.error("--long-recall requires --trained-address-source")
     original = load(args.scores)
     if control_path := (args.filler_control or args.gate_control or args.curriculum_control
-                        or args.shuffle_training_control):
+                        or args.shuffle_training_control or args.retention_control):
         if args.long_recall or args.trained_address_source:
             parser.error("this control already selects the long address-trained comparison")
         control = long_recall_rows(original, "address")
         candidate = long_recall_rows(load(control_path), "address")
-        if args.shuffle_training_control:
+        if args.retention_control:
+            labels = ("trained_retention", "unit_retention")
+        elif args.shuffle_training_control:
             labels = ("trained_cyclic_fillers", "trained_shuffled_fillers")
         elif args.curriculum_control:
             labels = ("trained_repeated_fillers", "trained_mixed_fillers")

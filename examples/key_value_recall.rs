@@ -196,12 +196,21 @@ fn main() -> TokenResult<()> {
         }
         _ => return Err("long recall requires a write-feature comparison".into()),
     };
-    let extended_gate_training = match arguments.next().as_deref() {
-        None => false,
-        Some("--extended-gate-training") if gate.is_some() && delayed.is_some() => true,
-        _ => return Err("--extended-gate-training requires a gate study with long recall".into()),
-    };
-    if arguments.next().is_some() || evaluation.as_deref().is_some_and(|flag| {
+    let mut extended_gate_training = false;
+    let mut unit_retention = false;
+    for flag in arguments {
+        match flag.as_str() {
+            "--extended-gate-training" if gate.is_some() && delayed.is_some() && !extended_gate_training => {
+                extended_gate_training = true;
+            }
+            "--unit-retention" if delayed.is_some() && !unit_retention => {
+                unit_retention = true;
+            }
+            _ => return Err(format!("invalid option for the selected long recall study: {flag}").into()),
+        }
+    }
+    let delayed = delayed.map(|mode| addresses::LongRecallSettings { mode, unit_retention });
+    if evaluation.as_deref().is_some_and(|flag| {
         (flag != "--held-out-orders" && !compare_sources)
             || !mode.as_deref().is_some_and(|mode| mode.starts_with("--learned-addresses"))
     }) {
