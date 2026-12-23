@@ -6607,3 +6607,14 @@ Der Pool enthält in diesem Lauf 681 Wörter. Von den
 verschiedene Zielwörter. Füllfenster, Schreibpositionen,
 Startcheckpoint und Zahl der Updates bleiben gleich.
 Der Runner nimmt den Arm mit `--diverse` auf.
+
+Der größere Wortpool ließ bei Seed 37 die Zahl korrekter
+Präferenzwechsel unverändert bei zwei von zwölf. Die
+mittlere Marge nach 242 Fülltokens sank von 0,056871 auf
+0,013186 Nats auf PG16 und von 0,171992 auf 0,013234 auf
+PG55. Mit dem festen Budget ist eine größere Wortvielfalt
+damit für diesen Lauf kein Vorteil. Der Versuch verändert
+die Menge verschiedener Wörter und damit auch die Zahl
+der Wiederholungen pro Wort. Eine längere Kalibrierung
+mit dem größeren Wortpool wurde hier nicht geprüft.
+[Gepaarte Auswertung](medium-paired-needle-mask-diverse-seed37.tsv)
