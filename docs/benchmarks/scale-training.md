@@ -6878,3 +6878,19 @@ wechselnden Distanzen 138.240 Eingaben pro Arm bei
 haben 1.024 Ziele. Das Verhältnis von 4,5 gilt für
 Eingabetokens. Rechenoperationen und Laufzeit hängen
 zusätzlich vom ausgeführten Pfad ab.
+
+Für zwei Gedächtniszustände mit identischen weiteren
+Schreibvorgängen begrenzt der Lean-Satz
+`gatedAssociationDeltaRead_fold_difference_sq_le_gate_sum`
+den quadrierten Unterschied bei derselben Abfrage.
+Der Faktor gegenüber der anfänglichen quadrierten
+Zustandsdifferenz und der quadrierten Abfragenorm ist
+höchstens `exp(-2 * (1 - retention) * sum(gates))`.
+Bei Retention 0,995 liefert die gemessene Gate-Folge des
+festen Arms über 242 Füllpositionen einen Faktor von
+0,298. Die Folgen des trainierbaren Arms ergeben Faktoren
+zwischen 0,518 und 0,580. Das sind Obergrenzen für
+identische Schreibfolgen, keine Abrufmessungen. Beim
+Wechsel des Zielworts können sich die späteren
+Backbone-Zustände, Schlüssel, Werte und Gates unterscheiden.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/cb716f2/Token/Memory/DeltaRead.lean)
