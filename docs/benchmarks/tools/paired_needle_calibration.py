@@ -54,7 +54,7 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
 def readout_controls(arm, *, ablate_mask, all_writes):
     if not arm.startswith("masked-"):
         controls = [(None, arm)]
-        if ablate_mask and arm in ("unmasked-diverse", "fixed-gate-diverse", "learned-gate-diverse"):
+        if ablate_mask and (arm == "unmasked-diverse" or "-gate-" in arm):
             controls.append(("--ablate-archive", f"{arm}-ablated"))
         return controls
     controls = [("--single-write", arm)]
@@ -90,6 +90,8 @@ def main():
                             help="compare diverse training with and without the positional write mask")
     comparison.add_argument("--write-gate", action="store_true",
                             help="compare fixed and trainable write gates on the diverse pool")
+    comparison.add_argument("--write-rule", action="store_true",
+                            help="compare normalized-delta and additive writes with trainable gates")
     parser.add_argument("--validation-only", action="store_true",
                         help="score the validation document during mechanism development")
     args = parser.parse_args()
@@ -123,7 +125,9 @@ def main():
     logs = {}
     residuals = []
     budgets = []
-    if args.write_gate:
+    if args.write_rule:
+        arms = ["learned-gate-diverse", "learned-gate-additive"]
+    elif args.write_gate:
         arms = ["fixed-gate-diverse", "learned-gate-diverse"]
     elif args.unmasked_diverse:
         arms = ["masked-diverse", "unmasked-diverse"]

@@ -185,7 +185,8 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
         return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES ARM [--long-filler=N] TRAIN...".into());
     };
-    let gated = matches!(arm.as_str(), "fixed-gate-diverse" | "learned-gate-diverse");
+    let learned_gate = matches!(arm.as_str(), "learned-gate-diverse" | "learned-gate-additive");
+    let gated = learned_gate || arm == "fixed-gate-diverse";
     let memory = match arm.as_str() {
         "backbone" => false,
         "memory" | "addressed" | "masked-addressed" | "masked-diverse" | "unmasked-diverse" => true,
@@ -226,12 +227,19 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     };
     let rates = AssociativeTrainingRates {
         addresses: address_rate,
-        gate: (arm == "learned-gate-diverse").then(|| nerva::training::Sgd::new(0.3)).transpose()?,
+        gate: learned_gate.then(|| nerva::training::Sgd::new(0.3)).transpose()?,
         ..AssociativeTrainingRates::default()
     };
     let mut readout = AddressedAssociativeReadout {
-        options: AssociativeReadout { mix: 0.5, retention: 0.995,
-                                      write_rule: AssociativeWriteRule::NormalizedDelta },
+        options: AssociativeReadout {
+            mix: 0.5,
+            retention: 0.995,
+            write_rule: if arm == "learned-gate-additive" {
+                AssociativeWriteRule::Additive
+            } else {
+                AssociativeWriteRule::NormalizedDelta
+            },
+        },
         addresses,
         gate: gated.then(|| AssociativeWriteGate {
             weights: vec![0.0; model.config().readout_width],

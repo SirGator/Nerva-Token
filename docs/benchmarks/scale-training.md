@@ -7072,3 +7072,17 @@ Armen bei rund 6,35 GB. Ein reproduzierbarer Laufzeitgewinn
 durch Segment 24 ist in dieser Stichprobe nicht messbar.
 Segment 12 bleibt die Einstellung für den XL-Pilot.
 [Messwerte](xl-replay-segment12-24-four-updates.json)
+
+## Additive Schreibregel als Gedächtniskontrolle
+
+Mit `--write-rule --long-filler 242 --validation-only`
+vergleicht der Runner die bisherige `NormalizedDelta`-Regel
+mit der additiven Aktualisierung des Frameworks. Beide
+Varianten verwenden ein trainierbares Schreibgate, dieselben
+Adressinitialisierungen und dieselben Trainingsbeispiele.
+Die additive Variante trägt das äußere Produkt von Wert und
+Schlüssel ein. Die Delta-Variante verwendet dagegen den
+Vorhersagefehler des bisherigen Speicherzustands und den
+geklemmten Normdivisor. Der Vergleich variiert damit die
+gesamte Schreibregel. Eine mögliche Verbesserung lässt sich
+hier noch keinem einzelnen Bestandteil der Regel zuordnen.
