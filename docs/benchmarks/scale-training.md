@@ -6989,3 +6989,35 @@ Der Folgeversuch verwendet die wiederhergestellte
 getrennte Kantenzählung und die Übergabe der verwendeten
 Gate-Puffer an die Aufzeichnung.
 [XL-Vergleich der verkürzten Aufzeichnung](xl-replay-compact-recording.json)
+
+## Kombiniertes XL-Replay mit übernommenen Gate-Puffern
+
+Der Vergleich verbindet die verkürzte Replay-Aufzeichnung
+mit der Übernahme der bereits verwendeten Gate-Puffer aus
+Framework `01828f4`. Basis ist Framework `825fba2`.
+Beide Varianten zählen die aktiven Kanten getrennt von
+der Aggregation und verwenden denselben lokalen Stand
+der Struktur-API. Die Paare starten am Seed-37-Checkpoint
+bei Update 768 und verarbeiten je 512 Zielübergänge mit
+Replay-Segmentlänge 12.
+
+| Paar | Update Basis (s) | Update kombiniert (s) | Replay-Vorwärts Basis (s) | Replay-Vorwärts kombiniert (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 18,895 | 18,900 | 6,133 | 4,875 |
+| 2 | 15,949 | 15,450 | 4,923 | 4,125 |
+
+Die Checkpoints sind in beiden Paaren bytegleich.
+Die Replay-Vorwärtsphase sank um 16 bis 21 Prozent.
+Das erste Gesamtupdate blieb praktisch gleich, das
+zweite war rund 3 Prozent kürzer. Die Host-RSS-Spitze
+blieb bei rund 6,35 GB. Die Messung erfasst die
+kombinierte Änderung in zwei einzelnen Updates bei
+parallel laufenden Experimenten.
+[Messwerte](xl-replay-compact-owned-gates.json)
+
+Der Replay-Profiler erfasst jetzt die Gesamtzahl
+aufgezeichneter Rekurrenzschritte und die größte
+Nutzlast der Gate- und Signalfelder eines Segments.
+Der Wert enthält weder andere Tape-Daten noch
+temporäre Puffer und ist daher getrennt von der
+gemessenen Host-RSS-Spitze.
