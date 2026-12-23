@@ -8012,3 +8012,9 @@ die Update-Zahl je Arm ab, protokolliert das gemeinsame
 Tokenbudget und prüft die vollständige Verarbeitung.
 In diesem Durchsatzmodus ist Archivgleichheit kein
 Erfolgskriterium.
+
+Mit `--validation PFAD --validation-targets 4096` wertet
+derselbe Runner die exportierten Archive nach allen
+Zeitmessungen aus. Der Bericht hält die Prüfsumme des
+Validierungsdokuments und den Verlust je Messarm fest.
+Der Kontext entspricht der im Profil gewählten Fensterlänge.

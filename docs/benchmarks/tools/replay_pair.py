@@ -121,6 +121,16 @@ def save_report(path, report):
     pending.replace(path)
 
 
+def validation_loss(log, targets):
+    rows = list(csv.DictReader(io.StringIO(log), delimiter="\t"))
+    if len(rows) != 1 or rows[0]["budget"] != "archive" or int(rows[0]["targets"]) != targets:
+        raise ValueError("validation did not score the requested archive and target count")
+    loss = float(rows[0]["loss"])
+    if not math.isfinite(loss) or loss < 0:
+        raise ValueError("invalid validation loss")
+    return loss
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("baseline", "candidate", "checkpoint", "document", "output"):
@@ -131,11 +141,13 @@ def main():
     parser.add_argument("--updates", default=1, type=int)
     parser.add_argument("--window-batches", nargs=2, type=int, metavar=("BASELINE", "CANDIDATE"),
                         help="partition the same offsets into per-update groups for a throughput comparison")
+    parser.add_argument("--validation", type=Path, help="held-out text scored after the timing pairs")
+    parser.add_argument("--validation-targets", default=512, type=int)
     parser.add_argument("--targets", default=256, type=int)
     parser.add_argument("offsets", type=int, nargs="+")
     args = parser.parse_args()
     candidate_segment = args.segment if args.candidate_segment is None else args.candidate_segment
-    if min(args.rounds, args.segment, candidate_segment, args.targets, args.updates) <= 0 or min(args.offsets) < 0:
+    if min(args.rounds, args.segment, candidate_segment, args.targets, args.updates, args.validation_targets) <= 0 or min(args.offsets) < 0:
         parser.error("use positive rounds, segment and targets, and nonnegative offsets")
     if args.window_batches and (args.updates != 1 or any(
         batch <= 0 or len(args.offsets) % batch for batch in args.window_batches
@@ -144,6 +156,10 @@ def main():
     binaries = {"baseline": args.baseline.resolve(), "candidate": args.candidate.resolve()}
     inputs = {"checkpoint": args.checkpoint.resolve(), "document": args.document.resolve(), **binaries}
     hashes = {name: fingerprint(path) for name, path in inputs.items()}
+    if args.validation is not None:
+        hashes["validation"] = fingerprint(args.validation)
+        if hashes["validation"] == hashes["document"]:
+            parser.error("validation and training documents must have different contents")
     args.output.mkdir()
     expected = args.targets * len(args.offsets)
     segments = {"baseline": args.segment, "candidate": candidate_segment}
@@ -190,6 +206,26 @@ def main():
         save_report(report_file, report)
         if not pair.get("equivalent", True):
             raise SystemExit(f"pair {index + 1} differs, see {report_file}")
+    if args.validation is not None:
+        report["status"] = "validating"
+        report["validation"] = {"targets": args.validation_targets, "context": args.targets, "arms": []}
+        save_report(report_file, report)
+        for index in range(args.rounds):
+            for name in binaries:
+                directory = args.output / f"{index + 1}-{name}"
+                command = [str(binaries[name]), "--score-routing-budget", str(directory / "model.nt"),
+                           str(args.targets), str(args.validation_targets), "archive", str(args.validation.resolve())]
+                log = directory.with_suffix(".validation.tsv")
+                try:
+                    output = subprocess.check_output(command, text=True)
+                    log.write_text(output)
+                    loss = validation_loss(output, args.validation_targets)
+                except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+                    report.update(status="failed", failed_round=index + 1, failed_arm=name, error=str(error))
+                    save_report(report_file, report)
+                    raise SystemExit(f"validation failed, see {report_file}") from error
+                report["validation"]["arms"].append({"round": index + 1, "arm": name, "loss": loss})
+                save_report(report_file, report)
     report["status"] = "verified"
     report["median_seconds"] = {
         name: statistics.median(pair[name]["seconds"] for pair in report["pairs"]) for name in binaries

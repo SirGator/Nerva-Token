@@ -5,10 +5,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from replay_pair import equivalent_runs, measure, parse_phases, update_losses
+from replay_pair import equivalent_runs, measure, parse_phases, update_losses, validation_loss
 
 
 class ReplayPairTests(unittest.TestCase):
+    def test_validation_requires_the_full_archive_budget_and_finite_loss(self):
+        log = "budget\ttargets\tloss\narchive\t32\t2.25\n"
+        self.assertEqual(validation_loss(log, 32), 2.25)
+        with self.assertRaisesRegex(ValueError, "target count"):
+            validation_loss(log, 64)
+        with self.assertRaisesRegex(ValueError, "invalid validation loss"):
+            validation_loss(log.replace("2.25", "nan"), 32)
+
     def test_equivalence_checks_reported_steps_but_allows_different_segment_payloads(self):
         baseline = {"loss": 1.5, "replay_recorded_steps": 1024, "peak_replay_edge_field_bytes": 100}
         self.assertTrue(equivalent_runs(baseline, {**baseline, "peak_replay_edge_field_bytes": 200}))
