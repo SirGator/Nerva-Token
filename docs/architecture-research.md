@@ -1328,3 +1328,23 @@ target/release/examples/key_value_recall --learned-addresses-normalized --train-
 target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate --long-recall > learned.csv
 python3 docs/benchmarks/tools/address_token_source_report.py fixed.csv --gate-control learned.csv
 ```
+
+Der vollständige Vergleich mit Werttoken-Training bestätigt
+den Vorteil der trainierten Adresstoken-Schlüssel nach 256
+wiederholten Fülltokens bei getrennten Projektionen
+(2.880 gegenüber 1.184 korrekten Abrufen).
+Nach 1.024 Fülltokens waren es 912 gegenüber 842 und mit
+beiden Varianten null korrekte Schreibpaare.
+[Gepaarte Auswertung](benchmarks/learned-address-long-source-comparison.tsv)
+
+Der Gate-Runner reproduziert die feste und die gelernte
+Variante, vergleicht identische Zielbudgets und prüft die
+Öffnung des festen Gates bei 0,9. Er schreibt Rohdaten,
+gepaarte Kurz- und Langkontextberichte und einen Bericht mit
+den Gateöffnungen. Mit `--varied` verwendet der lange
+Testabschnitt zyklisch wechselnde Adresssymbole. Die
+Trainingsdaten bleiben auch in dieser Einstellung gleich.
+
+```sh
+python3 docs/benchmarks/tools/address_gate_study.py target/release/examples/key_value_recall "$NEW_OUTPUT" --varied
+```
