@@ -3116,6 +3116,7 @@ impl SequenceModel<'_> {
         }
         let mut activity = vec![0.0; rows];
         let mut slow = vec![0.0; rows];
+        let mut graph = Gradients::zeros(kernel.edges().len());
         let mut tapes = Vec::with_capacity(size.min(predictions));
         #[cfg(feature = "cuda")]
         let mut projection_tapes = Vec::new();
@@ -3184,7 +3185,7 @@ impl SequenceModel<'_> {
                     timing.peak_replay_edge_field_bytes.max(edge_field_bytes);
             }
             let backward_start = profile.is_some().then(std::time::Instant::now);
-            self.backward_segment(&kernel, batch, &mut tapes, &mut activity, &mut slow)?;
+            graph = self.backward_segment(&kernel, batch, &mut tapes, &mut activity, &mut slow, graph)?;
             if let (Some(timing), Some(start)) = (profile.as_deref_mut(), backward_start) {
                 timing.replay_backward += start.elapsed();
             }
@@ -3254,7 +3255,9 @@ impl SequenceModel<'_> {
         let rows = kernel.edges().rows();
         let mut activity = vec![0.0; rows];
         let mut slow = vec![0.0; rows];
-        self.backward_segment(kernel, batch, sequence_tape, &mut activity, &mut slow)
+        let graph = Gradients::zeros(kernel.edges().len());
+        self.backward_segment(kernel, batch, sequence_tape, &mut activity, &mut slow, graph)
+            .map(|_| ())
     }
 
     fn backward_segment(
@@ -3264,8 +3267,8 @@ impl SequenceModel<'_> {
         sequence_tape: &mut Vec<(usize, Tape, OutputGradient)>,
         activity: &mut Vec<f32>,
         slow: &mut Vec<f32>,
-    ) -> TokenResult<()> {
-        let mut graph = Gradients::zeros(kernel.edges().len());
+        mut graph: Gradients,
+    ) -> TokenResult<Gradients> {
         for (token, tape, mut local) in sequence_tape.drain(..).rev() {
             for (value, carry) in local.rows.iter_mut().zip(activity.iter()) {
                 *value += carry;
@@ -3279,7 +3282,7 @@ impl SequenceModel<'_> {
             *slow = gradients.initial_slow_seed;
             graph = gradients.graph;
         }
-        Ok(())
+        Ok(graph)
     }
 
     fn accumulate_prediction(
