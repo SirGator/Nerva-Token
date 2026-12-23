@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -73,6 +74,8 @@ def main():
                         help="also evaluate each masked archive without a positional write mask")
     parser.add_argument("--unmasked-diverse", action="store_true",
                         help="compare diverse training with and without the positional write mask")
+    parser.add_argument("--validation-only", action="store_true",
+                        help="score the validation document during mechanism development")
     args = parser.parse_args()
     if args.updates <= 0 or args.snapshot_update <= 0:
         parser.error("training and snapshot updates must be positive")
@@ -83,15 +86,19 @@ def main():
     if set(path.resolve() for path in held_out) & set(path.resolve() for path in args.training_books):
         parser.error("calibration books must be separate from validation and test books")
     manifest = {
-        "binary": describe_input(args.binary),
+        "binary_source": str(args.binary.resolve()),
         "checkpoint": describe_input(args.checkpoint),
         "paired_command": describe_input(args.paired_command),
         "training_books": [describe_input(path) for path in args.training_books],
         "held_out_books": [describe_input(path) for path in held_out],
         "updates": args.updates,
         "snapshot_update": args.snapshot_update,
+        "evaluation_split": "validation" if args.validation_only else "test",
     }
     args.output.mkdir()
+    binary = args.output / "train_text"
+    shutil.copy2(args.binary, binary)
+    manifest["binary"] = describe_input(binary)
     (args.output / "inputs.json").write_text(json.dumps(manifest, indent=2) + "\n")
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
@@ -103,7 +110,7 @@ def main():
                              diverse=args.diverse, only_masked=args.only_masked)
     for arm in arms:
         archive = args.output / f"{arm}.nt"
-        fit = [str(args.binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
+        fit = [str(binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
                str(archive), str(args.updates), arm, *map(str, args.training_books)]
         (args.output / f"{arm}-training.command.json").write_text(json.dumps(fit, indent=2) + "\n")
         log = args.output / f"{arm}-training.log"
@@ -111,13 +118,15 @@ def main():
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
         check_budget(log.read_text(), args.updates)
         probe = [sys.executable, snapshot_runner, args.paired_command]
+        if args.validation_only:
+            probe.append("--validation-only")
         controls = readout_controls(
             arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse
         )
         for flag, label in controls:
             result = args.output / label
             subprocess.run([*probe, result, "--needle-recall", "--update", str(args.snapshot_update),
-                            "--binary", args.binary, "--nerva-archive", archive,
+                            "--binary", binary, "--nerva-archive", archive,
                             *([flag] if flag else [])], check=True)
             logs[label] = (result / "needle.log").read_text()
         ablation_label = f"{arm}-ablated"

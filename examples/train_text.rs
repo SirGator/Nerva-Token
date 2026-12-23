@@ -824,6 +824,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut paired_boundary_swaps = false;
     let mut paired_needle_recall = false;
     let mut needle_single_write = false;
+    let mut needle_validation_only = false;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -889,6 +890,8 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             paired_evaluation_only = true;
             paired_needle_recall = true;
             needle_single_write = option == "--paired-needle-single-write";
+        } else if option == "--needle-validation-only" {
+            needle_validation_only = true;
         } else if option == "--paired-evaluation-only" {
             paired_evaluation_only = true;
         } else if let Some(value) = option.strip_prefix("--reference-readout=") {
@@ -979,6 +982,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     }
     if paired_boundary_swaps && paired_needle_recall {
         return Err("choose one paired context probe".into());
+    }
+    if needle_validation_only && !paired_needle_recall {
+        return Err("--needle-validation-only requires a paired needle probe".into());
     }
     if paired_evaluation_only && (reference_from.is_none() || transformer_resume.is_none()
         || transformer_checkpoint.is_some() || generation_only)
@@ -1423,6 +1429,12 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
         if paired_needle_recall {
+            if needle_validation_only {
+                return needle_recall::run(
+                    &mut model, transformer, &tokenizer, eval_context, &inference_readout,
+                    needle_single_write, [(validation.as_str(), &documents[0])],
+                );
+            }
             let texts = std::iter::once(&documents[1]).chain(&documents[test_offset..]);
             let paths = std::iter::once(test.as_str()).chain(extra_tests.iter().copied());
             return needle_recall::run(

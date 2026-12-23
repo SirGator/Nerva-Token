@@ -78,6 +78,8 @@ def main():
                         help="use a fitted declarative NERVA readout for the needle probe")
     parser.add_argument("--single-write", action="store_true",
                         help="allow only the stored word to write into the archived readout")
+    parser.add_argument("--validation-only", action="store_true",
+                        help="score the validation document for a needle development probe")
     parser.add_argument("--ablate-archive", action="store_true",
                         help="score the supplied NERVA archive with its memory readout disabled")
     parser.add_argument("--wait", nargs=2, metavar=("TRAINING_LOG", "PID"),
@@ -95,6 +97,8 @@ def main():
         parser.error("--ablate-archive requires --nerva-archive")
     if args.single_write and (not args.nerva_archive or args.ablate_archive):
         parser.error("--single-write requires an active archived readout")
+    if args.validation_only and not args.needle_recall:
+        parser.error("--validation-only requires --needle-recall")
     template = json.loads(args.training_command.read_text())
     if args.wait:
         log, pid = args.wait
@@ -107,6 +111,8 @@ def main():
                                           ablate_archive=args.ablate_archive, single_write=args.single_write)
     if args.binary is not None:
         command[0] = str(args.binary.resolve())
+    if args.validation_only:
+        command.append("--needle-validation-only")
     args.output.mkdir()
     (args.output / "command.json").write_text(json.dumps(command, indent=2) + "\n")
     name = "needle.log" if args.needle_recall else "context.log" if args.context_swaps else "generation.log"
@@ -121,15 +127,17 @@ def main():
         )}
         parse = needle_report if args.needle_recall else lambda log: context_report(log, window_details=True)
         rows = list(parse(log.read_text()))
+        if args.validation_only:
+            expected_documents = {Path(command[2]).name}
         if {row[0] for row in rows} != expected_documents:
-            raise ValueError("paired context probe did not cover all supplied test documents")
+            raise ValueError("paired context probe scored a different document set than requested")
         name = "needle.tsv" if args.needle_recall else "context-windows.tsv"
         with (args.output / name).open("w") as stream:
             if args.needle_recall:
                 write_needle_report(stream, rows)
             else:
                 write_context_report(stream, rows, window_details=True)
-        print(f"verified {len(expected_documents)} test documents")
+        print(f"verified {len(expected_documents)} {'validation' if args.validation_only else 'test'} documents")
         return
     lines = [line for line in log.read_text().splitlines() if line.startswith("comparison_prompt=")]
     expected = [line for line in prompts.read_text().splitlines() if line.strip()]
