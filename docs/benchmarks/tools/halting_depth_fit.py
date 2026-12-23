@@ -56,15 +56,25 @@ def select(validation):
     return min(qualified)[2] if qualified else "fixed"
 
 
+def validate_fit(log, updates, mode, targets_per_update=96, max_steps=2):
+    if mode not in MODES or updates <= 0 or targets_per_update <= 0:
+        raise ValueError("invalid depth fit settings")
+    early = (updates + 1) // 2 * targets_per_update if mode == "alternating" else 0
+    expected = (f"updates={updates} targets={updates * targets_per_update} "
+                f"minimum_depth_targets={early} max_steps={max_steps}")
+    summaries = [line for line in log.splitlines() if line.startswith("updates=")]
+    if summaries != [expected]:
+        raise ValueError("invalid depth fit training summary")
+
+
 def fit(binary, corpus, output, mode, seed):
     model = output / f"{mode}-{seed}.nt"
     log = model.with_suffix(".log")
     execute([binary, "--fit-halting-depth", corpus / f"bpe128-matched-8192-{seed}" / "training.nt",
              model, str(UPDATES), mode, *(corpus / name for name in TRAIN)], log)
-    expected_early = UPDATES // 2 * 96 if mode == "alternating" else 0
-    expected = f"updates={UPDATES} targets={UPDATES * 96} minimum_depth_targets={expected_early} max_steps=2"
-    if log.read_text().strip() != expected or model.stat().st_size == 0:
-        raise ValueError(f"{model}: invalid training or export")
+    validate_fit(log.read_text(), UPDATES, mode)
+    if model.stat().st_size == 0:
+        raise ValueError(f"{model}: empty export")
     validation = []
     for sweep in ("sweep", "sweep-large"):
         rows = score(binary, model, corpus, output / f"{mode}-{seed}-{sweep}.tsv", sweep, (VALIDATION,))

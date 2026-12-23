@@ -479,6 +479,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         if policy.min_steps < max_steps {
             minimum_depth_targets += report.tokens;
         }
+        if (update + 1) % 8 == 0 || update + 1 == updates {
+            eprintln!("depth_update={} targets={targets} loss={:.9}", update + 1, report.loss);
+        }
     }
     if mode == "full" {
         println!("training_edge_slots={training_edge_slots} training_seconds={:.6}", training_start.elapsed().as_secs_f64());
