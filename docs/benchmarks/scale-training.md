@@ -7804,3 +7804,14 @@ Trainingsprozess Update 128 und exportierte das Archiv.
 Die beiden fehlenden Validierungen wurden mit diesem Archiv
 und dem bereits gesicherten Binary nachgeholt.
 [Vergleichstabelle](medium-shared-address-seed91.tsv)
+
+Am selben Checkpoint mit gemeinsamer Adressprojektion löste die
+geschützte Schreibposition bei 242 Fülltokens 1 von 6 Paaren.
+Die zusätzliche Abfrage mit dem gespeicherten Schlüssel erhöhte
+den Wert auf 2 von 6. Bei freien Schreibpositionen waren es
+0 von 6. Die mittlere Präferenzmarge lag bei −0,00019, +0,15692
+und +0,20895 Nats für freie, geschützte und zusätzlich direkt
+adressierte Abrufe. Die beiden Kontrollen verwenden die aus dem
+Versuchsaufbau bekannte Schreibposition. Der Lauf umfasst einen
+Checkpoint und ein Validierungsbuch.
+[Kontrollmessungen](medium-shared-address-seed91-controls.tsv)
