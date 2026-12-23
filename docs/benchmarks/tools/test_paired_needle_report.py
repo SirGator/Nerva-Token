@@ -22,7 +22,8 @@ class NeedleReportTests(unittest.TestCase):
         gate_row = '"pg55.txt"\t0\t32\t"red"\t0.5\t16.0'
         state_row = '"pg55.txt"\t0\t32\t"red"\t1.25'
         log_with_gate = "\n".join([
-            *rows[:2], "needle_gate\t" + gate_row, "needle_state\t" + state_row, *rows[2:]
+            *rows[:2], "needle_gate\t" + gate_row, "needle_state\t" + state_row,
+            "needle_key_overlap\t" + state_row, *rows[2:]
         ])
         self.assertEqual(list(report(log_with_gate)), results)
         gate_report = StringIO()

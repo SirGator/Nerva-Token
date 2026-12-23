@@ -7768,3 +7768,17 @@ Die Größe des temporären Gedächtniszustands bleibt gleich.
 Das Experiment prüft, ob die gemeinsame Projektion die Abfrage
 nach Fülltext zuverlässiger macht. Die Eingaben an den
 Schreib- und Abfragepositionen können sich weiterhin unterscheiden.
+
+## Gemessene Überlappung der Schreibschlüssel
+
+Die Abrufdiagnose erfasst für jeden ausgewerteten Prompt
+`Σ gᵢ × <k_Ziel, kᵢ>²` über alle Fülltokens, wobei
+`gᵢ` die Stärke des jeweiligen Schreibvorgangs ist.
+Beim Delta-Checkpoint mit Seed 91 liegt die Summe über
+je zwölf Prompts im Mittel bei 4,181 für 32 Fülltokens
+und bei 28,918 für 242 Fülltokens. Damit schreiben
+Füllpositionen in Richtungen mit messbarer Überlappung
+zum Zielwortschlüssel. Die Summe misst weder den erhaltenen
+Zielwert noch die Abfrageüberlappung und belegt keinen
+kausalen Anteil am Abrufverlust. Die protokollierten
+Zielwortverluste stimmten mit der früheren Auswertung überein.

@@ -711,6 +711,23 @@ impl TokenMemorySession<'_> {
     /// Advance a gated projected associative session without reading or scoring.
     /// Returns the strength of the write performed at this token.
     pub fn advance_gated_associative_write(&mut self, token: usize) -> TokenResult<f32> {
+        Ok(self.probe_gated_associative_write(token, false)?.0)
+    }
+
+    /// Advance without reading and return the write strength and projected key.
+    /// A masked token returns zero strength and no key.
+    pub fn advance_gated_associative_write_with_key(
+        &mut self,
+        token: usize,
+    ) -> TokenResult<(f32, Option<Vec<f32>>)> {
+        self.probe_gated_associative_write(token, true)
+    }
+
+    fn probe_gated_associative_write(
+        &mut self,
+        token: usize,
+        include_key: bool,
+    ) -> TokenResult<(f32, Option<Vec<f32>>)> {
         if !matches!(&self.context, Some(MemoryContext::Associative {
             addressing: SessionAddressing::Projected { gate: Some(_), .. }, ..
         })) {
@@ -718,15 +735,21 @@ impl TokenMemorySession<'_> {
         }
         let step = self.forward_with_write_features(token, None, None, false)?;
         let Some(MemoryContext::Associative {
-            addressing: SessionAddressing::Projected { gate: Some(gate), write_mask, .. }, ..
+            addressing: SessionAddressing::Projected { gate: Some(gate), write_mask, addresses }, ..
         }) = &self.context else {
             unreachable!("advancing a token preserves the session layout");
         };
-        Ok(if write_mask.as_ref().is_none_or(|mask| mask[token]) {
-            gate.strength(&step.features)
+        if write_mask.as_ref().is_some_and(|mask| !mask[token]) {
+            return Ok((0.0, None));
+        }
+
+        let key = if include_key {
+            associative_input(&step.features, addresses, true)?
+                .input.association.write.map(|write| write.key)
         } else {
-            0.0
-        })
+            None
+        };
+        Ok((gate.strength(&step.features), key))
     }
 
     /// Euclidean norm of the current associative matrix, when the session uses one.
@@ -1041,9 +1064,14 @@ mod tests {
             }
             (session.associative_state_l2_norm(), session.forward(4)?.logits)
         };
+        let width = model.config().readout_width;
         let mut session = model.gated_associative_memory_session(readout)?;
         for token in [1, 2, 3] {
-            assert_eq!(session.advance_gated_associative_write(token)?, 0.5);
+            let (strength, key) = session.advance_gated_associative_write_with_key(token)?;
+            assert_eq!(strength, 0.5);
+            let key = key.expect("each token writes a key");
+            assert_eq!(key.len(), width);
+            assert!(key.iter().all(|value| value.is_finite()));
         }
         assert_eq!(session.associative_state_l2_norm(), expected_norm);
         assert_eq!(session.forward(4)?.logits, expected_logits);

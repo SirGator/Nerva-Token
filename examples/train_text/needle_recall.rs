@@ -128,16 +128,32 @@ pub(super) fn run(
                         let mut session = model.addressed_associative_memory_session(addressed.clone())?;
                         let mut write_strength = 0.0;
                         let mut filler_sum = 0.0;
+                        let mut needle_key = None;
+                        let mut weighted_overlap_sq = 0.0;
                         // Stop immediately before the scored query token.
                         for (position, &token) in window[..history].iter().enumerate() {
-                            let strength = session.advance_gated_associative_write(token)?;
+                            let in_filler = (filler_start..filler_start + length).contains(&position);
+                            if position != write_position && !in_filler {
+                                session.advance_gated_associative_write(token)?;
+                                continue;
+                            }
+                            let (strength, key) = session.advance_gated_associative_write_with_key(token)?;
                             if position == write_position {
                                 write_strength = strength;
-                            } else if (filler_start..filler_start + length).contains(&position) {
+                                needle_key = key;
+                            } else {
                                 filler_sum += f64::from(strength);
+                                if let (Some(needle_key), Some(key)) = (&needle_key, key) {
+                                    let overlap = needle_key.iter().zip(key)
+                                        .map(|(&needle, filler)| f64::from(needle) * f64::from(filler))
+                                        .sum::<f64>();
+                                    weighted_overlap_sq += f64::from(strength) * overlap * overlap;
+                                }
                             }
                         }
                         println!("needle_gate\t{:?}\t{ordinal}\t{length}\t{needle:?}\t{write_strength:.9}\t{filler_sum:.9}",
+                                 name.as_ref());
+                        println!("needle_key_overlap\t{:?}\t{ordinal}\t{length}\t{needle:?}\t{weighted_overlap_sq:.9}",
                                  name.as_ref());
                         let norm = session.associative_state_l2_norm()
                             .ok_or("gate diagnostics require an associative state")?;

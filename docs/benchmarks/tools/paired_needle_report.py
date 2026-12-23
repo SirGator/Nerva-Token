@@ -12,6 +12,7 @@ import sys
 HEADER = ("document", "case", "filler_tokens", "needle", "candidate", "nerva_loss", "transformer_loss")
 GATE_PREFIX = "needle_gate\t"
 STATE_PREFIX = "needle_state\t"
+KEY_OVERLAP_PREFIX = "needle_key_overlap\t"
 GATE_FIELDS = ("document", "case", "filler_tokens", "needle", "needle_strength", "filler_strength_sum")
 
 
@@ -86,7 +87,7 @@ def load_scores(log):
     lines = log.splitlines()
     start = lines.index("\t".join(HEADER))
     cases = defaultdict(dict)
-    score_lines = (line for line in lines[start:] if not line.startswith((GATE_PREFIX, STATE_PREFIX)))
+    score_lines = (line for line in lines[start:] if not line.startswith((GATE_PREFIX, STATE_PREFIX, KEY_OVERLAP_PREFIX)))
     for row in csv.DictReader(score_lines, delimiter="\t", quoting=csv.QUOTE_NONE):
         key = Path(json.loads(row["document"])).name, int(row["case"]), int(row["filler_tokens"])
         pair = tuple(json.loads(row[name]) for name in ("needle", "candidate"))
