@@ -6820,3 +6820,12 @@ Stärke am zu speichernden Wort und die Summe der Stärken
 ob das Gate den Schreibort selektiv bevorzugt. Die Summe
 misst Gate-Stärken, keine tatsächliche Änderung der
 Speichermatrix, die auch von Adressen und Werten abhängt.
+
+Die automatisch erzeugte `write-gate-summary.tsv` mittelt je
+Buch und Distanz getrennt über Zielwörter und Füllpositionen.
+Ein Gate, das alle Schreibvorgänge gleichermaßen dämpft,
+kann dadurch von einem Gate unterschieden werden, das
+dem Zielwort im Mittel eine höhere Stärke gibt. Bei null
+Fülltokens bleibt die Vergleichsspalte leer. Das feste Gate
+ergab in der Kontrollmessung bei 32 und 242 Fülltokens
+jeweils 0,5 für beide Mittelwerte.

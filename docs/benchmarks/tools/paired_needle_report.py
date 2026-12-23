@@ -11,13 +11,41 @@ import sys
 
 HEADER = ("document", "case", "filler_tokens", "needle", "candidate", "nerva_loss", "transformer_loss")
 GATE_PREFIX = "needle_gate\t"
+GATE_FIELDS = ("document", "case", "filler_tokens", "needle", "needle_strength", "filler_strength_sum")
 
 
 def write_gate_report(stream, log):
     rows = (line.removeprefix(GATE_PREFIX) for line in log.splitlines() if line.startswith(GATE_PREFIX))
-    stream.write("document\tcase\tfiller_tokens\tneedle\tneedle_strength\tfiller_strength_sum\n")
+    stream.write("\t".join(GATE_FIELDS) + "\n")
     for row in rows:
         stream.write(row + "\n")
+
+
+def write_gate_summary(stream, log):
+    """Compare mean needle strength with mean strength per filler position."""
+    groups = defaultdict(list)
+    seen = set()
+    for line in log.splitlines():
+        if not line.startswith(GATE_PREFIX):
+            continue
+        document, case, length, needle, strength, mass = line.removeprefix(GATE_PREFIX).split("\t")
+        document = Path(json.loads(document)).name
+        case, length = int(case), int(length)
+        strength, mass = float(strength), float(mass)
+        key = document, case, length, json.loads(needle)
+        if key in seen or length < 0 or not 0 <= strength <= 1 or not 0 <= mass <= length:
+            raise ValueError(f"{key}: duplicate or invalid write-gate measurement")
+        seen.add(key)
+        groups[document, length].append((strength, mass))
+    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+    writer.writerow(("document", "filler_tokens", "prompts", "mean_needle_strength",
+                     "mean_filler_strength", "needle_minus_filler"))
+    for (document, length), rows in sorted(groups.items()):
+        needle_mean = math.fsum(strength for strength, _ in rows) / len(rows)
+        filler_mean = math.fsum(mass for _, mass in rows) / (len(rows) * length) if length else None
+        writer.writerow((document, length, len(rows), f"{needle_mean:.9f}",
+                         "" if filler_mean is None else f"{filler_mean:.9f}",
+                         "" if filler_mean is None else f"{needle_mean - filler_mean:+.9f}"))
 
 
 def load_scores(log):

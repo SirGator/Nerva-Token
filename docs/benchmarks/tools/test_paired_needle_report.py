@@ -4,7 +4,7 @@ from itertools import product
 from io import StringIO
 import unittest
 
-from paired_needle_report import HEADER, compare_readouts, report, write_gate_report
+from paired_needle_report import HEADER, compare_readouts, report, write_gate_report, write_gate_summary
 
 
 class NeedleReportTests(unittest.TestCase):
@@ -29,6 +29,21 @@ class NeedleReportTests(unittest.TestCase):
         changed = reference.replace("\t2.0\n", "\t2.1\n", 1)
         with self.assertRaisesRegex(ValueError, "different Transformer scores"):
             list(compare_readouts({"backbone": reference, "memory": changed}))
+
+    def test_gate_summary_compares_needle_and_per_position_filler_strength(self):
+        rows = [
+            'needle_gate\t"pg55.txt"\t0\t0\t"blue"\t0.5\t0.0',
+            'needle_gate\t"pg55.txt"\t0\t32\t"red"\t0.75\t16.0',
+            'needle_gate\t"pg55.txt"\t0\t32\t"blue"\t0.5\t8.0',
+        ]
+        result = StringIO()
+        write_gate_summary(result, "\n".join(rows))
+        self.assertEqual(result.getvalue().splitlines()[1:], [
+            "pg55.txt\t0\t1\t0.500000000\t\t",
+            "pg55.txt\t32\t2\t0.625000000\t0.375000000\t+0.250000000",
+        ])
+        with self.assertRaisesRegex(ValueError, "duplicate or invalid"):
+            write_gate_summary(StringIO(), "\n".join([*rows, rows[-1]]))
 
     def test_residual_cancels_the_fixed_word_preference(self):
         from paired_needle_report import ablation_residual
