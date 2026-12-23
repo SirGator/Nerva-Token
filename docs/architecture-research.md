@@ -1487,3 +1487,16 @@ den Einfluss der Distraktorreihenfolge beim Abruf.
 ```sh
 target/release/examples/key_value_recall --learned-addresses-normalized --train-learned-write-gate-mixed-fillers --long-recall-shuffled > shuffled.csv
 ```
+
+Der blockweise permutierte Distraktor verringerte bei
+identischen Symbolhäufigkeiten die Abrufe mit getrennten
+Projektionen nach 256 Positionen von 2.317 auf 1.510
+und nach 1.024 Positionen von 1.424 auf 997 von 2.880.
+Bei 1.024 Positionen fielen die korrekten Schreibpaare
+von 124 auf 86 von 768. Alle 64-Token-Kontrollen und
+kürzeren Bedingungen reproduzierten ihre bisherigen
+Abruf- und Geometriedaten exakt. Der Befund gilt für
+eine gemeinsame permutierte Distraktorfolge mit festem
+Seed und zeigt, dass die Übertragung auch von der
+Folge der Distraktorsymbole abhängt.
+[Gepaarte Auswertung](benchmarks/learned-address-gate-shuffled.tsv)

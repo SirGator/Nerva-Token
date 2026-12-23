@@ -1,0 +1,7 @@
+arm	split	delay	seeds	targets	cyclic_correct	shuffled_correct	cyclic_query_pair_correct	shuffled_query_pair_correct	cyclic_write_pair_correct	shuffled_write_pair_correct	cyclic_nll	shuffled_nll	nll_change
+identity	test-held-out-orders	256	3	2880	2190	2204	1850	1993	488	512	0.444020102	0.475328987	+0.031308885
+identity	test-held-out-orders	1024	3	2880	1616	1434	928	756	320	256	1.060193808	1.065973881	+0.005780073
+separate	test-held-out-orders	256	3	2880	2317	1510	1888	774	512	252	0.506766784	0.939438636	+0.432671852
+separate	test-held-out-orders	1024	3	2880	1424	997	602	298	124	86	1.065117948	1.262293459	+0.197175511
+shared	test-held-out-orders	256	3	2880	2224	2176	2080	2080	512	512	0.392045318	0.429519055	+0.037473736
+shared	test-held-out-orders	1024	3	2880	2002	2006	1732	1740	512	512	0.534173583	0.512348226	-0.021825357
