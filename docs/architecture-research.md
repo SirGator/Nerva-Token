@@ -1276,3 +1276,15 @@ target/release/examples/key_value_recall --learned-addresses-normalized --train-
 python3 docs/benchmarks/tools/address_token_source_report.py address.csv --filler-control varied.csv
 python3 docs/benchmarks/tools/address_token_source_report.py address.csv --filler-control hold.csv
 ```
+
+Im abgeschlossenen Adresstoken-Arm mit wiederholtem Fülltoken
+lieferten getrennt gelernte Projektionen nach 256 Fülltokens
+weiterhin 2.880 von 2.880 korrekte Abrufe und 768 von 768
+korrekte Schreibpaare. Nach 1.024 Fülltokens waren es
+912 von 2.880 Abrufen und kein korrektes Schreibpaar.
+Alle drei Seeds erreichten dort jeweils 304 von 960
+Einzelabrufen. Das zeigt eine Grenze bei wiederholten,
+weiterhin schreibenden Fülltokens. Die Vergleichsarme
+prüfen die Rolle der Schreibvorgänge und die Belastung durch
+wechselnde Distraktoren.
+[Rohdaten](benchmarks/learned-address-trained-long-recall.csv)
