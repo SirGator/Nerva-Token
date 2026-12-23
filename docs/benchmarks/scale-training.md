@@ -7443,3 +7443,15 @@ Replay-Aufzeichnung waren in diesem Lauf noch nicht
 aktiv. Die Laufdaten liegen unter
 `modern-reference-100m-cuda-sbp44bi8/paired-1024-seed17`.
 [Zeitintervalle beider Seeds](xl-paired-training-intervals.tsv)
+
+## Funktionstest für begrenztes Kontextgedächtnis
+
+Der Kalibrierungslauf mit `--window-memory --ablate-mask --validation-only`
+vergleicht normalisierte Delta-Updates mit trainierbarem Schreibgate gegen
+dichte Attention über Backbone-Zustände in einem begrenzten Fenster.
+Beide Varianten verwenden dieselben Trainingspaare und Zielpositionen.
+Fenstergröße, Speicherbedarf und Rechenaufwand unterscheiden sich vom
+Delta-Speicher. Die Auswertung vergleicht vertauschte Präfixe bei
+identischem jüngstem Kontext und prüft je Variante zusätzlich den
+Backbone ohne den Speicher-Readout. Dieser Lauf untersucht den Abruf auf
+Validierungsdaten.

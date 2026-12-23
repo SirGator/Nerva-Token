@@ -192,16 +192,17 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     use nerva::framework::mechanism::AssociativeReadOrder;
     use nerva_token::{AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection,
         AssociativeReadout, AssociativeTrainingRates, AssociativeWriteGate, AssociativeWriteRule,
-        export_declarative_model};
+        AttentionReadout, WindowAttentionSelection, export_declarative_model};
 
     let [checkpoint, output, updates, arm, documents @ ..] = args else {
         return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES ARM [--long-filler=N] TRAIN...".into());
     };
     let mixed_writes = arm == "learned-gate-mixed-writes";
+    let window_attention = arm == "attention-diverse";
     let learned_gate = mixed_writes || matches!(arm.as_str(), "learned-gate-diverse" | "learned-gate-additive");
     let gated = learned_gate || arm == "fixed-gate-diverse";
     let memory = match arm.as_str() {
-        "backbone" => false,
+        "backbone" | "attention-diverse" => false,
         "memory" | "addressed" | "masked-addressed" | "masked-diverse" | "unmasked-diverse" => true,
         _ if gated => true,
         _ => return Err("unknown needle training arm".into()),
@@ -220,7 +221,7 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
     let texts = documents.iter().map(|document| {
         fs::read_to_string(document).map(|text| normalize(&text))
     }).collect::<Result<Vec<_>, _>>()?;
-    let diverse = (gated || matches!(arm.as_str(), "masked-diverse" | "unmasked-diverse"))
+    let diverse = (window_attention || gated || matches!(arm.as_str(), "masked-diverse" | "unmasked-diverse"))
         .then(|| diverse_training_words(&tokenizer, &texts))
         .transpose()?;
     let training_words = diverse.as_ref().map(|words| words.iter().map(String::as_str).collect::<Vec<_>>());
@@ -260,6 +261,11 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         }),
     };
     let write_position = tokenizer.encode(QUERY)?.len();
+    let attention = AttentionReadout {
+        window: NonZeroUsize::new(long_filler + 2 * write_position + tokenizer.encode(". ")?.len() + 1).unwrap(),
+        mix: 0.5,
+        rotary_base: None,
+    };
     let mut rng = SplitMix64::new(0xae71);
     let mut seen_targets = BTreeSet::new();
     let mut masked_updates = 0;
@@ -279,7 +285,9 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
                 .filter_map(|(index, row)| (index == 0 || index == 3).then_some(row)));
         }
         seen_targets.extend(batch.iter().filter_map(|row| row.last().copied()));
-        let report = if masked || (mixed_writes && update % 4 < 2) {
+        let report = if window_attention {
+            model.train_batch_with_attention_on_suffix(&batch, attention, history)?
+        } else if masked || (mixed_writes && update % 4 < 2) {
             masked_updates += 1;
             let mut writes = vec![false; history + 1];
             writes[write_position] = true;
@@ -302,8 +310,13 @@ pub(super) fn fit(args: &[String]) -> TokenResult<()> {
         println!("needle_update={} filler={delay} targets={} loss={:.9} inputs={inputs}",
                  update + 1, report.tokens, report.loss);
     }
-    let readout = if memory { DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) }
-        else { DeclarativeReadout::Backbone };
+    let readout = if window_attention {
+        DeclarativeReadout::Attention { options: attention, selection: WindowAttentionSelection::Dense }
+    } else if memory {
+        DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout)
+    } else {
+        DeclarativeReadout::Backbone
+    };
     println!("needle_training_pool={} needle_distinct_targets={}", training_words.len(), seen_targets.len());
     if mixed_writes {
         println!("needle_masked_updates={masked_updates}");

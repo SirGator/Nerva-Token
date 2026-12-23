@@ -75,7 +75,7 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
 def readout_controls(arm, *, ablate_mask, all_writes, empty_memory=False, query_controls=False):
     if not arm.startswith("masked-"):
         controls = [(None, arm)]
-        if ablate_mask and (arm == "unmasked-diverse" or "-gate-" in arm):
+        if ablate_mask and (arm in ("unmasked-diverse", "attention-diverse") or "-gate-" in arm):
             controls.append(("--ablate-archive", f"{arm}-ablated"))
         if empty_memory and "-gate-" in arm:
             controls.append(("--empty-memory", f"{arm}-empty"))
@@ -128,6 +128,8 @@ def main():
                             help="compare normalized-delta and additive writes with trainable gates")
     comparison.add_argument("--mixed-writes", action="store_true",
                             help="compare all-write training with alternating masked and unmasked pairs")
+    comparison.add_argument("--window-memory", action="store_true",
+                            help="compare trainable-gate delta memory and bounded feature attention")
     parser.add_argument("--validation-only", action="store_true",
                         help="score the validation document during mechanism development")
     args = parser.parse_args()
@@ -164,7 +166,9 @@ def main():
     residuals = []
     empty_residuals = []
     budgets = []
-    if args.mixed_writes:
+    if args.window_memory:
+        arms = ["learned-gate-diverse", "attention-diverse"]
+    elif args.mixed_writes:
         arms = ["learned-gate-diverse", "learned-gate-mixed-writes"]
     elif args.write_rule:
         arms = ["learned-gate-diverse", "learned-gate-additive"]
