@@ -8018,3 +8018,14 @@ derselbe Runner die exportierten Archive nach allen
 Zeitmessungen aus. Der Bericht hält die Prüfsumme des
 Validierungsdokuments und den Verlust je Messarm fest.
 Der Kontext entspricht der im Profil gewählten Fensterlänge.
+
+## Ressourcensamples während der XL-Viererbatch-Fortsetzung
+
+Zwölf Prozessabfragen im Abstand von zehn Sekunden während
+der frühen Viererbatch-Updates zeigten jeweils 714 MiB
+GPU-Prozessspeicher. Das Host-RSS lag in der Stichprobe zwischen
+4.270.868 und 6.201.372 KiB. Der GPU-Wert stammt aus der
+Prozessansicht von `nvidia-smi`. Die Stichprobe erfasst weder
+kurzzeitige Spitzen zwischen Abfragen noch einen direkten
+Vergleich mit der ungesampelten Zweierbatch-Ausführung.
+[Ressourcensamples](xl-batch-4-resource-samples.tsv)
