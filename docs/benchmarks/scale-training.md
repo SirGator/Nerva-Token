@@ -7912,3 +7912,24 @@ Der Vorteil der Maske zur Auswertungszeit übertrug sich in
 diesem Versuch nicht auf freie Schreibpositionen.
 [Abrufvergleich](medium-mixed-filler-seed37.tsv) ·
 [Fülltextmaske bei der Auswertung](medium-mixed-filler-seed37-masked.tsv)
+
+## XL-Validierung unter einer gemeinsamen Obergrenze für die Trainingszeit
+
+Der erste gespeicherte NERVA-Messpunkt bei Update 256
+benötigte in beiden Seeds mehr reine Trainingszeit als die
+SwiGLU-Referenz bis zu ihrem finalen Checkpoint bei Update 1.024.
+
+| Seed | NERVA bei Update 256 (s) | SwiGLU bei Update 1.024 (s) | Validierungsverlust NERVA / SwiGLU |
+| --- | ---: | ---: | ---: |
+| 17 | 8.954,408 | 2.443,223 | 7,091272 / 6,284846 |
+| 37 | 7.694,193 | 2.143,372 | 7,095418 / 6,303859 |
+
+Setzt man die Trainingszeit des ersten NERVA-Messpunkts als
+Obergrenze an, liegt der bereits verfügbare SwiGLU-Checkpoint
+in beiden Seeds deutlich innerhalb dieses Budgets und hat den
+niedrigeren Validierungsverlust. Er verwendet 524.288 Zieltokens
+gegenüber 131.072 bei NERVA. Der Vergleich nutzt gemessene
+Trainingszeit der jeweiligen Implementierungen. Für einen
+Vergleich bei gleicher gemessener Dauer wären zusätzliche
+Checkpoints oder gesonderte Läufe erforderlich.
+[Zeitintervalle beider Seeds](xl-paired-training-intervals.tsv)
