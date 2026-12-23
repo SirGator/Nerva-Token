@@ -6676,3 +6676,26 @@ in diesem Versuch vom vorgegebenen Schreibort ab. Der
 Runner kann jetzt beide Auswertungen am selben trainierten
 Archiv durchführen.
 [Vergleich mit und ohne Schreibmaske](medium-paired-needle-mask-transfer-seed37.tsv)
+
+## Wiederverwendete Transportpuffer im kontinuierlichen XL-Backward
+
+Zwei gepaarte CUDA-Replay-Versuche starteten am XL-Checkpoint
+von Seed 37 bei Update 768. Jeder Arm verarbeitete ein Update
+mit 512 Zielübergängen und Segmentlänge 12. Die Reihenfolge
+war Basisvariante vor Änderung im ersten Paar und umgekehrt
+im zweiten. Beide Builds verwendeten dieselben lokalen
+Framework- und Token-Änderungen für die Struktur-API. Der
+einzige Unterschied zwischen den Builds war die Pufferänderung
+in Framework-Commit `ece3060`.
+
+| Paar | Update Basis (s) | Update Änderung (s) | Replay-Backward Basis (s) | Replay-Backward Änderung (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 16,391 | 16,303 | 5,505 | 5,494 |
+| 2 | 16,239 | 16,444 | 5,505 | 5,506 |
+
+Trainingsverlust, Modellarchiv und Trainingsarchiv stimmen
+in beiden Paaren überein. Die Host-RSS-Spitze blieb in allen
+Läufen bei rund 6,35 GB. Die geringere Zahl temporärer
+Allokationen zeigt in dieser Stichprobe keinen reproduzierbaren
+Vorteil bei Laufzeit oder Speicherspitze.
+[Messprotokoll mit Eingabe- und Archivprüfsummen](xl-replay-reused-transport.json)
