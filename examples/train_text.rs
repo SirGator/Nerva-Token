@@ -826,6 +826,7 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     let mut needle_single_write = false;
     let mut needle_validation_only = false;
     let mut needle_memory_mix = None;
+    let mut needle_gate_bias_shift = None;
     let mut reference_readout = EvaluationReadout::Plain;
     let mut comparison_sample_seed: Option<u64> = None;
     let mut comparison_temperature: Option<f32> = None;
@@ -899,6 +900,12 @@ fn run(args: Vec<String>) -> TokenResult<()> {
                 return Err("needle memory mix must lie in (0, 1]".into());
             }
             needle_memory_mix = Some(mix);
+        } else if let Some(value) = option.strip_prefix("--needle-gate-bias-shift=") {
+            let shift = value.parse::<f32>()?;
+            if !shift.is_finite() {
+                return Err("needle gate bias shift must be finite".into());
+            }
+            needle_gate_bias_shift = Some(shift);
         } else if option == "--paired-evaluation-only" {
             paired_evaluation_only = true;
         } else if let Some(value) = option.strip_prefix("--reference-readout=") {
@@ -993,8 +1000,10 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     if needle_validation_only && !paired_needle_recall {
         return Err("--needle-validation-only requires a paired needle probe".into());
     }
-    if needle_memory_mix.is_some() && (!paired_needle_recall || !matches!(reference_readout, EvaluationReadout::Archived)) {
-        return Err("--needle-memory-mix requires a paired needle probe with an archived readout".into());
+    if (needle_memory_mix.is_some() || needle_gate_bias_shift.is_some())
+        && (!paired_needle_recall || !matches!(reference_readout, EvaluationReadout::Archived))
+    {
+        return Err("needle readout overrides require a paired needle probe with an archived readout".into());
     }
     if paired_evaluation_only && (reference_from.is_none() || transformer_resume.is_none()
         || transformer_checkpoint.is_some() || generation_only)
@@ -1439,13 +1448,22 @@ fn run(args: Vec<String>) -> TokenResult<()> {
             Transformer::parameters_for(width, hidden, vocabulary, transformer_feed_forward)
         );
         if paired_needle_recall {
-            if let Some(mix) = needle_memory_mix {
+            if needle_memory_mix.is_some() || needle_gate_bias_shift.is_some() {
                 match &mut inference_readout {
                     DeclarativeReadout::AddressedAssociative(readout)
                     | DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) => {
-                        readout.options.mix = mix;
+                        if let Some(mix) = needle_memory_mix {
+                            readout.options.mix = mix;
+                        }
+                        if let Some(shift) = needle_gate_bias_shift {
+                            let gate = readout.gate.as_mut().ok_or("gate bias shift requires an archived write gate")?;
+                            gate.bias += shift;
+                            if !gate.bias.is_finite() {
+                                return Err("shifted gate bias must be finite".into());
+                            }
+                        }
                     }
-                    _ => return Err("needle memory mix requires an addressed associative readout".into()),
+                    _ => return Err("needle readout overrides require an addressed associative readout".into()),
                 }
             }
             if needle_validation_only {

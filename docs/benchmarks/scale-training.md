@@ -7209,3 +7209,17 @@ unbekannter Wörter nicht aus.
 [Abruf](medium-paired-needle-write-gate-long-seed91.tsv) ·
 [Ablationsdifferenz](medium-paired-needle-write-gate-long-residual-seed91.tsv) ·
 [Schreibstärken](medium-paired-needle-write-gate-long-strength-seed91.tsv)
+
+## Direkte Dämpfung des trainierten Schreibgates
+
+Der Validierungsrunner testet beide trainierten
+NormalizedDelta-Archive mit `--gate-bias-shift=-2`.
+Der Wert ist ein einzelner vorab gewählter Eingriff
+in den Logit des Schreibgates. Er senkt für dieselben
+Merkmale die Schreibstärke an allen Positionen,
+einschließlich der Zielwörter. Adressprojektionen,
+Retentionsparameter, Ausgabemischung und Checkpoints
+bleiben für den Vergleich identisch. Gate-Messwerte,
+Matrixnormen und korrekte Abrufwechsel zeigen gemeinsam,
+ob die Dämpfung der Fülltoken-Writes beim gegebenen
+Profil des trainierten Gates ausreicht.
