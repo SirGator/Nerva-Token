@@ -1,6 +1,7 @@
 """Fit matched Token recall arms and audit their paired held-out results."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -11,6 +12,12 @@ from paired_needle_report import compare_readouts, write_report
 
 
 UPDATE = re.compile(r"needle_update=(\d+) filler=(\d+) targets=(\d+) loss=\S+")
+
+
+def describe_input(path):
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    return {"path": str(path.resolve()), "sha256": digest}
 
 
 def check_budget(log, updates):
@@ -75,7 +82,17 @@ def main():
     )]
     if set(path.resolve() for path in held_out) & set(path.resolve() for path in args.training_books):
         parser.error("calibration books must be separate from validation and test books")
+    manifest = {
+        "binary": describe_input(args.binary),
+        "checkpoint": describe_input(args.checkpoint),
+        "paired_command": describe_input(args.paired_command),
+        "training_books": [describe_input(path) for path in args.training_books],
+        "held_out_books": [describe_input(path) for path in held_out],
+        "updates": args.updates,
+        "snapshot_update": args.snapshot_update,
+    }
     args.output.mkdir()
+    (args.output / "inputs.json").write_text(json.dumps(manifest, indent=2) + "\n")
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
     if args.unmasked_diverse:

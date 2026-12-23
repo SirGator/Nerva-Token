@@ -1,11 +1,22 @@
 """Ensure calibration runs are compared only at matched target budgets."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from paired_needle_calibration import check_budget, readout_controls, training_arms
+from paired_needle_calibration import check_budget, describe_input, readout_controls, training_arms
 
 
 class NeedleCalibrationTests(unittest.TestCase):
+    def test_hashes_input_contents_at_a_resolved_path(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "input.txt"
+            path.write_bytes(b"abc")
+            self.assertEqual(describe_input(path), {
+                "path": str(path.resolve()),
+                "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            })
+
     def test_requires_matching_delays_targets_and_number_of_updates(self):
         log = "needle_update=1 filler=0 targets=8 loss=3.0\nneedle_update=2 filler=32 targets=8 loss=2.0\n"
         check_budget(log, 2)
