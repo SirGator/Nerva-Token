@@ -7086,3 +7086,13 @@ Vorhersagefehler des bisherigen Speicherzustands und den
 geklemmten Normdivisor. Der Vergleich variiert damit die
 gesamte Schreibregel. Eine mögliche Verbesserung lässt sich
 hier noch keinem einzelnen Bestandteil der Regel zuordnen.
+
+Bei additiven Schreibvorgängen mit identischem Schlüssel,
+Wert und Gate hebt sich der gemeinsame Eintrag zwischen zwei
+Gedächtniszuständen auf. Lean zeigt für dieselbe Abfrage, dass
+die anfängliche Abfragedifferenz exakt mit dem Produkt der
+effektiven Retentionsfaktoren multipliziert wird. Dieser
+Satz betrifft den Unterschied zweier Zustände bei gleicher
+Schreibfolge. Die absoluten Werte der gespeicherten Matrix
+können sich trotzdem durch die addierten Einträge ändern.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/d9f358b/Token/Memory/DeltaRead.lean)
