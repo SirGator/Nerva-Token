@@ -1561,3 +1561,20 @@ python3 docs/benchmarks/tools/associative_write_fit.py \
 
 Der Kontrolllauf verwendet dieselben Argumente mit
 `--prefix-ablation cold` und eigenen Ausgabepfaden.
+
+## Gepackte Validierung der Medium-Piloten
+
+Ein CPU-Kurzlauf nutzte die exportierten Medium-Archive nach
+Update 4.096 (Seeds 37 und 91) mit Kontextlänge 48,
+64 Zielübergängen aus PG514 und maximal acht gepackten Spuren.
+Durch die kurzen Eingaben waren höchstens zwei Spuren gleichzeitig aktiv.
+
+Bei Schwelle 1,05 führte die adaptive Ausführung in beiden
+Seeds 126 statt 128 Token-Iterationen und 95 statt 96 gepackte
+Schritte aus. Der Verlust stieg in Seed 37 von 5,66999 auf
+5,70110 und in Seed 91 von 5,65125 auf 5,67746. Ab
+Schwelle 1,5 fielen beide Modelle vollständig auf einen
+Schritt pro Token zurück und reproduzierten den Verlust der
+festen Tiefe eins. Die gemessenen Arbeitszahlen sind daher
+aussagekräftiger als die Einzellaufzeiten dieses Kurztests.
+[Validierungsmessungen](medium-packed-halting-validation-smoke.tsv)
