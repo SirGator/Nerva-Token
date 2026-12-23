@@ -7286,3 +7286,14 @@ die ursprünglichen Abrufwerte bytegleich.
 [Abruf](medium-paired-needle-write-rule-long-seed37.tsv) ·
 [Ablationsdifferenzen](medium-paired-needle-write-rule-long-residual-seed37.tsv) ·
 [Matrixnormen](medium-paired-needle-write-rule-long-state-seed37.tsv)
+
+Die Kontrolle `--empty-memory` setzt für das archivierte
+Readout alle Schreibstärken auf null. Die Beimischung
+bleibt bei 0,5. Damit bleibt auch der Faktor 0,5 vor
+dem Backbone-Signal erhalten. Die reguläre Ablation
+verwendet dagegen das Backbone-Signal mit Faktor 1.
+Der Vergleich von aktivem und leerem Speicher bei
+gleicher Mischung prüft den eigentlichen Speicherbeitrag
+an den gleichen Zielwörtern. Die Validierung prüft
+für alle Prompts, dass die Matrixnorm bei der
+Leer-Kontrolle null bleibt.

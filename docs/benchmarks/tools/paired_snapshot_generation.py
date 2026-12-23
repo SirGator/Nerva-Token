@@ -86,6 +86,7 @@ def main():
                         help="score the supplied NERVA archive with its memory readout disabled")
     parser.add_argument("--memory-mix", type=float, help="override the archived associative readout mix")
     parser.add_argument("--gate-bias-shift", type=float, help="shift the archived write gate bias during recall")
+    parser.add_argument("--empty-memory", action="store_true", help="disable all writes while preserving the readout mix")
     parser.add_argument("--wait", nargs=2, metavar=("TRAINING_LOG", "PID"),
                         help="wait for the paired validation record before loading the archives")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -111,6 +112,10 @@ def main():
         not math.isfinite(args.gate_bias_shift) or not args.nerva_archive or args.ablate_archive
     ):
         parser.error("--gate-bias-shift requires a finite shift and an active archived readout")
+    if args.empty_memory and (
+        not args.nerva_archive or args.ablate_archive or args.single_write or args.gate_bias_shift is not None
+    ):
+        parser.error("--empty-memory requires an active archive without write overrides")
     template = json.loads(args.training_command.read_text())
     if args.wait:
         log, pid = args.wait
@@ -129,6 +134,8 @@ def main():
         command.append(f"--needle-memory-mix={args.memory_mix}")
     if args.gate_bias_shift is not None:
         command.append(f"--needle-gate-bias-shift={args.gate_bias_shift}")
+    if args.empty_memory:
+        command.append("--needle-empty-memory")
     args.output.mkdir()
     (args.output / "command.json").write_text(json.dumps(command, indent=2) + "\n")
     name = "needle.log" if args.needle_recall else "context.log" if args.context_swaps else "generation.log"
