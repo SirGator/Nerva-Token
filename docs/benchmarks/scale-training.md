@@ -6618,3 +6618,37 @@ die Menge verschiedener Wörter und damit auch die Zahl
 der Wiederholungen pro Wort. Eine längere Kalibrierung
 mit dem größeren Wortpool wurde hier nicht geprüft.
 [Gepaarte Auswertung](medium-paired-needle-mask-diverse-seed37.tsv)
+
+Die gepaarten XL-Läufe verarbeiten in jedem vollständigen
+256-Update-Intervall je 131.072 Zieltokens pro Modell.
+Seed 37 erreichte im Intervall bis Update 768
+21,27 Ziele pro Sekunde für NERVA und 282,40 für die
+Transformer-Referenz. Bei Seed 17 waren es im gleichen
+Intervall 18,39 und 244,64. Das sind Trainingszeiten der
+beiden ausgeführten Pfade. Auswertung und Dateiausgabe
+sind in diesen Durchsätzen nicht enthalten. Die
+Validierung liegt bei beiden Seeds ab Update 768 zugunsten
+der Referenz. Die Zahlen trennen den derzeitigen
+technischen Durchsatzabstand vom separat gemessenen
+Kontextverhalten.
+[Trainingsintervalle](xl-paired-training-intervals.tsv)
+
+Die automatische Wartefunktion prüft die Prozessidentität
+des Trainingsjobs. Ein beendeter Prozess oder eine
+wiederverwendete Prozessnummer beendet die Wartephase,
+falls der geforderte Snapshot noch fehlt.
+
+Die längere Medium-Kalibrierung läuft mit 128 Updates und
+1.024 Zieltokens je Arm. Sie vergleicht den kompakten und
+den größeren Wortpool bei identischem Budget und prüft
+beide Archive zusätzlich ohne assoziativen Readout.
+Damit lässt sich der Einfluss des Speichers weiterhin
+vom mittrainierten Ausgabe-Head unterscheiden.
+
+```sh
+python3 docs/benchmarks/tools/paired_needle_calibration.py \
+  target/release/examples/train_text "$NERVA_TRAINING_CHECKPOINT" \
+  "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" \
+  "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" \
+  --snapshot-update 4096 --updates 128 --only-masked --ablate-mask
+```

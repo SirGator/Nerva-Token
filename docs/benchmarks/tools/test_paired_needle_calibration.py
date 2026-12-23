@@ -2,7 +2,7 @@
 
 import unittest
 
-from paired_needle_calibration import check_budget
+from paired_needle_calibration import check_budget, training_arms
 
 
 class NeedleCalibrationTests(unittest.TestCase):
@@ -13,3 +13,7 @@ class NeedleCalibrationTests(unittest.TestCase):
             check_budget(log.replace("targets=8", "targets=4", 1), 2)
         with self.assertRaisesRegex(ValueError, "changed"):
             check_budget(log, 3)
+
+    def test_masked_only_runs_the_two_matched_word_pools(self):
+        arms = training_arms(addressed=False, masked_addressed=False, diverse=False, only_masked=True)
+        self.assertEqual(arms, ["masked-addressed", "masked-diverse"])

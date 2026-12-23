@@ -55,17 +55,25 @@ class PairedSnapshotGenerationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             log = Path(temporary) / "train.log"
             log.write_text("full_validation_update=768 loss=5.0\n")
-            with patch("paired_snapshot_generation.os.kill", side_effect=ProcessLookupError):
+            with patch("paired_snapshot_generation.process_identity", return_value=None):
                 with self.assertRaisesRegex(ValueError, "ended before validation update 768"):
                     wait_for_validation(log, 768, 42)
             with log.open("a") as out:
                 out.write("validation_update=768 nerva=5.0 transformer=6.0\n")
-            with patch("paired_snapshot_generation.os.kill") as process:
+            with patch("paired_snapshot_generation.time.sleep") as sleep:
                 wait_for_validation(log, 768, 42)
-                process.assert_not_called()
-            with patch("paired_snapshot_generation.os.kill", side_effect=ProcessLookupError):
+                sleep.assert_not_called()
+            with patch("paired_snapshot_generation.process_identity", return_value=None):
                 with self.assertRaisesRegex(ValueError, "ended before validation update 768 was saved"):
                     wait_for_validation(log, 768, 42, final=True)
+
+    def test_wait_rejects_reuse_of_the_training_pid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "train.log"
+            log.write_text("update=760 train_loss=5.0\n")
+            with patch("paired_snapshot_generation.process_identity", side_effect=["old", "new"]):
+                with self.assertRaisesRegex(ValueError, "ended before validation update 768"):
+                    wait_for_validation(log, 768, 42)
 
 
 if __name__ == "__main__":

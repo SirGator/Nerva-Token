@@ -2,13 +2,13 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import subprocess
 import time
 
 from paired_context_report import report as context_report, write_report as write_context_report
 from paired_needle_report import report as needle_report, write_report as write_needle_report
+from paired_run_audit import process_identity
 from prose_paired_greedy import RECORD
 
 TRAINING_FLAGS = (
@@ -57,15 +57,14 @@ def wait_for_validation(log, update, pid, *, final=False):
     def complete(stream):
         return any(line.startswith(marker) for line in stream)
 
+    identity = process_identity(pid)
     with log.open() as stream:
         while not complete(stream):
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
+            if identity is None or process_identity(pid) != identity:
                 # The final checkpoint may have reached disk after the last read.
                 if complete(stream):
                     return
-                raise ValueError(f"training process {pid} ended before validation update {update} was saved") from None
+                raise ValueError(f"training process {pid} ended before validation update {update} was saved")
             time.sleep(10)
 
 

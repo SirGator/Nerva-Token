@@ -19,6 +19,19 @@ def check_budget(log, updates):
         raise ValueError("the needle fit changed its update, context, or target budget")
 
 
+def training_arms(*, addressed, masked_addressed, diverse, only_masked):
+    if only_masked:
+        return ["masked-addressed", "masked-diverse"]
+    arms = ["backbone", "memory"]
+    if addressed or masked_addressed or diverse:
+        arms.append("addressed")
+    if masked_addressed or diverse:
+        arms.append("masked-addressed")
+    if diverse:
+        arms.append("masked-diverse")
+    return arms
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -33,6 +46,8 @@ def main():
                         help="include trainable maps with one supervised write per sequence")
     parser.add_argument("--diverse", action="store_true",
                         help="include masked training with diverse words from the training books")
+    parser.add_argument("--only-masked", action="store_true", help="compare only the compact and diverse masked word pools")
+    parser.add_argument("--ablate-mask", action="store_true", help="also evaluate each masked archive without the memory readout")
     args = parser.parse_args()
     if args.updates <= 0 or args.snapshot_update <= 0:
         parser.error("training and snapshot updates must be positive")
@@ -45,13 +60,8 @@ def main():
     args.output.mkdir()
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
-    arms = ["backbone", "memory"]
-    if args.addressed or args.masked_addressed or args.diverse:
-        arms.append("addressed")
-    if args.masked_addressed or args.diverse:
-        arms.append("masked-addressed")
-    if args.diverse:
-        arms.append("masked-diverse")
+    arms = training_arms(addressed=args.addressed, masked_addressed=args.masked_addressed,
+                         diverse=args.diverse, only_masked=args.only_masked)
     for arm in arms:
         archive = args.output / f"{arm}.nt"
         fit = [str(args.binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
@@ -61,12 +71,16 @@ def main():
         with log.open("w") as stream:
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
         check_budget(log.read_text(), args.updates)
-        result = args.output / arm
-        mask = ["--single-write"] if arm.startswith("masked-") else []
-        subprocess.run([sys.executable, snapshot_runner, args.paired_command, result, "--needle-recall",
-                        "--update", str(args.snapshot_update), "--binary", args.binary,
-                        "--nerva-archive", archive, *mask], check=True)
-        logs[arm] = (result / "needle.log").read_text()
+        probe = [sys.executable, snapshot_runner, args.paired_command]
+        controls = [("--single-write", arm)] if arm.startswith("masked-") else [(None, arm)]
+        if args.ablate_mask and arm.startswith("masked-"):
+            controls.append(("--ablate-archive", f"{arm}-ablated"))
+        for flag, label in controls:
+            result = args.output / label
+            subprocess.run([*probe, result, "--needle-recall", "--update", str(args.snapshot_update),
+                            "--binary", args.binary, "--nerva-archive", archive,
+                            *([flag] if flag else [])], check=True)
+            logs[label] = (result / "needle.log").read_text()
     with (args.output / "comparison.tsv").open("w") as stream:
         write_report(stream, list(compare_readouts(logs)), multiple=True)
 
