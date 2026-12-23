@@ -29,7 +29,7 @@ def write_state_report(stream, log):
             stream.write(line.removeprefix(STATE_PREFIX) + "\n")
 
 
-def write_state_summary(stream, log):
+def write_state_summary(stream, log, *, require_empty=False):
     states = {}
     for line in log.splitlines():
         if not line.startswith(STATE_PREFIX):
@@ -39,6 +39,8 @@ def write_state_summary(stream, log):
         norm = float(norm)
         if key in states or not math.isfinite(norm) or norm < 0:
             raise ValueError(f"{key}: duplicate or invalid memory-state measurement")
+        if require_empty and norm != 0:
+            raise ValueError(f"{key}: empty-memory control produced a nonzero state")
         states[key] = norm
     expected = {(*case, needle) for case, rows in load_scores(log).items() for needle, _ in rows}
     if states.keys() != expected:

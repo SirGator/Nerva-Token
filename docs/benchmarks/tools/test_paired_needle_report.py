@@ -41,6 +41,8 @@ class NeedleReportTests(unittest.TestCase):
                       state_summary.getvalue())
         with self.assertRaisesRegex(ValueError, "did not cover"):
             write_state_summary(StringIO(), "\n".join([*rows, *states[:-1]]))
+        with self.assertRaisesRegex(ValueError, "nonzero state"):
+            write_state_summary(StringIO(), "\n".join([*rows, *states]), require_empty=True)
         self.assertEqual(results[0][1], 0)
         self.assertEqual(results[0][3:], (6, 12, 6, 0, "+1.000000000"))
         self.assertEqual(results[1][3:], (6, 0, 0, 12, "+0.000000000"))

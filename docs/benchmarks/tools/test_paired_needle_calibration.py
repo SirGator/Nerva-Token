@@ -59,3 +59,7 @@ class NeedleCalibrationTests(unittest.TestCase):
                 readout_controls(arm, ablate_mask=True, all_writes=False),
                 [(None, arm), ("--ablate-archive", f"{arm}-ablated")],
             )
+            self.assertEqual(
+                readout_controls(arm, ablate_mask=False, all_writes=False, empty_memory=True),
+                [(None, arm), ("--empty-memory", f"{arm}-empty")],
+            )

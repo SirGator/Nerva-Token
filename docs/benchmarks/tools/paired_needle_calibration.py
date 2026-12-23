@@ -51,11 +51,13 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
     return arms
 
 
-def readout_controls(arm, *, ablate_mask, all_writes):
+def readout_controls(arm, *, ablate_mask, all_writes, empty_memory=False):
     if not arm.startswith("masked-"):
         controls = [(None, arm)]
         if ablate_mask and (arm == "unmasked-diverse" or "-gate-" in arm):
             controls.append(("--ablate-archive", f"{arm}-ablated"))
+        if empty_memory and "-gate-" in arm:
+            controls.append(("--empty-memory", f"{arm}-empty"))
         return controls
     controls = [("--single-write", arm)]
     if ablate_mask:
@@ -83,6 +85,8 @@ def main():
                         help="include masked training with diverse words from the training books")
     parser.add_argument("--only-masked", action="store_true", help="compare only the compact and diverse masked word pools")
     parser.add_argument("--ablate-mask", action="store_true", help="also evaluate the write-mask comparison arms without memory")
+    parser.add_argument("--empty-memory", action="store_true",
+                        help="also score each gated archive with no writes and its own readout mix")
     parser.add_argument("--all-writes", action="store_true",
                         help="also evaluate each masked archive without a positional write mask")
     comparison = parser.add_mutually_exclusive_group()
@@ -126,6 +130,7 @@ def main():
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
     residuals = []
+    empty_residuals = []
     budgets = []
     if args.mixed_writes:
         arms = ["learned-gate-diverse", "learned-gate-mixed-writes"]
@@ -165,7 +170,8 @@ def main():
         if args.validation_only:
             probe.append("--validation-only")
         controls = readout_controls(
-            arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse
+            arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse,
+            empty_memory=args.empty_memory,
         )
         for flag, label in controls:
             result = args.output / label
@@ -175,11 +181,16 @@ def main():
             logs[label] = (result / "needle.log").read_text()
         ablation_label = f"{arm}-ablated"
         if ablation_label in logs:
-            for _, label in controls:
-                if label != ablation_label:
+            for flag, label in controls:
+                if flag not in ("--ablate-archive", "--empty-memory"):
                     residuals.extend(
                         (label, *row) for row in ablation_residual(logs[label], logs[ablation_label])
                     )
+        empty_label = f"{arm}-empty"
+        if empty_label in logs:
+            empty_residuals.extend(
+                (arm, *row) for row in ablation_residual(logs[arm], logs[empty_label])
+            )
     with (args.output / "comparison.tsv").open("w") as stream:
         write_report(stream, list(compare_readouts(logs)), multiple=True)
     with (args.output / "target-losses.tsv").open("w") as stream:
@@ -191,6 +202,9 @@ def main():
     if residuals:
         with (args.output / "memory-residual.tsv").open("w") as stream:
             write_report(stream, residuals, multiple=True)
+    if empty_residuals:
+        with (args.output / "empty-memory-residual.tsv").open("w") as stream:
+            write_report(stream, empty_residuals, multiple=True)
 
 
 if __name__ == "__main__":

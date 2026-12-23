@@ -166,11 +166,12 @@ def main():
                 write_gate_report(stream, log_text)
             with (args.output / "write-gate-summary.tsv").open("w") as stream:
                 write_gate_summary(stream, log_text)
-        if args.needle_recall and any(line.startswith(STATE_PREFIX) for line in log_text.splitlines()):
+        if args.needle_recall and (args.empty_memory
+                                  or any(line.startswith(STATE_PREFIX) for line in log_text.splitlines())):
             with (args.output / "memory-state.tsv").open("w") as stream:
                 write_state_report(stream, log_text)
             with (args.output / "memory-state-summary.tsv").open("w") as stream:
-                write_state_summary(stream, log_text)
+                write_state_summary(stream, log_text, require_empty=args.empty_memory)
         print(f"verified {len(expected_documents)} {'validation' if args.validation_only else 'test'} documents")
         return
     lines = [line for line in log.read_text().splitlines() if line.startswith("comparison_prompt=")]
