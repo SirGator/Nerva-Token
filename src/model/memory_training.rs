@@ -1426,14 +1426,16 @@ mod tests {
         let masked = [true, false, false, true, true, true];
         let shifted = [false, true, false, true];
         let positions = [true, false, false, true];
-        for (separate, mask, previous, position_mask) in [
-            (false, None, None, None),
-            (true, None, None, None),
-            (false, Some(&masked[..]), None, None),
-            (true, Some(&masked[..]), None, None),
-            (false, None, Some(&shifted[..]), None),
-            (true, None, Some(&shifted[..]), None),
-            (true, Some(&masked[..]), None, Some(&positions[..])),
+        for (separate, mask, previous, position_mask, before_write) in [
+            (false, None, None, None, false),
+            (true, None, None, None, false),
+            (false, Some(&masked[..]), None, None, false),
+            (true, Some(&masked[..]), None, None, false),
+            (false, None, Some(&shifted[..]), None, false),
+            (true, None, Some(&shifted[..]), None, false),
+            (true, Some(&masked[..]), None, Some(&positions[..]), false),
+            (false, None, None, None, true),
+            (true, None, None, None, true),
         ] {
             let mut model = TokenModel::new(6, TokenConfig::default())?;
             model.use_continuous_backbone(ContinuousParams {
@@ -1456,7 +1458,11 @@ mod tests {
                 options: AssociativeReadout {
                     retention: 0.92,
                     mix: 0.65,
-                    write_rule: crate::AssociativeWriteRule::Delta,
+                    write_rule: if before_write {
+                        crate::AssociativeWriteRule::NormalizedDelta
+                    } else {
+                        crate::AssociativeWriteRule::Delta
+                    },
                 },
                 addresses: AssociativeAddresses::Linear {
                     key: key.clone(),
@@ -1469,7 +1475,11 @@ mod tests {
             };
             let mut expected = Vec::new();
             let evaluate = |model: &mut TokenModel, candidate| {
-                if let Some(previous) = previous {
+                if before_write {
+                    model.evaluate_declarative_suffix(
+                        &sequence, 2, DeclarativeReadout::AddressedAssociativeReadBeforeWrite(candidate),
+                    )
+                } else if let Some(previous) = previous {
                     model.addressed_associative_memory_session(candidate)?
                         .score_suffix_with_previous_write_features(&sequence, 2, previous)
                 } else if let Some(mask) = mask {
@@ -1514,7 +1524,11 @@ mod tests {
             };
             let batch = std::slice::from_ref(&sequence);
             let limit = NonZeroUsize::new(4).unwrap();
-            let report = if let Some(previous) = previous {
+            let report = if before_write {
+                model.train_batch_with_addressed_associative_memory_with_order_on_suffix(
+                    batch, &mut readout, (rates, AssociativeReadOrder::BeforeWrite), limit, 2,
+                )?
+            } else if let Some(previous) = previous {
                 model.train_batch_with_previous_associative_write_features(
                     batch, &mut readout, rates, limit, 2, previous,
                 )?
