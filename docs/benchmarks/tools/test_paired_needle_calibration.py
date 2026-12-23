@@ -2,7 +2,7 @@
 
 import unittest
 
-from paired_needle_calibration import check_budget, training_arms
+from paired_needle_calibration import check_budget, readout_controls, training_arms
 
 
 class NeedleCalibrationTests(unittest.TestCase):
@@ -17,3 +17,14 @@ class NeedleCalibrationTests(unittest.TestCase):
     def test_masked_only_runs_the_two_matched_word_pools(self):
         arms = training_arms(addressed=False, masked_addressed=False, diverse=False, only_masked=True)
         self.assertEqual(arms, ["masked-addressed", "masked-diverse"])
+
+    def test_write_and_ablation_controls_share_the_masked_training_arm(self):
+        controls = readout_controls("masked-diverse", ablate_mask=True, all_writes=True)
+        self.assertEqual(controls, [
+            ("--single-write", "masked-diverse"),
+            ("--ablate-archive", "masked-diverse-ablated"),
+            (None, "masked-diverse-all-writes"),
+        ])
+        self.assertEqual(
+            readout_controls("memory", ablate_mask=True, all_writes=True), [(None, "memory")]
+        )

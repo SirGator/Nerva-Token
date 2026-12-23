@@ -6664,3 +6664,15 @@ zwei auf drei und verschlechterte den kompakten von zwei
 auf null. Die Befunde gelten für Auswertung mit vorgegebenem
 Schreibort und zwei Testbüchern.
 [Auswertung mit 1.024 Zieltokens](medium-paired-needle-mask-budget128-seed37.tsv)
+
+Die Auswertung derselben Archive mit `--all-writes` lässt
+auch die Fülltokens in den assoziativen Speicher schreiben.
+Beide Wortpools erreichten dabei null von zwölf korrekten
+Präferenzwechseln bei 0, 32 und 242 Fülltokens. Beim breiten
+Pool fiel die über beide Testbücher gemittelte Marge nach
+242 Fülltokens von 0,203075 Nats mit Schreibmaske auf
+−0,000029 Nats ohne Maske. Der beobachtete Vorteil hängt
+in diesem Versuch vom vorgegebenen Schreibort ab. Der
+Runner kann jetzt beide Auswertungen am selben trainierten
+Archiv durchführen.
+[Vergleich mit und ohne Schreibmaske](medium-paired-needle-mask-transfer-seed37.tsv)

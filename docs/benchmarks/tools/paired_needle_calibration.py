@@ -32,6 +32,17 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
     return arms
 
 
+def readout_controls(arm, *, ablate_mask, all_writes):
+    if not arm.startswith("masked-"):
+        return [(None, arm)]
+    controls = [("--single-write", arm)]
+    if ablate_mask:
+        controls.append(("--ablate-archive", f"{arm}-ablated"))
+    if all_writes:
+        controls.append((None, f"{arm}-all-writes"))
+    return controls
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -48,6 +59,8 @@ def main():
                         help="include masked training with diverse words from the training books")
     parser.add_argument("--only-masked", action="store_true", help="compare only the compact and diverse masked word pools")
     parser.add_argument("--ablate-mask", action="store_true", help="also evaluate each masked archive without the memory readout")
+    parser.add_argument("--all-writes", action="store_true",
+                        help="also evaluate each masked archive without a positional write mask")
     args = parser.parse_args()
     if args.updates <= 0 or args.snapshot_update <= 0:
         parser.error("training and snapshot updates must be positive")
@@ -72,9 +85,7 @@ def main():
             subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
         check_budget(log.read_text(), args.updates)
         probe = [sys.executable, snapshot_runner, args.paired_command]
-        controls = [("--single-write", arm)] if arm.startswith("masked-") else [(None, arm)]
-        if args.ablate_mask and arm.startswith("masked-"):
-            controls.append(("--ablate-archive", f"{arm}-ablated"))
+        controls = readout_controls(arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes)
         for flag, label in controls:
             result = args.output / label
             subprocess.run([*probe, result, "--needle-recall", "--update", str(args.snapshot_update),
