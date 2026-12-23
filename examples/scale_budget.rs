@@ -86,10 +86,15 @@ fn family(
     Ok(())
 }
 
-fn edge_field_bytes(cost: BackboneCost, tokens: NonZeroU64, tapes: NonZeroU64) -> Option<u128> {
-    // Two FP32 fields per recorded dense edge visit: gate and delivered signal.
+fn edge_field_bytes(
+    cost: BackboneCost,
+    tokens: NonZeroU64,
+    tapes: NonZeroU64,
+    fields_per_edge: u128,
+) -> Option<u128> {
     cost.edge_visits_per_token
-        .checked_mul(8)?
+        .checked_mul(fields_per_edge)?
+        .checked_mul(4)?
         .checked_mul(u128::from(tokens.get()))?
         .checked_mul(u128::from(tapes.get()))
 }
@@ -136,20 +141,25 @@ fn graph(args: &[String]) -> TokenResult<()> {
     let cost =
         BackboneCost::from_counts(neurons, synapses, steps).ok_or("backbone count overflow")?;
     let params = parameter_bytes(parameters).ok_or("parameter memory overflow")?;
-    let full = edge_field_bytes(cost, context, batch).ok_or("full trace memory overflow")?;
+    let full = edge_field_bytes(cost, context, batch, 2).ok_or("full trace memory overflow")?;
     let replay =
-        edge_field_bytes(cost, segment, replay_tapes).ok_or("replay trace memory overflow")?;
-    let mut header = "parameters\tsynapses\tedge_visits_per_token\tneuron_updates_per_token\tfp32_adamw_bytes\tfull_edge_fields_bytes\treplay_edge_fields_bytes".to_owned();
+        edge_field_bytes(cost, segment, replay_tapes, 2).ok_or("replay trace memory overflow")?;
+    let compact = edge_field_bytes(cost, segment, replay_tapes, 1)
+        .ok_or("compact replay trace memory overflow")?;
+    let mut header = "parameters\tsynapses\tedge_visits_per_token\tneuron_updates_per_token\tfp32_adamw_bytes\tfull_edge_fields_bytes\treplay_edge_fields_bytes\tcompact_replay_edge_fields_bytes".to_owned();
     let mut row = format!(
-        "{parameters}\t{synapses}\t{}\t{}\t{}\t{full}\t{replay}",
+        "{parameters}\t{synapses}\t{}\t{}\t{}\t{full}\t{replay}\t{compact}",
         cost.edge_visits_per_token, cost.neuron_updates_per_token, params.fp32_adamw
     );
     if let Some(capacity) = capacity {
-        let bytes_per_token = edge_field_bytes(cost, NonZeroU64::MIN, replay_tapes)
+        let bytes_per_token = edge_field_bytes(cost, NonZeroU64::MIN, replay_tapes, 2)
             .ok_or("replay trace memory overflow")?;
+        let compact_bytes_per_token = edge_field_bytes(cost, NonZeroU64::MIN, replay_tapes, 1)
+            .ok_or("compact replay trace memory overflow")?;
         let maximum = max_segment_for_edge_fields(context, bytes_per_token, capacity);
-        header.push_str("\tedge_fields_budget_bytes\tmax_segment_in_edge_fields_budget");
-        row.push_str(&format!("\t{capacity}\t{maximum}"));
+        let compact_maximum = max_segment_for_edge_fields(context, compact_bytes_per_token, capacity);
+        header.push_str("\tedge_fields_budget_bytes\tmax_segment_in_edge_fields_budget\tmax_compact_segment_in_edge_fields_budget");
+        row.push_str(&format!("\t{capacity}\t{maximum}\t{compact_maximum}"));
     }
     println!("{header}\n{row}");
     Ok(())
@@ -185,14 +195,19 @@ mod tests {
     fn edge_fields_count_exact_iterations_per_retained_token_and_tape() {
         let cost = BackboneCost::from_counts(25, 100, 4).unwrap();
         assert_eq!(
-            edge_field_bytes(cost, NonZeroU64::new(12).unwrap(), NonZeroU64::MIN),
+            edge_field_bytes(cost, NonZeroU64::new(12).unwrap(), NonZeroU64::MIN, 2),
             Some(38_400)
+        );
+        assert_eq!(
+            edge_field_bytes(cost, NonZeroU64::new(12).unwrap(), NonZeroU64::MIN, 1),
+            Some(19_200)
         );
         assert_eq!(
             edge_field_bytes(
                 cost,
                 NonZeroU64::new(256).unwrap(),
-                NonZeroU64::new(2).unwrap()
+                NonZeroU64::new(2).unwrap(),
+                2,
             ),
             Some(1_638_400)
         );

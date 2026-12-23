@@ -6963,3 +6963,29 @@ ungenutzten per Kante aufgezeichneten Signalbeiträge weg.
 Ihre Wirkung auf Replay-Zeit und Speicherbedarf wird
 separat gemessen.
 [XL-Vergleich der Kantenzählung](xl-replay-edge-count.json)
+
+## Kontinuierliches XL-Replay ohne aufgezeichnete Signalabgaben
+
+Framework `32e5bd4` und Token `931c5f1` lassen im
+kontinuierlichen Checkpoint-Replay die per Kante
+aufgezeichnete Signalabgabe weg. Die Vorwärtsrechnung
+aggregiert die Beiträge weiterhin. Beide Builds im
+Vergleich verwendeten denselben lokalen Stand der
+Struktur-API und die Kantenzählung von `85a5ff2`.
+Jeder Arm setzte denselben Seed-37-Checkpoint bei
+Update 768 um 512 Zielübergänge mit Segmentlänge 12 fort.
+
+| Paar | Update Basis (s) | Update kompakt (s) | Replay-Vorwärts Basis (s) | Replay-Vorwärts kompakt (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 17,313 | 16,917 | 5,889 | 5,356 |
+| 2 | 18,363 | 16,483 | 6,251 | 5,218 |
+
+Verlust und Checkpoints stimmen in beiden Paaren überein.
+Die Host-RSS-Spitze blieb bei rund 6,35 GB. Die
+Replay-Vorwärtsphase war in beiden Paaren kürzer. Die
+Messung erfasst je Arm ein Update und wurde bei weiteren
+laufenden Experimenten auf demselben Rechner durchgeführt.
+Der Folgeversuch verwendet die wiederhergestellte
+getrennte Kantenzählung und die Übergabe der verwendeten
+Gate-Puffer an die Aufzeichnung.
+[XL-Vergleich der verkürzten Aufzeichnung](xl-replay-compact-recording.json)

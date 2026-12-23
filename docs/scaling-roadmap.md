@@ -163,11 +163,17 @@ cargo run --offline --locked --example scale_budget -- graph 99998768 48258 1158
 
 Der erste Aufruf rechnet die Modellfamilie mit beobachtetem und
 angenommenem Durchsatz durch. Der zweite verwendet die XL-Topologie.
-Er zählt für jede Kantenaggregation im dichten Tape zwei FP32-Felder
-für Gate und Signalabgabe. Bei zwei vollständigen 256-Token-Tapes
-sind das 9.487.908.864 Bytes. Bei einem gleichzeitig rekonstruierten
-12-Token-Segment sind es 222.372.864 Bytes. Restlicher Tape-Inhalt,
-Graph und Pufferspeicher gehen separat in die Laufzeitmessungen ein.
+Das vollständige Tape zählt zwei FP32-Felder pro
+Kante und Schritt für Gate und Signalabgabe. Bei zwei
+256-Token-Tapes sind das 9.487.908.864 Bytes. Ein
+12-Token-Replay-Segment benötigt mit beiden Feldern
+222.372.864 Bytes. Die aktuelle kontinuierliche
+Replay-Aufzeichnung behält nur die Gates und kommt in
+diesem Segment auf 111.186.432 Bytes für Kantenfelder.
+Der Rechner weist bei einem vorgegebenen Kantenbudget
+beide Segmentgrenzen aus. Restlicher Tape-Inhalt, Graph
+und temporäre Puffer fließen separat in die Messungen ein.
+[XL-Messung mit verkürzter Replay-Aufzeichnung](benchmarks/scale-training.md#kontinuierliches-xl-replay-ohne-aufgezeichnete-signalabgaben)
 
 ## Mathematische und empirische Skalierung
 
