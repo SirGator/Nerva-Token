@@ -7189,3 +7189,23 @@ betrifft verschiedene Trainingsbeispiele derselben
 Fülllänge. Die Selektivität des finalen Checkpoints
 wird auf denselben Validierungsprompts bestimmt.
 [Gate-Werte nach zwei Updates](medium-paired-needle-write-rule-gates-pilot-seed37.tsv)
+
+## 242-Token-Kalibrierung mit Seed 91
+
+Die Replikation verarbeitete je 1.024 Zielübergänge
+mit denselben 527 unterschiedlichen Zielwörtern.
+Bei 242 Fülltokens erreicht das trainierbare Gate
+0,904 am Zielwort und 0,199 je Füllposition. Es weist
+damit einen größeren Abstand zwischen Zielwort und
+Füllposition als Seed 37 auf. Dennoch erreicht Seed 91
+mit festem und trainierbarem Gate bei 0, 32 und 242
+Fülltokens jeweils null von sechs korrekten Wechseln.
+Bei 242 Fülltokens ergibt sich für beide Seeds und
+beide Gate-Varianten insgesamt null von zwölf
+korrekten Wechseln pro Gate-Variante. Das direkte
+Training auf der langen Distanz und die selektivere
+Schreibstärke reichen in diesen Läufen für den Abruf
+unbekannter Wörter nicht aus.
+[Abruf](medium-paired-needle-write-gate-long-seed91.tsv) ·
+[Ablationsdifferenz](medium-paired-needle-write-gate-long-residual-seed91.tsv) ·
+[Schreibstärken](medium-paired-needle-write-gate-long-strength-seed91.tsv)
