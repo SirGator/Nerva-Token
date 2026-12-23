@@ -7850,3 +7850,14 @@ gleich. Die Kontrolle nutzt die bekannte Füllspanne und
 entfernt sowohl Delta-Korrekturen als auch Retentionsschritte
 an diesen Positionen.
 [Positionsmasken-Kontrolle](medium-shared-address-seed91-mask-filler.tsv)
+
+Bei getrennten Adressprojektionen erhöhte dieselbe Fülltextmaske
+den Abruf bei 242 Fülltokens in Seed 37 von 0 auf 2 von 6 Paaren.
+In Seed 91 blieb er bei 0 von 6. Die mittlere Präferenzmarge
+stieg in Seed 37 von +0,00036 auf +0,19385 Nats und sank in Seed 91
+von +0,00519 auf −0,01975 Nats. Ohne Fülltext stimmten die
+einzelnen Zielwortverluste beider Varianten in beiden Seeds exakt
+überein. Das Blockieren späterer Fülltextschreibvorgänge kann
+den Abruf verbessern. Ob die vorhandene Abfrage das erhaltene
+Signal nutzt, hängt in diesen Messungen vom Checkpoint ab.
+[Replikation mit getrennten Projektionen](medium-separate-address-mask-filler.tsv)
