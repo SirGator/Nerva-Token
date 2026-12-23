@@ -1578,3 +1578,26 @@ Schritt pro Token zurück und reproduzierten den Verlust der
 festen Tiefe eins. Die gemessenen Arbeitszahlen sind daher
 aussagekräftiger als die Einzellaufzeiten dieses Kurztests.
 [Validierungsmessungen](medium-packed-halting-validation-smoke.tsv)
+
+## Gepackte CUDA-Validierung der finalen XL-Piloten
+
+Die Modelle mit Seed 17 und 37 nach Update 1.024 wurden
+auf 512 Zielübergängen aus PG514 bei Kontextlänge 256
+mit maximal acht gepackten Spuren ausgewertet. In diesem
+Ausschnitt waren höchstens zwei gleichzeitig aktiv.
+
+| Politik | Iterationen je Seed | Gepackte Schritte je Seed | Verlust Seed 17 | Verlust Seed 37 |
+| --- | ---: | ---: | ---: | ---: |
+| Feste Tiefe 2 | 1.024 | 512 | 6,58554 | 6,59197 |
+| Adaptiv mit Schwelle 1,35 | 1.021 | 511 | 6,58605 | 6,59370 |
+| Feste Tiefe 1 oder adaptiv ab Schwelle 1,5 | 512 | 256 | 8,20008 | 8,16750 |
+
+Die Schwelle 1,35 dominierte die Schwellen 1,05, 1,1 und 1,2
+auf der gemeinsamen Pareto-Front beider Seeds. Sie sparte
+gegenüber voller Tiefe nur drei Token-Iterationen und einen
+gepackten Schritt. Die aggressive Schwelle halbierte die Arbeit,
+erhöhte den Verlust aber deutlich. Die Laufzeiten stammen aus
+einer Ausführung pro Politik. Die Auswertung nutzt ausschließlich
+den Validierungsausschnitt und bestätigt keinen belastbaren
+Laufzeitgewinn einer verlustarmen adaptiven Politik.
+[Messwerte](xl-final-halting-validation.tsv)
