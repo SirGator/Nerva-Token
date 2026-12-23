@@ -108,6 +108,13 @@ def measure(command, directory, expected, updates=1):
     return result
 
 
+def equivalent_runs(baseline, candidate):
+    keys = ["loss", "update_losses", "artifacts"]
+    if "replay_recorded_steps" in baseline and "replay_recorded_steps" in candidate:
+        keys.append("replay_recorded_steps")
+    return all(baseline.get(key) == candidate.get(key) for key in keys)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("baseline", "candidate", "checkpoint", "document", "output"):
@@ -148,8 +155,7 @@ def main():
                               partial_pair=pair, error=str(error))
                 report_file.write_text(json.dumps(report, indent=2) + "\n")
                 raise SystemExit(f"pair {index + 1} {name} failed, see {report_file}") from error
-        pair["equivalent"] = all(pair["baseline"].get(key) == pair["candidate"].get(key)
-                                 for key in ("loss", "update_losses", "artifacts"))
+        pair["equivalent"] = equivalent_runs(pair["baseline"], pair["candidate"])
         report["pairs"].append(pair)
         if not pair["equivalent"]:
             report.update(status="failed", failed_round=index + 1)

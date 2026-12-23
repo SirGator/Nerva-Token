@@ -5,10 +5,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from replay_pair import measure, parse_phases, update_losses
+from replay_pair import equivalent_runs, measure, parse_phases, update_losses
 
 
 class ReplayPairTests(unittest.TestCase):
+    def test_equivalence_checks_reported_steps_but_allows_different_segment_payloads(self):
+        baseline = {"loss": 1.5, "replay_recorded_steps": 1024, "peak_replay_edge_field_bytes": 100}
+        self.assertTrue(equivalent_runs(baseline, {**baseline, "peak_replay_edge_field_bytes": 200}))
+        self.assertFalse(equivalent_runs(baseline, {**baseline, "replay_recorded_steps": 1023}))
+        self.assertTrue(equivalent_runs(baseline, {"loss": 1.5}))
+
     def test_measure_validates_budget_and_fingerprints_archives(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "baseline"
