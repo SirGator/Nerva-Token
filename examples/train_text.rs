@@ -773,6 +773,11 @@ fn run(args: Vec<String>) -> TokenResult<()> {
         return fit_memory::run(parameters, command);
     }
     if let Some((command, parameters)) = args.split_first()
+        && command == "--fit-needle-recall"
+    {
+        return needle_recall::fit(parameters);
+    }
+    if let Some((command, parameters)) = args.split_first()
         && command == "--probe-write-gate"
     {
         return write_gate::run(parameters);

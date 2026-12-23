@@ -1,0 +1,62 @@
+"""Fit matched Token recall arms and audit their paired held-out results."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from paired_needle_report import compare_readouts, write_report
+
+
+UPDATE = re.compile(r"needle_update=(\d+) filler=(\d+) targets=(\d+) loss=\S+")
+
+
+def check_budget(log, updates):
+    expected = [(str(i + 1), str(32 * (i % 2)), "8") for i in range(updates)]
+    if UPDATE.findall(log) != expected:
+        raise ValueError("the needle fit changed its update, context, or target budget")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("checkpoint", type=Path)
+    parser.add_argument("paired_command", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("training_books", type=Path, nargs="+")
+    parser.add_argument("--updates", type=int, default=32)
+    parser.add_argument("--snapshot-update", type=int, required=True)
+    args = parser.parse_args()
+    if args.updates <= 0 or args.snapshot_update <= 0:
+        parser.error("training and snapshot updates must be positive")
+    template = json.loads(args.paired_command.read_text())
+    held_out = [Path(template[2]), Path(template[3]), *(
+        Path(option.split("=", 1)[1]) for option in template[6:] if option.startswith("--test-extra=")
+    )]
+    if set(path.resolve() for path in held_out) & set(path.resolve() for path in args.training_books):
+        parser.error("calibration books must be separate from validation and test books")
+    args.output.mkdir()
+    snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
+    logs = {}
+    for arm in ("backbone", "memory"):
+        archive = args.output / f"{arm}.nt"
+        fit = [str(args.binary.resolve()), "--fit-needle-recall", str(args.checkpoint),
+               str(archive), str(args.updates), arm, *map(str, args.training_books)]
+        (args.output / f"{arm}-training.command.json").write_text(json.dumps(fit, indent=2) + "\n")
+        log = args.output / f"{arm}-training.log"
+        with log.open("w") as stream:
+            subprocess.run(fit, stdout=stream, stderr=subprocess.STDOUT, check=True)
+        check_budget(log.read_text(), args.updates)
+        result = args.output / arm
+        subprocess.run([sys.executable, snapshot_runner, args.paired_command, result, "--needle-recall",
+                        "--update", str(args.snapshot_update), "--binary", args.binary,
+                        "--nerva-archive", archive], check=True)
+        logs[arm] = (result / "needle.log").read_text()
+    with (args.output / "comparison.tsv").open("w") as stream:
+        write_report(stream, list(compare_readouts(logs)), multiple=True)
+
+
+if __name__ == "__main__":
+    main()

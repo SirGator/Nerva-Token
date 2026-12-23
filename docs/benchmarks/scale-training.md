@@ -6457,3 +6457,35 @@ python3 docs/benchmarks/tools/paired_needle_report.py backbone/needle.log \
   --compare-readout memory-ablated=memory-ablated/needle.log \
   --compare-readout memory=memory/needle.log
 ```
+
+Der vollständige Nahvergleich bestätigte null korrekte
+Präferenzwechsel in allen drei Medium-Armen. Mit aktivem
+Speicher lag die Marge direkt nach der Festlegung bei
+0,002886 Nats auf PG16 und 0,002735 auf PG55. Bei demselben
+Ausgabe-Head ohne Gedächtnis war die Marge bis auf
+Rundungsabweichungen null. Der Speicher erzeugt hier
+eine kleine messbare Reaktion, die keine der
+Kandidatenentscheidungen umkehrt.
+[Auswertung mit Nahkontrolle](medium-paired-needle-near-seed37-update4096.tsv)
+
+Die Kalibrierung trainiert den Geheimwortabruf explizit
+auf drei anderen Büchern und einem vom Test getrennten
+Wortpool. Der Backbone-Arm und der assoziative Arm starten
+am selben Medium-Trainingscheckpoint. Je Update enthalten
+vier Gegenproben beide korrekten Zielwörter. Bewertet wird
+nur das abgerufene Wort. Die Distanz wechselt zwischen
+null und 32 Fülltokens, die jeweils 32 Updates ergeben
+256 bewertete Zielübergänge pro Arm. Der assoziative Arm
+verwendet NormalizedDelta mit Lesen vor Schreiben,
+BlockMean-Schlüssel und feste Retention 0,995.
+Der Transformer bleibt eine unkalibrierte Referenz für
+die Auswertung, während der kontrollierte Trainingsvergleich
+die beiden NERVA-Arme betrifft.
+
+```sh
+cargo build --offline --locked --release --example train_text --features checkpoint,cuda
+python3 docs/benchmarks/tools/paired_needle_calibration.py \
+  target/release/examples/train_text "$NERVA_TRAINING_CHECKPOINT" \
+  "$PAIRED_TRAINING_COMMAND_JSON" "$NEW_OUTPUT" \
+  "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" --snapshot-update 4096
+```

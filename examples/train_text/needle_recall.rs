@@ -6,6 +6,11 @@ const WORDS: &[&str] = &[
     "door", "wind", "rain", "snow", "glass", "crown", "hand", "time", "day",
     "man", "boy", "girl", "land", "road", "sea", "sun", "moon", "town", "rock",
 ];
+const TRAIN_WORDS: &[&str] = &[
+    "heart", "hope", "book", "night", "light", "king", "queen", "child", "father",
+    "mother", "room", "table", "ship", "watch", "face", "voice", "horseman",
+    "foot", "word", "song", "chair", "church", "wall", "field", "sword",
+];
 const QUERY: &str = " the secret word is ";
 const CASES_PER_BOOK: usize = 6;
 
@@ -14,10 +19,11 @@ fn cases(
     filler: &[usize],
     offset: usize,
     length: usize,
+    words: &[&'static str],
 ) -> TokenResult<([&'static str; 2], Vec<Vec<usize>>, usize)> {
     let line = tokenizer.encode(QUERY)?;
     let separator = tokenizer.encode(". ")?;
-    let choices = WORDS.iter().cycle().skip(offset % WORDS.len()).take(WORDS.len())
+    let choices = words.iter().cycle().skip(offset % words.len()).take(words.len())
         .filter_map(|&word| {
             let ids = tokenizer.encode(word).ok()?;
             if let [token] = ids.as_slice()
@@ -72,7 +78,7 @@ pub(super) fn run(
             for length in [0, 32, longest] {
                 // Pick the alternatives against the same full filler in both arms.
                 let filler = &tokens[start..start + longest];
-                let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length)?;
+                let (words, windows, history) = cases(tokenizer, filler, 3 * ordinal, length, WORDS)?;
                 let reports = model.evaluate_declarative_batch_packed(
                     &windows, history, readout.clone(),
                 )?;
@@ -90,4 +96,82 @@ pub(super) fn run(
         }
     }
     Ok(())
+}
+
+/// Task calibration on separate books and candidate words, starting at an
+/// existing training checkpoint and scoring only the recalled target.
+pub(super) fn fit(args: &[String]) -> TokenResult<()> {
+    use nerva::framework::mechanism::AssociativeReadOrder;
+    use nerva_token::{AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection,
+        AssociativeReadout, AssociativeTrainingRates, AssociativeWriteRule, export_declarative_model};
+
+    let [checkpoint, output, updates, arm, documents @ ..] = args else {
+        return Err("usage: train_text --fit-needle-recall CHECKPOINT OUTPUT UPDATES backbone|memory TRAIN...".into());
+    };
+    let memory = match arm.as_str() {
+        "backbone" => false,
+        "memory" => true,
+        _ => return Err("needle training arm must be backbone or memory".into()),
+    };
+    let updates = updates.parse::<NonZeroUsize>()?;
+    if documents.is_empty() || std::path::Path::new(output).exists() {
+        return Err("needle training requires training documents and a new export path".into());
+    }
+    let (mut model, tokenizer) = load_training_file(checkpoint)?;
+    let train = documents.iter().map(|document| {
+        tokenizer.encode(&normalize(&fs::read_to_string(document)?))
+    }).collect::<TokenResult<Vec<_>>>()?;
+    if train.iter().any(|tokens| tokens.len() <= 32) {
+        return Err("each needle training document must contain more than 32 tokens".into());
+    }
+    let mut readout = AddressedAssociativeReadout {
+        options: AssociativeReadout { mix: 0.5, retention: 0.995,
+                                      write_rule: AssociativeWriteRule::NormalizedDelta },
+        addresses: AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(
+            NonZeroUsize::new(64).unwrap(),
+        )),
+        gate: None,
+    };
+    let mut rng = SplitMix64::new(0xae71);
+    for update in 0..updates.get() {
+        let delay = if update % 2 == 0 { 0 } else { 32 };
+        let mut batch = Vec::with_capacity(8);
+        let mut history = 0;
+        for _ in 0..4 {
+            let tokens = &train[(rng.next_u64() % train.len() as u64) as usize];
+            let start = (rng.next_u64() % (tokens.len() - 32) as u64) as usize;
+            let word_offset = (rng.next_u64() % TRAIN_WORDS.len() as u64) as usize;
+            let (_, rows, first_prediction) = cases(
+                &tokenizer, &tokens[start..start + 32], word_offset, delay, TRAIN_WORDS,
+            )?;
+            history = first_prediction;
+            batch.extend(rows.into_iter().enumerate()
+                .filter_map(|(index, row)| (index == 0 || index == 3).then_some(row)));
+        }
+        let report = if memory {
+            model.train_batch_with_addressed_associative_memory_with_order_on_suffix(
+                &batch, &mut readout, (AssociativeTrainingRates::default(), AssociativeReadOrder::BeforeWrite),
+                NonZeroUsize::new(history + 1).unwrap(), history,
+            )?
+        } else {
+            model.train_batch_supervised_suffix(&batch, history)?
+        };
+        if report.tokens != batch.len() {
+            return Err("needle training changed the supervised target budget".into());
+        }
+        println!("needle_update={} filler={delay} targets={} loss={:.9}", update + 1, report.tokens, report.loss);
+    }
+    let readout = if memory { DeclarativeReadout::AddressedAssociativeReadBeforeWrite(readout) }
+        else { DeclarativeReadout::Backbone };
+    export_declarative_model(&mut model, &tokenizer, &readout, output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn needle_training_and_test_candidate_words_are_disjoint() {
+        assert!(TRAIN_WORDS.iter().all(|word| !WORDS.contains(word)));
+    }
 }
