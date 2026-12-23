@@ -2,10 +2,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paired_run_audit import audit, read_log
+from paired_run_audit import audit, read_log, training_time_caps
 
 
 class PairedRunAuditTests(unittest.TestCase):
+    def test_matches_the_latest_validated_reference_under_each_cap(self):
+        points = [
+            {"paired_update_budget": update, "nerva_milliseconds": nerva, "transformer_milliseconds": reference,
+             "nerva_predictions": update * 8, "transformer_predictions": update * 8}
+            for update, nerva, reference in [(1, 4, 5), (2, 20, 10), (3, 32, 12), (4, 45, 18)]
+        ]
+        scores = [{"update": update, "nerva": 2.0, "transformer": 1.5} for update in (1, 2, 3)]
+        matches = training_time_caps(points, scores)
+        self.assertEqual([(row["nerva"]["update"], row["transformer"]["update"]) for row in matches],
+                         [(2, 3), (3, 3)])
+        self.assertEqual(matches[0]["transformer"]["predictions"], 24)
+
     def test_requires_equal_budgets_finite_losses_and_complete_exports(self):
         with tempfile.TemporaryDirectory() as temporary:
             run = Path(temporary)

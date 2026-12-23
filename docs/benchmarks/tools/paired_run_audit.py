@@ -70,6 +70,29 @@ def training_throughput(paired):
     return intervals
 
 
+def training_time_caps(paired, validation):
+    """Match each measured NERVA validation point to the latest reference within its time cap."""
+    losses = {row["update"]: row for row in validation}
+    points = [row for row in paired if row["paired_update_budget"] in losses]
+    matches = []
+    for nerva in points:
+        cap = nerva["nerva_milliseconds"]
+        reference = next((row for row in reversed(points) if row["transformer_milliseconds"] <= cap), None)
+        if reference is None:
+            continue
+        def describe(row, model):
+            update = row["paired_update_budget"]
+            return {
+                "update": update,
+                "milliseconds": row[f"{model}_milliseconds"],
+                "predictions": row[f"{model}_predictions"],
+                "validation_loss": losses[update][model],
+            }
+        matches.append({"cap_milliseconds": cap, "nerva": describe(nerva, "nerva"),
+                        "transformer": describe(reference, "transformer")})
+    return matches
+
+
 def audit(log, run, transformer, updates):
     report = read_log(log)
     if not report["updates"] or report["updates"][-1] != updates:
@@ -105,6 +128,7 @@ def audit(log, run, transformer, updates):
     return report | {"status": "verified", "run": str(run), "log": str(log), "expected_updates": updates,
                      "predictions_per_update": predictions_per_update,
                      "training_throughput": training_throughput(paired),
+                     "training_time_caps": training_time_caps(paired, report["validation"]),
                      "paired_training_predictions_per_model": paired[-1]["nerva_predictions"],
                      "artifacts": {str(archive): archive.stat().st_size for archive in archives}}
 
