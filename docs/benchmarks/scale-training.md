@@ -7048,3 +7048,27 @@ Versuch mit identischem Protokoll.
 [Abruf](medium-paired-needle-write-gate-long-seed37.tsv) ·
 [Ablationsdifferenz](medium-paired-needle-write-gate-long-residual-seed37.tsv) ·
 [Schreibstärken](medium-paired-needle-write-gate-long-strength-seed37.tsv)
+
+## XL-Replay mit 12 und 24 Tokens über vier Updates
+
+Beide Varianten verwenden dasselbe Binary mit verkürzter
+Tape-Aufzeichnung und übernommenen Gate-Puffern. Sie
+beginnen bei Seed 37, Update 768, und trainieren je vier
+Updates auf denselben zwei PG11-Fenstern. Jedes Update
+verarbeitet 512 Ziele und jeder Arm zeichnet insgesamt
+4.096 interne Schritte auf. Die Reihenfolge wechselt
+zwischen den beiden Paaren.
+
+| Paar | Segment 12 (s) | Segment 24 (s) |
+| --- | ---: | ---: |
+| 1 | 59,453 | 60,301 |
+| 2 | 60,346 | 60,261 |
+
+Die Einzelverluste und beide finalen Checkpoints stimmen
+innerhalb jedes Paars überein. Segment 24 verdoppelt die
+größte Nutzlast der Kantenfelder von 111.186.432 auf
+222.372.864 Bytes. Die Host-RSS-Spitze liegt in allen
+Armen bei rund 6,35 GB. Ein reproduzierbarer Laufzeitgewinn
+durch Segment 24 ist in dieser Stichprobe nicht messbar.
+Segment 12 bleibt die Einstellung für den XL-Pilot.
+[Messwerte](xl-replay-segment12-24-four-updates.json)
