@@ -7154,3 +7154,18 @@ identisch. Die aufgezeichneten Matrixnormen werden
 zwischen beiden Auswertungen direkt verglichen. Damit
 lässt sich der Einfluss der Ausgabemischung vom
 Wachstum der Matrix unterscheiden.
+
+Die Kontrolle des additiven Zwei-Update-Checkpoints
+bestätigt bytegleiche Tabellen für Schreibstärken und
+Matrixnormen bei beiden Mischwerten. Nach 242 Fülltokens
+sinkt der mittlere negative Log-Wahrscheinlichkeitswert
+der zwölf korrekten Zielwörter durch die kleinere
+Beimischung von 21,562 auf 8,933 Nats. Bei null
+Fülltokens steigt er von 7,807 auf 8,792 Nats. Bei
+beiden Mischwerten gibt es an keiner Distanz einen
+korrekten Wechsel in beide Zielrichtungen. Die
+schwächere Beimischung reduziert in diesem Checkpoint
+die hohen Langdistanzverluste. Der gespeicherte Zustand
+und die korrekten Abrufwechsel bleiben gleich.
+[Abruf](medium-paired-needle-additive-mix-seed37.tsv) ·
+[Zielwortverluste](medium-paired-needle-additive-mix-target-nll-seed37.tsv)
