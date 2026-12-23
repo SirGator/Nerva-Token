@@ -101,3 +101,10 @@ class NeedleCalibrationTests(unittest.TestCase):
                 [(None, arm), ("--single-write", f"{arm}-single-write"),
                  ("--aligned-query", f"{arm}-aligned-query")],
             )
+
+    def test_attention_uses_backbone_ablation_without_delta_controls(self):
+        self.assertEqual(
+            readout_controls("attention-diverse", ablate_mask=True, all_writes=True,
+                             empty_memory=True, query_controls=True),
+            [(None, "attention-diverse"), ("--ablate-archive", "attention-diverse-ablated")],
+        )
