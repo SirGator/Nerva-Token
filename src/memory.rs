@@ -1082,6 +1082,36 @@ mod tests {
     }
 
     #[test]
+    fn recall_write_mask_distinguishes_repeated_tokens_by_position() -> TokenResult<()> {
+        let mut model = TokenModel::new(5, crate::TokenConfig::default())?;
+        let readout = AddressedAssociativeReadout {
+            options: AssociativeReadout {
+                mix: 0.5,
+                retention: 0.995,
+                write_rule: AssociativeWriteRule::NormalizedDelta,
+            },
+            addresses: AssociativeAddresses::Block(AssociativeKeyProjection::BlockMean(NonZeroUsize::MIN)),
+            gate: None,
+        };
+        let mut session = model.masked_associative_memory_session(readout, &[true; 5])?;
+        let tokens = [1, 1, 1, 2];
+        assert!(session.score_masked_writes_then_read(&tokens, &[false]).is_err());
+        session.score_masked_writes_then_read(&tokens, &[false, false])?;
+        assert_eq!(session.associative_state_l2_norm(), Some(0.0));
+
+        session.reset()?;
+        session.score_masked_writes_then_read(&tokens, &[false, true])?;
+        assert!(session.associative_state_l2_norm().unwrap() > 0.0);
+        let Some(MemoryContext::Associative {
+            addressing: SessionAddressing::Projected { write_mask: Some(mask), .. }, ..
+        }) = &session.context else {
+            panic!("expected the original vocabulary mask");
+        };
+        assert_eq!(&mask[..], &[true; 5]);
+        Ok(())
+    }
+
+    #[test]
     fn write_only_probe_preserves_gated_context_and_following_logits() -> TokenResult<()> {
         let mut model = TokenModel::new(5, crate::TokenConfig::default())?;
         let readout = GatedAssociativeReadout {
