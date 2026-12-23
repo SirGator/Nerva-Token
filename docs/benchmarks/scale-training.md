@@ -7829,3 +7829,12 @@ somit mit mehr Schreibaktivität einher, obwohl die gewichtete
 Die Messung verwendet jeweils zwölf Prompts auf PG514.
 [Schlüsselüberlappung](medium-shared-address-seed91-overlap.tsv) ·
 [Gate-Öffnungen](medium-shared-address-seed91-gates.tsv)
+
+Am selben Checkpoint senkten Gate-Bias-Verschiebungen von −1 und −2
+die mittlere Gate-Öffnung bei 242 Fülltokens von 0,415 auf 0,274
+und 0,162. Am Zielwort sank sie von 0,956 auf 0,893 und 0,773.
+Alle drei Einstellungen lösten 0 von 6 Abrufpaaren. Eine globale
+Absenkung der Schreibstärke reichte in diesem Versuch also nicht aus.
+Die Verschiebung wirkt auch auf den Zielwort-Write und isoliert
+deshalb die Wirkung der Fülltextschreibvorgänge nicht.
+[Bias-Kontrollen](medium-shared-address-seed91-bias.tsv)
