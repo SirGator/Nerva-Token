@@ -1,0 +1,5 @@
+readout	elapsed_seconds
+learned-gate-diverse	23.493
+learned-gate-diverse-ablated	22.052
+learned-gate-additive	22.734
+learned-gate-additive-ablated	21.987

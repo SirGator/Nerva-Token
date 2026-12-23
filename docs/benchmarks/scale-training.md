@@ -7584,3 +7584,36 @@ Normierung neuer Beiträge. Er belegt daher einen Einfluss der
 Schreibregel auf die Marge. Der Nutzen separat trainierter
 additiver Modelle lässt sich daraus nicht ableiten.
 [Vergleich der Schreibregeln](medium-window-memory-seed37-write-rule.tsv)
+
+## Replikation der trainierten Schreibregeln mit Seed 91
+
+Beide Varianten starteten beim Medium-Checkpoint nach Update 4.096.
+Trainings- und Bewertungsbücher stimmen per Prüfsumme mit Seed 37
+überein. Je Variante wurden 128 Updates mit 138.240 Eingabetokens
+und 1.024 Zieltokens ausgeführt. Beide Readouts und beide Ablationen
+lösten bei 0, 32 und 242 Fülltokens jeweils 0 von 6 Abrufpaaren
+auf PG514. Damit wiederholt sich der fehlende Abruf bei 242
+Fülltokens in beiden Seeds.
+
+| Messwert bei 242 Fülltokens | NormalizedDelta | Additiv |
+| --- | ---: | ---: |
+| Mittlere Präferenzmarge (Nats) | +0,005191 | 0,000000 |
+| Mittlere Öffnung am Zielwort | 0,904113 | 0,000000 |
+| Mittlere Öffnung pro Fülltoken | 0,199305 | 0,001381 |
+| Mittlere Matrixnorm | 10,220 | 28,987 |
+
+Das additive Gate lässt in Seed 91 am Zielwort keine Öffnung
+in der protokollierten Genauigkeit erkennen. Die höhere Matrixnorm
+geht mit keinem Zielwortsignal in der Präferenzmarge einher.
+Die Kalibrierung dauerte 342,0 Sekunden für Delta und 333,8 Sekunden
+für additive Updates. Diese Zeiten stammen aus einem einzelnen Lauf
+pro Variante, während der XL-Pilot parallel lief.
+
+[Abruf](medium-write-rule-seed91-comparison.tsv) ·
+[Ablation](medium-write-rule-seed91-memory-residual.tsv) ·
+[Trainingsbudget](medium-write-rule-seed91-training-budget.tsv) ·
+[Auswertungszeiten](medium-write-rule-seed91-evaluation-time.tsv) ·
+[Delta-Gate](medium-write-rule-seed91-diverse-gate-summary.tsv) ·
+[Additives Gate](medium-write-rule-seed91-additive-gate-summary.tsv) ·
+[Delta-Matrixnorm](medium-write-rule-seed91-diverse-state-summary.tsv) ·
+[Additive Matrixnorm](medium-write-rule-seed91-additive-state-summary.tsv)
