@@ -7352,3 +7352,21 @@ Versuch verwendet die bekannte Zielwortposition
 und prüft, ob die gelernte Abfrageadresse einen
 Teil des Fehlers erklärt. Die Auswertung läuft auf
 dem Validierungsbuch für beide Trainingsseeds.
+
+Für einen leeren Speicher und genau einen Write mit
+Einheitsschlüssel beweist Lean, dass die Abfrage den
+mit dem Gate gewichteten Wert mal der Schlüssel-Abfrage-
+Überlappung zurückgibt. Die direkte Abfrage mit dem
+geschriebenen Schlüssel entfernt diesen Faktor.
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/bb0fba3/Token/Memory/DeltaRead.lean)
+
+Bei Seed 37 erreicht die gelernte Abfrage mit
+vorgegebener Schreibposition nach 242 Fülltokens
+drei von sechs korrekten Wechseln. Die direkte
+Schlüsselabfrage erreicht einen von sechs. Im
+regulären Versuch mit allen Schreibpositionen waren
+es null. In diesem Seed verbessert die vorgegebene
+Schreibposition den Abruf, während die direkte
+Schlüsselabfrage allein keinen zusätzlichen Vorteil
+liefert. Die Replikation prüft den zweiten Seed.
+[Seed 37](medium-paired-needle-aligned-query-seed37.tsv)
