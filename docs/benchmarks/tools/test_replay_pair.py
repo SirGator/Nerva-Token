@@ -21,9 +21,12 @@ for name in ("model.nt", "training.nt"):
     (output / name).write_bytes(name.encode())
 print("targets\tloss\tseconds")
 print("512\t1.5\t0.5")
+print("replay_recorded_steps=1024 peak_replay_edge_field_bytes=111186432", file=sys.stderr)
 """, str(output)]
             result = measure(command, output, 512)
             self.assertEqual(result["loss"], 1.5)
+            self.assertEqual(result["replay_recorded_steps"], 1024)
+            self.assertEqual(result["peak_replay_edge_field_bytes"], 111186432)
             if sys.platform.startswith("linux"):
                 self.assertGreater(result["peak_host_rss_bytes"], 0)
             self.assertNotEqual(result["artifacts"]["model.nt"], result["artifacts"]["training.nt"])

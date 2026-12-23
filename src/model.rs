@@ -273,7 +273,7 @@ struct PhaseProgress {
     pending_changes: u64,
 }
 
-/// Host wall time spent in the phases of one checkpointed training update.
+/// Host wall time and tape payload of one checkpointed training update.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CheckpointedTrainingProfile {
     pub preparation: std::time::Duration,
@@ -281,6 +281,10 @@ pub struct CheckpointedTrainingProfile {
     pub initial_forward: std::time::Duration,
     pub replay_forward: std::time::Duration,
     pub replay_backward: std::time::Duration,
+    /// Number of recurrent steps recorded while replaying all windows.
+    pub replay_recorded_steps: u128,
+    /// Largest segment's gate and delivery payload, excluding other tape state.
+    pub peak_replay_edge_field_bytes: u128,
     pub gradient_preparation: std::time::Duration,
     pub optimizer: std::time::Duration,
 }
@@ -3168,6 +3172,16 @@ impl SequenceModel<'_> {
             }
             if let (Some(timing), Some(start)) = (profile.as_deref_mut(), replay_start) {
                 timing.replay_forward += start.elapsed();
+                let mut edge_field_bytes = 0;
+                for (_, tape, _) in &tapes {
+                    timing.replay_recorded_steps += tape.steps().len() as u128;
+                    for step in tape.steps() {
+                        edge_field_bytes +=
+                            (step.gates.len() as u128 + step.delivered.len() as u128) * 4;
+                    }
+                }
+                timing.peak_replay_edge_field_bytes =
+                    timing.peak_replay_edge_field_bytes.max(edge_field_bytes);
             }
             let backward_start = profile.is_some().then(std::time::Instant::now);
             self.backward_segment(&kernel, batch, &mut tapes, &mut activity, &mut slow)?;

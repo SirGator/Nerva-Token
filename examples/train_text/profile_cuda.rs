@@ -196,6 +196,10 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
         profile.initial_forward += phases.initial_forward;
         profile.replay_forward += phases.replay_forward;
         profile.replay_backward += phases.replay_backward;
+        profile.replay_recorded_steps += phases.replay_recorded_steps;
+        profile.peak_replay_edge_field_bytes = profile
+            .peak_replay_edge_field_bytes
+            .max(phases.peak_replay_edge_field_bytes);
         if updates.get() > 1 {
             eprintln!("replay_update={update} targets={} loss={:.9}", report.tokens, report.loss);
         }
@@ -216,6 +220,10 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
         "initial_forward={:.6} replay_forward={:.6} replay_backward={:.6}",
         profile.initial_forward.as_secs_f64(), profile.replay_forward.as_secs_f64(),
         profile.replay_backward.as_secs_f64(),
+    );
+    eprintln!(
+        "replay_recorded_steps={} peak_replay_edge_field_bytes={}",
+        profile.replay_recorded_steps, profile.peak_replay_edge_field_bytes,
     );
     Ok(())
 }

@@ -44,6 +44,19 @@ def parse_phases(log, seconds):
     return phases
 
 
+def parse_tape_payload(log):
+    fields = ("replay_recorded_steps", "peak_replay_edge_field_bytes")
+    records = [line.split() for line in log.splitlines() if line.startswith(f"{fields[0]}=")]
+    if not records:
+        return {}
+    if len(records) != 1:
+        raise ValueError("duplicate replay tape payload")
+    values = dict(field.split("=", 1) for field in records[0])
+    if tuple(values) != fields or any(not value.isascii() or not value.isdecimal() for value in values.values()):
+        raise ValueError("invalid replay tape payload")
+    return {name: int(values[name]) for name in fields}
+
+
 def update_losses(log, updates, targets):
     records = [dict(field.split("=", 1) for field in line.split())
                for line in log.splitlines() if line.startswith("replay_update=")]
@@ -91,6 +104,7 @@ def measure(command, directory, expected, updates=1):
     phases = parse_phases(log, seconds)
     if phases:
         result["phases"] = phases
+    result.update(parse_tape_payload(log))
     return result
 
 
