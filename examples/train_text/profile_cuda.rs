@@ -157,7 +157,7 @@ pub(super) fn train(args: &[String]) -> TokenResult<()> {
 /// Time checkpointed CUDA updates and save the final model and training state.
 pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
     let [path, document, output, segment, targets, offsets @ ..] = args else {
-        return Err("usage: train_text --profile-cuda-replay CHECKPOINT TRAIN OUTPUT SEGMENT TARGETS [--updates=N] OFFSET...".into());
+        return Err("usage: train_text --profile-cuda-replay CHECKPOINT TRAIN OUTPUT SEGMENT TARGETS [--updates=N] [--windows-per-update=N] OFFSET...".into());
     };
     let (updates, offsets) = match offsets.split_first() {
         Some((arg, rest)) if arg.starts_with("--updates=") => (
@@ -165,6 +165,17 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
         ),
         _ => (NonZeroUsize::MIN, offsets),
     };
+    let (windows_per_update, offsets) = match offsets.split_first() {
+        Some((arg, rest)) if arg.starts_with("--windows-per-update=") => (
+            Some(arg["--windows-per-update=".len()..].parse::<NonZeroUsize>()?.get()), rest,
+        ),
+        _ => (None, offsets),
+    };
+    if let Some(size) = windows_per_update
+        && size.checked_mul(updates.get()) != Some(offsets.len())
+    {
+        return Err("provide exactly one group of offsets per update".into());
+    }
     if offsets.is_empty() {
         return Err("CUDA replay profiling needs at least one window offset".into());
     }
@@ -177,14 +188,19 @@ pub(super) fn train_replay(args: &[String]) -> TokenResult<()> {
         let end = start.checked_add(targets).ok_or("training window overflow")?;
         Ok(tokens.get(start..=end).ok_or("training window exceeds the document")?.to_vec())
     }).collect::<TokenResult<Vec<_>>>()?;
-    let expected = offsets.len().checked_mul(targets).ok_or("training target count overflow")?;
+    let expected = windows_per_update.unwrap_or(offsets.len()).checked_mul(targets).ok_or("training target count overflow")?;
     let total_targets = expected.checked_mul(updates.get()).ok_or("training target count overflow")?;
     model.use_cuda(0)?;
     let start = Instant::now();
     let mut profile = nerva_token::CheckpointedTrainingProfile::default();
     let mut loss = 0.0_f64;
     for update in 1..=updates.get() {
-        let (report, phases) = model.train_batch_checkpointed_profiled(&windows, segment)?;
+        let batch = if let Some(size) = windows_per_update {
+            &windows[(update - 1) * size..update * size]
+        } else {
+            &windows
+        };
+        let (report, phases) = model.train_batch_checkpointed_profiled(batch, segment)?;
         if report.tokens != expected || !report.loss.is_finite() {
             return Err("replay benchmark did not score every target with finite loss".into());
         }
