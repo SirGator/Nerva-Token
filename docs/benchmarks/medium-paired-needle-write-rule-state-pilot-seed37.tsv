@@ -1,0 +1,7 @@
+arm	document	filler_tokens	prompts	min_norm	mean_norm	max_norm
+learned-gate-diverse	pg514.txt	0	12	6.867767814	7.467409203	8.148295606
+learned-gate-diverse	pg514.txt	32	12	9.211419041	9.706495177	10.230560199
+learned-gate-diverse	pg514.txt	242	12	11.200371333	11.804021796	12.529439457
+learned-gate-additive	pg514.txt	0	12	13.560499901	14.961639457	15.873357094
+learned-gate-additive	pg514.txt	32	12	30.942656772	39.860568390	44.045737178
+learned-gate-additive	pg514.txt	242	12	163.616970571	178.185710814	200.293643735

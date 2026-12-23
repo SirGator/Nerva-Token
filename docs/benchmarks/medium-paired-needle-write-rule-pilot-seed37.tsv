@@ -1,0 +1,13 @@
+arm	document	filler_tokens	model	pairs	correct_choices	both_choices_correct	ties	mean_margin
+learned-gate-diverse	pg514.txt	0	nerva	6	7	1	0	+0.034183939
+learned-gate-diverse	pg514.txt	0	transformer	6	6	0	0	+0.008431355
+learned-gate-diverse	pg514.txt	32	nerva	6	6	0	0	+0.003721913
+learned-gate-diverse	pg514.txt	32	transformer	6	6	0	0	+0.008496682
+learned-gate-diverse	pg514.txt	242	nerva	6	6	0	0	+0.000989993
+learned-gate-diverse	pg514.txt	242	transformer	6	6	0	0	+0.005126397
+learned-gate-additive	pg514.txt	0	nerva	6	6	0	0	+0.049719731
+learned-gate-additive	pg514.txt	0	transformer	6	6	0	0	+0.008431355
+learned-gate-additive	pg514.txt	32	nerva	6	6	0	0	+0.041029890
+learned-gate-additive	pg514.txt	32	transformer	6	6	0	0	+0.008496682
+learned-gate-additive	pg514.txt	242	nerva	6	6	0	0	+0.030074755
+learned-gate-additive	pg514.txt	242	transformer	6	6	0	0	+0.005126397

@@ -7121,3 +7121,26 @@ diesem Versuch mit null von sechs korrekten Wechseln
 einher. Ein gepaarter Zwei-Update-Pilot vergleicht die
 Matrixnormen der additiven und der NormalizedDelta-Regel
 bereits vor Abschluss der längeren Kalibrierung.
+
+## Zwei-Update-Pilot der Schreibregeln
+
+Der gepaarte Seed-37-Pilot verarbeitet je 16 Ziel- und
+2.160 Eingabetokens. Beim zweiten Update mit 242
+Fülltokens beträgt der Trainingsverlust 8,558 Nats
+für NormalizedDelta und 35,014 Nats für additive Writes.
+
+| Fülltokens bei Validierung | Mittlere Matrixnorm NormalizedDelta | Mittlere Matrixnorm additiv | Korrekte Wechsel NormalizedDelta | Korrekte Wechsel additiv |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 7,467 | 14,962 | 1 von 6 | 0 von 6 |
+| 32 | 9,706 | 39,861 | 0 von 6 | 0 von 6 |
+| 242 | 11,804 | 178,186 | 0 von 6 | 0 von 6 |
+
+Die additive Matrixnorm ist bei 242 Fülltokens rund
+15-mal so groß. Die Messung zeigt das gemeinsame
+Auftreten höherer Matrixnormen und höherer
+Trainingsverluste in einem frühen Checkpoint. Sie
+prüft keine kausale Wirkung einer Normbegrenzung.
+Der längere Versuch zeigt, ob die Unterschiede nach
+128 Updates bestehen bleiben.
+[Abruf](medium-paired-needle-write-rule-pilot-seed37.tsv) ·
+[Matrixnormen](medium-paired-needle-write-rule-state-pilot-seed37.tsv)
