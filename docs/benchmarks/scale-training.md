@@ -7637,3 +7637,26 @@ Schreiben ein messbarer Engpass. Die direkte Schlüsselabfrage
 dient der Diagnose und erhält den Schlüssel aus der bekannten
 Schreibposition.
 [Schreib- und Abfragekontrollen für Seed 91](medium-write-rule-seed91-write-controls.tsv)
+
+## Abgeschlossener XL-Pilot mit Seed 37
+
+Der zweite Pilot bei rund 100 Millionen Parametern hat Update
+1.024 mit 524.288 Zieltokens pro Architektur abgeschlossen.
+Der Abschlussaudit bestätigt das gemeinsame Budget und alle drei
+Modell- und Trainingsarchive.
+
+| Messwert | NERVA | SwiGLU-Referenz |
+| --- | ---: | ---: |
+| Reine Trainingszeit (s) | 26.893,422 | 2.143,373 |
+| Zieltokens pro Sekunde | 19,495 | 244,608 |
+| Validierungsverlust | 6,469683 | 6,303859 |
+| Testverlust PG55 | 6,404130 | 6,161948 |
+| Testverlust PG16 | 6,389687 | 6,151241 |
+
+Die Referenz erreicht rund den 12,55-fachen Trainingsdurchsatz.
+Der geringere Testverlust auf beiden Büchern wiederholt den
+Befund aus Seed 17. Dieser Vergleich gilt für das gleiche
+Zieltokenbudget und die ausgeführten Trainingspfade.
+Die Timer schließen Auswertungen und Exporte aus. Die Messung
+lief teilweise neben anderen Experimenten.
+[Zeitintervalle beider Seeds](xl-paired-training-intervals.tsv)
