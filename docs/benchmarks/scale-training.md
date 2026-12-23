@@ -6750,3 +6750,30 @@ trainierten Arme. Die ohne Maske trainierten Arme gehören
 zur anschließenden Auswertung.
 [Seed 91](medium-paired-needle-mask-transfer-seed91.tsv) ·
 [Ablationsdifferenzen](medium-paired-needle-mask-transfer-residual-seed91.tsv)
+
+## Routing-Parametergradienten im XL-Replay
+
+Der Folgeversuch vergleicht Framework-Commit `825fba2` mit
+`ece3060` auf demselben Seed-37-Checkpoint bei Update 768.
+Beide Builds enthalten dieselben lokalen Änderungen an der
+Struktur-API. Jedes Update verarbeitet 512 Zielübergänge.
+Die Änderung vermeidet in der Berechnung trainierbarer
+Routing-Gradienten Arbeit für statische Gates sowie einen
+Einservektor für Graphen ohne Gate-Kanäle.
+
+| Paar | Update Basis (s) | Update Änderung (s) | Replay-Backward Basis (s) | Replay-Backward Änderung (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 17,326 | 18,232 | 5,657 | 6,155 |
+| 2 | 18,107 | 17,880 | 6,012 | 5,897 |
+
+Die Archive und Verluste stimmen zwischen den Varianten
+in beiden Paaren überein. Laufzeit und Host-Speicherspitze
+zeigen in diesem XL-Versuch keine reproduzierbare Verbesserung.
+[Messwerte und Prüfsummen](xl-replay-routing-gradient.json)
+
+Bei der Entwicklung neuer Gedächtnisvarianten kann der
+Kalibrierungsrunner mit `--validation-only` das
+Validierungsbuch statt der Testbücher bewerten. Der Modus
+wird in `inputs.json` erfasst. Der Runner speichert vor
+dem Training eine Kopie des Binaries pro Lauf, damit ein
+späterer Build die anschließenden Auswertungen nicht ändert.

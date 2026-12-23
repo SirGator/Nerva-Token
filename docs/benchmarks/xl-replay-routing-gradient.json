@@ -1,0 +1,123 @@
+{
+  "status": "verified",
+  "inputs_sha256": {
+    "checkpoint": "b395427af428b0524e985d79fe4e851a90398496a992fc5e1da4fdff8952dc7d",
+    "document": "c701e9faf7f01bff16a74fe9ed553ade2f6efef0fe580a3b21f0e19bfff9cf3c",
+    "baseline": "cf3d6d01e2655a644bdf2a5d5f8f6488d62328b31a46dcd16ee3b2a8d35daa5c",
+    "candidate": "958b74125bae3c641d784fc9a6da46edf4bfbf691771e9b3353cd9cd8050f950"
+  },
+  "targets_per_update": 512,
+  "updates_per_run": 1,
+  "segments": {
+    "baseline": 12,
+    "candidate": 12
+  },
+  "pairs": [
+    {
+      "baseline": {
+        "loss": 6.530252934,
+        "seconds": 17.325877,
+        "artifacts": {
+          "model.nt": "f16ab7c88fa477d1fd6d4c135ab48a480a20b2b1c3aafa43ad46e1bcb6779405",
+          "training.nt": "6f95b8220b8e2caf4c137a5531c732a3928eb6107cfebe3e50e8809a0c057dc6"
+        },
+        "peak_host_rss_bytes": 6347620352,
+        "phases": {
+          "preparation": 0.00672,
+          "accumulation": 14.473479,
+          "gradient_preparation": 0.105789,
+          "optimizer": 2.739884,
+          "initial_forward": 3.110174,
+          "replay_forward": 5.251183,
+          "replay_backward": 5.656788
+        }
+      },
+      "candidate": {
+        "loss": 6.530252934,
+        "seconds": 18.232011,
+        "artifacts": {
+          "model.nt": "f16ab7c88fa477d1fd6d4c135ab48a480a20b2b1c3aafa43ad46e1bcb6779405",
+          "training.nt": "6f95b8220b8e2caf4c137a5531c732a3928eb6107cfebe3e50e8809a0c057dc6"
+        },
+        "peak_host_rss_bytes": 6347075584,
+        "phases": {
+          "preparation": 0.009857,
+          "accumulation": 15.730611,
+          "gradient_preparation": 0.104736,
+          "optimizer": 2.386799,
+          "initial_forward": 3.30515,
+          "replay_forward": 5.782056,
+          "replay_backward": 6.155475
+        }
+      },
+      "equivalent": true
+    },
+    {
+      "candidate": {
+        "loss": 6.530252934,
+        "seconds": 17.87965,
+        "artifacts": {
+          "model.nt": "f16ab7c88fa477d1fd6d4c135ab48a480a20b2b1c3aafa43ad46e1bcb6779405",
+          "training.nt": "6f95b8220b8e2caf4c137a5531c732a3928eb6107cfebe3e50e8809a0c057dc6"
+        },
+        "peak_host_rss_bytes": 6347669504,
+        "phases": {
+          "preparation": 0.008648,
+          "accumulation": 15.299085,
+          "gradient_preparation": 0.103821,
+          "optimizer": 2.468091,
+          "initial_forward": 3.567228,
+          "replay_forward": 5.363255,
+          "replay_backward": 5.897257
+        }
+      },
+      "baseline": {
+        "loss": 6.530252934,
+        "seconds": 18.106822,
+        "artifacts": {
+          "model.nt": "f16ab7c88fa477d1fd6d4c135ab48a480a20b2b1c3aafa43ad46e1bcb6779405",
+          "training.nt": "6f95b8220b8e2caf4c137a5531c732a3928eb6107cfebe3e50e8809a0c057dc6"
+        },
+        "peak_host_rss_bytes": 6348054528,
+        "phases": {
+          "preparation": 0.007574,
+          "accumulation": 15.698791,
+          "gradient_preparation": 0.096074,
+          "optimizer": 2.304376,
+          "initial_forward": 3.675209,
+          "replay_forward": 5.526148,
+          "replay_backward": 6.012052
+        }
+      },
+      "equivalent": true
+    }
+  ],
+  "median_seconds": {
+    "baseline": 17.7163495,
+    "candidate": 18.0558305
+  },
+  "median_peak_host_rss_bytes": {
+    "baseline": 6347837440.0,
+    "candidate": 6347372544.0
+  },
+  "median_phase_seconds": {
+    "baseline": {
+      "accumulation": 15.086134999999999,
+      "gradient_preparation": 0.10093150000000001,
+      "initial_forward": 3.3926915,
+      "optimizer": 2.5221299999999998,
+      "preparation": 0.007147000000000001,
+      "replay_backward": 5.83442,
+      "replay_forward": 5.3886655
+    },
+    "candidate": {
+      "accumulation": 15.514848,
+      "gradient_preparation": 0.1042785,
+      "initial_forward": 3.4361889999999997,
+      "optimizer": 2.4274449999999996,
+      "preparation": 0.0092525,
+      "replay_backward": 6.0263659999999994,
+      "replay_forward": 5.5726555
+    }
+  }
+}
