@@ -7815,3 +7815,17 @@ adressierte Abrufe. Die beiden Kontrollen verwenden die aus dem
 Versuchsaufbau bekannte Schreibposition. Der Lauf umfasst einen
 Checkpoint und ein Validierungsbuch.
 [Kontrollmessungen](medium-shared-address-seed91-controls.tsv)
+
+Die gemeinsame Projektion erreichte bei 242 Fülltokens eine
+mittlere gate-gewichtete Überlappungssumme von 44,85 gegenüber
+28,92 bei getrennten Projektionen. Gleichzeitig stieg die
+mittlere Gate-Öffnung pro Fülltoken von 0,199 auf 0,415.
+Teilt man die Überlappungssumme durch die gesamte Gate-Masse
+der Fülltokens, ergibt sich eine gewichtete mittlere
+quadratische Überlappung von 0,447 mit gemeinsamer und 0,600
+mit getrennter Projektion. Die höhere Überlappungssumme geht
+somit mit mehr Schreibaktivität einher, obwohl die gewichtete
+Überlappung pro Einheit Schreibstärke geringer ausfällt.
+Die Messung verwendet jeweils zwölf Prompts auf PG514.
+[Schlüsselüberlappung](medium-shared-address-seed91-overlap.tsv) ·
+[Gate-Öffnungen](medium-shared-address-seed91-gates.tsv)
