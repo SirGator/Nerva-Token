@@ -7472,3 +7472,17 @@ bei rund 6,35 GB. Die Messung erfasst eine Änderung am temporären
 Puffer pro Replay-Segment. Aussagen zum Durchsatz vollständiger
 Trainingsläufe oder zur Sprachqualität bleiben offen.
 [Messbericht mit Prüfsummen](xl-replay-gradient-scratch.json)
+
+Die Variante mit einem Puffer pro Sequenzfenster (`114b8b3`)
+wurde in zwei weiteren Messpaaren gegen dieselbe Basis geprüft.
+
+| Paar | Trainingszeit Basis / Fensterpuffer (s) | Replay-Backward Basis / Fensterpuffer (s) |
+| --- | ---: | ---: |
+| 1 | 15,834 / 15,790 | 5,829 / 5,512 |
+| 2 | 15,529 / 15,839 | 5,483 / 5,463 |
+
+Verlust und Archive waren wiederum identisch. Der Replay-Backward war
+in beiden Paaren kürzer. Die gesamte Trainingszeit sank im ersten
+Paar und stieg im zweiten. Die beiden Einzelschrittmessungen belegen
+somit keinen reproduzierbaren Vorteil für die gesamte Update-Zeit.
+[Messbericht mit Prüfsummen](xl-replay-gradient-scratch-window.json)
