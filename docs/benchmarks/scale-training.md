@@ -7570,7 +7570,16 @@ Fülltokens stieg die mittlere Marge von 0,00036 auf 0,00050 Nats.
 Damit beseitigt das Abschalten der expliziten Dämpfung in dieser
 Konfiguration den Abrufverlust nicht. Die Delta-Korrekturen bei
 späteren Schreibvorgängen bleiben eine mögliche Ursache.
-[Retentions-Gegenprobe](medium-window-memory-seed37-retention.tsv)
+Für einen Einheitsschlüssel zeigt Lean, dass die Abfrage mit
+demselben Schlüssel bei Retention 1 nach einem normierten
+Delta-Update den Wert `(1 - g) × alter Abruf + g × neuer Wert`
+liefert. Bei vollständig geöffnetem Gate ergibt sich der
+neue Wert. Der Satz gilt für den einzelnen ausgerichteten
+Schreibvorgang über reellen Zahlen. Im Sprachmodell wurden
+die hierfür nötigen Schlüsselüberlappungen in dieser
+Gegenprobe nicht gemessen.
+[Retentions-Gegenprobe](medium-window-memory-seed37-retention.tsv) ·
+[Lean-Beweis](https://github.com/SirGator/NERVA_Math/commit/2a92972)
 
 Mit `--additive-writes --retention 1` wurde am selben
 Checkpoint nur für die Diagnose die normalisierte Delta-Regel
