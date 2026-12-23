@@ -1,0 +1,3 @@
+arm	wall_seconds	cpu_seconds	reported_training_seconds
+baseline	111.623863	111.189173	32.592374
+optimized	107.317923	106.305817	31.922371

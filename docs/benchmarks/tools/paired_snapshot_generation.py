@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
+import time
 
 from paired_context_report import report as context_report
 from prose_paired_greedy import RECORD
@@ -25,7 +27,7 @@ def generation_command(template, output, update, sample_seed, *, context_swaps=F
     if transformer is None or (prompts is None and not context_swaps):
         raise ValueError("the training command must specify Transformer checkpoints and comparison prompts")
     archive = Path(template[4]) / f"validation-{update}" / "model.nt"
-    reference = Path(f"{transformer}.update-{update}")
+    reference = Path(transformer if update == int(template[5]) else f"{transformer}.update-{update}")
     prompts = None if context_swaps else Path(prompts)
     for path in (archive, reference, *([prompts] if prompts is not None else [])):
         if not path.is_file() or path.stat().st_size == 0:
@@ -42,19 +44,45 @@ def generation_command(template, output, update, sample_seed, *, context_swaps=F
     return command, prompts
 
 
+def wait_for_validation(log, update, pid, *, final=False):
+    marker = "transformer_checkpoint=" if final else f"validation_update={update} "
+
+    def complete(stream):
+        return any(line.startswith(marker) for line in stream)
+
+    with log.open() as stream:
+        while not complete(stream):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                # The final checkpoint may have reached disk after the last read.
+                if complete(stream):
+                    return
+                raise ValueError(f"training process {pid} ended before validation update {update} was saved") from None
+            time.sleep(10)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("training_command", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--binary", type=Path, help="override the binary recorded in the training command")
     parser.add_argument("--update", type=int, required=True)
+    parser.add_argument("--wait", nargs=2, metavar=("TRAINING_LOG", "PID"),
+                        help="wait for the paired validation record before loading the archives")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sample-seed", type=int)
     mode.add_argument("--context-swaps", action="store_true")
     args = parser.parse_args()
     if args.update <= 0 or (args.sample_seed is not None and args.sample_seed < 0):
         parser.error("provide a positive checkpoint update and nonnegative sampling seed")
-    command, prompts = generation_command(json.loads(args.training_command.read_text()), args.output,
+    template = json.loads(args.training_command.read_text())
+    if args.wait:
+        log, pid = args.wait
+        if not pid.isascii() or not pid.isdecimal() or int(pid) <= 0:
+            parser.error("--wait requires a positive process ID")
+        wait_for_validation(Path(log), args.update, int(pid), final=args.update == int(template[5]))
+    command, prompts = generation_command(template, args.output,
                                           args.update, args.sample_seed, context_swaps=args.context_swaps)
     if args.binary is not None:
         command[0] = str(args.binary.resolve())

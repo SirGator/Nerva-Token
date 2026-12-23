@@ -6325,3 +6325,21 @@ Präfixabfragen. Der einzelne Durchlauf bei parallelem
 XL-Training reicht für eine belastbare Durchsatzaussage
 nicht aus. Die Zahl gespeicherter Gedächtnisausgaben ergibt
 sich direkt aus den beiden Ausführungspfaden.
+
+Im Langkontext-A/B-Lauf der skalaren Token-Abrufprobe
+stimmten alle 135 Ergebniszeilen bis auf die Laufzeitfelder
+exakt überein. Je Arm wurden drei Seeds mit denselben
+Abrufen bis 1.024 Fülltokens geprüft. Die End-to-End-Zeit
+lag bei 111,62 Sekunden im Ausgangspfad und bei 107,32
+Sekunden mit übersprungenen Präfixprojektionen. Die
+CPU-Zeit sank von 111,19 auf 106,31 Sekunden. Beide Zeiten
+enthalten das erneute Training. Der einzelne sequenzielle
+Durchlauf lief neben weiteren aktiven Experimenten.
+[Messwerte](learned-address-prefix-timing.tsv)
+
+Der Snapshot-Runner akzeptiert jetzt `--wait TRAININGSLOG PID`.
+Bei einem Zwischenstand wartet er auf den gepaarten
+Validierungseintrag. Beim letzten Update wartet er auf den
+gespeicherten finalen Transformer-Checkpoint und verwendet
+dessen Basisdatei. Dadurch kann die Präfixtauschmessung
+bereits vor Erreichen des gewünschten Updates gestartet werden.
