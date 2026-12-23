@@ -6940,3 +6940,26 @@ kann keinem einzelnen Prozess zugeordnet werden. Die
 Werte beschreiben die gemessenen Intervalle und geben
 keine Obergrenze für den gesamten Lauf.
 [25 Abfragen nach Update 856](xl-seed37-live-resource-sample-update856.tsv)
+
+## Zählung aktiver Kanten im XL-Replay
+
+Framework-Commit `85a5ff2` verlegte die Zählung aktiver
+Signalkanten in die aufgezeichnete Aggregation. Für den
+Vergleich mit `825fba2` nutzten beide Builds denselben
+lokalen Struktur-API-Stand, den Seed-37-Checkpoint bei
+Update 768 und je 512 Zielübergänge pro Update.
+
+| Paar | Getrennte Zählung (s) | Zählung in der Aggregation (s) |
+| --- | ---: | ---: |
+| 1 | 16,528 | 17,185 |
+| 2 | 16,339 | 17,597 |
+
+Verlust und beide Archive stimmten in jedem Paar überein.
+Die Zählung in der Aggregation war in beiden Paaren
+langsamer. Framework-Commit `ec7cdec` stellt die
+getrennte Zählung wieder her. Eine unabhängige Änderung
+lässt beim kontinuierlichen Rückwärtslauf die dafür
+ungenutzten per Kante aufgezeichneten Signalbeiträge weg.
+Ihre Wirkung auf Replay-Zeit und Speicherbedarf wird
+separat gemessen.
+[XL-Vergleich der Kantenzählung](xl-replay-edge-count.json)
