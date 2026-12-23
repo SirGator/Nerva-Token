@@ -7898,3 +7898,17 @@ Mit `--filler-control` ergänzt der Runner für unterstützte
 assoziative Readouts eine Validierung mit maskierten Fülltext-Writes.
 Beide Auswertungen verwenden dasselbe Modellarchiv. Der Laufplan
 in `inputs.json` führt die Kontrolle separat auf.
+
+Der Seed-37-Lauf mit gemischter Fülltextmaske ist abgeschlossen.
+Beide Arme verarbeiteten je 138.240 Eingabe- und 1.024 Zieltokens
+in 128 Updates. Das Protokoll bestätigt 32 maskierte Chargen.
+Mit freien Schreibpositionen lösten beide Arme bei 32 und 242
+Fülltokens jeweils 0 von 6 Paaren. Ohne Fülltext löste die
+gemischte Variante 1 von 6 und die Kontrollvariante 2 von 6.
+Mit zusätzlicher Fülltextmaske bei der Validierung löste die
+gemischte Variante bei 242 Fülltokens 1 von 6 Paaren
+(Marge +0,11470 Nats gegenüber −0,00069 ohne Maske).
+Der Vorteil der Maske zur Auswertungszeit übertrug sich in
+diesem Versuch nicht auf freie Schreibpositionen.
+[Abrufvergleich](medium-mixed-filler-seed37.tsv) ·
+[Fülltextmaske bei der Auswertung](medium-mixed-filler-seed37-masked.tsv)
