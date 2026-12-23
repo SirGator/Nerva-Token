@@ -7703,3 +7703,23 @@ Die Einzelverluste und beide finalen Archive stimmten pro Paar
 überein. Das zweite Paar zeigt einen kleinen Zeitunterschied.
 Die Messung erfasst zwei Updates pro Variante.
 [Messbericht mit Prüfsummen](xl-amplitude-transport.json)
+
+## Rückwärtsrechnung mit statischem Routing
+
+Für statisches Routing ohne Gate-Kanäle verwendet
+Framework-Commit `23c1090` die aufgezeichneten Gates direkt
+für den Gradiententransport. Die Gate-Ableitung ist in diesem
+Fall null. Zwei Messpaare auf dem statisch beschnittenen
+Medium-Checkpoint mit Seed 37 nutzten je vier Updates
+mit 512 Zieltokens. Die Build-Arbeitskopien teilten
+denselben lokalen Stand der Struktur-API.
+
+| Paar | Trainingszeit Basis / Änderung (s) | Replay-Backward Basis / Änderung (s) |
+| --- | ---: | ---: |
+| 1 | 1,612 / 1,657 | 0,26156 / 0,26259 |
+| 2 | 1,424 / 1,355 | 0,26147 / 0,26205 |
+
+Verluste und Checkpoints waren innerhalb beider Paare identisch.
+Die Zeit der Rückwärtsphase blieb annähernd gleich.
+Die Stichprobe zeigt keinen reproduzierbaren Laufzeitgewinn.
+[Messbericht mit Prüfsummen](medium-static-backward.json)
