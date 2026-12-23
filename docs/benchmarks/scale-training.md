@@ -8029,3 +8029,24 @@ Prozessansicht von `nvidia-smi`. Die Stichprobe erfasst weder
 kurzzeitige Spitzen zwischen Abfragen noch einen direkten
 Vergleich mit der ungesampelten Zweierbatch-Ausführung.
 [Ressourcensamples](xl-batch-4-resource-samples.tsv)
+
+## XL-Fortsetzung über 16.384 Zieltokens pro Batchgröße
+
+Beide Varianten starteten beim finalen Seed-37-Checkpoint
+und verarbeiteten dieselben 64 unterschiedlichen PG11-Fenster
+in derselben Reihenfolge mit Replay-Segmentlänge 12.
+
+| Messwert | Zwei Fenster pro Update | Vier Fenster pro Update |
+| --- | ---: | ---: |
+| Updates | 32 | 16 |
+| Trainingszeit (s) | 464,476 | 390,517 |
+| Optimizer-Zeit (s) | 113,576 | 51,262 |
+| Zieltokens pro Sekunde | 35,27 | 41,96 |
+| Validierungsverlust PG514 | 6,49765 | 6,43552 |
+
+Viererbatching senkte die gemessene Trainingszeit um 15,9 %.
+Der Validierungsverlust auf 4.096 Zielübergängen lag um
+0,06213 Nats niedriger. Die Messung umfasst einen Startcheckpoint
+und je einen sequenziell ausgeführten Lauf pro Batchgröße.
+Die Zahl der Optimizer-Schritte unterscheidet sich.
+[Messbericht mit Eingabe- und Archivprüfsummen](xl-batch-continuation.json)
