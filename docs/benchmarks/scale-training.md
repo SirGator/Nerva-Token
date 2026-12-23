@@ -7883,3 +7883,8 @@ und dieselben Zielpositionen. Bei 128 Updates werden 32 Chargen
 maskiert. Die Auswertung verwendet freie Schreibpositionen.
 Damit prüft der Lauf, ob das teilweise geschützte Training
 den späteren Abruf ohne Positionsinformation verbessert.
+
+Mit `--filler-control` ergänzt der Runner für unterstützte
+assoziative Readouts eine Validierung mit maskierten Fülltext-Writes.
+Beide Auswertungen verwenden dasselbe Modellarchiv. Der Laufplan
+in `inputs.json` führt die Kontrolle separat auf.

@@ -125,3 +125,11 @@ class NeedleCalibrationTests(unittest.TestCase):
                              empty_memory=True, query_controls=True),
             [(None, "attention-diverse"), ("--ablate-archive", "attention-diverse-ablated")],
         )
+
+    def test_filler_control_adds_a_separate_probe_for_the_mixed_filler_arm(self):
+        arm = "learned-gate-mixed-filler"
+        self.assertEqual(
+            readout_controls(arm, ablate_mask=True, all_writes=False, filler_control=True),
+            [(None, arm), ("--ablate-archive", f"{arm}-ablated"),
+             ("--mask-filler", f"{arm}-masked-filler")],
+        )

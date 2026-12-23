@@ -83,13 +83,15 @@ def training_arms(*, addressed, masked_addressed, diverse, only_masked):
     return arms
 
 
-def readout_controls(arm, *, ablate_mask, all_writes, empty_memory=False, query_controls=False):
+def readout_controls(arm, *, ablate_mask, all_writes, empty_memory=False, query_controls=False, filler_control=False):
     if not arm.startswith("masked-"):
         controls = [(None, arm)]
         if ablate_mask and (arm in ("unmasked-diverse", "attention-diverse") or "-gate-" in arm):
             controls.append(("--ablate-archive", f"{arm}-ablated"))
         if empty_memory and "-gate-" in arm:
             controls.append(("--empty-memory", f"{arm}-empty"))
+        if filler_control and ("-gate-" in arm or arm in ("memory", "addressed", "unmasked-diverse")):
+            controls.append(("--mask-filler", f"{arm}-masked-filler"))
         if query_controls and "-gate-" in arm:
             controls.extend([
                 ("--single-write", f"{arm}-single-write"),
@@ -128,6 +130,8 @@ def main():
                         help="also score each gated archive with no writes and its own readout mix")
     parser.add_argument("--query-controls", action="store_true",
                         help="also score each gated archive with a single write and learned or aligned query")
+    parser.add_argument("--filler-control", action="store_true",
+                        help="also evaluate supported associative arms with filler writes disabled")
     parser.add_argument("--all-writes", action="store_true",
                         help="also evaluate each masked archive without a positional write mask")
     comparison = parser.add_mutually_exclusive_group()
@@ -183,6 +187,7 @@ def main():
         arm: readout_controls(
             arm, ablate_mask=args.ablate_mask, all_writes=args.all_writes or args.unmasked_diverse,
             empty_memory=args.empty_memory, query_controls=args.query_controls,
+            filler_control=args.filler_control,
         )
         for arm in arms
     }
