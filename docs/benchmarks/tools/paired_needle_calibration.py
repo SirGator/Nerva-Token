@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-from paired_needle_report import compare_readouts, write_report
+from paired_needle_report import ablation_residual, compare_readouts, write_report
 
 
 UPDATE = re.compile(r"needle_update=(\d+) filler=(\d+) targets=(\d+) loss=\S+")
@@ -95,6 +95,7 @@ def main():
     (args.output / "inputs.json").write_text(json.dumps(manifest, indent=2) + "\n")
     snapshot_runner = Path(__file__).with_name("paired_snapshot_generation.py")
     logs = {}
+    residuals = []
     if args.unmasked_diverse:
         arms = ["masked-diverse", "unmasked-diverse"]
     else:
@@ -119,8 +120,18 @@ def main():
                             "--binary", args.binary, "--nerva-archive", archive,
                             *([flag] if flag else [])], check=True)
             logs[label] = (result / "needle.log").read_text()
+        ablation_label = f"{arm}-ablated"
+        if ablation_label in logs:
+            for _, label in controls:
+                if label != ablation_label:
+                    residuals.extend(
+                        (label, *row) for row in ablation_residual(logs[label], logs[ablation_label])
+                    )
     with (args.output / "comparison.tsv").open("w") as stream:
         write_report(stream, list(compare_readouts(logs)), multiple=True)
+    if residuals:
+        with (args.output / "memory-residual.tsv").open("w") as stream:
+            write_report(stream, residuals, multiple=True)
 
 
 if __name__ == "__main__":

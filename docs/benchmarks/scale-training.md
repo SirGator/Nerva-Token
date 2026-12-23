@@ -6722,3 +6722,15 @@ python3 docs/benchmarks/tools/paired_needle_calibration.py \
   "$CORPUS/pg11.txt" "$CORPUS/pg12.txt" "$CORPUS/pg76.txt" \
   --snapshot-update 4096 --updates 128 --unmasked-diverse --ablate-mask
 ```
+
+Die Ablationsdifferenz verfeinert den Befund für den breiten
+Pool. Bei 242 Fülltokens kippt der Speicherbeitrag für sich
+genommen in keinem der zwölf Paare in beide Zielrichtungen.
+Das gilt auch mit der vorgegebenen Schreibposition, bei der
+das vollständige Modell drei korrekte Wechsel erreicht.
+Die Ablation zeigt, dass der Speicher für diese Wechsel
+gebraucht wird. Die isolierte Differenz zeigt zugleich, dass
+der Beitrag des Speichers allein bei diesem Entscheidungskriterium
+keinen der drei Wechsel liefert. Künftige Kalibrierungsläufe
+schreiben diesen Vergleich automatisch nach `memory-residual.tsv`.
+[Auswertung der Ablationsdifferenzen](medium-paired-needle-mask-transfer-residual-seed37.tsv)
