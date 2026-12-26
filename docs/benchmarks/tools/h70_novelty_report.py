@@ -12,6 +12,7 @@ SEEDS = range(7101, 7111)
 SETS = {"Immediate": ((0,), (0,)), "Mixed": (range(7201, 7205), (16, 64)),
         "Periodic": (range(7301, 7305), (16, 64))}
 COMPARISONS = ("Key", "Correct", "New", "Distractor")
+POSITIONS = ("Correct", "Late", "Contrast")
 SCORES = ("Raw", "Base", "Amount", "Direction", "NoRefractory", "Pattern", "Released")
 COUNTS = ("trials", "wins", "ties")
 SUMS = ("left_sum", "right_sum")
@@ -31,7 +32,7 @@ def audit_cell(key, row):
         raise ValueError(f"{key}: asymmetric Key control")
 
 
-def read(paths):
+def read(paths, positions=None):
     rows = {}
     for path in paths:
         with path.open(newline="") as stream:
@@ -48,12 +49,24 @@ def read(paths):
                     raise ValueError(f"{path}: duplicate {key}")
                 audit_cell(key, row)
                 rows[key] = row
+    comparisons = POSITIONS if positions is not None else COMPARISONS
     expected = {key for fillers, delays in SETS.values()
-                for key in product(SEEDS, fillers, delays, COMPARISONS, SCORES)}
+                for key in product(SEEDS, fillers, delays, comparisons, SCORES)}
     if set(rows) != expected:
         raise ValueError(f"unmatched design cells: {len(expected ^ rows.keys())}")
+    reference = read([positions]) if positions is not None else None
     for (s, f, d, comparison, score), row in rows.items():
-        if comparison == "Correct":
+        if comparison != "Correct":
+            continue
+        if reference is not None:
+            if row != reference[s, f, d, comparison, score]:
+                raise ValueError(f"{s} {f} {d} {score}: Correct differs from reference")
+            for field in SUMS:
+                mean = (float(row[field]) + float(rows[s, f, d, "Late", score][field])) / 2
+                contrast = float(rows[s, f, d, "Contrast", score][field])
+                if not isclose(contrast, mean, rel_tol=1e-10, abs_tol=1e-10):
+                    raise ValueError(f"{s} {f} {d} {score}: inconsistent Contrast {field}")
+        else:
             for other, field in (("New", "right_sum"), ("Distractor", "left_sum")):
                 if float(row[field]) != float(rows[s, f, d, other, score][field]):
                     raise ValueError(f"{s} {f} {d} {score}: Correct and {other} differ in {field}")
@@ -81,18 +94,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", type=Path, nargs="+")
     parser.add_argument("--combine", action="store_true")
+    parser.add_argument("--positions", type=Path, metavar="ORIGINAL",
+                        help="audit exploratory position controls against the original novelty TSV")
     args = parser.parse_args()
-    rows = read(args.paths)
+    rows = read(args.paths, args.positions)
     if args.combine:
         writer = csv.DictWriter(sys.stdout, fieldnames=HEADER, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows[key] for key in sorted(rows))
         return
     print("set", "delay", "comparison", "score", *COUNTS, *SUMS, sep="\t")
+    comparisons = POSITIONS if args.positions is not None else COMPARISONS
     for group, (fillers, delays) in SETS.items():
-        for delay, comparison, score in product(delays, COMPARISONS, SCORES):
+        for delay, comparison, score in product(delays, comparisons, SCORES):
             counts = totals(rows, SEEDS, fillers, delay, comparison, score)
             print(group, delay, comparison, score, *counts.values(), sep="\t")
+        if args.positions is not None:
+            continue
         for comparison in COMPARISONS[1:]:
             passing = [s for s in SEEDS if passes(rows, s, group, comparison)]
             print(group, max(delays), comparison, f"{len(passing)}/{len(SEEDS)}",

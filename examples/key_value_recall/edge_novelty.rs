@@ -66,10 +66,20 @@ struct Probe {
 
 // Simulate each six-token prefix once. Swapping the first two values
 // below pairs a change with a confirmation of exactly the same (k, v).
-fn probe(graph: &Graph, noise: &[usize], [k, l, m, p, v, w, z]: [usize; 7]) -> TokenResult<Probe> {
+fn probe(
+    graph: &Graph,
+    noise: &[usize],
+    [k, l, m, p, v, w, z]: [usize; 7],
+    late: bool,
+) -> TokenResult<Probe> {
     let mut lane = continuous::prefix_lane(graph)?;
     let mut history = History::default();
-    for &token in [k, v, l, w, m, z].iter().chain(noise) {
+    let prefix = if late {
+        [l, w, k, v, m, z]
+    } else {
+        [k, v, l, w, m, z]
+    };
+    for &token in prefix.iter().chain(noise) {
         pattern::step(graph, &mut lane, &mut history, token, Mode::Shadow)?;
     }
     let fork = lane.continuous_replay_point()?;
@@ -109,39 +119,60 @@ fn permutations() -> Vec<[usize; 7]> {
     out
 }
 
-pub(crate) fn run(seed: u64) -> TokenResult<()> {
+fn observe(group: &mut [Counts; METRICS.len()], left: Scores, right: Scores) {
+    for (cell, (x, y)) in group
+        .iter_mut()
+        .zip(metrics(left).into_iter().zip(metrics(right)))
+    {
+        cell.observe(x, y);
+    }
+}
+
+pub(crate) fn run(seed: u64, positions: bool) -> TokenResult<()> {
     let graph = continuous::graph_for(seed, "LiveOpen")?;
     println!(
         "seed\tfiller_seed\tdelay\tcomparison\tscore\ttrials\twins\tties\tleft_sum\tright_sum"
     );
     for (id, noise) in histories() {
         let mut rows = BTreeMap::new();
+        let mut late = BTreeMap::new();
         for perm in permutations() {
-            rows.insert(perm, probe(&graph, &noise, perm)?);
-        }
-        let mut counts = [[Counts::default(); METRICS.len()]; 4];
-        for (&[k, l, m, p, v, w, z], same) in &rows {
-            let swap = &rows[&[k, l, m, p, w, v, z]];
-            let fresh = &rows[&[p, l, m, k, v, w, z]];
-            let comparisons = [
-                (swap.key, same.key),
-                (swap.change, same.confirm),
-                (fresh.new, same.confirm),
-                (swap.change, swap.distractor),
-            ];
-            for (group, (left, right)) in counts.iter_mut().zip(comparisons) {
-                for (cell, (x, y)) in group
-                    .iter_mut()
-                    .zip(metrics(left).into_iter().zip(metrics(right)))
-                {
-                    cell.observe(x, y);
-                }
+            rows.insert(perm, probe(&graph, &noise, perm, false)?);
+            if positions {
+                late.insert(perm, probe(&graph, &noise, perm, true)?);
             }
         }
-        for (comparison, group) in ["Key", "Correct", "New", "Distractor"]
-            .into_iter()
-            .zip(counts)
-        {
+        let names: &[&str] = if positions {
+            &["Correct", "Late", "Contrast"]
+        } else {
+            &["Correct", "Key", "New", "Distractor"]
+        };
+        let mut counts = vec![[Counts::default(); METRICS.len()]; names.len()];
+        for (&[k, l, m, p, v, w, z], same) in &rows {
+            let swap = &rows[&[k, l, m, p, w, v, z]];
+            observe(&mut counts[0], swap.change, same.confirm);
+            if positions {
+                let changed = late[&[k, l, m, p, w, v, z]].change;
+                let confirmed = late[&[k, l, m, p, v, w, z]].confirm;
+                observe(&mut counts[1], changed, confirmed);
+                // Pair the four outcomes within each assignment before ranking.
+                let (s11, s12, s21, s22) = (
+                    metrics(same.confirm),
+                    metrics(swap.change),
+                    metrics(changed),
+                    metrics(confirmed),
+                );
+                for (i, cell) in counts[2].iter_mut().enumerate() {
+                    cell.observe((s12[i] + s21[i]) / 2.0, (s11[i] + s22[i]) / 2.0);
+                }
+            } else {
+                let fresh = &rows[&[p, l, m, k, v, w, z]];
+                observe(&mut counts[1], swap.key, same.key);
+                observe(&mut counts[2], fresh.new, same.confirm);
+                observe(&mut counts[3], swap.change, swap.distractor);
+            }
+        }
+        for (comparison, group) in names.iter().zip(counts) {
             for (metric, c) in METRICS.into_iter().zip(group) {
                 println!(
                     "{seed}\t{id}\t{}\t{comparison}\t{metric}\t{}\t{}\t{}\t{}\t{}",
@@ -186,9 +217,12 @@ mod tests {
     fn swapped_and_unbound_probes_match_full_replay() -> TokenResult<()> {
         let graph = continuous::graph_for(7101, "LiveOpen")?;
         let noise = [6, 4, 5, 3];
-        let swap = probe(&graph, &noise, [3, 4, 5, 6, 1, 0, 2])?;
-        let fresh = probe(&graph, &noise, [6, 4, 5, 3, 0, 1, 2])?;
+        let swap = probe(&graph, &noise, [3, 4, 5, 6, 1, 0, 2], false)?;
+        let fresh = probe(&graph, &noise, [6, 4, 5, 3, 0, 1, 2], false)?;
+        let late = probe(&graph, &noise, [3, 4, 5, 6, 1, 0, 2], true)?;
         for (prefix, token, expected) in [
+            ([4, 0, 3, 1, 5, 2], 0, late.change),
+            ([4, 0, 3, 1, 5, 2], 1, late.confirm),
             ([3, 1, 4, 0, 5, 2], 0, swap.change),
             ([3, 1, 4, 0, 5, 2], 4, swap.distractor),
             ([6, 0, 4, 1, 5, 2], 0, fresh.new),

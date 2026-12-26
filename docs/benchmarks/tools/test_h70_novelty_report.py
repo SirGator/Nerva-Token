@@ -5,6 +5,7 @@ import io
 from itertools import product
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import h70_novelty_report as report
 
@@ -18,12 +19,24 @@ def sample():
                        trials=144, wins=w, ties=t, left_sum="60.0000", right_sum=60)
 
 
-def read(rows):
+def positions():
+    for row in sample():
+        if row["comparison"] == "Correct":
+            yield row
+            yield dict(row, comparison="Late", left_sum=80, right_sum=40)
+            yield dict(row, comparison="Contrast", left_sum=70 + 1e-12, right_sum=50)
+
+
+def tsv(rows):
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=report.HEADER, delimiter="\t")
     writer.writeheader()
     writer.writerows(rows)
-    return report.read([SimpleNamespace(open=lambda **kwargs: io.StringIO(buffer.getvalue()))])
+    return SimpleNamespace(open=lambda **kwargs: io.StringIO(buffer.getvalue()))
+
+
+def read(rows):
+    return report.read([tsv(rows)])
 
 
 class NoveltyTests(unittest.TestCase):
@@ -64,3 +77,29 @@ class NoveltyTests(unittest.TestCase):
         for comp, side in (("New", "right_sum"), ("Distractor", "left_sum")):
             with self.subTest(comp=comp), self.assertRaisesRegex(ValueError, side):
                 read(dict(row, **{side: 61}) if row["comparison"] == comp else row for row in rows)
+
+    def test_positions_reference_and_contrast(self):
+        original = tsv(sample())
+        rows = list(positions())
+        for index, change, error in ((0, dict(wins=78), "reference"),
+                                     (0, dict(left_sum=60 + 1e-12), "reference"),
+                                     (2, dict(left_sum=70.001), "Contrast left_sum"),
+                                     (2, dict(right_sum=49), "Contrast right_sum"),
+                                     (1, dict(comparison="New"), "unmatched")):
+            altered = rows.copy()
+            altered[index] = dict(rows[index], **change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
+                report.read([tsv(altered)], original)
+
+    def test_position_cli_round_trip_without_decisions(self):
+        original = tsv(sample())
+        data = tsv(reversed(list(positions()))).open()
+        for options, size in ((["--combine"], 3570), ([], 105)):
+            out, err = io.StringIO(), io.StringIO()
+            with patch("sys.argv", ["report", "--positions", "original", *options, "data"]), \
+                    patch.object(report.Path, "open", side_effect=[data, original.open()]), \
+                    patch("sys.stdout", out), patch("sys.stderr", err):
+                report.main()
+            self.assertEqual(err.getvalue(), "")
+            self.assertEqual(len(out.getvalue().splitlines()), size + 1)
+            data = io.StringIO(out.getvalue())
