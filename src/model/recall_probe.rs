@@ -39,6 +39,20 @@ pub struct RecallScores {
     pub logits: Vec<Vec<f32>>,
 }
 
+impl RecallScores {
+    /// Score a target after the probe has generated all query predictions.
+    pub fn score(&self, index: usize, target: usize) -> TokenResult<(usize, f32)> {
+        let logits = self.logits.get(index).ok_or("missing query")?;
+        if target >= logits.len() || logits.iter().any(|v| !v.is_finite()) {
+            return Err("invalid query logits or target".into());
+        }
+        Ok((
+            crate::generation::argmax(logits),
+            super::cross_entropy(logits, target),
+        ))
+    }
+}
+
 /// CPU diagnostic for a deterministic continuous model with linear addresses.
 /// Each query starts independently at the same prefix boundary.
 pub struct RecallProbe<'a> {

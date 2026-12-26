@@ -3,6 +3,9 @@ use nerva::framework::mechanism::{AssociationProjectionShape, LinearAssociationP
 use nerva_token::{AddressedAssociativeReadout, AssociativeAddresses, AssociativeTrainingRates, AssociativeWriteGate};
 use std::time::Instant;
 
+#[path = "h70.rs"]
+mod h70;
+
 const TRAIN_DELAYS: [usize; 2] = [0, 16];
 const TEST_DELAY: usize = 64;
 const VALUE_TOKEN_SPLITS: [&str; 3] =
@@ -329,6 +332,7 @@ pub(super) fn run(
     long_recall: Option<LongRecallSettings>,
     gate_training: Option<GateTraining>,
     extended_gate_training: bool,
+    probe_seed: Option<u64>,
 ) -> TokenResult<()> {
     let RecallData { train, alternate_train, validation, test, reverse, held_out } = data;
     let training_delays = if extended_gate_training { [0, 64] } else { TRAIN_DELAYS };
@@ -374,10 +378,16 @@ pub(super) fn run(
         ",mean_abs_key_cosine,key_pairs,mean_key_cosine_distance,matched_keys,zero_keys"
     });
     let gate_columns = gate_training.map_or("", |_| ",gate_first_value,gate_first_filler,gate_last_filler");
-    println!(
-        "seed,arm,trained_address_coefficients,address_coefficients,state_floats,updates,train_targets,train_seconds,split,delay,nll,correct,targets,query_pair_correct,query_pairs,write_pair_correct,write_pairs,write_swap_margin{geometry_columns}{gate_columns}"
-    );
-    for seed in [11, 37, 91] {
+    let seeds = if let Some(seed) = probe_seed.as_ref() {
+        println!("{}", h70::HEADER);
+        std::slice::from_ref(seed)
+    } else {
+        println!(
+            "seed,arm,trained_address_coefficients,address_coefficients,state_floats,updates,train_targets,train_seconds,split,delay,nll,correct,targets,query_pair_correct,query_pairs,write_pair_correct,write_pairs,write_swap_margin{geometry_columns}{gate_columns}"
+        );
+        &[11, 37, 91][..]
+    };
+    for &seed in seeds {
         let checkpoint = TokenModel::from_size_with_seed(size, seed)?
             .into_model()
             .training_checkpoint()?;
@@ -386,6 +396,9 @@ pub(super) fn run(
             ("shared", true, false),
             ("separate", true, true),
         ] {
+            if probe_seed.is_some() && !train_addresses {
+                continue;
+            }
             let mut model = TokenModel::from_checkpoint(&checkpoint)?;
             let width = NonZeroUsize::new(model.config().readout_width).unwrap();
             let shape = AssociationProjectionShape {
@@ -457,6 +470,13 @@ pub(super) fn run(
             let seconds = time.elapsed().as_secs_f64();
             if targets != EPOCHS * train.len() * TRAIN_DELAYS.len() {
                 return Err("unequal keyed-recall training budget".into());
+            }
+            if probe_seed.is_some() {
+                h70::run(
+                    &mut model, &memory, held_out.ok_or("H70 needs unseen orders")?,
+                    seed, arm, updates, targets,
+                )?;
+                continue;
             }
             let count = coefficients * (1 + usize::from(separate));
             let trained = count * usize::from(train_addresses);

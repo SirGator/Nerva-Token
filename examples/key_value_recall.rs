@@ -174,6 +174,21 @@ fn main() -> TokenResult<()> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
     let evaluation = arguments.next();
+    if mode.as_deref() == Some("--h70") {
+        let seed = evaluation.ok_or("--h70 requires one model seed")?.parse::<u64>()?;
+        if arguments.next().is_some() {
+            return Err("expected --h70 SEED".into());
+        }
+        let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        return addresses::run(
+            addresses::RecallData {
+                train: &train, alternate_train: None, validation: &validation,
+                test: &test, reverse: &reverse, held_out: Some(&held_out),
+            },
+            AssociativeWriteRule::NormalizedDelta, true, true, None,
+            Some(addresses::GateTraining::LearnedMixedFillers), false, Some(seed),
+        );
+    }
     let gate = match evaluation.as_deref() {
         Some("--train-learned-write-gate") => Some(addresses::GateTraining::Learned),
         Some("--train-learned-write-gate-mixed-fillers") => Some(addresses::GateTraining::LearnedMixedFillers),
@@ -233,7 +248,7 @@ fn main() -> TokenResult<()> {
                         train: &train, alternate_train: alternate_train.as_deref(), validation: &validation,
                         test: &test, reverse: &reverse, held_out: held_out.as_deref(),
                     },
-                    rule, compare_sources, train_previous, delayed, gate, extended_gate_training,
+                    rule, compare_sources, train_previous, delayed, gate, extended_gate_training, None,
                 );
             }
             Some("--projected") => Some(projected::Mode::Width),
