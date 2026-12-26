@@ -163,6 +163,31 @@ pub(super) fn run(seed: u64) -> TokenResult<()> {
     sized(seed, 128)
 }
 
+fn header() {
+    println!(
+        "seed\tneurons\tmode\tstage\tstory\tchosen\tWinter_Hund\tWinter_Hahn\tWinter_Frosch\tSommer_Hund\tSommer_Hahn\tSommer_Frosch"
+    );
+}
+
+// Exploratory follow-up. Every larger subset extends the same random prefix.
+pub(super) fn dose(seed: u64) -> TokenResult<()> {
+    let [pool, _, test] = splits();
+    let mut model = sized_graph(1000, seed)?;
+    let data = examples(&mut model, Arm::Fast, &pool)?;
+    let order = shuffle(seed);
+    header();
+    for n in [1, 2, 4, 8, 12] {
+        report(
+            &mut model,
+            &data,
+            &order[..n],
+            &test,
+            &format!("{seed}\t1000\tRandom\tDose{n}"),
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn sized(seed: u64, width: u64) -> TokenResult<()> {
     if !matches!(width, 128 | 256 | 1000) {
         return Err("expected 128, 256 or 1000 neurons".into());
@@ -174,9 +199,7 @@ pub(super) fn sized(seed: u64, width: u64) -> TokenResult<()> {
     let mut nearest = selector.order[..INITIAL].to_vec();
     let mut adaptive = nearest.clone();
     selector.nearest(&mut nearest, 0..BUDGET - INITIAL);
-    println!(
-        "seed\tneurons\tmode\tstage\tstory\tchosen\tWinter_Hund\tWinter_Hahn\tWinter_Frosch\tSommer_Hund\tSommer_Hahn\tSommer_Frosch"
-    );
+    header();
     for n in [4, 8] {
         assert_eq!(adaptive.len(), n);
         let groups = report(

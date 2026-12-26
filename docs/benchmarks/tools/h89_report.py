@@ -34,13 +34,18 @@ def corpus():
     return counts
 
 
-def selections(seed, counts, validation):
-    """Reconstruct the subsets without accessing any test predictions."""
+def shuffle(seed):
     order = list(range(48))
     rng = random64(seed + 890000)
     for k in range(47, 0, -1):
         j = next(rng) % (k + 1)
         order[k], order[j] = order[j], order[k]
+    return order
+
+
+def selections(seed, counts, validation):
+    """Reconstruct the subsets without accessing any test predictions."""
+    order = shuffle(seed)
 
     def distance(i, j):
         return sum(abs(a - b) for a, b in zip(counts[i], counts[j]))
@@ -66,7 +71,7 @@ def selections(seed, counts, validation):
         yield (mode, "Test"), tuple(ids)
 
 
-def read(path):
+def cells(path):
     groups, choices = {}, {}
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
@@ -84,13 +89,22 @@ def read(path):
                     or any(len(w) != 7 or "" in w for w in group.values())):
                 raise ValueError(f"{path}:{reader.line_num}: invalid group {item}")
             groups[item] = group
+    return groups, choices
 
+
+def read(path):
+    groups, choices = cells(path)
     counts = corpus()
     expected = set()
     for width, seeds in SEEDS.items():
         for seed in seeds:
-            validation = {(stage, j): groups[width, seed, "Adaptive", stage, j]
-                          for stage in ("Val4", "Val8") for j in range(12)}
+            validation = {}
+            for stage in ("Val4", "Val8"):
+                for j in range(12):
+                    key = width, seed, "Adaptive", stage, j
+                    if key not in groups:
+                        raise ValueError(f"missing validation group {key}")
+                    validation[stage, j] = groups[key]
             for pair, subset in selections(seed, counts, validation):
                 key = width, seed, *pair
                 if choices.get(key) != subset:
@@ -99,6 +113,33 @@ def read(path):
     if groups.keys() != expected:
         raise ValueError(f"unmatched groups: {len(expected ^ groups.keys())}")
     return groups
+
+
+def dose_report(path, main):
+    groups, choices = cells(path)
+    sizes = [1, 2, 4, 8, 12]
+    seeds = SEEDS[1000]
+    if len(groups) != len(sizes) * len(seeds) * 24:
+        raise ValueError("unexpected dose group count")
+    tab("stories", "inputs", "ticks", "rows", "exact", "n", "pct", "per_seed_hits")
+    for size in sizes:
+        hits = []
+        for seed in seeds:
+            order = shuffle(seed)
+            key = 1000, seed, "Random", f"Dose{size}"
+            if choices.get(key) != tuple(order[:size]):
+                raise ValueError(f"invalid random prefix {key}")
+            total = 0
+            for story in range(24):
+                group = groups.get((*key, story))
+                if group is None or size == 12 and group != main[1000, seed, "Random", "Test", story]:
+                    raise ValueError(f"missing or inconsistent output {key} {story}")
+                total += score(group)["exact"]
+            hits.append(total)
+        train = 6 * (15 + 110 * size)
+        n = len(seeds) * 144
+        tab(size, train, 4*train, 42*(1+2*size), sum(hits), n,
+            f"{100*sum(hits)/n:.3f}", ",".join(map(str, hits)))
 
 
 def report(groups):
@@ -125,9 +166,22 @@ def report(groups):
     wins = [s for s in SEEDS[128] if totals[128, s, "Adaptive", "Test"]["exact"]
             - totals[128, s, "Random", "Test"]["exact"] >= 8]
     tab("primary", "pass" if len(wins) >= 8 else "fail", len(wins), ",".join(map(str, wins)))
+    tab("neurons", "adaptive_gained", "adaptive_lost", "perfect_val8_seeds", "paired_random", "paired_adaptive")
+    for width, seeds in SEEDS.items():
+        paired = [sum(totals[width, s, m, "Test"]["exact"] for s in SEEDS[1000])
+                  for m in ("Random", "Adaptive")]
+        changes = Counter(tuple(groups[width, s, m, "Test", i][c] == y for m in ("Adaptive", "Random"))
+                          for s in seeds for i in range(24) for c, y in TARGETS.items())
+        tab(width, changes[True, False], changes[False, True],
+            sum(totals[width, s, "Adaptive", "Val8"]["exact"] == 72 for s in seeds), *paired)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
-    report(read(parser.parse_args().data))
+    parser.add_argument("--dose", type=Path)
+    args = parser.parse_args()
+    data = read(args.data)
+    report(data)
+    if args.dose:
+        dose_report(args.dose, data)

@@ -31,8 +31,8 @@ Initialisierung 144 Testfälle.
 
 ## Auswahl
 
-Wir mischen die 48 Indizes mit Fisher-Yates und SplitMix64 ab Netzseed
-+ 890000. Die ersten vier Geschichten bilden den gemeinsamen Start,
+Wir mischen die 48 Indizes mit Fisher-Yates und SplitMix64 ab
+`Netzseed + 890000`. Die ersten vier Geschichten bilden den gemeinsamen Start,
 die weitere Reihenfolge entscheidet Gleichstände. Bei zwei Geschichten
 ist der Abstand die Summe der absoluten Differenzen ihrer acht
 Satzhäufigkeiten plus das Vierfache derselben Summe für ihre ersten
@@ -77,3 +77,12 @@ benötigt vier Takte. Adaptive benötigt zusätzlich 2 × 12 × 6 × 79
 Eingaben für freie Validierung und zwei weitere Fits. Wir trennen diese
 von den 24 × 6 × 79 identischen Testeingaben und benennen den Aufwand
 für Satzstatistiken separat. Tokenzahlen ersetzen keine Laufzeitmessung.
+
+## Explorative Ergänzung nach der Hauptmessung
+
+Bei 1.000 Neuronen erreichten bereits alle Varianten mit zwölf Geschichten
+die Höchstquote. Wir prüfen deshalb zusätzlich die ersten 1, 2, 4, 8 und
+12 Geschichten derselben Zufallsreihenfolge je Seed 12901–12903. Die
+Trainingslängen und der einmalige Block ohne Zwischentext bleiben gleich.
+Bei zwölf Geschichten muss jede erzeugte Folge dem Random-Arm entsprechen.
+Da wir denselben Test wiederverwenden, ist dieser Vergleich explorativ.
