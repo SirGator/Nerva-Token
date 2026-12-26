@@ -12,6 +12,8 @@ pub(super) mod diagnosis;
 pub(super) mod diversity;
 #[path = "edge_dynamics.rs"]
 pub(super) mod dynamics;
+#[path = "edge_forecast_memory.rs"]
+pub(super) mod forecast_memory;
 #[path = "edge_joint.rs"]
 pub(super) mod joint;
 #[path = "edge_local.rs"]

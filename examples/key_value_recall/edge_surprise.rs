@@ -3,8 +3,8 @@ use super::*;
 use novelty::Counts;
 use prediction::{History, Mode, Observation};
 
-const METRICS: [&str; 3] = ["Error", "Gain", "Extra"];
-type Scores = [f64; METRICS.len()];
+pub(super) const METRICS: [&str; 3] = ["Error", "Gain", "Extra"];
+pub(super) type Scores = [f64; METRICS.len()];
 type Comparison = (Scores, Scores);
 
 fn score(obs: &Observation, prediction: &[f64]) -> Scores {
@@ -15,7 +15,7 @@ fn score(obs: &Observation, prediction: &[f64]) -> Scores {
     ]
 }
 
-fn normal(obs: &Observation) -> Scores {
+pub(super) fn normal(obs: &Observation) -> Scores {
     score(obs, &obs.expected)
 }
 

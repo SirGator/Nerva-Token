@@ -14,6 +14,21 @@ pub(super) enum Mode {
 #[derive(Clone, Default)]
 pub(super) struct History(Vec<f64>);
 
+impl History {
+    pub(super) fn cleared(&self) -> Self {
+        Self(vec![0.0; self.0.len()])
+    }
+
+    pub(super) fn distance_sq(&self, other: &Self) -> f64 {
+        assert_eq!(self.0.len(), other.0.len());
+        self.0
+            .iter()
+            .zip(&other.0)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum()
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub(super) struct Observation {
     pub(super) expected: Vec<f64>,

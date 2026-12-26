@@ -24,6 +24,8 @@ def audit_cell(key, row):
     if n != 144 or min(w, t) < 0 or w + t > n:
         raise ValueError(f"{key}: invalid paired counts")
     limit = 2048 * .225 if row["score"] in ("Raw", "Base", "Released", "Extra") else 1
+    if row["score"] == "Retention":
+        limit = 6 * 128 / .02
     left, right = (float(row[m]) for m in SUMS)
     if not all(isfinite(x) and 0 <= x <= n * limit for x in (left, right)):
         raise ValueError(f"{key}: score sum out of bounds")
