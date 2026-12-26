@@ -35,13 +35,14 @@ class InterventionTests(unittest.TestCase):
                 patch.object(analysis, "Path", files.__getitem__), patch("sys.stdout", new_callable=io.StringIO) as out:
             analysis.main()
         lines = out.getvalue().splitlines()
-        self.assertEqual(len(lines), 62)
+        self.assertEqual(len(lines), 123)
+        self.assertIn("Mixed\tValue\tFast\tOn\t75.000\t50.000\t25.000\t10", lines)
         self.assertIn("Mixed\tValue\tKey\t9720\t75.000\t75.000\t74.907\t75.000\t9", lines)
         self.assertIn("Periodic\tSilent\tFast\t25.000\t-25.000\t50.000\t25.000", lines)
 
     def test_controls_and_design(self):
         rows = list(sample())
-        self.assertEqual(len(analysis.read(source(rows))), 960)
+        self.assertEqual(len(analysis.read(source(rows))), 1680)
         for stage, stimulus, change in (
                 ("T1", "Value", dict(old=485)), ("T1", "Value", dict(new=728)),
                 ("T4", "Value", dict(old=485)), ("T4", "Value", dict(new=728)),

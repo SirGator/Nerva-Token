@@ -3,7 +3,22 @@ use super::*;
 use nerva::core::NeuronId;
 
 type Drive = [(NeuronId, f32)];
-const STAGES: [&str; 8] = ["T1", "T2", "T3", "T4", "Key", "Wait", "KeyOff", "WaitOff"];
+const STAGES: [&str; 14] = [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "Key",
+    "Wait",
+    "Other1",
+    "Other2",
+    "Other3",
+    "KeyOff",
+    "WaitOff",
+    "Other1Off",
+    "Other2Off",
+    "Other3Off",
+];
 
 fn assert_same(a: &[f32], b: &[f32]) {
     assert_eq!(a.len(), b.len());
@@ -12,12 +27,12 @@ fn assert_same(a: &[f32], b: &[f32]) {
 
 // The rectangular pulse has ended. No pending amplitude or future write is
 // needed on these branches. Each starts at the same physical time.
-fn cues(graph: &IterativeExecution, key: &Drive) -> TokenResult<Vec<Vec<f32>>> {
+fn cues(graph: &IterativeExecution, keys: [&Drive; 4]) -> TokenResult<Vec<Vec<f32>>> {
     let template = graph.continuous_template()?;
     let snapshot = graph.continuous_replay_point()?;
     let mut rows = Vec::new();
     for read in [true, false] {
-        for drive in [key, &[]] {
+        for drive in [keys[0], &[], keys[1], keys[2], keys[3]] {
             let mut probe = template.spawn_from_replay(&snapshot)?;
             probe.set_synaptic_trace_read(read);
             for _ in 0..4 {
@@ -32,7 +47,7 @@ fn cues(graph: &IterativeExecution, key: &Drive) -> TokenResult<Vec<Vec<f32>>> {
 
 fn paired(
     stream: &mut EventStream<'_>,
-    key: &Drive,
+    keys: [&Drive; 4],
     input: Option<usize>,
     drive: &Drive,
 ) -> TokenResult<Vec<Vec<f32>>> {
@@ -57,8 +72,8 @@ fn paired(
         held_rows.push(hold.outputs().to_vec());
     }
     assert_same(&original, hold.synaptic_trace());
-    fast_rows.extend(cues(stream.execution(), key)?);
-    held_rows.extend(cues(&hold, key)?);
+    fast_rows.extend(cues(stream.execution(), keys)?);
+    held_rows.extend(cues(&hold, keys)?);
     fast_rows.extend(held_rows);
     Ok(fast_rows)
 }
@@ -85,15 +100,17 @@ pub(crate) fn run(seed: u64) -> TokenResult<()> {
     for kind in ["Immediate", "Mixed", "Periodic"] {
         for input in ["Value", "Silent"] {
             let data = samples(&mut model, cfg, kind, |stream, key, new| {
+                let keys =
+                    std::array::from_fn(|j| drives[VALUES + (key - VALUES + j) % 4].as_slice());
                 if input == "Value" {
-                    paired(stream, &drives[key], Some(new), &drives[new])
+                    paired(stream, keys, Some(new), &drives[new])
                 } else {
-                    paired(stream, &drives[key], None, &[])
+                    paired(stream, keys, None, &[])
                 }
             })?;
             assert_eq!(data.len(), 972);
             if input == "Silent" {
-                for endings in data.chunks_exact(3) {
+                for endings in data.as_chunks::<3>().0 {
                     assert!(endings.iter().all(|s| s.views == endings[0].views));
                 }
             }

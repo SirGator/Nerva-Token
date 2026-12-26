@@ -15,7 +15,7 @@ done |
         expected=17
         if [ "$1" = forecast-probe ]; then expected=4; fi
         if [ "$1" = forecast-decode ]; then expected=10; fi
-        if [ "$1" = forecast-intervene ]; then expected=97; fi
+        if [ "$1" = forecast-intervene ]; then expected=169; fi
         test "$(wc -l < "$out/$1/$2.tsv")" -eq "$expected"
     ' _
 for mode in "${modes[@]}"; do

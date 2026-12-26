@@ -10,7 +10,9 @@ from h83_report import KINDS, SEEDS, tab
 
 INPUTS = ("Value", "Silent")
 WRITES = ("Fast", "Hold")
-STAGES = ("T1", "T2", "T3", "T4", "Key", "Wait", "KeyOff", "WaitOff")
+OTHERS = ("Other1", "Other2", "Other3")
+STAGES = ("T1", "T2", "T3", "T4", *(s + suffix for suffix in ("", "Off")
+                                  for s in ("Key", "Wait", *OTHERS)))
 HEADER = "seed kind input writes stage trials old new".split()
 
 
@@ -70,9 +72,18 @@ def report(rows):
     tab("kind", "input", "writes", "old_key_wait_pp", "old_keyoff_waitoff_pp",
         "old_interaction_pp", "old_key_t4_pp")
     for case in product(KINDS, INPUTS, WRITES):
-        key, wait, off, wait_off, t4 = (old[*case, stage] for stage in ("Key", "Wait", "KeyOff", "WaitOff", "T4"))
+        key, wait, off, wait_off, t4 = (old[case + (s,)] for s in ("Key", "Wait", "KeyOff", "WaitOff", "T4"))
         active, inactive = key - wait, off - wait_off
         tab(*case, *(f"{100*x/n:.3f}" for x in (active, inactive, active - inactive, key - t4)))
+    tab("kind", "input", "writes", "reading", "key_pct", "other_mean_pct", "difference_pp",
+        "key_better_than_all_three_graphs")
+    for kind, stimulus, arm, suffix in product(KINDS, INPUTS, WRITES, ("", "Off")):
+        key = old[kind, stimulus, arm, "Key" + suffix]
+        others = sum(old[kind, stimulus, arm, s + suffix] for s in OTHERS)
+        wins = sum(rows[i, kind, stimulus, arm, "Key" + suffix]["old"]
+                   > max(rows[i, kind, stimulus, arm, s + suffix]["old"] for s in OTHERS) for i in SEEDS)
+        tab(kind, stimulus, arm, suffix or "On", f"{100*key/n:.3f}", f"{100*others/(3*n):.3f}",
+            f"{100*(3*key-others)/(3*n):.3f}", wins)
 
 
 def main():
