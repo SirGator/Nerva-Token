@@ -114,7 +114,7 @@ impl Head {
         })
     }
 
-    pub fn predict(&self, response: &[f32]) -> usize {
+    pub fn scores(&self, response: &[f32]) -> [f64; VALUES] {
         let mut scores = self.bias;
         for (value, weights) in self.standard.normalized(response).zip(&self.weights) {
             for (score, coefficient) in scores.iter_mut().zip(weights) {
@@ -122,6 +122,11 @@ impl Head {
             }
         }
         assert!(scores.iter().all(|v| v.is_finite()));
+        scores
+    }
+
+    pub fn predict(&self, response: &[f32]) -> usize {
+        let scores = self.scores(response);
         (0..VALUES)
             .max_by(|&a, &b| scores[a].total_cmp(&scores[b]))
             .unwrap()

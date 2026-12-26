@@ -197,23 +197,32 @@ fn evaluate(
     }
     Ok(())
 }
-fn intrinsic_prefix(
+pub(super) fn local_prefix(
     graph: &Graph,
     tokens: &[usize],
     reset_at: Option<usize>,
+    gate: Option<SynapticWriteGate>,
 ) -> TokenResult<IterativeExecution> {
     let mut lane = graph.template.spawn(0)?;
     for (index, &token) in tokens.iter().enumerate() {
         if reset_at == Some(index) {
             lane.reset()?;
         }
-        lane.run_intrinsic_trace(&graph.drives[token], SLOW)?;
+        if let Some(gate) = gate {
+            lane.run_gated_trace(&graph.drives[token], SLOW, gate)?;
+        } else {
+            lane.run_intrinsic_trace(&graph.drives[token], SLOW)?;
+        }
     }
     lane.reset()?;
     Ok(lane)
 }
 
-pub(super) fn intrinsic_head(graph: &Graph, training: &[Vec<usize>]) -> TokenResult<Head> {
+pub(super) fn local_head(
+    graph: &Graph,
+    training: &[Vec<usize>],
+    gate: Option<SynapticWriteGate>,
+) -> TokenResult<Head> {
     let mut features = Vec::new();
     let mut targets = Vec::new();
     for group in training.chunks_exact(COPY_WIDTH) {
@@ -221,7 +230,7 @@ pub(super) fn intrinsic_head(graph: &Graph, training: &[Vec<usize>]) -> TokenRes
             let mut prefix = group[0][..2 * COPY_WIDTH].to_vec();
             prefix.extend(filler(delay, 701));
             prefix.push(MARKER);
-            let lane = intrinsic_prefix(graph, &prefix, None)?;
+            let lane = local_prefix(graph, &prefix, None, gate)?;
             features.extend(graph.read(&lane, lane.synaptic_trace(), &[], true, 4)?);
             targets.extend(group.iter().map(|row| row[FIRST_TARGET + 1]));
         }
@@ -233,7 +242,7 @@ pub(crate) fn run(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> To
     let graph = Graph::new(seed)?;
     let head = train(&graph, training)?;
     let roles = train_roles(&graph, training)?;
-    let intrinsic = intrinsic_head(&graph, training)?;
+    let intrinsic = local_head(&graph, training, None)?;
     let pairs = addresses::h70::write_pairs(test);
     println!(
         "seed\tfiller_seed\ttask\tarm\tcorrect\ttargets\tquery_correct\tquery_pairs\twrite_correct\twrite_pairs\twrites\twrite_targets\tfalse_writes\tnegative_positions"
@@ -250,7 +259,7 @@ pub(crate) fn run(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> To
             for group in test.chunks_exact(COPY_WIDTH) {
                 let (tokens, labels) = stream(&group[0][..2 * COPY_WIDTH], task, filler_seed);
                 evaluate(&graph, &roles, &head, group, &tokens, &labels, &mut results)?;
-                let lane = intrinsic_prefix(&graph, &tokens, Some(LENGTH / 2 + 2 * COPY_WIDTH))?;
+                let lane = local_prefix(&graph, &tokens, Some(LENGTH / 2 + 2 * COPY_WIDTH), None)?;
                 for (arm, trace) in [
                     ("Intrinsic", lane.synaptic_trace()),
                     ("IntrinsicErased", &[][..]),

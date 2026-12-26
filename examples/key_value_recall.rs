@@ -175,6 +175,22 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
+    if matches!(mode.as_deref(), Some("--h70-fit-local" | "--h70-local")) {
+        let fit = mode.as_deref() == Some("--h70-fit-local");
+        let seed = if fit { None } else {
+            Some(arguments.next().ok_or("missing model seed")?.parse::<u64>()?)
+        };
+        let coefficients = arguments.map(|s| s.parse::<f32>()).collect::<Result<Vec<_>, _>>()?;
+        let gate = nerva_token::SynapticWriteGate::new(
+            coefficients.try_into().map_err(|_| "expected four local gate coefficients")?,
+        )?;
+        if let Some(seed) = seed {
+            let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+            return edges::local::run(seed, gate, &train, &held_out);
+        }
+        println!("{}", edges::local::fit_loss(gate, &train, &validation)?);
+        return Ok(());
+    }
     let evaluation = arguments.next();
     if matches!(mode.as_deref(), Some("--h70-edges" | "--h70-stream" | "--h70-diagnosis")) {
         let seed = evaluation.ok_or("H70 needs a model seed")?.parse::<u64>()?;

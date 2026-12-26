@@ -2,6 +2,8 @@
 
 #[path = "edge_diagnosis.rs"]
 pub(super) mod diagnosis;
+#[path = "edge_local.rs"]
+pub(super) mod local;
 #[path = "edge_readout.rs"]
 mod readout;
 #[path = "edge_stream.rs"]
@@ -14,7 +16,7 @@ use nerva::{
         ContinuousExecutionTemplate, HaltingConfig, IterativeExecution, SignalChannel,
     },
 };
-use nerva_token::SplitMix64;
+use nerva_token::{SplitMix64, SynapticWriteGate};
 use readout::{Head, Standardization};
 use std::collections::BTreeMap;
 

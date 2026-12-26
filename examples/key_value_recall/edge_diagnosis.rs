@@ -142,7 +142,7 @@ struct Conditions {
 
 pub(crate) fn run(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> TokenResult<()> {
     let graph = Graph::new(seed)?;
-    let original = stream::intrinsic_head(&graph, training)?;
+    let original = stream::local_head(&graph, training, None)?;
     let matched = matched_heads(&graph, training)?;
     let pairs = addresses::h70::write_pairs(test);
     let lane = graph.template.spawn(0)?;
