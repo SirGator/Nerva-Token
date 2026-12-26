@@ -113,6 +113,15 @@ Die musterabhängige Freigabe erfüllt das Verhaltenskriterium auf
 fünf von zehn Graphen bei gemischten Folgen und auf einem bei
 periodischen Folgen. Die Regel bleibt auf den Versuch beschränkt.
 
+[H70-N](docs/benchmarks/h70-prediction.md) koppelt die Plastizität
+an den Fehler einer lokal gelernten Aktivitätsvorhersage. Alle zehn
+Graphen unterscheiden Korrektur und Bestätigung sofort und nach
+Wiederholungen. Nach 64 ablenkenden Schlüsseln verfehlen alle zehn
+das Kriterium. Das Wiederherstellen der früheren Erwartung erhöht
+bei gemischten Folgen die Quote beider Korrekturen um 6,50
+Prozentpunkte. Gleichzeitig sinkt die Quote vollständig erhaltener
+übriger Antworten um 6,82 Punkte.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

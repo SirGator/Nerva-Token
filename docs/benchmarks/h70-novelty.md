@@ -170,6 +170,9 @@ Folgen liegen Pattern und Matched nur 31 Gesamttreffer auseinander
 
 ## Konsequenz
 
+[H70-N](h70-prediction.md) prüft den Vorhersagefehler bei beiden
+ursprünglichen Positionen und isoliert den Einfluss der Erwartung.
+
 Wir behalten die Regel als Versuch im Benchmark. Ein sinnvoller nächster
 Test ist ein Vergleich der **lokalen Spur vor der Eingabe mit dem
 erwarteten Schreibbeitrag bei Bestätigung**. Dafür sollte bei festem
