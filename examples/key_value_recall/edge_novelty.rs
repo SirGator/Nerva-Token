@@ -45,16 +45,16 @@ fn metrics(s: Scores) -> [f64; METRICS.len()] {
 }
 
 #[derive(Default, Copy, Clone)]
-struct Counts {
-    trials: usize,
-    wins: usize,
-    ties: usize,
-    left_sum: f64,
-    right_sum: f64,
+pub(super) struct Counts {
+    pub(super) trials: usize,
+    pub(super) wins: usize,
+    pub(super) ties: usize,
+    pub(super) left_sum: f64,
+    pub(super) right_sum: f64,
 }
 
 impl Counts {
-    fn observe(&mut self, left: f64, right: f64) {
+    pub(super) fn observe(&mut self, left: f64, right: f64) {
         self.trials += 1;
         self.wins += usize::from(left > right);
         self.ties += usize::from(left == right);

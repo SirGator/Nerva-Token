@@ -23,7 +23,7 @@ def audit_cell(key, row):
     n, w, t = (row[m] for m in COUNTS)
     if n != 144 or min(w, t) < 0 or w + t > n:
         raise ValueError(f"{key}: invalid paired counts")
-    limit = 2048 * .225 if row["score"] in ("Raw", "Base", "Released") else 1
+    limit = 2048 * .225 if row["score"] in ("Raw", "Base", "Released", "Extra") else 1
     left, right = (float(row[m]) for m in SUMS)
     if not all(isfinite(x) and 0 <= x <= n * limit for x in (left, right)):
         raise ValueError(f"{key}: score sum out of bounds")
@@ -32,7 +32,7 @@ def audit_cell(key, row):
         raise ValueError(f"{key}: asymmetric Key control")
 
 
-def read(paths, positions=None):
+def read_design(paths, seeds, sets, comparisons, scores):
     rows = {}
     for path in paths:
         with path.open(newline="") as stream:
@@ -49,11 +49,16 @@ def read(paths, positions=None):
                     raise ValueError(f"{path}: duplicate {key}")
                 audit_cell(key, row)
                 rows[key] = row
-    comparisons = POSITIONS if positions is not None else COMPARISONS
-    expected = {key for fillers, delays in SETS.values()
-                for key in product(SEEDS, fillers, delays, comparisons, SCORES)}
+    expected = {key for fillers, delays in sets.values()
+                for key in product(seeds, fillers, delays, comparisons, scores)}
     if set(rows) != expected:
         raise ValueError(f"unmatched design cells: {len(expected ^ rows.keys())}")
+    return rows
+
+
+def read(paths, positions=None):
+    comparisons = POSITIONS if positions is not None else COMPARISONS
+    rows = read_design(paths, SEEDS, SETS, comparisons, SCORES)
     reference = read([positions]) if positions is not None else None
     for (s, f, d, comparison, score), row in rows.items():
         if comparison != "Correct":

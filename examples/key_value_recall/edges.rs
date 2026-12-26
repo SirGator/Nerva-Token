@@ -34,6 +34,8 @@ pub(super) mod repetition;
 pub(super) mod revision;
 #[path = "edge_stream.rs"]
 pub(super) mod stream;
+#[path = "edge_surprise.rs"]
+pub(super) mod surprise;
 #[path = "edge_timeline.rs"]
 pub(super) mod timeline;
 #[path = "edge_transfer.rs"]
