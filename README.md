@@ -122,6 +122,14 @@ bei gemischten Folgen die Quote beider Korrekturen um 6,50
 Prozentpunkte. Gleichzeitig sinkt die Quote vollständig erhaltener
 übriger Antworten um 6,82 Punkte.
 
+[H70-O](docs/benchmarks/h70-credit.md) verteilt dieselbe Schreibmenge
+innerhalb eines Zielneurons nach dem Beitrag jeder Synapse zum
+Vorhersagefehler. Nach 64 gemischten Fülltokens gewinnt das laufende
+Modell 389 vollständige Fälle und verliert 344. Netto sind das 45
+zusätzliche Treffer unter 38.400 Fällen. Keiner der zehn Graphen
+erfüllt das vorab festgelegte Kriterium. Der Bericht untersucht
+zusätzlich, wie ein einzelnes Synapsenpaar die Zielantwort beeinflusst.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

@@ -185,16 +185,14 @@ Schlüssel und drei Werte. Korrigierte Endbelegungen können mit
 Trainingsbelegungen überlappen. Sprachqualität und freies Generieren
 wurden hier nicht gemessen.
 
-## Nächste Forschungsfrage
+## Folgeversuch
 
 Ein Fehler am Zielneuron erhöht die Plastizität aller seiner gedämpften
-Eingänge mit vorhandenem Schreibbeitrag. Welche davon zur falschen
-Vorhersage beigetragen haben, bleibt offen. Der nächste Test sollte bei
-identischem Zustand, identischem Lesekopf und gleicher gesamter
-Schreibmenge nur die Verteilung innerhalb eines Zielneurons verändern.
-Der Vergleich mit einer zufälligen Umverteilung würde zeigen, ob die
-Richtung des einzelnen Eingangs und sein Anteil am Vorhersagefehler
-beim Schutz unbeteiligter Zuordnungen helfen.
+Eingänge mit vorhandenem Schreibbeitrag. [H70-O](h70-credit.md) prüft
+bei gleichem Zustand, Lesekopf und gleicher Schreibmenge, ob der Beitrag
+jedes Eingangs zum Vorhersagefehler die Verteilung innerhalb eines
+Zielneurons steuern kann. Der Folgeversuch vergleicht die gezielte
+Verteilung mit der Gegenrichtung und zwei zufälligen Richtungen.
 
 ## Daten und Reproduktion
 
