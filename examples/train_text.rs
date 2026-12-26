@@ -693,6 +693,9 @@ fn run(args: Vec<String>) -> TokenResult<()> {
     if let Some((command, parameters)) = args.split_first() && command == "--intrinsic-trace-book" {
         return intrinsic_trace::run(parameters);
     }
+    if let Some((command, parameters)) = args.split_first() && command == "--gated-trace-book" {
+        return intrinsic_trace::run_gated(parameters);
+    }
     if let Some((command, parameters)) = args.split_first()
         && matches!(
             command.as_str(),

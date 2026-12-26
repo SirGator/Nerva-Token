@@ -65,3 +65,45 @@ fn trace_survives_reset_and_affects_autoregressive_continuation() -> TokenResult
     assert!(erased.1.iter().all(|&value| value == 0.0));
     Ok(())
 }
+
+#[test]
+fn gated_trace_is_reproducible_during_free_generation() -> TokenResult<()> {
+    let size = ModelSize {
+        neurons: 32,
+        layers: 4,
+        degree: 4,
+        steps: 4,
+        context_length: 32,
+        vocabulary_size: 8,
+    };
+    let gate = nerva_token::SynapticWriteGate::new([-5.0, 8.0, -12.0, 0.0])?;
+    let generate = |erase| -> TokenResult<Vec<Vec<f32>>> {
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        for token in [3, 0, 4, 1, 5, 2, 7] {
+            model.forward_with_gated_trace(token, 0.9995, gate)?;
+        }
+        let trace = model.execution().synaptic_trace().to_vec();
+        assert!(trace.iter().any(|&value| value != 0.0));
+        assert!(model.forward_with_gated_trace(3, f32::NAN, gate).is_err());
+        assert_eq!(trace, model.execution().synaptic_trace());
+        if erase {
+            model.clear_synaptic_trace();
+        }
+        let mut scores = Vec::new();
+        let mut token = 3;
+        for _ in 0..16 {
+            let step = model.forward_with_gated_trace(token, 0.9995, gate)?;
+            assert!(step.logits.iter().all(|x| x.is_finite()));
+            token = (0..step.logits.len())
+                .max_by(|&a, &b| step.logits[a].total_cmp(&step.logits[b]))
+                .unwrap();
+            scores.push(step.logits);
+        }
+        assert_ne!(trace, model.execution().synaptic_trace());
+        Ok(scores)
+    };
+    let intact = generate(false)?;
+    assert_eq!(intact, generate(false)?);
+    assert_ne!(intact[0], generate(true)?[0]);
+    Ok(())
+}

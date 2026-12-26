@@ -1578,6 +1578,21 @@ impl TokenModel {
         model.project(execution.outputs(), report.steps, report.spikes)
     }
 
+    /// Process one token with a fitted local synaptic write rule. Pass the
+    /// same gate and retention across the sequence. Each edge derives its
+    /// write strength from local activity and the previous trace.
+    pub fn forward_with_gated_trace(
+        &mut self,
+        token: usize,
+        retention: f32,
+        gate: crate::SynapticWriteGate,
+    ) -> TokenResult<TokenStep> {
+        let (model, execution) = self.sequence_parts();
+        let external = model.token_input(token)?;
+        let report = execution.run_gated_trace(&external, retention, gate)?;
+        model.project(execution.outputs(), report.steps, report.spikes)
+    }
+
     /// Processes one token and returns the scores for the next one.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
         let (model, execution) = self.sequence_parts();
