@@ -5,7 +5,7 @@ use super::*;
 const START: [f32; 4] = [-3.0, 8.0, 0.0, 0.0];
 
 #[derive(Clone, Copy, Debug)]
-enum Task {
+pub(super) enum Task {
     Now,
     Delay16,
     Delay64,
@@ -14,7 +14,7 @@ enum Task {
 }
 
 impl Task {
-    fn prefix(self, writes: &[usize], noise: &[usize]) -> (Vec<usize>, Option<usize>) {
+    pub(super) fn prefix(self, writes: &[usize], noise: &[usize]) -> (Vec<usize>, Option<usize>) {
         let delay = match self {
             Self::Now => 0,
             Self::Delay16 => 16,
@@ -33,7 +33,7 @@ impl Task {
     }
 }
 
-fn nll(scores: [f64; VALUES], target: usize) -> f64 {
+pub(super) fn nll(scores: [f64; VALUES], target: usize) -> f64 {
     let peak = scores.into_iter().fold(f64::NEG_INFINITY, f64::max);
     let sum = scores
         .into_iter()

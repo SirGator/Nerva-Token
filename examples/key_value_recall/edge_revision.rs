@@ -2,9 +2,11 @@
 //! to succeed without corrupting any of the other associations.
 use super::*;
 
-type Answers = [usize; COPY_WIDTH];
+pub(super) const HEADER: &str = "seed\tfiller_seed\tdelay\tarm\ttrials\tbefore_all\tupdate_correct\told_recalled\tunchanged_correct\tpaired_update\tpaired_preserved\tpaired_all\tbefore_and_after";
 
-fn key_noise(seed: u64) -> Vec<usize> {
+pub(super) type Answers = [usize; COPY_WIDTH];
+
+pub(super) fn key_noise(seed: u64) -> Vec<usize> {
     let mut random = SplitMix64::new(seed);
     let mut noise = Vec::new();
     while noise.len() < 64 {
@@ -16,7 +18,7 @@ fn key_noise(seed: u64) -> Vec<usize> {
 }
 
 #[derive(Default)]
-struct Counts {
+pub(super) struct Counts {
     trials: usize,
     before_all: usize,
     updated: usize,
@@ -60,7 +62,7 @@ impl Counts {
         Ok(())
     }
 
-    fn print(&self, seed: u64, filler: u64, delay: usize, arm: &str) {
+    pub(super) fn print(&self, seed: u64, filler: u64, delay: usize, arm: &str) {
         println!(
             "{seed}\t{filler}\t{delay}\t{arm}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             self.trials,
@@ -76,7 +78,46 @@ impl Counts {
     }
 }
 
-fn probe(
+/// All branches start immediately before the optional replacement pair.
+/// The marker belongs to the branch, not the shared prefix.
+pub(super) fn branches<'a>(
+    graph: &'a Graph,
+    gate: Option<SynapticWriteGate>,
+    writes: &[usize],
+    noise: &[usize],
+) -> TokenResult<impl FnMut(&[usize]) -> TokenResult<Vec<Vec<f32>>> + 'a> {
+    let mut lane = graph.template.spawn(0)?;
+    for &token in writes.iter().chain(noise) {
+        stream::local_step(graph, &mut lane, token, gate)?;
+    }
+    let fork = lane.continuous_replay_point()?;
+    Ok(move |suffix: &[usize]| {
+        lane.restore_continuous_replay_point(&fork)?;
+        for &token in suffix.iter().chain([VOCABULARY - 1].iter()) {
+            stream::local_step(graph, &mut lane, token, gate)?;
+        }
+        graph.read(&lane, lane.synaptic_trace(), &[], true, 4)
+    })
+}
+
+/// An erased read from rest is identical for every branch.
+pub(super) fn erased(
+    graph: &Graph,
+    head: &Head,
+    groups: &[[Vec<usize>; COPY_WIDTH]],
+) -> TokenResult<Counts> {
+    let mut counts = Counts::default();
+    let lane = graph.template.spawn(0)?;
+    let empty = graph.read(&lane, &[], &[], true, 4)?;
+    let prediction = std::array::from_fn(|i| head.predict(&empty[i]));
+    for group in groups {
+        let original = std::array::from_fn(|i| group[i][FIRST_TARGET + 1]);
+        counts.observe(original, prediction, |_, _| Ok(prediction))?;
+    }
+    Ok(counts)
+}
+
+pub(super) fn probe(
     graph: &Graph,
     gate: Option<SynapticWriteGate>,
     head: &Head,
@@ -85,17 +126,9 @@ fn probe(
 ) -> TokenResult<Counts> {
     let mut counts = Counts::default();
     for group in groups {
-        let mut lane = graph.template.spawn(0)?;
-        for &token in group[0][..2 * COPY_WIDTH].iter().chain(noise) {
-            stream::local_step(graph, &mut lane, token, gate)?;
-        }
-        let fork = lane.continuous_replay_point()?;
+        let mut branch = branches(graph, gate, &group[0][..2 * COPY_WIDTH], noise)?;
         let mut query = |suffix: &[usize]| -> TokenResult<Answers> {
-            lane.restore_continuous_replay_point(&fork)?;
-            for &token in suffix.iter().chain([VOCABULARY - 1].iter()) {
-                stream::local_step(graph, &mut lane, token, gate)?;
-            }
-            let responses = graph.read(&lane, lane.synaptic_trace(), &[], true, 4)?;
+            let responses = branch(suffix)?;
             Ok(std::array::from_fn(|i| head.predict(&responses[i])))
         };
         let original = std::array::from_fn(|i| group[i][FIRST_TARGET + 1]);
@@ -115,9 +148,7 @@ pub(crate) fn run(
     };
     let graph = Graph::new(seed)?;
     let [bias, activity, _, _] = gate.coefficients();
-    println!(
-        "seed\tfiller_seed\tdelay\tarm\ttrials\tbefore_all\tupdate_correct\told_recalled\tunchanged_correct\tpaired_update\tpaired_preserved\tpaired_all\tbefore_and_after"
-    );
+    println!("{HEADER}");
     for (arm, rule) in [
         ("Fixed", None),
         ("Learned", Some(gate)),
@@ -127,23 +158,15 @@ pub(crate) fn run(
         ),
     ] {
         let head = stream::local_head(&graph, training, rule)?;
-        // An erased read from rest is identical for every branch.
-        let mut erased = Counts::default();
-        if arm == "Learned" {
-            let lane = graph.template.spawn(0)?;
-            let empty = graph.read(&lane, &[], &[], true, 4)?;
-            let prediction = std::array::from_fn(|i| head.predict(&empty[i]));
-            for group in groups {
-                let original = std::array::from_fn(|i| group[i][FIRST_TARGET + 1]);
-                erased.observe(original, prediction, |_, _| Ok(prediction))?;
-            }
-        }
+        let control = (arm == "Learned")
+            .then(|| erased(&graph, &head, groups))
+            .transpose()?;
         for filler in [911, 919] {
             let noise = key_noise(filler);
             for delay in [0, 16, 64] {
                 probe(&graph, rule, &head, groups, &noise[..delay])?
                     .print(seed, filler, delay, arm);
-                if arm == "Learned" {
+                if let Some(erased) = &control {
                     erased.print(seed, filler, delay, "Erased");
                 }
             }

@@ -2,6 +2,8 @@
 
 #[path = "edge_diagnosis.rs"]
 pub(super) mod diagnosis;
+#[path = "edge_joint.rs"]
+pub(super) mod joint;
 #[path = "edge_local.rs"]
 pub(super) mod local;
 #[path = "edge_readout.rs"]
@@ -10,6 +12,8 @@ mod readout;
 pub(super) mod revision;
 #[path = "edge_stream.rs"]
 pub(super) mod stream;
+#[path = "edge_transfer.rs"]
+pub(super) mod transfer;
 
 use super::*;
 use nerva::{

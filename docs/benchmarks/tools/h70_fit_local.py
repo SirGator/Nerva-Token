@@ -1,4 +1,4 @@
-"""Fit one shared H70-D gate by direct search on the next-token loss."""
+"""Fit one shared H70-D or H70-F gate by direct search on the next-token loss."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 INITIAL = (-3, 8, 0, 0)
+RECALL = (-3, 12, 0, 8)
 STEPS = (4, 16, 12, 16)
 
 
@@ -33,14 +34,14 @@ def book_scores(binary, model, book, coefficients=None):
     return scores
 
 
-def fit(loss, rounds, jobs):
+def fit(loss, rounds, jobs, start=INITIAL):
     def evaluate(params):
         value = loss(params)
         if not isfinite(value) or value < 0:
             raise ValueError("invalid fitting loss")
         return value
 
-    params = INITIAL
+    params = start
     print("round", "c0", "c1", "c2", "c3", "nll", sep="\t")
     best = evaluate(params)
     print(0, *params, best, sep="\t", flush=True)
@@ -63,7 +64,9 @@ def fit(loss, rounds, jobs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin-dir", type=Path, default=Path("target/release/examples"))
-    parser.add_argument("--book", nargs=2, metavar=("MODEL", "BOOK"))
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--joint", action="store_true", help="H70-F joint retention and revision")
+    modes.add_argument("--book", nargs=2, metavar=("MODEL", "BOOK"))
     parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args()
     if args.book:
@@ -73,10 +76,11 @@ def main():
         rounds = 2
     else:
         def loss(params):
-            command = [args.bin_dir / "key_value_recall", "--h70-fit-local", *map(str, params)]
+            mode = "--h70-fit-joint" if args.joint else "--h70-fit-local"
+            command = [args.bin_dir / "key_value_recall", mode, *map(str, params)]
             return float(subprocess.check_output(command, text=True))
         rounds = 4
-    params = fit(loss, rounds, args.jobs)
+    params = fit(loss, rounds, args.jobs, RECALL if args.joint else INITIAL)
     print("selected", *params, file=sys.stderr)
 
 
