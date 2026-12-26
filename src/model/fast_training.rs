@@ -4,6 +4,8 @@
 use super::*;
 use nerva::{core::continuous::Activation, runtime::iterative::logistic};
 
+mod language;
+
 const K: usize = 4;
 const NO_WRITE: usize = usize::MAX;
 
@@ -30,12 +32,9 @@ impl TokenModel {
         self.apply_fixed_graph_batch(&batch, 1.0, false, &plastic, 0.0)
     }
 
-    fn activity_gradients(
-        &mut self,
-        rule: ActivityTrace,
-        inputs: &[Vec<usize>],
-        suffix_seeds: &[Vec<Vec<f32>>],
-    ) -> TokenResult<Batch> {
+    // Both suffix supervision and language training differentiate this exact
+    // fixed four-tick transition and its immediate, undamped writes.
+    fn validate_activity_training(&mut self, rule: ActivityTrace) -> TokenResult<()> {
         #[cfg(feature = "cuda")]
         if self.cuda.is_some() {
             return Err("activity training requires CPU execution".into());
@@ -69,7 +68,18 @@ impl TokenModel {
                     .into(),
             );
         }
-        let n = lane.edges().rows();
+        // Validate the rule before the first reset, using the stream's checks.
+        drop(self.activity_stream(&[1.; K], rule)?);
+        Ok(())
+    }
+
+    fn activity_gradients(
+        &mut self,
+        rule: ActivityTrace,
+        inputs: &[Vec<usize>],
+        suffix_seeds: &[Vec<Vec<f32>>],
+    ) -> TokenResult<Batch> {
+        let n = self.execution.edges().rows();
         if inputs.is_empty() || inputs.len() != suffix_seeds.len() {
             return Err("expected one seed suffix per activity sequence".into());
         }
@@ -84,8 +94,7 @@ impl TokenModel {
                 return Err("invalid activity token or suffix gradient".into());
             }
         }
-        // Validate the rule before the first reset, using the stream's checks.
-        drop(self.activity_stream(&[1.; K], rule)?);
+        self.validate_activity_training(rule)?;
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), n);
         for (tokens, seeds) in inputs.iter().zip(suffix_seeds) {
             let tape = FastTape::record(self, rule, tokens)?;
@@ -106,12 +115,24 @@ impl TokenModel {
 // previous release, which can be many ticks before t-1.
 struct FastTape {
     outputs: Vec<Vec<f32>>,
-    trace: Vec<Vec<f32>>,
+    checkpoints: Vec<Vec<f32>>,
+    stride: usize,
     origin: Vec<Vec<usize>>,
 }
 
 impl FastTape {
     fn record(model: &mut TokenModel, rule: ActivityTrace, tokens: &[usize]) -> TokenResult<Self> {
+        // Minimize the number of stored edge rows, about T/stride + stride.
+        let stride = (tokens.len() * K).isqrt().max(1);
+        Self::record_strided(model, rule, tokens, stride)
+    }
+
+    fn record_strided(
+        model: &mut TokenModel,
+        rule: ActivityTrace,
+        tokens: &[usize],
+        stride: usize,
+    ) -> TokenResult<Self> {
         model.reset_state()?;
         model.clear_synaptic_trace();
         let mut stream = model.activity_stream(&[1.; K], rule)?;
@@ -120,7 +141,8 @@ impl FastTape {
         let mut last = vec![0; n];
         let mut tape = Self {
             outputs: vec![vec![0.; n]],
-            trace: vec![vec![0.; sources.len()]],
+            checkpoints: vec![vec![0.; sources.len()]],
+            stride,
             origin: vec![vec![NO_WRITE; n]],
         };
         for &token in tokens {
@@ -137,13 +159,54 @@ impl FastTape {
                 }
                 let lane = stream.execution();
                 tape.outputs.push(lane.outputs().to_vec());
-                let mut trace = lane.synaptic_trace().to_vec();
-                trace.resize(sources.len(), 0.);
-                tape.trace.push(trace);
+                let t = tape.outputs.len() - 1;
+                if t.is_multiple_of(stride) || t == tokens.len() * K {
+                    let mut trace = lane.synaptic_trace().to_vec();
+                    trace.resize(sources.len(), 0.);
+                    tape.checkpoints.push(trace);
+                }
                 tape.origin.push(origin);
             }
         }
         Ok(tape)
+    }
+
+    // Fill only the interior rows. Both boundary rows are exact snapshots.
+    // Reversing additions by subtraction loses bits, and saturation destroys
+    // information. Instead replay the undamped writes (retention one) forward
+    // from the recorded releases, without rerunning cells or detector logic.
+    fn replay_interior(
+        &self,
+        model: &TokenModel,
+        rule: ActivityTrace,
+        block: usize,
+        rows: &mut [Vec<f32>],
+    ) {
+        let edges = model.execution.edges();
+        let (src, dst) = (edges.sources(), edges.targets());
+        // Fixed routing, no distance decay: the sensitivity is the polarity.
+        let sign = edges.weight_sensitivities();
+        let mut previous = &self.checkpoints[block];
+        for (offset, row) in rows.iter_mut().enumerate() {
+            let t = block * self.stride + offset + 1;
+            row.copy_from_slice(previous);
+            for k in 0..edges.len() {
+                let i = src[k] as usize;
+                let from = self.origin[t][i];
+                if from != NO_WRITE {
+                    // Tanh already bounds pre and post. Keep the runtime's
+                    // f32 multiplication order even for the 0.225 factor.
+                    let pre = self.outputs[from][i];
+                    let post = self.outputs[t][dst[k] as usize];
+                    let s = previous[k];
+                    let z = s / (0.001 + s.abs());
+                    let g = write_gain(rule, sign[k] * pre * post, z);
+                    let raw = g * (0.225 * sign[k] * pre * post);
+                    row[k] = (s + raw * rule.scale).clamp(-0.9, 0.9);
+                }
+            }
+            previous = row;
+        }
     }
 
     fn backward(
@@ -164,11 +227,28 @@ impl FastTape {
         for (k, row) in seeds.iter().rev().enumerate() {
             dh[(tokens.len() - k) * K].copy_from_slice(row);
         }
-        for t in (1..self.outputs.len()).rev() {
+        let last = self.outputs.len() - 1;
+        let mut interior = vec![vec![0.; edges.len()]; self.stride - 1];
+        for t in (1..=last).rev() {
+            let block = (t - 1) / self.stride;
+            let start = block * self.stride;
+            let end = last.min(start + self.stride);
+            if t == end {
+                self.replay_interior(model, rule, block, &mut interior[..end - start - 1]);
+            }
+            let s = if t == start + 1 {
+                &self.checkpoints[block]
+            } else {
+                &interior[t - start - 2]
+            };
+            let next = if t == end {
+                &self.checkpoints[block + 1]
+            } else {
+                &interior[t - start - 1]
+            };
             let (x, y) = (&self.outputs[t - 1], &self.outputs[t]);
             let (past, now) = dh.split_at_mut(t);
             let dy = &mut now[0];
-            let s = &self.trace[t - 1];
             // Reverse the postsynaptic write before the transition that
             // produced y. Unselected edges carry ds back unchanged.
             for k in 0..edges.len() {
@@ -179,8 +259,7 @@ impl FastTape {
                 }
                 let j = dst[k] as usize;
                 let pre = self.outputs[from][i];
-                let (de, prior) =
-                    write_partials(rule, sign[k] * pre * y[j], s[k], self.trace[t][k]);
+                let (de, prior) = write_partials(rule, sign[k] * pre * y[j], s[k], next[k]);
                 let pair = ds[k] * de * sign[k];
                 past[from][i] += pair * y[j];
                 dy[j] += pair * pre;
@@ -213,16 +292,21 @@ impl FastTape {
     }
 }
 
+fn write_gain(rule: ActivityTrace, e: f32, z: f32) -> f32 {
+    let [bias, activity, magnitude, agreement] = rule.gate.coefficients();
+    logistic(bias + activity * e.abs() + magnitude * z.abs() + agreement * e * z)
+}
+
 // Partial derivatives of the new trace with respect to signed
 // coactivity and old trace. Choose zero for the slope of abs at zero.
 fn write_partials(rule: ActivityTrace, e: f32, s: f32, next: f32) -> (f32, f32) {
     if next.abs() >= 0.9 {
         return (0.0, 0.0);
     }
-    let [bias, activity, magnitude, agreement] = rule.gate.coefficients();
+    let [_, activity, magnitude, agreement] = rule.gate.coefficients();
     let denom = 0.001 + s.abs();
     let z = s / denom;
-    let g = logistic(bias + activity * e.abs() + magnitude * z.abs() + agreement * e * z);
+    let g = write_gain(rule, e, z);
     let sign = |v: f32| if v == 0. { 0. } else { v.signum() };
     let scale = rule.scale * 0.225;
     let slope = scale * e * g * (1. - g);
@@ -257,6 +341,118 @@ mod tests {
             TokenModel::from_size_with_seed(size, 12201)?.into_model(),
             rule,
         ))
+    }
+
+    fn backward(
+        model: &TokenModel,
+        tape: &FastTape,
+        rule: ActivityTrace,
+        tokens: &[usize],
+        seeds: &[Vec<f32>],
+    ) -> Batch {
+        let edges = model.execution.edges();
+        let mut batch = Batch::new(edges.len(), model.host_parameters(), edges.rows());
+        tape.backward(model, rule, tokens, seeds, &mut batch);
+        batch
+    }
+
+    fn same_bits(a: &[f32], b: &[f32]) {
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(b) {
+            assert!(x.is_finite());
+            assert_eq!(x.to_bits(), y.to_bits(), "{x} vs {y}");
+        }
+    }
+
+    fn same_gradients(a: &Batch, b: &Batch) {
+        same_bits(a.graph.edge_weights(), b.graph.edge_weights());
+        same_bits(a.host.edge_weights(), b.host.edge_weights());
+        same_bits(&[a.bias, a.memory], &[b.bias, b.memory]);
+    }
+
+    #[test]
+    fn replay_matches_all_runtime_traces_and_gradients_including_saturation() -> TokenResult<()> {
+        let (mut model, mut rule) = setup()?;
+        let tokens: Vec<_> = (0..127).map(|i| (i + i / 3) % 8).collect();
+        let seeds = vec![vec![0.025; 16]; 7];
+        for scale in [0.0, 0.65, 1.0] {
+            rule.scale = scale;
+            // Stride one records the original runtime result after every tick.
+            let dense = FastTape::record_strided(&mut model, rule, &tokens, 1)?;
+            let tape = FastTape::record(&mut model, rule, &tokens)?;
+            assert_eq!(dense.origin, tape.origin);
+            assert!(!(tokens.len() * K).is_multiple_of(tape.stride));
+            if scale == 1.0 {
+                for clip in [-0.9, 0.9] {
+                    assert!(dense.checkpoints.iter().any(|row| row.contains(&clip)));
+                }
+            }
+            for (block, s) in tape.checkpoints.iter().enumerate() {
+                let t = (block * tape.stride).min(tokens.len() * K);
+                same_bits(s, &dense.checkpoints[t]);
+                if t < tokens.len() * K {
+                    let len = tape.stride.min(tokens.len() * K - t) - 1;
+                    let mut interior = vec![vec![0.; s.len()]; len];
+                    tape.replay_interior(&model, rule, block, &mut interior);
+                    for (i, row) in interior.iter().enumerate() {
+                        same_bits(row, &dense.checkpoints[t + i + 1]);
+                    }
+                }
+            }
+            same_gradients(
+                &backward(&model, &dense, rule, &tokens, &seeds),
+                &backward(&model, &tape, rule, &tokens, &seeds),
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "release profile of the Fast tape, run with --ignored --nocapture"]
+    fn profile_fast_tape() -> TokenResult<()> {
+        use std::time::Instant;
+        let size = ModelSize {
+            neurons: 128,
+            layers: 4,
+            degree: 16,
+            steps: 4,
+            context_length: 1040,
+            vocabulary_size: 8,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 12201)?.into_model();
+        let (_, rule) = setup()?;
+        let tokens: Vec<_> = (0..512).map(|i| (i + i / 3) % 8).collect();
+        let seeds = vec![vec![0.0078125; 128]; tokens.len()];
+        let mut reference = None;
+        for rep in 0..6 {
+            for dense in [rep % 2 == 0, rep % 2 == 1] {
+                let start = Instant::now();
+                let tape = if dense {
+                    FastTape::record_strided(&mut model, rule, &tokens, 1)?
+                } else {
+                    FastTape::record(&mut model, rule, &tokens)?
+                };
+                let forward = start.elapsed();
+                let batch = backward(&model, &tape, rule, &tokens, &seeds);
+                let elapsed = start.elapsed();
+                if let Some(first) = &reference {
+                    same_gradients(first, &batch);
+                } else {
+                    reference = Some(batch);
+                }
+                // Numeric payload live in backward only. Excludes Vec headers,
+                // allocator overhead, model, batch, tokens and readout seeds.
+                let edges = model.execution.edges();
+                let (n, e) = (edges.rows(), edges.len());
+                let traces = (tape.checkpoints.len() + tape.stride - 1) * e * size_of::<f32>();
+                let state = tape.outputs.len() * n * (size_of::<usize>() + 2 * size_of::<f32>());
+                let bytes = traces + state + (n + e) * size_of::<f32>();
+                println!(
+                    "rep={rep} dense={dense} n={n} e={e} traces={traces} bytes={bytes} forward={forward:?} total={elapsed:?}"
+                );
+            }
+        }
+        Ok(())
     }
 
     #[test]
