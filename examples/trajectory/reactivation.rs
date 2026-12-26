@@ -1,6 +1,8 @@
 //! H84. No-input evolution and controlled branches from the same boundary.
 use super::*;
 use nerva::core::NeuronId;
+#[path = "drive.rs"]
+pub(crate) mod drive;
 
 const TIMES: [usize; 5] = [4, 8, 16, 32, 64];
 const KINDS: [&str; 2] = ["Mixed", "Periodic"];
@@ -93,18 +95,47 @@ type Heads = (Head, Head);
 
 fn common(data: &[Vec<Sample>], held_out: usize) -> TokenResult<Heads> {
     // No cue, mask, timestamp, or held-out context in the training rows.
+    pooled(data, held_out, START, TIMES.len() + 1)
+}
+
+fn pooled(data: &[Vec<Sample>], held_out: usize, first: usize, width: usize) -> TokenResult<Heads> {
     let mut rows = Vec::new();
     let mut old = Vec::new();
     let mut new = Vec::new();
     for s in data.iter().flatten().filter(|s| s.fold != held_out) {
-        for row in &s.views[START..=START + TIMES.len()] {
+        for row in &s.views[first..first + width] {
             rows.push(row.clone());
             old.push(s.old);
             new.push(s.new);
         }
     }
-    assert_eq!(rows.len(), 7776);
+    assert_eq!(rows.len(), 2 * 648 * width);
     Ok((Head::fit(&rows, &old)?, Head::fit(&rows, &new)?))
+}
+
+fn results(rows: &[Sample], view: usize, shared: &[Heads]) -> TokenResult<String> {
+    assert_eq!(rows.len(), 972);
+    assert_eq!(shared.len(), 3);
+    let mut fixed = Accuracy::default();
+    let mut fitted = Accuracy::default();
+    for (fold, heads) in shared.iter().enumerate() {
+        let local = fit_values(rows, view, fold)?;
+        for s in rows.iter().filter(|s| s.fold == fold) {
+            fixed.score(heads, s, view);
+            fitted.score(&local, s, view);
+        }
+    }
+    let (rms, spread) = distances(rows, view);
+    Ok(format!(
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{rms:e}\t{spread:e}",
+        rows.len(),
+        fixed.old,
+        fixed.new,
+        fixed.both,
+        fitted.old,
+        fitted.new,
+        fitted.both
+    ))
 }
 
 #[derive(Default)]
@@ -184,28 +215,11 @@ pub(crate) fn run(seed: u64) -> TokenResult<()> {
         "seed\tkind\tarm\ttick\ttrials\told\tnew\tboth\tfit_old\tfit_new\tfit_both\trms\tspread"
     );
     for (kind, rows) in KINDS.into_iter().zip(&data) {
-        assert_eq!(rows.len(), 972);
         for view in START..rows[0].views.len() {
             let (arm, tick) = describe(view);
-            let mut fixed = Accuracy::default();
-            let mut fitted = Accuracy::default();
-            for (fold, heads) in shared.iter().enumerate() {
-                let local = fit_values(rows, view, fold)?;
-                for s in rows.iter().filter(|s| s.fold == fold) {
-                    fixed.score(heads, s, view);
-                    fitted.score(&local, s, view);
-                }
-            }
-            let (rms, spread) = distances(rows, view);
             println!(
-                "{seed}\t{kind}\t{arm}\t{tick}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{rms:e}\t{spread:e}",
-                rows.len(),
-                fixed.old,
-                fixed.new,
-                fixed.both,
-                fitted.old,
-                fitted.new,
-                fitted.both
+                "{seed}\t{kind}\t{arm}\t{tick}\t{}",
+                results(rows, view, &shared)?
             );
         }
     }
