@@ -8,10 +8,11 @@ import subprocess
 import sys
 
 
-def fit(loss, jobs):
+def fit(loss, jobs, *, report=None):
     params = (0, 0, 0, 0, 0)
     best = float("inf")
-    print("stage", "c0", "c1", "c2", "c3", "c4", "nll", sep="\t")
+    if report is None:
+        print("stage", "c0", "c1", "c2", "c3", "c4", "nll", sep="\t")
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for stage in range(5):
             if stage == 0:
@@ -31,7 +32,10 @@ def fit(loss, jobs):
             for trial, value in zip(candidates, pool.map(loss, candidates)):
                 if not isfinite(value) or value < 0:
                     raise ValueError(f"invalid H70-G loss for {trial}")
-                print(stage, *trial, value, sep="\t", flush=True)
+                if report is None:
+                    print(stage, *trial, value, sep="\t", flush=True)
+                else:
+                    report(stage, trial, value)
                 if value < best:
                     params, best = trial, value
     return params

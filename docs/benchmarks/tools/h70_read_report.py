@@ -17,7 +17,7 @@ ARMS = ("OpenRead", "Scalar", "TraceOnly", "Adaptive", "QueryOnly", "StaticQuery
 REFERENCE = joint.REFERENCE.with_name("h70-joint-controls.tsv")
 
 
-def read(paths):
+def read_design(paths, cohorts, arms):
     rows = {}
     for path in paths:
         with path.open(newline="") as stream:
@@ -34,22 +34,29 @@ def read(paths):
                     raise ValueError(f"{path}: duplicate {key}")
                 audit_cell(key, row)
                 rows[key] = row
-    expected = {key for seeds, fillers in COHORTS.values()
-                for key in product(seeds, fillers, DELAYS, ARMS)}
+    expected = {key for seeds, fillers in cohorts.values()
+                for key in product(seeds, fillers, DELAYS, arms)}
     if set(rows) != expected:
         raise ValueError(f"unmatched design cells: {len(expected ^ rows.keys())}")
-    prior = joint.read([REFERENCE], controls=True)
-    for cohort, (seeds, fillers) in COHORTS.items():
-        for key in product(seeds, fillers, DELAYS, ARMS):
-            seed, filler, delay, arm = key
+    for seeds, fillers in cohorts.values():
+        for key in product(seeds, fillers, DELAYS, arms):
+            seed, _, delay, arm = key
             if arm == "Erased" or delay == 0:
                 control = rows[seed, fillers[0], 0, arm]
                 if any(rows[key][m] != control[m] for m in COUNTS):
                     raise ValueError(f"{key}: inconsistent erased or zero-delay control")
-            if cohort in joint.COHORTS and arm == "OpenRead":
-                control = prior[seed, filler, delay, "JointLong"]
-                if any(rows[key][m] != control[m] for m in COUNTS):
-                    raise ValueError(f"{key}: OpenRead differs from H70-F JointLong")
+    return rows
+
+
+def read(paths):
+    rows = read_design(paths, COHORTS, ARMS)
+    prior = joint.read([REFERENCE], controls=True)
+    for seeds, fillers in joint.COHORTS.values():
+        for seed, filler, delay in product(seeds, fillers, DELAYS):
+            key = (seed, filler, delay, "OpenRead")
+            control = prior[seed, filler, delay, "JointLong"]
+            if any(rows[key][m] != control[m] for m in COUNTS):
+                raise ValueError(f"{key}: OpenRead differs from H70-F JointLong")
     return rows
 
 
@@ -65,27 +72,31 @@ def decisions(rows, seed, fillers):
     return dict(adaptive=adaptive, query=query, prefix=gain("Adaptive", "PrefixOnly"))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def run_report(description, reader, cohorts, arms, decide):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("paths", type=Path, nargs="+")
     parser.add_argument("--combine", action="store_true")
     args = parser.parse_args()
-    rows = read(args.paths)
+    rows = reader(args.paths)
     if args.combine:
         writer = csv.DictWriter(sys.stdout, fieldnames=HEADER, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows[key] for key in sorted(rows))
         return
     print("cohort", "delay", "arm", *COUNTS, sep="\t")
-    for cohort, (seeds, fillers) in COHORTS.items():
-        for delay, arm in product(DELAYS, ARMS):
+    for cohort, (seeds, fillers) in cohorts.items():
+        for delay, arm in product(DELAYS, arms):
             cells = [rows[s, f, delay, arm] for s, f in product(seeds, fillers)]
             print(cohort, delay, arm, *(sum(r[m] for r in cells) for m in COUNTS), sep="\t")
-        results = {s: decisions(rows, s, fillers) for s in seeds}
+        results = {s: decide(rows, s, fillers) for s in seeds}
         for name in results[seeds[0]]:
             passing = [s for s in seeds if results[s][name]]
             print(cohort, name, f"{len(passing)}/{len(seeds)}", "pass" if len(passing) >= 8 else "fail",
                   *passing, sep="\t", file=sys.stderr)
+
+
+def main():
+    run_report(__doc__, read, COHORTS, ARMS, decisions)
 
 
 if __name__ == "__main__":
