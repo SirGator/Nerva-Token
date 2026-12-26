@@ -181,15 +181,19 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
-    if mode.as_deref() == Some("--h70-credit") {
+    if let Some(command @ ("--h70-credit" | "--h70-credit-pair")) = mode.as_deref() {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
         let context = arguments.next().ok_or("missing H70-O context")?;
-        let path = arguments.next().ok_or("missing H70-O budget output path")?;
+        let path = if command == "--h70-credit" {
+            Some(arguments.next().ok_or("missing H70-O budget output path")?)
+        } else {
+            None
+        };
         if arguments.next().is_some() {
-            return Err("expected H70-O graph seed, context and budget output path".into());
+            return Err("unexpected extra H70-O argument".into());
         }
         let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
-        return edges::attribution::run(seed, &context, &train, &held_out, &path);
+        return edges::attribution::run(seed, &context, &train, &held_out, path.as_deref());
     }
     if let Some(command @ ("--h70-prediction" | "--h70-forecast-memory")) = mode.as_deref() {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;

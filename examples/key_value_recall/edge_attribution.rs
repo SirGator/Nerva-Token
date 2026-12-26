@@ -4,6 +4,9 @@ use prediction::{History, Mode};
 use revision::Answers;
 use std::io::{BufWriter, Write};
 
+#[path = "edge_credit_pair.rs"]
+mod pair;
+
 const ARMS: [&str; 5] = ["Predict", "Credit", "Reverse", "RandomA", "RandomB"];
 const EVENTS: [&str; 4] = ["Change", "Confirm", "Distractor", "New"];
 type Responses = [Answers; ARMS.len()];
@@ -257,7 +260,7 @@ pub(crate) fn run(
     context: &str,
     training: &[Vec<usize>],
     test: &[Vec<usize>],
-    path: &str,
+    path: Option<&str>,
 ) -> TokenResult<()> {
     let restore = match context {
         "Live" => false,
@@ -280,6 +283,9 @@ pub(crate) fn run(
         graph: &graph,
         head: &head,
         restore,
+    };
+    let Some(path) = path else {
+        return pair::run(&study, seed, context, groups);
     };
     let mut audit = BufWriter::new(std::fs::File::create(path)?);
     writeln!(

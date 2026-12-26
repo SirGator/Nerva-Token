@@ -89,9 +89,19 @@ pub(super) fn credit_step(
     token: usize,
     seed: u64,
 ) -> TokenResult<credit::Allocation> {
+    let edges = recorded_step(graph, lane, history, token)?;
+    Ok(credit::distribute(&edges, lane.edges().rows(), seed))
+}
+
+pub(super) fn recorded_step(
+    graph: &Graph,
+    lane: &mut IterativeExecution,
+    history: &mut History,
+    token: usize,
+) -> TokenResult<Vec<credit::Edge>> {
     let mut edges = Vec::with_capacity(lane.edges().len());
     step_observed(graph, lane, history, token, Mode::Predict, Some(&mut edges))?;
-    Ok(credit::distribute(&edges, lane.edges().rows(), seed))
+    Ok(edges)
 }
 
 fn step_observed(

@@ -49,17 +49,14 @@ struct Group {
     actual: [f64; 4],
 }
 
-pub(super) fn distribute(edges: &[Edge], targets: usize, seed: u64) -> Allocation {
+fn grouped(edges: &[Edge], targets: usize) -> (Vec<Group>, f64) {
     let mut groups: Vec<_> = (0..2 * targets).map(|_| Group::default()).collect();
-    let mut result = Allocation {
-        traces: std::array::from_fn(|_| edges.iter().map(|edge| edge.reference).collect()),
-        ..Default::default()
-    };
+    let mut budget = 0.0;
     for (i, &edge) in edges.iter().enumerate() {
         let group = &mut groups[edge.group()];
         let w = edge.distance(edge.full);
         let a = edge.distance(edge.reference);
-        result.budget += a;
+        budget += a;
         group.reference += a;
         let room = a.min(w - a);
         if room > 0.0 {
@@ -67,18 +64,41 @@ pub(super) fn distribute(edges: &[Edge], targets: usize, seed: u64) -> Allocatio
         }
     }
 
-    // Visit targets in order, negative before positive. Random orientation
-    // depends on the sorted pair order, independently of score ranking.
-    let mut rng = SplitMix64::new(seed);
     for group in &mut groups {
         group
             .candidates
             .sort_unstable_by(|(i, a), (j, b)| b.total_cmp(a).then(i.cmp(j)));
-        for &[(i, _), (j, delta)] in group.candidates.as_chunks::<2>().0 {
+    }
+    (groups, budget)
+}
+
+fn active_pairs<'a>(
+    group: &'a Group,
+    edges: &'a [Edge],
+) -> impl Iterator<Item = (usize, usize, f64)> + 'a {
+    group
+        .candidates
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|&[(i, _), (j, delta)]| {
+            (edges[i].score != edges[j].score).then_some((i, j, delta))
+        })
+}
+
+pub(super) fn distribute(edges: &[Edge], targets: usize, seed: u64) -> Allocation {
+    let (mut groups, budget) = grouped(edges, targets);
+    let mut result = Allocation {
+        traces: std::array::from_fn(|_| edges.iter().map(|edge| edge.reference).collect()),
+        budget,
+        ..Default::default()
+    };
+    // Visit targets in order, negative before positive. Random orientation
+    // depends on the sorted pair order, independently of score ranking.
+    let mut rng = SplitMix64::new(seed);
+    for group in &groups {
+        for (i, j, delta) in active_pairs(group, edges) {
             let (left, right) = (edges[i], edges[j]);
-            if left.score == right.score {
-                continue;
-            }
             let shift = if left.full > left.base { delta } else { -delta };
             let credit = if left.score > right.score {
                 shift
@@ -120,6 +140,64 @@ pub(super) fn distribute(edges: &[Edge], targets: usize, seed: u64) -> Allocatio
     result
 }
 
+pub(super) struct Isolated {
+    pub(super) traces: [[Vec<f32>; 2]; 2],
+    pub(super) delta: f64,
+    pub(super) gaps: [f64; 2],
+    pub(super) max_error: f64,
+}
+
+/// Choose without using the target answer. The comparison pair must share
+/// the same target neuron, sign and feasible displacement as the top pair.
+pub(super) fn isolate(edges: &[Edge], targets: usize, seed: u64) -> Option<Isolated> {
+    let (groups, _) = grouped(edges, targets);
+    let mut best = None;
+    let mut gap = 0.0;
+    for group in &groups {
+        if active_pairs(group, edges).nth(1).is_none() {
+            continue;
+        }
+        for (i, j, room) in active_pairs(group, edges) {
+            let diff = (edges[i].score - edges[j].score).abs();
+            if diff > gap {
+                best = Some((group, (i, j, room)));
+                gap = diff;
+            }
+        }
+    }
+    let (group, top) = best?;
+    let others: Vec<_> = active_pairs(group, edges)
+        .filter(|p| p.0 != top.0)
+        .collect();
+    let other = others[(SplitMix64::new(seed).next_u64() % others.len() as u64) as usize];
+    let delta = top.2.min(other.2);
+    let mut max_error = 0.0_f64;
+    let traces = [top, other].map(|(i, j, _)| {
+        let (left, right) = (edges[i], edges[j]);
+        let sign = if (left.score > right.score) == (left.full > left.base) {
+            1.0
+        } else {
+            -1.0
+        };
+        [sign, -sign].map(|direction| {
+            let mut trace: Vec<_> = edges.iter().map(|e| e.reference).collect();
+            trace[i] = left.shifted(direction * delta);
+            trace[j] = right.shifted(-direction * delta);
+            let diff = left.distance(trace[i]) + right.distance(trace[j])
+                - left.distance(left.reference)
+                - right.distance(right.reference);
+            max_error = max_error.max(diff.abs());
+            trace
+        })
+    });
+    Some(Isolated {
+        traces,
+        delta,
+        gaps: [gap, (edges[other.0].score - edges[other.1].score).abs()],
+        max_error,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +210,30 @@ mod tests {
             reference,
             score,
         }
+    }
+
+    #[test]
+    fn isolated_pair_has_a_disjoint_control_with_equal_sign_target_and_step() {
+        let edges = [
+            edge(0, 0.5, -0.5, 0.0, 0.4),
+            edge(0, 0.5, -0.5, 0.0, -0.3),
+            edge(0, 0.5, -0.5, 0.25, 0.2),
+            edge(0, 0.5, -0.5, 0.25, 0.1),
+            // A larger gap without an eligible control, once by sign and once by target.
+            edge(0, -0.5, 0.5, 0.0, 1.0),
+            edge(0, -0.5, 0.5, 0.0, -1.0),
+            edge(1, 0.5, -0.5, 0.0, 1.0),
+            edge(1, 0.5, -0.5, 0.0, -1.0),
+        ];
+        let a = isolate(&edges, 2, 7).unwrap();
+        assert_eq!(a.delta, 0.25);
+        assert_eq!(a.gaps, [0.7, 0.1]);
+        assert_eq!(a.max_error, 0.0);
+        assert_eq!(a.traces[0][0], [-0.25, 0.25, 0.25, 0.25, 0., 0., 0., 0.]);
+        assert_eq!(a.traces[0][1], [0.25, -0.25, 0.25, 0.25, 0., 0., 0., 0.]);
+        assert_eq!(a.traces[1][0], [0., 0., 0., 0.5, 0., 0., 0., 0.]);
+        assert_eq!(a.traces[1][1], [0., 0., 0.5, 0., 0., 0., 0., 0.]);
+        assert!(isolate(&edges[2..], 2, 7).is_none());
     }
 
     #[test]
