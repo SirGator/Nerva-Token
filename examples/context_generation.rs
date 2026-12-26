@@ -7,6 +7,10 @@ use nerva_token::{
 use std::collections::BTreeSet;
 #[path = "context_generation/joint.rs"]
 mod joint;
+#[path = "context_generation/quality.rs"]
+mod quality;
+#[path = "context_generation/selection.rs"]
+mod selection;
 #[path = "context_generation/width.rs"]
 mod width;
 
@@ -45,7 +49,7 @@ fn beginning(season: usize, animal: usize) -> [usize; 8] {
     .map(id)
 }
 
-// Only the teacher-forced training pass calls this function.
+// Labels for fitting and scoring. Generation receives no target.
 fn target(season: usize, animal: usize) -> [usize; LENGTH] {
     [
         ["bellt", "kräht", "quakt"][animal],
@@ -379,8 +383,10 @@ fn grid(seed: u64, width: u64, arm: &str) -> TokenResult<()> {
 }
 
 fn main() -> TokenResult<()> {
-    const USAGE: &str =
-        "expected SEED [--transfer | --grid WIDTH ARM | --joint PAIR | --width | --replica]";
+    const USAGE: &str = concat!(
+        "expected SEED [--transfer | --grid WIDTH ARM | --joint PAIR | --width | --replica ",
+        "| --organization PAIR | --selection [WIDTH] | --selection-dose | --quality WIDTH MODE PATH]"
+    );
     let args: Vec<_> = std::env::args().skip(1).collect();
     let seed: u64 = args.first().ok_or(USAGE)?.parse()?;
     if let [_, flag, width, arm] = args.as_slice()
@@ -390,11 +396,39 @@ fn main() -> TokenResult<()> {
     }
     let corpus = stories();
     let (training, test) = corpus.split_at(48);
+    if let [_, flag, width, mode, path] = args.as_slice()
+        && flag == "--quality"
+    {
+        return quality::run(
+            seed,
+            width.parse()?,
+            mode,
+            std::path::Path::new(path),
+            training,
+            test,
+        );
+    }
     if args[1..] == ["--replica"] {
         return width::replicate(seed, training);
     }
     if args[1..] == ["--width"] {
         return width::run(seed, training, test);
+    }
+    if args[1..] == ["--selection-dose"] {
+        return selection::dose(seed);
+    }
+    if args[1..] == ["--selection"] {
+        return selection::run(seed);
+    }
+    if let [_, flag, width] = args.as_slice()
+        && flag == "--selection"
+    {
+        return selection::sized(seed, width.parse()?);
+    }
+    if let [_, flag, pair] = args.as_slice()
+        && flag == "--organization"
+    {
+        return joint::organization::run(seed, pair.parse()?);
     }
     if let [_, flag, pair] = args.as_slice()
         && flag == "--joint"

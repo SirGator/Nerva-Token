@@ -76,6 +76,13 @@ lokalen Synapsenspuren trainieren. Die Gradienten folgen den ausgeführten
 Schreibentscheidungen bei festen Schaltzeitpunkten. Nach drei gemeinsamen
 Trainingsschritten erreicht das kleine Netz 45,14 %.
 
+[H87–H93](docs/benchmarks/h87-93.md) untersucht Skalierung und
+Dateneffizienz parallel. Der Fast-Vorwärtslauf mit einer Million
+Neuronen und 16 Millionen Synapsen verarbeitet auf der CPU 79 Tokens
+in 39,67 Sekunden. Der Prozess belegt in der Spitze 20,55 GiB RAM.
+Separate Versuche messen den Transfer auf ausgelassene Kombinationen
+sowie die Wirkung von Datenreihenfolge und Datenauswahl.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt

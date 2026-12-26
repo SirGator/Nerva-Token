@@ -2,6 +2,9 @@
 //! Every fold starts with a new model. No evaluation story enters a fit.
 use super::*;
 
+#[path = "organization.rs"]
+pub(crate) mod organization;
+
 struct Trial {
     input: Vec<usize>,
     labels: [usize; LENGTH],
