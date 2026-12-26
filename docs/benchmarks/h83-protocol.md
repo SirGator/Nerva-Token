@@ -73,8 +73,14 @@ periodischen Symbolen und regelmäßigen oder wechselnden Abständen der
 64 Ablenkungen. Bei wechselnden Abständen verwenden wir die 3/5-Paare
 aus H82 mit 120 gesonderten Zeitfolgen pro Symbolart. Für Belegung
 $i=0,\ldots,14$, erste Position $k=0,\ldots,3$ und Folge $j=0,1$
-gilt der Seed $11500+8i+2k+j$, in beiden Symbolarten gleich.
+gilt der Seed $11600+8i+2k+j$, in beiden Symbolarten gleich.
 Beide Zeitpläne liefern die gleiche Fläche in 256 Schritten.
+
+Korrektur vor der Messung. Der Test auf getrennte Zeitfolgen hat eine
+Überschneidung des ursprünglich geplanten Bereichs ab 11500 mit dem
+Trainingsbereich 11300–11515 erkannt. Die 120 Testfolgen ab 11600
+werden auf Eindeutigkeit und gegen alle 216 möglichen Trainingsfolgen
+geprüft. Versuchsarme und Entscheidungskriterien bleiben gleich.
 
 **Entscheidung.** Predict muss mit dem je Arm trainierten Kopf in allen
 vier Umgebungen gegenüber Fast und Mirror jeweils mindestens zwei

@@ -2,7 +2,7 @@
 //! receives no timestamps, no future input and no information about the task.
 use super::*;
 
-fn gaps(seed: u64) -> [usize; 64] {
+pub(super) fn gaps(seed: u64) -> [usize; 64] {
     let mut random = SplitMix64::new(seed);
     let mut schedule = [4; 64];
     for pair in schedule[..62].as_chunks_mut::<2>().0 {
@@ -13,17 +13,17 @@ fn gaps(seed: u64) -> [usize; 64] {
 }
 
 #[derive(Default)]
-struct Outcome {
+pub(super) struct Outcome {
     kept: usize,
     corrected: usize,
     spared: usize,
     all: usize,
-    write: f64,
-    ticks: u64,
+    pub(super) write: f64,
+    pub(super) ticks: u64,
 }
 
 impl Outcome {
-    fn responses(
+    pub(super) fn responses(
         &mut self,
         model: &mut TokenModel,
         cfg: Config,
@@ -61,7 +61,11 @@ impl Outcome {
         Ok(rows)
     }
 
-    fn score(&mut self, head: &Head, case: &Case, rows: &[Vec<f32>]) -> (bool, bool) {
+    pub(super) fn counts(&self) -> [usize; 4] {
+        [self.kept, self.corrected, self.spared, self.all]
+    }
+
+    pub(super) fn score(&mut self, head: &Head, case: &Case, rows: &[Vec<f32>]) -> (bool, bool) {
         let labels = case.targets();
         let hits: [bool; 4] = std::array::from_fn(|i| head.predict(&rows[i]) == labels[i]);
         let complete = hits.iter().all(|&h| h);

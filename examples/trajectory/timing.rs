@@ -1,6 +1,6 @@
 //! H82. Compare periodic and local writing under the same neuron clock.
 use super::{Arm, Config, EventStream, EventTrace, Lane, TokenModel, TokenResult};
-use nerva_token::{ActivityTrace, SynapticWriteGate, TransmissionDynamics};
+use nerva_token::{ActivityTrace, ForecastMode, SynapticWriteGate, TransmissionDynamics};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -9,6 +9,9 @@ pub(super) enum Mode {
     Local,
     Late,
     Fast,
+    Predict,
+    Mirror,
+    Observe,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,17 +63,27 @@ impl Condition {
                 let offset = if self.mode == Mode::Half { 2 } else { 0 };
                 model.event_stream_with_phase(kernel, rule, offset)
             }
-            Mode::Local | Mode::Late | Mode::Fast => model.activity_stream(
-                kernel,
-                ActivityTrace {
+            mode => {
+                let rule = ActivityTrace {
                     gate: cfg.gate,
                     scale: cfg.scale,
                     delayed: self.mode == Mode::Late,
-                    peak_retention: if self.mode == Mode::Fast { 0.5 } else { 0.875 },
+                    peak_retention: if matches!(mode, Mode::Local | Mode::Late) {
+                        0.875
+                    } else {
+                        0.5
+                    },
                     threshold: 1e-5,
                     release_fraction: 0.5,
-                },
-            ),
+                };
+                let forecast = match mode {
+                    Mode::Predict => ForecastMode::Predict,
+                    Mode::Mirror => ForecastMode::Mirror,
+                    Mode::Observe => ForecastMode::Observe,
+                    _ => return model.activity_stream(kernel, rule),
+                };
+                model.predictive_activity_stream(kernel, rule, forecast)
+            }
         }
     }
 
