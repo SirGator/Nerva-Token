@@ -65,15 +65,13 @@ den Durchsatz dieses Fast-Trainings.
 ## Technische Prioritäten
 
 1. **Kürzere Aufzeichnung für lange Folgen.** Der [Fast-Trainingspfad](../../src/model/fast_training.rs)
-   speichert pro Tick alle Aktivitäten, Spuren und vorherigen Freigaben.
-   Auf 64-Bit-Systemen beanspruchen allein diese Felder für $L$ Eingaben
-   mit vier Ticks $(4L+1)(4E+12N)$ Byte. Bei einer Million Neuronen,
-   16 Millionen Kanten und 22 Eingaben sind es rund 6,30 GiB. Gradienten,
-   Modell, Optimierer und Auslese kommen hinzu. Segmentiertes Replay muss
-   die [lokalen Detektoren und Referenzaktivitäten](../../src/model/event_stream/activity.rs)
-   sowie die Gradienten zum vorigen Schreibereignis über Segmentgrenzen
-   erhalten. Prüfkriterium ist die Übereinstimmung von Verlust,
-   Schaltzeitpunkten und Update mit der vollständigen Aufzeichnung.
+   speichert die Aktivitäten und Freigabeindizes pro Tick. Die
+   Synapsenspur speichert er an Blockgrenzen und rekonstruiert sie
+   innerhalb eines Blocks aus den aufgezeichneten Freigaben. Der
+   Vergleichstest prüft Spuren und Gradienten bitgenau gegen die volle
+   Aufzeichnung. Aktivitäten, Freigabeindizes und ihre Gradienten
+   wachsen weiter mit der Folgenlänge. Die Kosten des Graphaufbaus,
+   des Ausgabekopfes und des Optimierers bleiben eigene Speicherposten.
 2. **Geräteausführung mit gleichen Übergängen.** Der [Buchtrainer](../../examples/train_text.rs)
    wählt je nach Konfiguration gewöhnliches Sequenztraining, verkürzte
    Rückwärtsrechnung oder Segment-Replay. Die dortige CUDA-Bündelung
@@ -88,8 +86,8 @@ den Durchsatz dieses Fast-Trainings.
    Datenposition und Mischreihenfolge zum Versuchsstand. Eine Fortsetzung
    mitten in einem [EventStream](../../src/model/event_stream.rs) benötigt
    darüber hinaus den laufenden Zustand einschließlich noch ausstehender
-   Reize. Ein Test über zwei Batchgrenzen sollte die nächste Aktualisierung
-   mit einer ununterbrochenen Referenz vergleichen.
+   Reize. Der H94-Test prüft die nächste Aktualisierung nach einem
+   Modellcheckpoint im Speicher gegen die ununterbrochene Referenz.
 
 Die Korpustests prüfen die Positionen, das Vokabular, die Paarbildung,
 die Trennung der Daten und die Stabilität bei geänderter Stichprobengröße.

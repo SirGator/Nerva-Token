@@ -83,6 +83,15 @@ in 39,67 Sekunden. Der Prozess belegt in der Spitze 20,55 GiB RAM.
 Separate Versuche messen den Transfer auf ausgelassene Kombinationen
 sowie die Wirkung von Datenreihenfolge und Datenauswahl.
 
+[H94](docs/benchmarks/h94.md) trainiert Ausgabekopf, Einbettungen
+und den Fast-Graphen gemeinsam auf das nächste Token. Auf einem
+synthetischen deutschen Korpus wurde der Pfad bis zu vier Updates
+bei einer Million Neuronen ausgeführt. Bei 1.000 Neuronen sinkt
+der Testverlust nach 1.024 Updates auf 0,714 Nats pro Ziel. Ein
+separater Kapazitätstest variiert gleichzeitig relevante Hinweise
+und zeitlichen Abstand. Der Fast-Rückwärtslauf rekonstruiert
+Synapsenspuren innerhalb von Blöcken und spart so Speicher.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
