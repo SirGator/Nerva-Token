@@ -24,6 +24,8 @@ mod routing_budget;
 mod write_gate;
 #[path = "train_text/needle_recall.rs"]
 mod needle_recall;
+#[path = "train_text/intrinsic_trace.rs"]
+mod intrinsic_trace;
 
 
 
@@ -688,6 +690,9 @@ fn main() -> TokenResult<()> {
 }
 
 fn run(args: Vec<String>) -> TokenResult<()> {
+    if let Some((command, parameters)) = args.split_first() && command == "--intrinsic-trace-book" {
+        return intrinsic_trace::run(parameters);
+    }
     if let Some((command, parameters)) = args.split_first()
         && matches!(
             command.as_str(),
