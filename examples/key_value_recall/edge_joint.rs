@@ -5,7 +5,7 @@ use revision::Answers;
 use std::{collections::BTreeSet, rc::Rc};
 
 const TRAIN_NOISE: [u64; COPY_WIDTH] = [731, 733, 739, 743];
-const VALIDATION_NOISE: [u64; COPY_WIDTH] = [751, 757, 761, 769];
+pub(super) const VALIDATION_NOISE: [u64; COPY_WIDTH] = [751, 757, 761, 769];
 const SHORT: &[usize] = &[0, 16];
 pub(super) const LONG: &[usize] = &[0, 16, 64];
 const PRIOR: [f32; 4] = [-3.0, 12.0, 0.0, 8.0];

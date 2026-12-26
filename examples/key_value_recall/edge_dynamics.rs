@@ -65,6 +65,70 @@ pub(crate) fn run(
     read::evaluate_arm(&graph, seed, &FILLERS, arm, training, test)
 }
 
+/// Compare each pre-revision response with the same query on zero trace.
+/// The erased response depends on the graph, dynamics and key only.
+fn signal(graph: &Graph, validation: &[Vec<usize>]) -> TokenResult<(usize, usize, f64)> {
+    let (groups, []) = validation.as_chunks::<COPY_WIDTH>() else {
+        return Err("incomplete H70-I validation group".into());
+    };
+    let empty = graph.template.spawn(0)?;
+    let baseline = graph.read(&empty, &[], &[], true, 4)?;
+    let write = Some(SynapticWriteGate::new(read::WRITE)?);
+    let noises = joint::VALIDATION_NOISE.map(revision::key_noise);
+    let mut equal = 0;
+    let mut squared = 0.0;
+    let mut count = 0;
+    for (number, group) in groups.iter().enumerate() {
+        let noise = &noises[number % COPY_WIDTH];
+        let mut branch = revision::branches(graph, write, &group[0][..2 * COPY_WIDTH], noise)?;
+        for (row, erased) in branch(&[])?.iter().zip(&baseline) {
+            equal += usize::from(row == erased);
+            for (&x, &y) in row.iter().zip(erased) {
+                squared += (f64::from(x) - f64::from(y)).powi(2);
+                count += 1;
+            }
+        }
+    }
+    if count == 0 || !squared.is_finite() {
+        return Err("missing or nonfinite H70-I activation differences".into());
+    }
+    Ok((validation.len(), equal, (squared / count as f64).sqrt()))
+}
+
+pub(crate) fn controls(
+    seed: u64,
+    training: &[Vec<usize>],
+    validation: &[Vec<usize>],
+) -> TokenResult<()> {
+    let write = SynapticWriteGate::new(read::WRITE)?;
+    let ablations = [
+        [0.125, 0.0, 0.0, 0.0],
+        [0.0, 0.875, 0.0, 0.0],
+        [0.125, 0.875, 0.0, 0.0],
+    ];
+    let thresholds = [
+        0.0,
+        1.0 / 1024.0,
+        1.0 / 256.0,
+        1.0 / 64.0,
+        1.0 / 16.0,
+        0.125,
+        0.25,
+        0.5,
+    ];
+    for strengths in ablations
+        .into_iter()
+        .chain(thresholds.map(|f| [0.0, 0.0, 0.0, f]))
+    {
+        let graph = graph_for(seed, "H", &strengths)?;
+        let nll = joint::score_graph(&graph, write, training, validation, joint::LONG)?;
+        let (queries, equal, rms) = signal(&graph, validation)?;
+        let [c, d, e, f] = strengths;
+        println!("{seed}\t{c}\t{d}\t{e}\t{f}\t{nll}\t{queries}\t{equal}\t{rms}");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
