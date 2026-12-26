@@ -42,6 +42,14 @@ getrennt trainierte lineare Köpfe mit dem passenden Schlüssel 91,31 %
 und mit den anderen Schlüsseln im Mittel 65,66 %. Bei ausgeschaltetem
 Lesen der synaptischen Spuren liegen beide bei rund 38,7 %.
 
+[H84](docs/benchmarks/h84.md) prüft den Abruf ohne erneute Eingabe.
+Nach 16 ruhigen Schritten erkennt die feste Auslese den alten Wert in
+33,33 % der Fälle. Nach 64 Schritten und vollständigem Aktivitätsreset
+erreicht eine für späte Abfragen trainierte Auslese mit dem passenden
+Schlüssel 62,05 % bei gemischten und 64,56 % bei periodischen Ablenkungen.
+Ohne Lesen der eingefrorenen Synapsenspuren sind es jeweils 33,33 %.
+Selbstständige Reaktivierung bleibt offen.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt

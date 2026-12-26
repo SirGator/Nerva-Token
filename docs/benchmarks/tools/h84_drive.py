@@ -28,8 +28,9 @@ def check_controls(rows, prior):
             for stage, point in REFERENCE.items():
                 rest = rows[seed, kind, "Rest", stage]
                 ref = prior[(seed, kind, *point)]
-                fields = FIT_STATE if stage.startswith("Off") else HEADER[4:]
-                if any(rest[m] != ref[m] for m in fields):
+                # Both runs train the same heads on Start and Hold, even
+                # when the test branch subsequently disables trace reading.
+                if any(rest[m] != ref[m] for m in HEADER[4:]):
                     raise ValueError(f"{seed} {kind}: Rest {stage} differs from H84")
 
 
@@ -54,6 +55,10 @@ def read(path, main=None):
                 if row["stage"].endswith("ResetOff") or key[2:] == ("Rest", "WaitReset"):
                     if tuple(row[m] for m in RATES) != (324, 324, 108) * 2:
                         raise ValueError(f"{key}: invalid no-signal counts")
+                    if row["spread"] != 0:
+                        raise ValueError(f"{key}: old-value dependence without history")
+                if key[2:] == ("Rest", "WaitReset") and row["rms"] != 0:
+                    raise ValueError(f"{key}: nonzero activity from rest without input")
                 rows[key] = row
             except ValueError as exc:
                 raise ValueError(f"{path}:{reader.line_num}: {exc}") from exc
@@ -80,6 +85,16 @@ def report(rows):
         key, other, wait = (totals[kind, arm, cue + suffix] for cue in ("Key", "Other", "Wait"))
         diffs = (key[m] - ref[m] for m in ("old", "fit_old") for ref in (other, wait))
         tab(kind, arm, suffix or "On", *(f"{100*x/key['trials']:.3f}" for x in diffs))
+    tab("kind", "metric", "rest_key_reset_wins", "min_advantage_pp", "max_advantage_pp")
+    for kind, metric in product(KINDS, ("old", "both")):
+        advantages = []
+        for seed in SEEDS:
+            key, other, marker = (rows[seed, kind, "Rest", cue + "Reset"]
+                                  for cue in ("Key", "Other", "Marker"))
+            best_control = max(other[metric], marker[metric])
+            advantages.append(100 * (key[metric] - best_control) / key["trials"])
+        wins = sum(d > 0 for d in advantages)
+        tab(kind, metric, f"{wins}/{len(SEEDS)}", f"{min(advantages):.3f}", f"{max(advantages):.3f}")
 
 
 def main():
