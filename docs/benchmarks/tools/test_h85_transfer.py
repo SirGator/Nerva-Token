@@ -17,7 +17,7 @@ def sample():
             continue
         for filler, fit in product(analysis.FILLERS, analysis.FITS):
             words = generated
-            if fit == "Holdout":
+            if fit != "Full":
                 words = " ".join(analysis.TARGETS[season, animal])
                 if (season, animal) == ("Sommer", "Hahn"):
                     words = words.replace("donnert", "schneit")
@@ -33,15 +33,18 @@ class TransferTests(unittest.TestCase):
                 patch.object(analysis, "Path", files.__getitem__), patch("sys.stdout", new_callable=io.StringIO) as out:
             analysis.main()
         lines = out.getvalue().splitlines()
-        self.assertEqual(len(lines), 14)
+        self.assertEqual(len(lines), 27)
+        self.assertIn("Fast\tBalanced\tFull\t80.000\t80.000\t80.000", lines)
+        self.assertIn("End\tDrawn\tFull\t0.000\t0.000\t0.000", lines)
         self.assertIn("Fast\tBalanced\tFull\t1440" + "\t80.000"*4 + "\t0.000\t100.000", lines)
         self.assertIn("End\tDrawn\tFull\t1440" + "\t0.000"*6, lines)
         self.assertIn("Fast\tDrawn\tHoldout\t1440\t100.000\t83.333\t83.333\t97.619\t83.333\t83.333", lines)
-        self.assertIn("End\tBalanced\t240" + "\t100.000"*4 + "\t0.000\t100.000", lines)
+        for fit in ("Holdout", "Reweighted"):
+            self.assertIn(f"End\tBalanced\t{fit}\t240" + "\t100.000"*4 + "\t0.000\t100.000", lines)
 
     def test_design_and_reproduction(self):
         rows = list(sample())
-        self.assertEqual(len(rows), 11521)
+        self.assertEqual(len(rows), 17281)
         main = source(list(main_sample()))
         for old, new in (("Balanced", "Invalid"), ("Full", "Head"), (" er ", "  er "), (" er ", " ")):
             with self.subTest(new=new), self.assertRaises(ValueError):

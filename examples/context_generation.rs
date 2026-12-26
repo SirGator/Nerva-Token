@@ -179,26 +179,28 @@ fn prompt<'a>(
     Ok(stream)
 }
 
-fn train(
-    model: &mut TokenModel,
-    arm: Arm,
-    corpus: &[Vec<usize>],
-    omit: Option<(usize, usize)>,
-) -> TokenResult<Head> {
-    let mut rows = Vec::new();
-    let mut labels = Vec::new();
+struct Example {
+    context: (usize, usize),
+    outputs: Vec<f32>,
+    next: usize,
+}
+
+// Each context starts from rest and the graph is fixed. Training responses
+// can be reused across fits. The fit itself only sees the selected rows.
+fn examples(model: &mut TokenModel, arm: Arm, corpus: &[Vec<usize>]) -> TokenResult<Vec<Example>> {
+    let mut data = Vec::new();
     for gap in [0, 16, 64] {
         let count = if gap == 0 { 1 } else { corpus.len() };
         for story in &corpus[..count] {
             for s in 0..SEASONS.len() {
                 for a in 0..ANIMALS.len() {
-                    if omit == Some((s, a)) {
-                        continue;
-                    }
                     let mut stream = prompt(model, arm, &beginning(s, a), &story[..gap])?;
                     for (i, word) in target(s, a).into_iter().enumerate() {
-                        rows.push(stream.execution().outputs().to_vec());
-                        labels.push(word);
+                        data.push(Example {
+                            context: (s, a),
+                            outputs: stream.execution().outputs().to_vec(),
+                            next: word,
+                        });
                         if i + 1 < LENGTH {
                             present(&mut stream, word)?;
                         }
@@ -207,8 +209,44 @@ fn train(
             }
         }
     }
-    let cases = SEASONS.len() * ANIMALS.len() - usize::from(omit.is_some());
-    assert_eq!(rows.len(), LENGTH * cases * (1 + 2 * corpus.len()));
+    assert_eq!(
+        data.len(),
+        LENGTH * SEASONS.len() * ANIMALS.len() * (1 + 2 * corpus.len())
+    );
+    Ok(data)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Fit {
+    Full,
+    Holdout(usize, usize),
+    Reweighted(usize, usize),
+}
+
+impl Fit {
+    fn weight(self, context: (usize, usize)) -> usize {
+        match self {
+            Fit::Full => 1,
+            Fit::Holdout(s, a) => usize::from(context != (s, a)),
+            Fit::Reweighted(s, a) => match (context.0 == s, context.1 == a) {
+                (true, true) => 0,
+                (true, false) => 3,
+                (false, true) => 4,
+                (false, false) => 1,
+            },
+        }
+    }
+}
+
+fn train(data: &[Example], fit: Fit) -> TokenResult<Head> {
+    let mut rows = Vec::new();
+    let mut labels = Vec::new();
+    for row in data {
+        for _ in 0..fit.weight(row.context) {
+            rows.push(row.outputs.clone());
+            labels.push(row.next);
+        }
+    }
     Head::fit(&rows, &labels)
 }
 
@@ -229,11 +267,17 @@ fn transfer(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> TokenRes
     let drawn = with_replacement();
     println!("seed\tarm\tfiller\tfit\tstory\tseason\tanimal\tgenerated");
     for arm in [Arm::Fast, Arm::End] {
-        let full = train(&mut model, arm, training, None)?;
+        let data = examples(&mut model, arm, training)?;
+        let full = train(&data, Fit::Full)?;
         for (s, season) in SEASONS.iter().enumerate() {
             for (a, animal) in ANIMALS.iter().enumerate() {
-                let holdout = train(&mut model, arm, training, Some((s, a)))?;
-                for (fit, head) in [("Full", &full), ("Holdout", &holdout)] {
+                let holdout = train(&data, Fit::Holdout(s, a))?;
+                let reweighted = train(&data, Fit::Reweighted(s, a))?;
+                for (fit, head) in [
+                    ("Full", &full),
+                    ("Holdout", &holdout),
+                    ("Reweighted", &reweighted),
+                ] {
                     for (filler, texts) in [("Balanced", test), ("Drawn", drawn.as_slice())] {
                         for (i, story) in texts.iter().enumerate() {
                             let mut stream = prompt(&mut model, arm, &beginning(s, a), story)?;
@@ -264,7 +308,7 @@ fn main() -> TokenResult<()> {
     let mut model = graph(seed)?;
     println!("seed\tarm\tgap\tstory\tseason\tanimal\tgenerated");
     for base in [Arm::Fast, Arm::End, Arm::Static] {
-        let head = train(&mut model, base, training, None)?;
+        let head = train(&examples(&mut model, base, training)?, Fit::Full)?;
         let variants: &[Arm] = match base {
             Arm::Fast => &[Arm::Fast, Arm::Erase, Arm::Blank],
             _ => std::slice::from_ref(&base),
@@ -294,6 +338,27 @@ fn main() -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn balance_keeps_the_held_out_pair_absent() {
+        for s in 0..2 {
+            for a in 0..3 {
+                let mut seasons = [0; 2];
+                let mut animals = [0; 3];
+                for (i, sw) in seasons.iter_mut().enumerate() {
+                    for (j, aw) in animals.iter_mut().enumerate() {
+                        let w = Fit::Reweighted(s, a).weight((i, j));
+                        assert_eq!(w == 0, (s, a) == (i, j));
+                        assert_eq!(Fit::Holdout(s, a).weight((i, j)), usize::from(w > 0));
+                        *sw += w;
+                        *aw += w;
+                    }
+                }
+                assert_eq!(animals, [4; 3]);
+                assert_eq!(seasons, [6; 2]);
+            }
+        }
+    }
 
     #[test]
     fn context_changes_one_word_and_is_never_copied() {

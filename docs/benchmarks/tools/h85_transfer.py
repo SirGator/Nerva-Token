@@ -12,7 +12,7 @@ from h85_report import SEEDS, TARGETS, tab
 HEADER = "seed arm filler fit story season animal generated".split()
 ARMS = ("Fast", "End")
 FILLERS = ("Balanced", "Drawn")
-FITS = ("Full", "Holdout")
+FITS = ("Full", "Holdout", "Reweighted")
 STORIES = range(h85_report.STORIES[64])
 DEFAULT_MAIN = Path(__file__).resolve().parents[1] / "h85.tsv"
 
@@ -69,13 +69,22 @@ def report(rows):
         n = len(SEEDS) * per_seed
         tab(arm, filler, fit, n, *(f"{100*x/n:.3f}" for x in (animal, season, sum(by_seed.values()))),
             f"{100*tokens/(7*n):.3f}", *(f"{100*f(by_seed.values())/per_seed:.3f}" for f in (min, max)))
-        if fit == "Holdout":
-            held[arm, filler] = by_case
+        if fit != "Full":
+            held[arm, filler, fit] = by_case
     # Each combination uses its own head. No matched-group test across heads.
-    tab("arm", "filler", "n_per_holdout", *(f"{s}_{a}_exact_pct" for s, a in TARGETS))
+    tab("arm", "filler", "fit", "n_per_holdout", *(f"{s}_{a}_exact_pct" for s, a in TARGETS))
     n = len(SEEDS) * len(STORIES)
     for key, counts in held.items():
         tab(*key, n, *(f"{100*counts[case]/n:.3f}" for case in TARGETS))
+    # Only Full has the same head for all six counterfactuals.
+    tab("arm", "filler", "fit", "animal_blocks_pct", "season_pairs_pct", "all_six_pct")
+    for arm, filler in product(ARMS, FILLERS):
+        pooled = Counter()
+        for seed, story in product(SEEDS, STORIES):
+            group = {c: rows[seed, arm, filler, "Full", story, c] for c in TARGETS}
+            pooled.update(h85_report.score(group))
+        metrics = ("animal_blocks", "season_pairs", "all_six")
+        tab(arm, filler, "Full", *(f"{100*pooled[m]/(n*h85_report.BASES[m]):.3f}" for m in metrics))
 
 
 def main():

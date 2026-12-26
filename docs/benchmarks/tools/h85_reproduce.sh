@@ -11,7 +11,7 @@ printf '%s\n' {12201..12210} |
         target/release/examples/context_generation "$1" > "$out/main/$1.tsv"
         test "$(wc -l < "$out/main/$1.tsv")" -eq 2191
         target/release/examples/context_generation "$1" --transfer > "$out/transfer/$1.tsv"
-        test "$(wc -l < "$out/transfer/$1.tsv")" -eq 1153
+        test "$(wc -l < "$out/transfer/$1.tsv")" -eq 1729
     ' _
 for run in main transfer; do
     awk 'FNR==1 && NR!=1 {next} 1' "$out/$run/"*.tsv > "$out/$run.tsv"
