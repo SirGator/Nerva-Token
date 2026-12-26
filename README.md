@@ -80,6 +80,14 @@ setzen den Verlauf der Übertragung zurück und erhalten die synaptische
 Spur. `None` deaktiviert die Zusatzdynamik. Das explizite Lesegatter
 lässt sich unabhängig davon deaktivieren.
 
+[H70-J](docs/benchmarks/h70-continuous.md) verfolgt den Abruf über
+zehn Zeitpunkte. Nach 64 Fülltokens sind bei offenem Lesen 53,26 %
+der Vierergruppen vollständig richtig. Eine experimentelle Schreibpause
+während der Ablenkung erhält 96,51 %. Ein separat trainierter Lesekopf
+erreicht nach regulärem Schreiben 98,75 % bei bekannter Füllfolge
+und 22,91 % beim Wechsel auf eine andere Füllfolge. Die durchgehende
+Zusatzdynamik verbessert den Abruf nach 64 Fülltokens nicht verlässlich.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

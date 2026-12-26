@@ -203,6 +203,10 @@ beim Abrufen wichtig. Hier begann jede Anfrage aus Ruhe. Die Wirkung
 der Reihenfolge **während** des Schreibens aus [H70-H](h70-multigraph.md)
 lässt sich mit den vier Schritten danach nur begrenzt untersuchen.
 
+[H70-J](h70-continuous.md) verfolgt dieselbe Kombination über den
+gesamten Tokenstrom und prüft, wie sich das Schreiben während der
+Ablenkung auf die spätere Auslesbarkeit auswirkt.
+
 ## Reproduktion
 
 Token `f149ef2`, NERVA `fbe3172`, NERVA_Math `074e0ae`, Rust 1.101.0,
