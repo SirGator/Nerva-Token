@@ -75,3 +75,6 @@ NERVA `80ffe57`. Archivprüfsummen SHA-256 für Seed 37 und 91:
 8325fcf32b829c6d6970af1434c8fb04a0e7e104409203b971292d1ed967c6d7
 72db3cde5a95cc13cc9b50819d981738d00f261682a2a1012ec269fd51fd5190
 ```
+
+[H70-C](h70-diagnosis.md) trennt den Sofortabruf, den Zerfall, die Wirkung
+späterer Schreibvorgänge und die Anpassung des Lesekopfs.
