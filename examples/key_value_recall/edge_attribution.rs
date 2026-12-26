@@ -316,6 +316,51 @@ mod tests {
     }
 
     #[test]
+    fn unshifted_branch_matches_h70_n_in_both_contexts() -> TokenResult<()> {
+        let writes = [3, 0, 4, 1, 5, 2, 6, 0];
+        let noise = revision::key_noise(9201);
+        let mut graph = continuous::graph_for(9101, "LiveOpen")?;
+        let gate = SynapticWriteGate::new(read::WRITE)?
+            .with_damping(nerva_token::WriteDamping::Depression);
+        let rows: Vec<_> = graph
+            .drives
+            .iter()
+            .map(|drive| {
+                let mut lane = continuous::prefix_lane(&graph)?;
+                lane.run_inference(drive)?;
+                Ok(lane.outputs().to_vec())
+            })
+            .collect::<TokenResult<_>>()?;
+        let head = Head::fit(&rows, &[0, 1, 2, 0, 1, 2, 0, 1])?;
+        for restore in [false, true] {
+            graph.write_study = if restore {
+                WriteStudy::RestoreForecast
+            } else {
+                WriteStudy::Prediction(Mode::Predict)
+            };
+            let trial = Trial {
+                graph: &graph,
+                head: &head,
+                restore,
+            };
+            let mut direct = revision::branches(&graph, Some(gate), &writes, &noise)?;
+            for value in [0, 1, 2, 4] {
+                let expected = direct(&[3, value])?;
+                let (mut lane, mut h) = trial.prefix(&writes, &noise)?;
+                prediction::step(&graph, &mut lane, &mut h, 3, Mode::Predict)?;
+                let mut budget = Budget::default();
+                let answers = trial.intervene(&mut lane, &h, value, 41, &mut budget)?;
+                assert_eq!(
+                    answers[0],
+                    std::array::from_fn(|i| head.predict(&expected[i]))
+                );
+                assert!(budget.moved > 0.0 && budget.advantage > 0.0);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn paired_outcomes_count_wins_and_losses_separately() {
         let mut c = Cell::default();
         let original = [0, 1, 1, 2];

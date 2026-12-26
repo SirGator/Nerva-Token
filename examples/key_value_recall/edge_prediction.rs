@@ -188,6 +188,63 @@ mod tests {
     }
 
     #[test]
+    fn credit_observes_pre_update_terms_and_preserves_predict() -> TokenResult<()> {
+        let graph = continuous::graph_for(9101, "LiveOpen")?;
+        let mut lane = continuous::prefix_lane(&graph)?;
+        let mut history = History::default();
+        for token in [3, 0, 4, 1, 5, 2, 6, 0]
+            .into_iter()
+            .chain(revision::key_noise(9201))
+            .chain([3])
+        {
+            step(&graph, &mut lane, &mut history, token, Mode::Predict)?;
+        }
+        let mut control = graph
+            .template
+            .spawn_from_replay(&lane.continuous_replay_point()?)?;
+        let prior = history.clone();
+        let mut direct = prior.clone();
+        let mut terms = Vec::new();
+        let mut z = vec![0.0; lane.edges().rows()];
+        for (i, &source) in lane.edges().sources().iter().enumerate() {
+            let term = if lane.gates()[i] > 0.0 && lane.edges().channels()[i].carries_amplitude() {
+                bounded(lane.outputs()[source as usize]) * prior.0[i]
+            } else {
+                0.0
+            };
+            terms.push(term);
+            z[lane.edges().targets()[i] as usize] += term;
+        }
+        let obs = step(&graph, &mut control, &mut direct, 2, Mode::Predict)?;
+        let mut captured = vec![];
+        step_observed(
+            &graph,
+            &mut lane,
+            &mut history,
+            2,
+            Mode::Predict,
+            Some(&mut captured),
+        )?;
+        assert_eq!(direct.0, history.0);
+        assert_ne!(prior.0, history.0);
+        assert_same_bits(lane.outputs(), control.outputs());
+        assert_same_bits(lane.synaptic_trace(), control.synaptic_trace());
+        assert_same_bits(lane.write_depression(), control.write_depression());
+        assert_eq!(captured.len(), terms.len());
+        for (i, e) in captured.into_iter().enumerate() {
+            let y = obs.actual[e.target];
+            assert_eq!(
+                e.score,
+                (y - obs.expected[e.target]).abs()
+                    - (y - (z[e.target] - terms[i]).clamp(-1.0, 1.0)).abs()
+            );
+            assert_eq!(e.reference, control.synaptic_trace()[i]);
+            assert!((e.base.min(e.full)..=e.base.max(e.full)).contains(&e.reference));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn swapped_forecasts_use_the_observed_targets_and_weights() {
         let mut sample = Observation {
             expected: vec![1.0, 1.0],
