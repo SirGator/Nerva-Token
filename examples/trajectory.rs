@@ -43,6 +43,8 @@ struct Config {
     threshold: f32,
 }
 
+// A lane is unique on the stack. Avoid an extra heap allocation per trial.
+#[allow(clippy::large_enum_variant)]
 enum Runner<'a> {
     Reference(&'a mut TokenModel),
     Stream(EventStream<'a>),
@@ -175,6 +177,18 @@ fn calibrate(
     if tokens.len() != 128 {
         return Err("expected 128 calibration inputs".into());
     }
+    fit_scale(model, arm, gate, &[vec![tokens]], 0, 3)
+}
+
+// Each group contributes one relative error. Each sequence starts fresh.
+fn fit_scale(
+    model: &mut TokenModel,
+    arm: Arm,
+    gate: SynapticWriteGate,
+    groups: &[Vec<&[usize]>],
+    warm: usize,
+    rounds: usize,
+) -> TokenResult<Config> {
     let mut cfg = Config {
         arm: Arm::A,
         gate,
@@ -185,44 +199,54 @@ fn calibrate(
         return Ok(Config { arm, ..cfg });
     }
     let k = model.config().steps;
-    let mut sample = |cfg| -> TokenResult<(f64, Vec<f32>)> {
-        let mut lane = Lane::new(model, cfg)?;
-        let mut amount = 0.;
+    let mut sample = |cfg| -> TokenResult<(Vec<f64>, Vec<f32>)> {
+        let mut amounts = Vec::new();
         let mut deltas = Vec::new();
-        for &token in tokens {
-            let obs = lane.event(token)?;
-            amount += obs.write;
-            deltas.push(obs.delta);
+        for group in groups {
+            let mut amount = 0.;
+            for &tokens in group {
+                let mut lane = Lane::new(model, cfg)?;
+                for (i, &token) in tokens.iter().enumerate() {
+                    let obs = lane.event(token)?;
+                    if i >= warm {
+                        amount += obs.write;
+                        deltas.push(obs.delta);
+                    }
+                }
+            }
+            if amount <= 0. {
+                return Err("no realized writing during calibration".into());
+            }
+            amounts.push(amount);
         }
-        if amount <= 0. {
-            return Err("no realized writing during calibration".into());
-        }
-        Ok((amount, deltas))
+        Ok((amounts, deltas))
     };
     let target = sample(cfg)?.0;
     cfg.arm = if arm == Arm::F { Arm::C } else { arm };
     cfg.scale = 1.0 / k as f32;
-    for _ in 0..3 {
+    for _ in 0..rounds {
         let actual = sample(cfg)?.0;
-        cfg.scale = (f64::from(cfg.scale) * target / actual).min(1.0) as f32;
+        let relative =
+            actual.iter().zip(&target).map(|(a, t)| a / t).sum::<f64>() / target.len() as f64;
+        cfg.scale = (f64::from(cfg.scale) / relative).min(1.0) as f32;
     }
     let (_, mut deltas) = sample(cfg)?;
     deltas.sort_by(f32::total_cmp);
-    cfg.threshold = deltas[63].midpoint(deltas[64]);
+    cfg.threshold = deltas[(deltas.len() - 1) / 2].midpoint(deltas[deltas.len() / 2]);
     Ok(Config { arm, ..cfg })
 }
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [cmd, seed] if cmd == "recall" => recall::run(seed.parse()?),
+        [cmd, seed] if cmd == "recall" || cmd == "recall-matched" => recall::run(seed.parse()?,cmd=="recall-matched"),
         [cmd, seed] if cmd == "cost" => recall::cost(seed.parse()?),
         #[cfg(feature = "checkpoint")]
-        [cmd, archive, path, seed, book] if cmd == "books" => {
-            books::books(archive, path, seed.parse()?, book.parse()?)
+        [cmd, archive, path, seed, book] if cmd == "books" || cmd=="books-matched" => {
+            books::books(archive, path, seed.parse()?, book.parse()?,cmd=="books-matched")
         }
         _ => {
-            Err("expected recall SEED, cost SEED or books MODEL FILE SEED BOOK (checkpoint)".into())
+            Err("expected recall[-matched] SEED, cost SEED or books[-matched] MODEL FILE SEED BOOK (checkpoint)".into())
         }
     }
 }

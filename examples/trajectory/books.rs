@@ -40,19 +40,29 @@ fn greedy(logits: &[f32]) -> usize {
     best
 }
 
-pub(super) fn books(archive: &str, path: &str, seed: u64, book: u64) -> TokenResult<()> {
+pub(super) fn books(
+    archive: &str,
+    path: &str,
+    seed: u64,
+    book: u64,
+    matched: bool,
+) -> TokenResult<()> {
     let (mut model, tokenizer): (TokenModel, _) = load_exported_model(archive)?;
     let tokens = tokenizer.encode(&normalize(&fs::read_to_string(path)?))?;
     let stride = tokens.len() / 4;
-    // The first window ends at 384 inclusive. The second must start after 639.
-    if stride < 640 {
+    // The second window must start after the entire calibration passage.
+    if stride < (if matched { 896 } else { 640 }) {
         return Err("book too short for disjoint calibration and test passages".into());
     }
     let k = model.config().steps;
     let gate = SynapticWriteGate::new([-5., 8., -12., 0.])?;
     let mut configs = Vec::new();
     for arm in Arm::ALL {
-        let cfg = calibrate(&mut model, arm, &tokens[512..640], gate)?;
+        let cfg = if matched {
+            super::fit_scale(&mut model, arm, gate, &[vec![&tokens[512..896]]], WARM, 6)?
+        } else {
+            calibrate(&mut model, arm, &tokens[512..640], gate)?
+        };
         configs.push((arm, cfg));
     }
 

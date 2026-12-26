@@ -241,13 +241,36 @@ fn setup(seed: u64) -> TokenResult<(TokenModel, Vec<Vec<usize>>, SynapticWriteGa
     Ok((graph(seed)?, copy_data::shuffled_copy_sequences(0), gate))
 }
 
-pub(super) fn run(seed: u64) -> TokenResult<()> {
+fn matched_calibration(data: &[Vec<usize>]) -> [Vec<Vec<usize>>; 2] {
+    [false, true].map(|periodic| {
+        data[54..66]
+            .iter()
+            .enumerate()
+            .map(|(i, payload)| {
+                let mut seq = bindings(payload, i % 4).to_vec();
+                seq.extend(noise(10302 + (i % 2) as u64, periodic));
+                seq.extend([MARKER, seq[0]]);
+                seq
+            })
+            .collect()
+    })
+}
+
+pub(super) fn run(seed: u64, matched: bool) -> TokenResult<()> {
     let (mut model, data, gate) = setup(seed)?;
     println!(
         "seed\tarm\tkind\tdelay\ttrials\tkept\tcorrected\tspared\tall\tpairs\tdistinct\th_rms\ts_rms\tevents\tearly\twrite\tscale\tthreshold"
     );
     for arm in Arm::ALL {
-        let cfg = calibrate(&mut model, arm, &calibration(&data), gate)?;
+        let cfg = if matched {
+            let windows = matched_calibration(&data);
+            let groups = windows
+                .each_ref()
+                .map(|g| g.iter().map(Vec::as_slice).collect());
+            fit_scale(&mut model, arm, gate, &groups, 0, 6)?
+        } else {
+            calibrate(&mut model, arm, &calibration(&data), gate)?
+        };
         let head = train(&mut model, cfg, &data)?;
         for (kind, delay) in [
             ("Immediate", 0),
