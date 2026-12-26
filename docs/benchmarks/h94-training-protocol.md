@@ -61,3 +61,16 @@ Budgets endlich bleiben. Die Gegenüberstellung der Schreibstärken
 und Größen ist explorativ. Ein niedrigerer mittlerer Tokenverlust
 kann aus der lokalen Grammatik kommen. Der getrennte Verbwert prüft
 eine kontextabhängige Entscheidung in diesem Korpus.
+
+## Längerer Anschlusslauf
+
+Nach dem ersten 1.000er-Lauf legen wir eine längere Messung fest.
+Der Testloss war bereits gesunken, während die Verbtreffer etwa
+auf dem Niveau des Bigramms lagen. Wir trainieren 1.000 Neuronen
+für 1.024 Schritte mit vier Geschichten pro Schritt. Das sind 16
+Durchgänge über dasselbe Trainingsmaterial und 90.112 Zielübergänge
+je Modell. Beide Schreibstärken verwenden dieselben drei neuen Seeds
+13411–13413. Gewertet werden die Geschichten 32 bis 55 in Validierung
+und Test, die in der Hauptmessung unbenutzt waren. Die fünf
+Validierungspunkte sind 0, 256, 512, 768 und 1.024. Training und
+Lernraten folgen der Hauptmessung.
