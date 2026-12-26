@@ -25,6 +25,14 @@ die freie Zeitachse überein. Nach 64 gemischten Ablenkungen gelingen
 82,83 % der Fälle mit einer Schreibung pro vier Schritte und 29,75 %
 mit einer Schreibung pro Schritt. Der bisherige Standard bleibt erhalten.
 
+Mit [`TokenModel::activity_stream`](src/model/event_stream/activity.rs)
+bestimmt die Aktivität jeder Quelle, wann ihre ausgehenden Synapsen
+schreiben dürfen. [H82 mit Codebeispiel und Messdaten](docs/benchmarks/h82.md)
+zeigt die Grenzen dieser Regel. Bei 64 gemischten Ablenkungen erreicht
+die schnelle Variante 73,25 % vollständige Treffer, die feste Schreibphase
+82,75 %. Bei wechselnden Eingabeabständen kann schon ein anders trainierter
+Lesekopf viele zuvor verlorene Fälle auf denselben Zuständen wieder lösen.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
