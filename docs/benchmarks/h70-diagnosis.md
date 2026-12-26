@@ -85,3 +85,5 @@ python3 docs/benchmarks/tools/h70_diagnosis_report.py --combine target/h70/diagn
 cmp target/h70/diagnosis.tsv docs/benchmarks/h70-diagnosis.tsv
 python3 docs/benchmarks/tools/h70_diagnosis_report.py target/h70/diagnosis.tsv
 ```
+
+[H70-D](h70-local.md) prüft ein lernbares lokales Gatter im selben Graphen und in zwei eingefrorenen Sprachmodellen.
