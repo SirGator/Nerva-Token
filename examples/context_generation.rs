@@ -55,8 +55,8 @@ fn target(season: usize, animal: usize) -> [usize; LENGTH] {
     .map(id)
 }
 
-fn stories() -> Vec<Vec<usize>> {
-    let phrases = [
+fn phrases() -> [[usize; 4]; 8] {
+    [
         ["Licht", "flackert"],
         ["Kind", "lacht"],
         ["Tor", "knarrt"],
@@ -66,7 +66,11 @@ fn stories() -> Vec<Vec<usize>> {
         ["Zweig", "wippt"],
         ["Schild", "wackelt"],
     ]
-    .map(|[noun, verb]| ["Ein", noun, verb, "."].map(id));
+    .map(|[noun, verb]| ["Ein", noun, verb, "."].map(id))
+}
+
+fn stories() -> Vec<Vec<usize>> {
+    let phrases = phrases();
     let mut random = SplitMix64::new(8500);
     let mut distinct = BTreeSet::new();
     let mut corpus = Vec::new();
@@ -84,6 +88,18 @@ fn stories() -> Vec<Vec<usize>> {
         }
     }
     corpus
+}
+
+fn with_replacement() -> Vec<Vec<usize>> {
+    let phrases = phrases();
+    let mut random = SplitMix64::new(8510);
+    (0..24)
+        .map(|_| {
+            (0..16)
+                .flat_map(|_| phrases[(random.next_u64() % 8) as usize])
+                .collect()
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -163,7 +179,12 @@ fn prompt<'a>(
     Ok(stream)
 }
 
-fn train(model: &mut TokenModel, arm: Arm, corpus: &[Vec<usize>]) -> TokenResult<Head> {
+fn train(
+    model: &mut TokenModel,
+    arm: Arm,
+    corpus: &[Vec<usize>],
+    omit: Option<(usize, usize)>,
+) -> TokenResult<Head> {
     let mut rows = Vec::new();
     let mut labels = Vec::new();
     for gap in [0, 16, 64] {
@@ -171,6 +192,9 @@ fn train(model: &mut TokenModel, arm: Arm, corpus: &[Vec<usize>]) -> TokenResult
         for story in &corpus[..count] {
             for s in 0..SEASONS.len() {
                 for a in 0..ANIMALS.len() {
+                    if omit == Some((s, a)) {
+                        continue;
+                    }
                     let mut stream = prompt(model, arm, &beginning(s, a), &story[..gap])?;
                     for (i, word) in target(s, a).into_iter().enumerate() {
                         rows.push(stream.execution().outputs().to_vec());
@@ -183,6 +207,8 @@ fn train(model: &mut TokenModel, arm: Arm, corpus: &[Vec<usize>]) -> TokenResult
             }
         }
     }
+    let cases = SEASONS.len() * ANIMALS.len() - usize::from(omit.is_some());
+    assert_eq!(rows.len(), LENGTH * cases * (1 + 2 * corpus.len()));
     Head::fit(&rows, &labels)
 }
 
@@ -198,14 +224,47 @@ fn generate(stream: &mut EventStream<'_>, head: &Head) -> TokenResult<[usize; LE
     Ok(result)
 }
 
+fn transfer(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> TokenResult<()> {
+    let mut model = graph(seed)?;
+    let drawn = with_replacement();
+    println!("seed\tarm\tfiller\tfit\tstory\tseason\tanimal\tgenerated");
+    for arm in [Arm::Fast, Arm::End] {
+        let full = train(&mut model, arm, training, None)?;
+        for (s, season) in SEASONS.iter().enumerate() {
+            for (a, animal) in ANIMALS.iter().enumerate() {
+                let holdout = train(&mut model, arm, training, Some((s, a)))?;
+                for (fit, head) in [("Full", &full), ("Holdout", &holdout)] {
+                    for (filler, texts) in [("Balanced", test), ("Drawn", drawn.as_slice())] {
+                        for (i, story) in texts.iter().enumerate() {
+                            let mut stream = prompt(&mut model, arm, &beginning(s, a), story)?;
+                            let output = generate(&mut stream, head)?.map(|w| WORDS[w]).join(" ");
+                            println!(
+                                "{seed}\t{arm:?}\t{filler}\t{fit}\t{i}\t{season}\t{animal}\t{output}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn main() -> TokenResult<()> {
-    let seed: u64 = std::env::args().nth(1).ok_or("expected seed")?.parse()?;
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let seed: u64 = args.first().ok_or("expected SEED [--transfer]")?.parse()?;
     let corpus = stories();
     let (training, test) = corpus.split_at(48);
+    if args[1..] == ["--transfer"] {
+        return transfer(seed, training, test);
+    }
+    if args.len() != 1 {
+        return Err("expected SEED [--transfer]".into());
+    }
     let mut model = graph(seed)?;
     println!("seed\tarm\tgap\tstory\tseason\tanimal\tgenerated");
     for base in [Arm::Fast, Arm::End, Arm::Static] {
-        let head = train(&mut model, base, training)?;
+        let head = train(&mut model, base, training, None)?;
         let variants: &[Arm] = match base {
             Arm::Fast => &[Arm::Fast, Arm::Erase, Arm::Blank],
             _ => std::slice::from_ref(&base),
@@ -277,6 +336,31 @@ mod tests {
                 assert_eq!(block.chunks_exact(4).collect::<BTreeSet<_>>().len(), 8);
             }
         }
+    }
+
+    #[test]
+    fn drawn_fillers_keep_the_words_but_change_the_counts() {
+        let corpus = stories();
+        let drawn = with_replacement();
+        assert_eq!(drawn.len(), 24);
+        assert_eq!(drawn.iter().collect::<BTreeSet<_>>().len(), drawn.len());
+        let phrases = phrases();
+        let mut balanced = Vec::new();
+        for (index, story) in drawn.into_iter().enumerate() {
+            assert_eq!(story.len(), 64);
+            assert!(!corpus.contains(&story));
+            let mut counts = [0; 8];
+            for sentence in story.chunks_exact(4) {
+                let i = phrases.iter().position(|p| p == sentence).unwrap();
+                counts[i] += 1;
+            }
+            if counts == [2; 8] {
+                balanced.push(index);
+            }
+        }
+        // Sampling with replacement can also yield a balanced multiset.
+        // Keep this draw in the comparison.
+        assert_eq!(balanced, [21]);
     }
 
     #[test]
