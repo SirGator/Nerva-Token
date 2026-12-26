@@ -61,6 +61,21 @@ die Quote mit Spuren auf 70,49 %. Fehlt zusätzlich die geprüfte Kombination
 im Training, bleiben 15,56 %. Der Versuch nutzt einen synthetischen
 Wortschatz und sieben Ausgabeschritte.
 
+[H86 mit Vergleichsläufen und Wiederholung](docs/benchmarks/h86.md)
+untersucht unbekannte Kombinationen bekannter Tiere und Jahreszeiten.
+Bei ausgeglichenen Trainingshäufigkeiten und je zweimal vorkommenden
+Zwischensätzen steigt die exakte Trefferquote von 38,68 % mit 128
+Neuronen auf 87,43 % mit 256. Bei neuen Initialisierungen und Texten
+steigt sie von 44,10 auf 77,64 %. Nur sechs der zehn neuen Netze gewinnen
+mindestens fünf Prozentpunkte. Für einen konsistenten Vorteil waren acht
+festgelegt. Auch Auslesebreite und Eingabestärke beeinflussen die Quote.
+
+Mit [`TokenModel::train_activity_batch`](src/model/fast_training.rs)
+lassen sich im H86-Versuch Graph, Zellparameter und Embeddings durch die
+lokalen Synapsenspuren trainieren. Die Gradienten folgen den ausgeführten
+Schreibentscheidungen bei festen Schaltzeitpunkten. Nach drei gemeinsamen
+Trainingsschritten erreicht das kleine Netz 45,14 %.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
