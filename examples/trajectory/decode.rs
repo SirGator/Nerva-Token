@@ -2,6 +2,8 @@
 use super::*;
 #[path = "intervention.rs"]
 pub(crate) mod intervention;
+#[path = "reactivation.rs"]
+pub(crate) mod reactivation;
 
 struct Sample {
     fold: usize,

@@ -270,6 +270,7 @@ fn fit_scale(
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        [cmd, seed] if cmd == "reactivate" => recall::decode::reactivation::run(seed.parse()?),
         [cmd, seed] if cmd == "forecast" => recall::forecast::run(seed.parse()?),
         [cmd, seed] if cmd == "forecast-probe" => recall::forecast::probe(seed.parse()?),
         [cmd, seed] if cmd == "forecast-decode" => recall::decode::run(seed.parse()?),
@@ -287,7 +288,7 @@ fn main() -> TokenResult<()> {
             books::books(archive, path, seed.parse()?, book.parse()?,cmd=="books-matched")
         }
         _ => {
-            Err("expected forecast[-probe|-decode|-intervene] SEED, local|spacing|readout SEED CELL, recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
+            Err("expected reactivate SEED, forecast[-probe|-decode|-intervene] SEED, local|spacing|readout SEED CELL, recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
         }
     }
 }
