@@ -1,0 +1,175 @@
+//! Persistent inference driven by a finite impulse response and a local clock.
+use super::{IterativeExecution, NeuronId, SequenceModel, TokenModel, TokenResult, TokenStep};
+use crate::SynapticWriteGate;
+
+/// Local plasticity on an independent clock. A period of one writes on every
+/// transition, including silent ticks. Retention and damping apply per write.
+#[derive(Clone, Copy, Debug)]
+pub struct EventTrace {
+    pub gate: SynapticWriteGate,
+    pub period: u32,
+    pub retention: f32,
+    /// Scales the damped additive contribution before trace clipping.
+    pub scale: f32,
+}
+
+/// One uninterrupted trajectory. Keep this object alive across input batches.
+/// The pending stimulus, interval origin and phase belong to the stream.
+/// Dropping it discards those, but retains graph state and time in the model.
+pub struct EventStream<'a> {
+    model: SequenceModel<'a>,
+    lane: &'a mut IterativeExecution,
+    trace: Option<EventTrace>,
+    kernel: Vec<f32>,
+    // Scheduled amplitudes, never token IDs. Slots are reused after delivery.
+    pending: Vec<Vec<(NeuronId, f32)>>,
+    slot: usize,
+    origin: Vec<f32>,
+    phase: u32,
+    ticks: u64,
+    old_read: bool,
+}
+
+impl TokenModel {
+    /// Attach to the current persistent continuous graph without resetting it.
+    /// Each input adds its scaled embedding at the current and subsequent ticks.
+    /// The kernel is causal, finite and shared by all events. Its coefficients
+    /// are nonnegative. The caller chooses their total area.
+    pub fn event_stream(
+        &mut self,
+        kernel: &[f32],
+        trace: Option<EventTrace>,
+    ) -> TokenResult<EventStream<'_>> {
+        let (model, lane) = self.sequence_parts();
+        if lane.continuous_params().is_none() || !lane.config().persistent_state {
+            return Err("event streams require persistent continuous cells".into());
+        }
+        if kernel.is_empty() || kernel.iter().any(|v| !v.is_finite() || *v < 0.0) {
+            return Err("expected a finite nonnegative impulse response".into());
+        }
+        if let Some(t) = trace
+            && (t.period == 0
+                || !(0.0..=1.0).contains(&t.retention)
+                || !(0.0..=1.0).contains(&t.scale))
+        {
+            return Err("invalid event trace cadence, retention or scale".into());
+        }
+        let row: Vec<_> = model.input_ids.iter().map(|&id| (id, 0.0)).collect();
+        let pending = vec![row; kernel.len()];
+        let origin = if trace.is_some() {
+            lane.outputs().to_vec()
+        } else {
+            Vec::new()
+        };
+        let old_read = lane.synaptic_trace_read();
+        if trace.is_some() {
+            lane.set_synaptic_trace_read(true);
+        }
+        Ok(EventStream {
+            model,
+            lane,
+            trace,
+            kernel: kernel.to_vec(),
+            pending,
+            slot: 0,
+            origin,
+            phase: 0,
+            ticks: 0,
+            old_read,
+        })
+    }
+}
+
+impl EventStream<'_> {
+    /// Advance exactly one physical tick. None means no new impulse. Pending
+    /// inputs, recurrent activity and the local write clock still advance.
+    pub fn tick(&mut self, token: Option<usize>) -> TokenResult<()> {
+        self.tick_observed(token, |_, _, _, _| {})
+    }
+
+    /// The observer receives edge index, previous trace, raw gated write and
+    /// scaled additive change before clipping. It runs only on write ticks.
+    pub fn tick_observed(
+        &mut self,
+        token: Option<usize>,
+        observe: impl FnMut(usize, f32, f32, f32),
+    ) -> TokenResult<()> {
+        let len = self.pending.len();
+        if let Some(token) = token {
+            let input = self.model.token_input(token)?;
+            // Reject invalid events before adding any part of their pulse.
+            for (lag, &gain) in self.kernel.iter().enumerate() {
+                let row = &self.pending[(self.slot + lag) % len];
+                if row
+                    .iter()
+                    .zip(&input)
+                    .any(|(out, x)| !(out.1 + gain * x.1).is_finite())
+                {
+                    return Err("event would overflow the pending drive".into());
+                }
+            }
+            for (lag, &gain) in self.kernel.iter().enumerate() {
+                let row = &mut self.pending[(self.slot + lag) % len];
+                for (out, x) in row.iter_mut().zip(&input) {
+                    out.1 += gain * x.1;
+                }
+            }
+        }
+        let row = &mut self.pending[self.slot];
+        self.lane.tick_inference(row)?;
+        for (_, amplitude) in row {
+            *amplitude = 0.0;
+        }
+        self.slot = (self.slot + 1) % len;
+        self.ticks += 1;
+        if let Some(t) = self.trace {
+            self.phase += 1;
+            if self.phase == t.period {
+                self.lane.advance_gated_trace_observed(
+                    &self.origin,
+                    t.retention,
+                    t.gate,
+                    t.scale,
+                    observe,
+                )?;
+                self.origin.copy_from_slice(self.lane.outputs());
+                self.phase = 0;
+            }
+        }
+        Ok(())
+    }
+
+    /// Project the present state. No steps or spikes are produced by reading.
+    pub fn observe(&self) -> TokenResult<TokenStep> {
+        self.model.project(self.lane.outputs(), 0, 0)
+    }
+
+    /// Number of ticks since attaching, independent of the run controller.
+    pub fn ticks(&self) -> u64 {
+        self.ticks
+    }
+
+    /// Read-only access for diagnostics, including the simulation timestamp.
+    pub fn execution(&self) -> &IterativeExecution {
+        self.lane
+    }
+
+    /// Payload bytes of the extra pulse and write-clock buffers. Excludes
+    /// vector headers, graph, weights, stack and temporary allocations.
+    pub fn buffer_bytes(&self) -> usize {
+        use std::mem::size_of_val;
+        size_of_val(self.origin.as_slice())
+            + size_of_val(self.kernel.as_slice())
+            + self
+                .pending
+                .iter()
+                .map(|row| size_of_val(row.as_slice()))
+                .sum::<usize>()
+    }
+}
+
+impl Drop for EventStream<'_> {
+    fn drop(&mut self) {
+        self.lane.set_synaptic_trace_read(self.old_read);
+    }
+}

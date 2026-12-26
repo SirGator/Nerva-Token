@@ -5,6 +5,8 @@
 //! head and the next-token objective.
 
 mod declarative;
+mod event_stream;
+pub use event_stream::{EventStream, EventTrace};
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
 mod recall_probe;
@@ -1605,9 +1607,17 @@ impl TokenModel {
         retention: f32,
         gate: crate::SynapticWriteGate,
     ) -> TokenResult<TokenStep> {
+        self.forward_with_gated_trace_observed(token, retention, gate, |_, _, _, _| {})
+    }
+
+    /// Reference transition with the same edge diagnostics as the event stream.
+    pub fn forward_with_gated_trace_observed(
+        &mut self, token: usize, retention: f32, gate: crate::SynapticWriteGate,
+        observe: impl FnMut(usize, f32, f32, f32),
+    ) -> TokenResult<TokenStep> {
         let (model, execution) = self.sequence_parts();
         let external = model.token_input(token)?;
-        let report = execution.run_gated_trace(&external, retention, gate)?;
+        let report = execution.run_gated_trace_observed(&external, retention, gate, observe)?;
         model.project(execution.outputs(), report.steps, report.spikes)
     }
 
