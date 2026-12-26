@@ -8,7 +8,6 @@ pub(super) mod stream;
 use super::*;
 use nerva::{
     core::{NeuronId, SynapseId},
-    primitives::Weight,
     runtime::iterative::{
         ContinuousExecutionTemplate, HaltingConfig, IterativeExecution, SignalChannel,
     },
@@ -97,8 +96,7 @@ impl Graph {
         })
     }
 
-    /// Build a disposable graph with the current transmission gains.
-    /// The source template and the running prefix lane retain their weights.
+    /// Fork the query boundary and install its transient edge state.
     fn read(
         &self,
         source: &IterativeExecution,
@@ -113,15 +111,8 @@ impl Graph {
             self.template
                 .spawn_from_replay(&source.continuous_replay_point()?)?
         };
-        if !gain.is_empty() || !silence.is_empty() {
-            let ids = source.edges().synapse_ids();
-            assert_eq!(gain.len(), ids.len());
+        if !silence.is_empty() {
             let network = lane.network_mut();
-            for (&id, &trace) in ids.iter().zip(gain) {
-                let synapse = network.synapse_mut(id).ok_or("missing gain edge")?;
-                let effective = Weight::new(synapse.weight().get() * (1.0 + trace))?;
-                synapse.set_weight_preserving_learning_residual(effective)?;
-            }
             for &id in silence {
                 network
                     .synapse_mut(id)
@@ -129,6 +120,10 @@ impl Graph {
                     .set_enabled(false);
             }
             lane.refresh_edges()?;
+        }
+        if !gain.is_empty() {
+            lane.set_synaptic_trace(gain.to_vec())?;
+            lane.set_synaptic_trace_read(true);
         }
         lane.set_halting(HaltingConfig::fixed(steps))?;
         let point = lane.continuous_replay_point()?;

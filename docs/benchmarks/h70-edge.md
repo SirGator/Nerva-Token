@@ -110,6 +110,12 @@ wächst mit der Anzahl verarbeiteter Tokens.
 
 ## Wiederholung
 
+Die native Variante hält den Faktor in der kontinuierlichen
+Framework-Sitzung und verwendet ihn direkt bei der Aggregation.
+Mit NERVA `99b2028` stimmen alle 650 Messzeilen bytegleich mit
+dem ursprünglichen Versuch überein. Das Beispiel schreibt die
+Versuchsspur weiterhin nach dem festgelegten H70-B-Protokoll.
+
 Token `22b90a8`, NERVA `ff9e408`, Rust 1.101.0, CPU.
 
 ```bash

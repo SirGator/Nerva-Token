@@ -1532,6 +1532,39 @@ impl TokenModel {
         self.sequence_parts().0.token_input(token)
     }
 
+    /// Process one token with a transient edge state. The write takes effect
+    /// after scoring and is therefore visible starting with the next token.
+    /// The caller can independently close either the read or the write gate.
+    pub fn forward_with_synaptic_trace(
+        &mut self,
+        token: usize,
+        retention: f32,
+        read: bool,
+        write: f32,
+    ) -> TokenResult<TokenStep> {
+        if self.execution.continuous_params().is_none()
+            || !(0.0..=1.0).contains(&retention)
+            || !(0.0..=1.0).contains(&write)
+            || token >= self.vocab_size
+        {
+            return Err("invalid synaptic trace token transition".into());
+        }
+        let activity = |row: &[f32]| row.iter().map(|x| x.clamp(-1.0, 1.0)).collect::<Vec<_>>();
+        let previous = activity(self.execution.outputs());
+        self.execution.set_synaptic_trace_read(read);
+        let result = self.forward(token);
+        self.execution.set_synaptic_trace_read(false);
+        let result = result?;
+        let current = activity(self.execution.outputs());
+        self.execution.advance_synaptic_trace(&previous, &current, retention, write)?;
+        Ok(result)
+    }
+
+    /// Forget the transient edge state while retaining neuron activity.
+    pub fn clear_synaptic_trace(&mut self) {
+        self.execution.clear_synaptic_trace();
+    }
+
     /// Processes one token and returns the scores for the next one.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
         let (model, execution) = self.sequence_parts();
