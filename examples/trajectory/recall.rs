@@ -10,6 +10,8 @@ const VALUES: usize = copy_data::VOCABULARY - 1;
 #[path = "../key_value_recall/edge_readout.rs"]
 mod readout;
 use readout::Head;
+#[path = "decode.rs"]
+pub(super) mod decode;
 #[path = "forecast.rs"]
 pub(super) mod forecast;
 #[path = "spacing.rs"]
