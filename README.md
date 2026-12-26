@@ -96,6 +96,15 @@ Bei periodischer Wiederholung erreicht derselbe Trainingsplan nur
 1,90 %. In einem Zusatzversuch mit neuen Graphen gelingt die
 Übertragung auf eine neue zyklische Reihenfolge nur eingeschränkt.
 
+[H70-L](docs/benchmarks/h70-repetition.md) misst bei gleich häufigen
+Schlüsseln, wie sich Schreibbeiträge auf jeder Synapse überlagern.
+Bei 16 identischen Viererblöcken steigt der gleichgerichtete Anteil
+von 28,18 % auf 50,36 %. Die vollständigen Änderungsfälle sinken von
+60,11 % auf 2,60 %. Die beiden lokalen Dämpfungsregeln vermeiden in
+der Stichprobe die Sättigung, verfehlen aber das Leistungsziel.
+`SynapticWriteGate::with_damping` aktiviert die experimentellen Regeln.
+Der Standard bleibt `WriteDamping::Off`.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

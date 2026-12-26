@@ -196,6 +196,10 @@ Schreibregel müsste erneut echte Ersetzungen und den Erhalt der
 anderen Werte prüfen. Die vorliegenden Messungen klären die Ursache
 des Einbruchs bei periodischen Folgen noch nicht.
 
+[H70-L](h70-repetition.md) untersucht diese Wiederholungen mit
+direkten Messungen der lokalen Schreibbeiträge und zwei Formen
+synaptischer Schreibhemmung.
+
 ## Reproduktion
 
 Token `6545b64`, NERVA `fbe3172`, NERVA_Math `3defec1`.
