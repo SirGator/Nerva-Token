@@ -7,6 +7,8 @@
 mod declarative;
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
+mod recall_probe;
+pub use recall_probe::{RecallCondition, RecallProbe, RecallScores};
 mod replay_head;
 mod slow_retention;
 pub use slow_retention::SlowRetentionGroup;

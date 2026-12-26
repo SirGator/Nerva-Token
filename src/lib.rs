@@ -45,6 +45,7 @@ pub use memory::{
 };
 pub use model::{CheckpointedTrainingProfile, DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, QuantizationReport, ReadoutNormalization, RmsGateTraining, SequenceReport, SizedTokenModel, SlowRetentionGroup, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint, WindowAttentionSelection};
 pub use rng::SplitMix64;
+pub use model::{RecallCondition, RecallProbe, RecallScores};
 pub use scaling::{BackboneCost, Measurement, ModelSize};
 pub use tokenizer::Tokenizer;
 
