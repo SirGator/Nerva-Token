@@ -17,6 +17,23 @@ mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
 die lokale Plastizität der aktuellen Trainingsphase.
 
+Für Experimente zum synaptischen Kurzzeitgedächtnis berechnet
+`TokenModel::forward_with_gated_trace` die Schreibstärke jeder Kante
+aus lokaler Aktivität und ihrer bisherigen Spur. Die vier Parameter
+von `SynapticWriteGate` und die Retention bleiben pro Sequenz fest.
+`reset_state()` setzt die neuronale Aktivität zurück und erhält die
+Spur. Vor einer unabhängigen Sequenz zusätzlich
+`clear_synaptic_trace()` aufrufen. Der Pfad ist optional und setzt
+einen kontinuierlichen Backbone voraus.
+
+Die Messreihen [H70-C](docs/benchmarks/h70-diagnosis.md),
+[H70-D](docs/benchmarks/h70-local.md) und
+[H70-E](docs/benchmarks/h70-update.md) prüfen Interferenz, lernbare
+Schreibentscheidungen und gezieltes Überschreiben. Der verbesserte
+Abruf früher Inhalte nach 64 Ablenkungen geht mit schlechterer
+Aufnahme später Inhalte einher. Auf Buchtext zeigte sich bislang
+kein Vorteil gegenüber dem Grundmodell.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

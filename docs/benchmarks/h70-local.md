@@ -131,3 +131,5 @@ SHA-256 der drei Eingaben
 c4365caa9bfa609838b19ae09199a6ea89b5a94e7cc5bd3a5a4fedda79e657a3  pg55.txt
 484e36b634d9346cbe96f1cc92d5743f75c765b55ecac95030cb38ad77019b1a  pg16.txt
 ```
+
+[H70-E](h70-update.md) prüft mit denselben Koeffizienten, ob das Netz einen Wert ersetzen und die drei anderen behalten kann.
