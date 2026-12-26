@@ -12,6 +12,19 @@ optimiert den gemeinsamen Zustandsfaktor sowie den Bias. Der Zustand wird im
 Vorwärtslauf zwischen Tokens weitergegeben. Der Standard-Backbone bleibt
 das biologische Modell.
 
+Mit [`TokenModel::event_stream`](src/model/event_stream.rs) lassen sich
+Eingabe, interne Schritte, lokale Plastizität und Auslese unabhängig
+voneinander ausführen. `tick(Some(token))` startet einen Reiz,
+`tick(None)` lässt die Dynamik weiterlaufen. `observe()` liest den
+aktuellen Zustand ohne Zeitfortschritt. Die Sitzung bleibt auch zwischen
+Eingabepaketen bestehen, damit ausstehende Reize erhalten bleiben.
+
+[H75–H81 mit Codebeispiel und Messdaten](docs/benchmarks/h75.md) vergleicht
+sechs Varianten. Bei gleichen Übergängen stimmen der bisherige Lauf und
+die freie Zeitachse überein. Nach 64 gemischten Ablenkungen gelingen
+82,83 % der Fälle mit einer Schreibung pro vier Schritte und 29,75 %
+mit einer Schreibung pro Schritt. Der bisherige Standard bleibt erhalten.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
