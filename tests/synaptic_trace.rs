@@ -109,6 +109,56 @@ fn gated_trace_is_reproducible_during_free_generation() -> TokenResult<()> {
 }
 
 #[test]
+fn local_damping_survives_free_generation_and_clears_with_the_trace() -> TokenResult<()> {
+    use nerva_token::{SynapticWriteGate, WriteDamping};
+    let size = ModelSize {
+        neurons: 32,
+        layers: 4,
+        degree: 4,
+        steps: 4,
+        context_length: 32,
+        vocabulary_size: 8,
+    };
+    let base = SynapticWriteGate::new([-0.5, 12.0, 9.0, 8.0])?;
+    let generate = |rule| -> TokenResult<Vec<Vec<f32>>> {
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        let gate = base.with_damping(rule);
+        for token in [3, 0, 4, 1, 5, 2, 6, 1, 3, 4, 5, 6, 7] {
+            model.forward_with_gated_trace(token, 0.9995, gate)?;
+        }
+        let mut token = 3;
+        let mut scores = Vec::new();
+        for _ in 0..16 {
+            let step = model.forward_with_gated_trace(token, 0.9995, gate)?;
+            assert!(step.logits.iter().all(|v| v.is_finite()));
+            token = (0..step.logits.len())
+                .max_by(|&a, &b| step.logits[a].total_cmp(&step.logits[b]))
+                .unwrap();
+            scores.push(step.logits);
+        }
+        let history = model.execution().write_depression().to_vec();
+        if rule == WriteDamping::Depression {
+            assert_eq!(history.len(), model.execution().synaptic_trace().len());
+            assert!(history.iter().any(|&v| v > 0.0));
+        } else {
+            assert!(history.is_empty());
+        }
+        model.reset_state()?;
+        assert_eq!(model.execution().write_depression(), history);
+        model.clear_synaptic_trace();
+        assert!(model.execution().write_depression().is_empty());
+        Ok(scores)
+    };
+    let ordinary = generate(WriteDamping::Off)?;
+    for rule in [WriteDamping::Half, WriteDamping::Agreement, WriteDamping::Depression] {
+        let scores = generate(rule)?;
+        assert_eq!(scores, generate(rule)?);
+        assert_ne!(scores, ordinary);
+    }
+    Ok(())
+}
+
+#[test]
 fn local_reads_are_session_scoped_and_reproducible_during_generation() -> TokenResult<()> {
     let size = ModelSize {
         neurons: 32,

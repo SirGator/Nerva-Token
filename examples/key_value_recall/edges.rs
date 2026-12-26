@@ -20,6 +20,8 @@ pub(super) mod periodic;
 pub(super) mod read;
 #[path = "edge_readout.rs"]
 mod readout;
+#[path = "edge_repetition.rs"]
+pub(super) mod repetition;
 #[path = "edge_revision.rs"]
 pub(super) mod revision;
 #[path = "edge_stream.rs"]

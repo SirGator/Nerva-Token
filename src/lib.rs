@@ -44,7 +44,9 @@ pub use memory::{
     OrderedAssociativeReadout, OrderedRecallAddresses, TokenMemorySession,
 };
 pub use model::{CheckpointedTrainingProfile, DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, QuantizationReport, ReadoutNormalization, RmsGateTraining, SequenceReport, SizedTokenModel, SlowRetentionGroup, TokenConfig, TokenModel, TokenStep, TokenTrainingCheckpoint, WindowAttentionSelection};
-pub use nerva::runtime::iterative::{SynapticReadGate, SynapticWriteGate, TransmissionDynamics};
+pub use nerva::runtime::iterative::{
+    SynapticReadGate, SynapticWriteGate, TransmissionDynamics, WriteDamping,
+};
 pub use rng::SplitMix64;
 pub use model::{RecallCondition, RecallProbe, RecallScores};
 pub use scaling::{BackboneCost, Measurement, ModelSize};
