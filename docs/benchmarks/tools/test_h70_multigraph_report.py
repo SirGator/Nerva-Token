@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 import h70_multigraph_report as report
+import h70_multigraph_cross as cross
 
 
 def sample():
@@ -29,6 +30,29 @@ def read(rows):
 
 
 class MultigraphTests(unittest.TestCase):
+    def test_crossover_matches_primary_at_zero_delay_and_after_erasure(self):
+        extra = cross.PRIMARY.with_name("h70-multigraph-cross.tsv")
+        rows, keys = cross.load([extra])
+        self.assertEqual(len(keys), 600)
+        self.assertEqual(len(rows), 1200)
+        for arm in ("OpenRead", "Multi"):
+            totals = [(group, hits) for name, group, _, hits, _ in cross.totals(rows) if name == arm]
+            self.assertEqual(sum(n for g, n in totals if g == "all"),
+                             sum(n for g, n in totals if g != "all"))
+        with extra.open(newline="") as stream:
+            changed = list(csv.DictReader(stream, delimiter="\t"))
+        for arm, delay in (("OpenRead", "0"), ("Erased", "64")):
+            original = next(row for row in changed if row["arm"] == arm and row["delay"] == delay)
+            saved = original["old_recalled"]
+            original["old_recalled"] = "0" if int(saved) else "1"
+            buffer = io.StringIO()
+            writer = csv.DictWriter(buffer, fieldnames=report.HEADER, delimiter="\t")
+            writer.writeheader()
+            writer.writerows(changed)
+            with self.assertRaisesRegex(ValueError, "erased or zero-delay"):
+                cross.load([SimpleNamespace(open=lambda **kwargs: io.StringIO(buffer.getvalue()))])
+            original["old_recalled"] = saved
+
     def test_exact_thresholds_and_one_extra_control_hit(self):
         rows = read(sample())
         self.assertEqual(len(rows), 600)
