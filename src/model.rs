@@ -1876,10 +1876,23 @@ impl TokenModel {
         growth: Option<GradientGrowth>,
         pruning: Option<GradientPruning>,
     ) -> TokenResult<SequenceReport> {
+        self.train_batch_through_sequence_with_structure_plan(sequences, growth, pruning)
+            .map(|(report, _)| report)
+    }
+
+    /// Return the structural plan applied by the same sequence-BPTT update.
+    pub fn train_batch_through_sequence_with_structure_plan(
+        &mut self,
+        sequences: &[Vec<usize>],
+        growth: Option<GradientGrowth>,
+        pruning: Option<GradientPruning>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         if self.execution.continuous_params().is_none() {
             return Err("sequence BPTT requires a continuous backbone".into());
         }
-        self.train_batch_impl(sequences, growth, pruning, None, Backpropagation::Sequence, None, None)
+        self.train_batch_profile_impl(
+            sequences, growth, pruning, None, Backpropagation::Sequence, None, None, None,
+        )
     }
 
     /// Runs complete sequence BPTT with supervision starting at the same
@@ -1963,7 +1976,7 @@ impl TokenModel {
             return Err("checkpointed BPTT requires a continuous backbone".into());
         }
         let mut profile = CheckpointedTrainingProfile::default();
-        let report = self.train_batch_profile_impl(
+        let (report, _) = self.train_batch_profile_impl(
             sequences, None, None, None, Backpropagation::Checkpointed { segment, supervision_start: 0 },
             None, None, Some(&mut profile),
         )?;
@@ -2188,6 +2201,7 @@ impl TokenModel {
         attention: Option<AttentionTraining>,
     ) -> TokenResult<SequenceReport> {
         self.train_batch_profile_impl(sequences, growth, pruning, workers, backpropagation, local_rule, attention, None)
+            .map(|(report, _)| report)
     }
 
     fn train_batch_profile_impl(
@@ -2200,7 +2214,7 @@ impl TokenModel {
         mut local_rule: Option<LocalOja>,
         attention: Option<AttentionTraining>,
         mut profile: Option<&mut CheckpointedTrainingProfile>,
-    ) -> TokenResult<SequenceReport> {
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         let mut phase_start = profile.is_some().then(std::time::Instant::now);
         if self.inference {
             return Err("enter a training phase before training an inference model".into());
@@ -2418,7 +2432,7 @@ impl TokenModel {
             timing.gradient_preparation = start.elapsed();
             *start = std::time::Instant::now();
         }
-        self.apply(&batch, plan, factor, train_routing, &plastic, attention_bias_rate)?;
+        self.apply(&batch, &plan, factor, train_routing, &plastic, attention_bias_rate)?;
         if let Some(state) = next_noise_state {
             self.execution.set_noise_stream_state(state);
         }
@@ -2429,7 +2443,7 @@ impl TokenModel {
         if let (Some(timing), Some(start)) = (profile, phase_start) {
             timing.optimizer = start.elapsed();
         }
-        Ok(report)
+        Ok((report, plan))
     }
 
     fn prepare_optimizer_batch(
@@ -2473,7 +2487,7 @@ impl TokenModel {
     fn apply_fixed_graph_batch(
         &mut self, batch: &Batch, factor: f32, train_routing: bool, plastic: &[bool], head_rate: f32,
     ) -> TokenResult<()> {
-        self.apply(batch, StructuralPlan::default(), factor, train_routing, plastic, head_rate)
+        self.apply(batch, &StructuralPlan::default(), factor, train_routing, plastic, head_rate)
     }
 
     /// Draws the next token from the model's own generator.
@@ -2544,7 +2558,7 @@ impl TokenModel {
     fn apply(
         &mut self,
         batch: &Batch,
-        plan: StructuralPlan,
+        plan: &StructuralPlan,
         factor: f32,
         train_routing: bool,
         plastic: &[bool],

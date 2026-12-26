@@ -82,7 +82,7 @@ impl TokenModel {
         calibration: &[Vec<usize>],
         budget: NonZeroUsize,
     ) -> TokenResult<(Self, Self)> {
-        use nerva::{runtime::structure::StructuralPlan, training::ParameterBuffers};
+        use nerva::{runtime::iterative::StructuralPlan, training::ParameterBuffers};
         if self.inference || self.quantized.is_some() || calibration.is_empty()
             || self.execution.continuous_params().is_none_or(|params| params.noise.is_some())
         {
