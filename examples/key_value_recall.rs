@@ -176,12 +176,15 @@ fn main() -> TokenResult<()> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
     let evaluation = arguments.next();
-    if mode.as_deref() == Some("--h70-edges") {
+    if matches!(mode.as_deref(), Some("--h70-edges" | "--h70-stream")) {
         let seed = evaluation.ok_or("H70 needs a model seed")?.parse::<u64>()?;
         if arguments.next().is_some() {
-            return Err("expected --h70-edges SEED".into());
+            return Err("expected only the H70 model seed".into());
         }
         let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        if mode.as_deref() == Some("--h70-stream") {
+            return edges::stream::run(seed, &train, &held_out);
+        }
         return edges::run(seed, &train, &held_out);
     }
     let study = match mode.as_deref() {

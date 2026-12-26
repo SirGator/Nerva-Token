@@ -2,6 +2,8 @@
 
 #[path = "edge_readout.rs"]
 mod readout;
+#[path = "edge_stream.rs"]
+pub(super) mod stream;
 
 use super::*;
 use nerva::{
@@ -156,6 +158,22 @@ fn update(old: f32, retention: f32, change: f32) -> f32 {
     (retention * old + change).clamp(-0.9, 0.9)
 }
 
+fn local_change(
+    edges: &nerva::runtime::iterative::EdgeTable,
+    i: usize,
+    previous: &[f32],
+    current: &[f32],
+) -> f32 {
+    let polarity = if edges.channels()[i] == SignalChannel::Inhibitory {
+        -1.0
+    } else {
+        1.0
+    };
+    let pre = previous[edges.sources()[i] as usize];
+    let post = current[edges.targets()[i] as usize];
+    0.225 * polarity * pre * post
+}
+
 impl Traces {
     fn new(lane: &IterativeExecution) -> Self {
         let zeros = || vec![0.0; lane.edges().len()];
@@ -173,14 +191,7 @@ impl Traces {
         let current = graph.standard.activity(lane.outputs());
         let edges = lane.edges();
         for i in 0..edges.len() {
-            let polarity = if edges.channels()[i] == SignalChannel::Inhibitory {
-                -1.0
-            } else {
-                1.0
-            };
-            let pre = self.previous[edges.sources()[i] as usize];
-            let post = current[edges.targets()[i] as usize];
-            let association = 0.225 * polarity * pre * post;
+            let association = local_change(edges, i, &self.previous, &current);
             let change = if store { association } else { 0.0 };
             self.slow[i] = update(self.slow[i], SLOW, change);
             self.fast[i] = update(self.fast[i], FAST, change);
