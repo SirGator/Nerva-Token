@@ -5,6 +5,8 @@ use nerva_token::{
     TokenModel, TokenResult,
 };
 use std::collections::BTreeSet;
+#[path = "context_generation/capacity.rs"]
+mod capacity;
 #[path = "context_generation/joint.rs"]
 mod joint;
 #[path = "context_generation/quality.rs"]
@@ -384,7 +386,7 @@ fn grid(seed: u64, width: u64, arm: &str) -> TokenResult<()> {
 
 fn main() -> TokenResult<()> {
     const USAGE: &str = concat!(
-        "expected SEED [--transfer | --grid WIDTH ARM | --joint PAIR | --width | --replica ",
+        "expected SEED [--capacity [rotate] | --transfer | --grid WIDTH ARM | --joint PAIR | --width | --replica ",
         "| --organization PAIR | --selection [WIDTH] | --selection-dose | --quality WIDTH MODE PATH]"
     );
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -393,6 +395,12 @@ fn main() -> TokenResult<()> {
         && flag == "--grid"
     {
         return grid(seed, width.parse()?, arm);
+    }
+    if args[1..] == ["--capacity"] {
+        return capacity::run(seed, false);
+    }
+    if args[1..] == ["--capacity", "rotate"] {
+        return capacity::run(seed, true);
     }
     let corpus = stories();
     let (training, test) = corpus.split_at(48);
