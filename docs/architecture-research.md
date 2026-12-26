@@ -5,6 +5,10 @@ Mechanismen einen reproduzierbaren Vorteil bei vergleichbarer Modellqualität
 erzielen. Qualität umfasst freie Generierung, Generalisierung und
 nachweisbare Nutzung früherer Information.
 
+[H70 · Gedächtnis nach einer Unterbrechung der Aktivität](benchmarks/h70-matrix.md)
+untersucht, welche Information bei freiem und geschütztem Schreiben
+nach einem Reset des rekurrenten Graphen abrufbar bleibt.
+
 Funktionsnachweise beginnen bei 100–1.000 Neuronen. Modelle um
 100.000 Parameter prüfen das Zusammenspiel, Modelle um eine Million
 Parameter die integrierte Architektur. Bei 5–20 Mio. Parametern prüfen
