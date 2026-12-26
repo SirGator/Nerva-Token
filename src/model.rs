@@ -1565,6 +1565,19 @@ impl TokenModel {
         self.execution.clear_synaptic_trace();
     }
 
+    /// Process one token with read and write decisions inside the runtime.
+    /// Retention is a fixed experiment setting for the session.
+    pub fn forward_with_intrinsic_trace(
+        &mut self,
+        token: usize,
+        retention: f32,
+    ) -> TokenResult<TokenStep> {
+        let (model, execution) = self.sequence_parts();
+        let external = model.token_input(token)?;
+        let report = execution.run_intrinsic_trace(&external, retention)?;
+        model.project(execution.outputs(), report.steps, report.spikes)
+    }
+
     /// Processes one token and returns the scores for the next one.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
         let (model, execution) = self.sequence_parts();
