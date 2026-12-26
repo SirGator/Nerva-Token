@@ -22,6 +22,8 @@ pub(super) mod novelty;
 pub(super) mod pattern;
 #[path = "edge_periodic.rs"]
 pub(super) mod periodic;
+#[path = "edge_prediction.rs"]
+pub(super) mod prediction;
 #[path = "edge_read.rs"]
 pub(super) mod read;
 #[path = "edge_readout.rs"]
@@ -72,10 +74,17 @@ fn filler(length: usize, seed: u64) -> Vec<usize> {
     tokens
 }
 
+#[derive(Clone, Copy)]
+enum WriteStudy {
+    Standard,
+    Pattern(pattern::Mode),
+    Prediction(prediction::Mode),
+}
+
 struct Graph {
     reads: read::Gates,
     release_before_revision: bool,
-    pattern_mode: Option<pattern::Mode>,
+    write_study: WriteStudy,
     prefix_dynamics: Option<TransmissionDynamics>,
     boundary: continuous::Boundary,
     query_dynamics: Option<TransmissionDynamics>,
@@ -127,7 +136,7 @@ impl Graph {
         Ok(Self {
             reads: read::Gates::default(),
             release_before_revision: false,
-            pattern_mode: None,
+            write_study: WriteStudy::Standard,
             prefix_dynamics: None,
             boundary: continuous::Boundary::Rest,
             query_dynamics: None,

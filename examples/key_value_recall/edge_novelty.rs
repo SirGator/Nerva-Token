@@ -3,11 +3,18 @@ use super::*;
 use pattern::{History, Mode, Scores};
 
 pub(super) fn histories() -> impl Iterator<Item = (u64, Vec<usize>)> {
-    let mixed = (7201..=7204).map(|id| (id, revision::key_noise(id)));
-    let periodic = (0..4).map(|shift| {
-        let mut block = [3, 6, 5, 4];
+    histories_for(7201, [3, 6, 5, 4])
+}
+
+pub(super) fn histories_for(
+    start: u64,
+    cycle: [usize; 4],
+) -> impl Iterator<Item = (u64, Vec<usize>)> {
+    let mixed = (start..start + 4).map(|id| (id, revision::key_noise(id)));
+    let periodic = (0..4).map(move |shift| {
+        let mut block = cycle;
         block.rotate_left(shift);
-        (7301 + shift as u64, block.repeat(16))
+        (start + 100 + shift as u64, block.repeat(16))
     });
     std::iter::once((0, vec![])).chain(
         mixed
@@ -102,7 +109,7 @@ fn probe(
     })
 }
 
-fn permutations() -> Vec<[usize; 7]> {
+pub(super) fn permutations() -> Vec<[usize; 7]> {
     let mut out = vec![];
     for k in 3..7 {
         for l in (3..7).filter(|&x| x != k) {

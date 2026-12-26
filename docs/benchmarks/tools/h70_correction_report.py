@@ -26,7 +26,7 @@ def audit_cell(key, row):
             raise ValueError(f"{key}: incompatible intersection {metric}")
 
 
-def read(paths):
+def read(paths, seeds=SEEDS, sets=SETS, arms=ARMS):
     rows = {}
     for path in paths:
         with path.open(newline="") as stream:
@@ -43,8 +43,8 @@ def read(paths):
                     raise ValueError(f"{path}: duplicate {key}")
                 audit_cell(key, row)
                 rows[key] = row
-    expected = {key for fillers, delays in SETS.values()
-                for key in product(SEEDS, fillers, delays, ARMS)}
+    expected = {key for fillers, delays in sets.values()
+                for key in product(seeds, fillers, delays, arms)}
     if set(rows) != expected:
         raise ValueError(f"unmatched design cells: {len(expected ^ rows.keys())}")
     return rows

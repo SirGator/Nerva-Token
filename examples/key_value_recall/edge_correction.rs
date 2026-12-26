@@ -1,4 +1,4 @@
-//! H70-M. Continuous writes with paired changes and no-change controls.
+//! H70-M/N. Continuous writes with paired changes and no-change controls.
 use super::*;
 use nerva_token::WriteDamping;
 use revision::Answers;
@@ -48,13 +48,16 @@ impl Counts {
     }
 }
 
-fn configure(graph: &mut Graph, arm: &str) -> TokenResult<SynapticWriteGate> {
+fn configure(graph: &mut Graph, arm: &str, predictive: bool) -> TokenResult<SynapticWriteGate> {
     let gate = SynapticWriteGate::new(read::WRITE)?;
-    graph.pattern_mode = match arm {
-        "Off" | "Shadow" => None,
-        "Pattern" => Some(pattern::Mode::Pattern),
-        "Matched" => Some(pattern::Mode::Matched),
-        _ => return Err("expected Off, Shadow, Pattern or Matched".into()),
+    graph.write_study = match (predictive, arm) {
+        (_, "Off" | "Shadow") => WriteStudy::Standard,
+        (false, "Pattern") => WriteStudy::Pattern(pattern::Mode::Pattern),
+        (false, "Matched") => WriteStudy::Pattern(pattern::Mode::Matched),
+        (true, "Predict") => WriteStudy::Prediction(prediction::Mode::Predict),
+        (true, "Uniform") => WriteStudy::Prediction(prediction::Mode::Uniform),
+        (true, "Zero") => WriteStudy::Prediction(prediction::Mode::Zero),
+        _ => return Err("invalid arm for this correction study".into()),
     };
     Ok(if arm == "Off" {
         gate
@@ -68,15 +71,16 @@ pub(crate) fn run(
     arm: &str,
     training: &[Vec<usize>],
     test: &[Vec<usize>],
+    predictive: bool,
 ) -> TokenResult<()> {
     let (groups, []) = test.as_chunks::<COPY_WIDTH>() else {
-        return Err("incomplete H70-M test group".into());
+        return Err("incomplete correction test group".into());
     };
     if training.len() != TRAIN_END * COPY_WIDTH * COPY_WIDTH || groups.len() != 240 {
-        return Err("unexpected H70-M split".into());
+        return Err("unexpected correction split".into());
     }
     let mut graph = continuous::graph_for(seed, "LiveOpen")?;
-    let gate = configure(&mut graph, arm)?;
+    let gate = configure(&mut graph, arm, predictive)?;
     let plan = diversity::schedule(1, TRAIN_END * COPY_WIDTH);
     let head = joint::train_schedule(&graph, training, gate, joint::LONG, &plan)?;
     let predict =
@@ -84,7 +88,12 @@ pub(crate) fn run(
     println!(
         "seed\tfiller_seed\tdelay\tarm\ttrials\tbefore_all\tpaired_update\tpaired_preserved\tbefore_and_after\tconfirmed\tignored\tselective\tnew_all"
     );
-    for (id, noise) in novelty::histories() {
+    let histories: Vec<_> = if predictive {
+        prediction_histories().collect()
+    } else {
+        novelty::histories().collect()
+    };
+    for (id, noise) in histories {
         let mut c = Counts::default();
         for group in groups {
             let original = std::array::from_fn(|i| group[i][FIRST_TARGET + 1]);
@@ -110,6 +119,10 @@ pub(crate) fn run(
         );
     }
     Ok(())
+}
+
+pub(super) fn prediction_histories() -> impl Iterator<Item = (u64, Vec<usize>)> {
+    novelty::histories_for(8201, [3, 5, 6, 4])
 }
 
 #[cfg(test)]
@@ -146,23 +159,36 @@ mod tests {
 
     #[test]
     fn branches_restore_adaptation_and_refractory_state() -> TokenResult<()> {
-        for arm in ["Shadow", "Pattern", "Matched"] {
+        for arm in ["Shadow", "Pattern", "Matched", "Predict", "Uniform", "Zero"] {
             let mut graph = continuous::graph_for(7101, "LiveOpen")?;
-            let gate = configure(&mut graph, arm)?;
-            let mode = graph.pattern_mode.unwrap_or(pattern::Mode::Shadow);
+            let gate = configure(
+                &mut graph,
+                arm,
+                matches!(arm, "Predict" | "Uniform" | "Zero"),
+            )?;
             let writes = [3, 0, 4, 1, 5, 1, 6, 2];
             let noise = [6, 4, 5, 3];
             let mut ask = revision::branches(&graph, Some(gate), &writes, &noise)?;
             for suffix in [&[3, 1][..], &[3, 4], &[], &[3, 0], &[3, 1]] {
                 let mut lane = continuous::prefix_lane(&graph)?;
                 let mut history = pattern::History::default();
+                let mut forecast = prediction::History::default();
                 for token in writes
                     .into_iter()
                     .chain(noise)
                     .chain(suffix.iter().copied())
                     .chain([VOCABULARY - 1])
                 {
-                    pattern::step(&graph, &mut lane, &mut history, token, mode)?;
+                    if let WriteStudy::Prediction(mode) = graph.write_study {
+                        prediction::step(&graph, &mut lane, &mut forecast, token, mode)?;
+                    } else {
+                        let mode = if let WriteStudy::Pattern(mode) = graph.write_study {
+                            mode
+                        } else {
+                            pattern::Mode::Shadow
+                        };
+                        pattern::step(&graph, &mut lane, &mut history, token, mode)?;
+                    }
                 }
                 assert_eq!(ask(suffix)?, continuous::responses(&graph, &lane)?);
             }

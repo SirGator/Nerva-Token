@@ -87,12 +87,18 @@ pub(super) fn branches<'a>(
     noise: &[usize],
 ) -> TokenResult<impl FnMut(&[usize]) -> TokenResult<Vec<Vec<f32>>> + 'a> {
     let mut lane = continuous::prefix_lane(graph)?;
-    let mut history = pattern::History::default();
-    let step = move |lane: &mut IterativeExecution, history: &mut pattern::History, token| {
-        if let Some(mode) = graph.pattern_mode {
-            pattern::step(graph, lane, history, token, mode).map(|_| ())
-        } else {
-            stream::local_step(graph, lane, token, gate)
+    // Both histories start empty. Only the selected study allocates state.
+    type History = (pattern::History, prediction::History);
+    let mut history = History::default();
+    let step = move |lane: &mut IterativeExecution, history: &mut History, token| match graph
+        .write_study
+    {
+        WriteStudy::Standard => stream::local_step(graph, lane, token, gate),
+        WriteStudy::Pattern(mode) => {
+            pattern::step(graph, lane, &mut history.0, token, mode).map(|_| ())
+        }
+        WriteStudy::Prediction(mode) => {
+            prediction::step(graph, lane, &mut history.1, token, mode).map(|_| ())
         }
     };
     for &token in writes.iter().chain(noise) {
