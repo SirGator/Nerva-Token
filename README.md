@@ -21,6 +21,9 @@ Für Experimente zum synaptischen Kurzzeitgedächtnis berechnet
 `TokenModel::forward_with_gated_trace` die Schreibstärke jeder Kante
 aus lokaler Aktivität und ihrer bisherigen Spur. Die vier Parameter
 von `SynapticWriteGate` und die Retention bleiben pro Sequenz fest.
+`set_synaptic_read_gate(Some(gate))` aktiviert optional eine lokale
+Leseregel mit fünf Parametern. Sie bestimmt die Lesestärke jeder Kante
+vor jedem internen Schritt. `None` stellt das volle Lesen wieder her.
 `reset_state()` setzt die neuronale Aktivität zurück und erhält die
 Spur. Vor einer unabhängigen Sequenz zusätzlich
 `clear_synaptic_trace()` aufrufen. Der Pfad ist optional und setzt
@@ -41,6 +44,12 @@ Bei 64 Fülltokens hilft ein auf diese Länge vorbereiteter Lesekopf.
 Mit diesem erweiterten Kopftraining erzielt ein konstant offenes
 Gatter bei Länge 64 in beiden Gruppen mehr vollständige Treffer
 als die gelernte Variante.
+
+[H70-G](docs/benchmarks/h70-read.md) trennt Lesen während der Eingabe
+vom späteren Abruf. Bei 64 Fülltokens fällt die vollständige Trefferquote
+auf 30 Graphen von 21,91 % mit offenem Lesen auf 8,44 % mit der
+angepassten Leseregel. Der Verlust tritt auch bei identischer
+gespeicherter Spur auf. Offenes Lesen bleibt der Standard.
 
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.

@@ -144,6 +144,10 @@ Zielregeln überein. Hier steigt die Einzelquote von 38,24 % auf
 einen Strom gelten soll. Die unterschiedliche Präferenz hängt vom
 Training ab. Eine flexible Umschaltung ist damit noch offen.
 
+[H70-G](h70-read.md) untersucht mit der Schreibregel aus F und dem
+erweiterten Kopftraining, wie sich eine lokale Leseregel auf Speicherung
+und späteren Abruf auswirkt.
+
 ## Reproduktion
 
 Token `a78f30c`, NERVA `1f69b1f`, NERVA_Math `483f68e`, CPU, Rust
