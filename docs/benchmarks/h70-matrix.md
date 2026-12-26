@@ -13,6 +13,9 @@ Initialisierung schon nach wenigen konkurrierenden Eingaben.
 [Auswertung](tools/h70_report.py) ·
 [Rust-Versuch](../../examples/key_value_recall/h70.rs)
 
+[H70-A2](h70-gate.md) prüft in zehn weiteren Modellen ein
+nachtrainiertes Schreibgate ohne vorgegebene Füllspanne.
+
 ## Hauptmessung
 
 Jedes Modell lernte mit 864 Updates und 20.736 Zielen die Zuordnung
