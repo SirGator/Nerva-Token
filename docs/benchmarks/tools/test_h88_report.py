@@ -29,7 +29,7 @@ class OrderTests(unittest.TestCase):
         with patch("sys.stdout", new_callable=io.StringIO) as out:
             analysis.report(cells)
         self.assertIn("Balanced\tInterleaved\t4\t22000\t66375\t1440\t5.417\t5.417\t5.417", out.getvalue())
-        self.assertIn("Balanced\tInterleaved\tprimary\t5.417\t8/10\tpass", out.getvalue())
+        self.assertIn("Balanced\tInterleaved\tprimary\t5.417\t8/10\tpass\t78\t0", out.getvalue())
         self.assertIn("Drawn\tInterleaved\tdiagnostic\t5.417\t8/10\t-", out.getvalue())
         cells[12808, "Interleaved", "Balanced", 4]["exact"] -= 1
         with patch("sys.stdout", new_callable=io.StringIO) as out:

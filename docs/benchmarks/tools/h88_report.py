@@ -37,7 +37,7 @@ def random_orders(seed):
 def read(path):
     schedules = {s: ["-", *random_orders(s)] for s in SEEDS}
     cells = {key: Counter() for key in product(SEEDS, ARMS, FILLERS, BLOCKS)}
-    losses, seen, starts = {}, set(), {}
+    losses, seen, starts, final = {}, set(), {}, {}
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
         if next(reader, None) != HEADER:
@@ -73,11 +73,18 @@ def read(path):
                 c["animal"] += words[0] == target[0]
                 c["season"] += words[4] == target[4]
                 c["exact"] += words == target
+                if block == 4:
+                    final.setdefault((seed, filler, case, story), {})[arm] = words == target
             except ValueError as exc:
                 raise ValueError(f"{path}:{reader.line_num}: {exc}") from exc
     for key, counts in cells.items():
         if counts["n"] != CASES:
             raise ValueError(f"incomplete {key}")
+    for (seed, filler, _, _), hit in final.items():
+        for arm in FIXED:
+            c = cells[seed, arm, filler, 4]
+            c["gained"] += hit[arm] and not hit["Random"]
+            c["lost"] += hit["Random"] and not hit[arm]
     return cells
 
 
@@ -105,14 +112,16 @@ def report(cells):
     tab("filler", "arm", "gain_pp", "pp_per_1k_gradient", "pp_per_1k_training_forward", "mean_curve_pct")
     for filler, arm in product(FILLERS, ARMS):
         tab(filler, arm, *(f"{x:.4f}" for x in efficiency(curve(cells, arm, filler))))
-    tab("filler", "arm_vs_random", "role", "gain_pp", "seeds_ge_5pp", "decision", *(f"pp_{s}" for s in SEEDS))
+    tab("filler", "arm_vs_random", "role", "gain_pp", "seeds_ge_5pp", "decision",
+        "only_arm", "only_random", *(f"pp_{s}" for s in SEEDS))
     for filler, arm in product(FILLERS, FIXED):
         gains = changes(cells, arm, filler)
         count = sum(100*x >= 5*CASES for x in gains)
         primary = (filler, arm) == ("Balanced", "Interleaved")
         decision = ("pass" if count >= 8 else "fail") if primary else "-"
+        final = sum((cells[s, arm, filler, 4] for s in SEEDS), Counter())
         tab(filler, arm, "primary" if primary else "diagnostic", f"{100*sum(gains)/(CASES*len(SEEDS)):.3f}",
-            f"{count}/{len(SEEDS)}", decision, *(f"{100*x/CASES:.3f}" for x in gains))
+            f"{count}/{len(SEEDS)}", decision, final["gained"], final["lost"], *(f"{100*x/CASES:.3f}" for x in gains))
 
 
 if __name__ == "__main__":
