@@ -175,6 +175,11 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
+    if mode.as_deref() == Some("--h70-read-activity") {
+        let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        let seeds = arguments.map(|s| s.parse::<u64>()).collect::<Result<Vec<_>, _>>()?;
+        return edges::read::activity(&seeds, &held_out);
+    }
     if let Some(command @ ("--h70-fit-read" | "--h70-read" | "--h70-fit-local" | "--h70-fit-joint" | "--h70-local"
         | "--h70-update" | "--h70-joint" | "--h70-transfer" | "--h70-constant")) = mode.as_deref()
     {

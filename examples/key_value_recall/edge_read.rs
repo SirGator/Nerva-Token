@@ -104,6 +104,79 @@ pub(crate) fn run(
     Ok(())
 }
 
+/// Exploratory check of the fitted QueryOnly rule, before any revision.
+/// Count a threshold crossing only on the same edge and internal step,
+/// with a nonzero trace and nonzero delivery for both keys.
+pub(crate) fn activity(seeds: &[u64], test: &[Vec<usize>]) -> TokenResult<()> {
+    let (groups, []) = test.as_chunks::<COPY_WIDTH>() else {
+        return Err("incomplete H70-G test group".into());
+    };
+    if seeds.is_empty() {
+        return Err("expected at least one H70-G graph seed".into());
+    }
+    let write = SynapticWriteGate::new(WRITE)?;
+    let read = SynapticReadGate::new([6.0, -12.0, 16.0, 0.0, 0.0])?;
+    println!("seed\tfiller_seed\tstep\tdeliveries\tbelow_half\tcomparable_edges\tswitching_edges");
+    for &seed in seeds {
+        let mut graph = Graph::new(seed)?;
+        graph.reads.query = Some(read);
+        for filler in [941, 947] {
+            let noise = revision::key_noise(filler);
+            let mut counts = [[0_u64; 4]; 3];
+            for group in groups {
+                let mut tokens = group[0][..2 * COPY_WIDTH].to_vec();
+                tokens.extend_from_slice(&noise);
+                tokens.push(VOCABULARY - 1);
+                let prefix = stream::local_prefix(&graph, &tokens, None, Some(write))?;
+                let trace = prefix.synaptic_trace();
+                let expected = graph.read(&prefix, trace, &[], true, 4)?;
+                let mut observations = vec![[[0_u8; 2]; 3]; trace.len()];
+                for (i, response) in expected.iter().enumerate() {
+                    let mut lane = graph.template.spawn(0)?;
+                    lane.set_synaptic_trace(trace.to_vec())?;
+                    lane.set_synaptic_trace_read(true);
+                    lane.set_synaptic_read_gate(Some(read));
+                    lane.set_halting(HaltingConfig::fixed(4))?;
+                    let report = lane.run(&graph.drives[VALUES + i])?;
+                    assert_eq!(&report.outputs, response);
+                    assert_eq!(report.steps, 4);
+                    assert!(report.step_reports[0].delivered.iter().all(|&a| a == 0.0));
+                    let edges = lane.edges();
+                    for (step, pair) in report.step_reports.windows(2).enumerate() {
+                        for (e, &a) in pair[1].delivered.iter().enumerate() {
+                            if a == 0.0 || trace[e] == 0.0 {
+                                continue;
+                            }
+                            let magnitude =
+                                |row: u32| f64::from(pair[0].outputs[row as usize].abs().min(1.0));
+                            let x = magnitude(edges.sources()[e]);
+                            let y = magnitude(edges.targets()[e]);
+                            // Real-valued threshold evaluated on the observed FP32 activities.
+                            let below = 12.0 * x > 6.0 + 16.0 * y;
+                            observations[e][step][below as usize] += 1;
+                        }
+                    }
+                }
+                for edge in observations {
+                    for (row, [high, low]) in counts.iter_mut().zip(edge) {
+                        row[0] += u64::from(high + low);
+                        row[1] += u64::from(low);
+                        row[2] += u64::from(high + low >= 2);
+                        row[3] += u64::from(high > 0 && low > 0);
+                    }
+                }
+            }
+            for (step, [sent, low, comparable, switching]) in counts.into_iter().enumerate() {
+                println!(
+                    "{seed}\t{filler}\t{}\t{sent}\t{low}\t{comparable}\t{switching}",
+                    step + 2
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
