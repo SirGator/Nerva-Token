@@ -4,6 +4,8 @@
 mod books;
 #[path = "trajectory/recall.rs"]
 mod recall;
+#[path = "trajectory/timing.rs"]
+mod timing;
 
 use nerva::runtime::iterative::{HaltingMode, IterativeExecution};
 use nerva_token::{EventStream, EventTrace, SynapticWriteGate, TokenModel, TokenResult};
@@ -17,6 +19,7 @@ enum Arm {
     D,
     E,
     F,
+    Timing(timing::Condition),
 }
 
 impl Arm {
@@ -24,6 +27,7 @@ impl Arm {
 
     fn kernel(self, k: usize) -> Vec<f32> {
         match self {
+            Self::Timing(condition) => condition.drive().kernel(k),
             Self::D => vec![k as f32 / k.div_ceil(2) as f32; k.div_ceil(2)],
             Self::E => {
                 let mut pulse = vec![0.5; k + k / 2];
@@ -63,6 +67,8 @@ struct Observation {
     early: bool,
     delta: f32,
     write: f64,
+    phases: [usize; 4],
+    changed: usize,
 }
 
 fn realized(retention: f32, trace: f32, change: f32) -> f64 {
@@ -96,6 +102,8 @@ impl<'a> Lane<'a> {
         model.clear_synaptic_trace();
         let runner = if cfg.arm == Arm::A {
             Runner::Reference(model)
+        } else if let Arm::Timing(condition) = cfg.arm {
+            Runner::Stream(condition.stream(model, cfg, kernel)?)
         } else {
             let rule = EventTrace {
                 gate: cfg.gate,
@@ -109,7 +117,9 @@ impl<'a> Lane<'a> {
     }
 
     fn retention(arm: Arm, k: u32) -> f32 {
-        if matches!(arm, Arm::A | Arm::B) {
+        if matches!(arm, Arm::Timing(_)) {
+            1.0
+        } else if matches!(arm, Arm::A | Arm::B) {
             RETENTION
         } else {
             RETENTION.powf(1.0 / k as f32)
@@ -127,9 +137,11 @@ impl<'a> Lane<'a> {
         let mut write = 0.0;
         let mut delta = 0.0;
         let mut early = false;
+        let mut phases = [0; 4];
+        let mut changed = 0;
         let retention = Self::retention(self.cfg.arm, self.k);
-        let mut collect = |_: usize, old: f32, _: f32, change: f32| {
-            write += realized(retention, old, change);
+        let collect = |total: &mut f64, old: f32, change: f32| {
+            *total += realized(retention, old, change);
         };
         let (step, activity) = match &mut self.runner {
             Runner::Reference(model) => {
@@ -137,7 +149,7 @@ impl<'a> Lane<'a> {
                     token,
                     retention,
                     self.cfg.gate,
-                    collect,
+                    |_, old, _, change| collect(&mut write, old, change),
                 )?;
                 assert_eq!(step.steps, self.k);
                 (step, model.execution().outputs().to_vec())
@@ -145,7 +157,19 @@ impl<'a> Lane<'a> {
             Runner::Stream(stream) => {
                 let mut selected = None;
                 for i in 1..=self.k {
-                    stream.tick_observed((i == 1).then_some(token), &mut collect)?;
+                    let input = (i == 1).then_some(token);
+                    if matches!(self.cfg.arm, Arm::Timing(_)) {
+                        stream.tick_observed(input, |_, old, _, delta| {
+                            let amount = realized(1.0, old, delta);
+                            phases[i as usize - 1] += 1;
+                            changed += usize::from(amount != 0.);
+                            write += amount;
+                        })?;
+                    } else {
+                        stream.tick_observed(input, |_, old, _, change| {
+                            collect(&mut write, old, change)
+                        })?;
+                    }
                     if i == self.k - 1 {
                         delta = stream.execution().state().max_output_delta();
                         early = self.cfg.arm == Arm::F && delta <= self.cfg.threshold;
@@ -167,6 +191,8 @@ impl<'a> Lane<'a> {
             early,
             delta,
             write,
+            phases,
+            changed,
         })
     }
 }
@@ -244,6 +270,7 @@ fn fit_scale(
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        [cmd,seed,cell] if cmd=="local" => recall::run_local(seed.parse()?,cell.parse()?),
         [cmd, seed] if cmd == "recall" || cmd == "recall-matched" => recall::run(seed.parse()?,cmd=="recall-matched"),
         [cmd, seed] if cmd == "cost" => recall::cost(seed.parse()?),
         #[cfg(feature = "checkpoint")]
@@ -253,7 +280,7 @@ fn main() -> TokenResult<()> {
             books::books(archive, path, seed.parse()?, book.parse()?,cmd=="books-matched")
         }
         _ => {
-            Err("expected recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
+            Err("expected local SEED CELL, recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
         }
     }
 }

@@ -84,6 +84,8 @@ struct Cost {
     events: usize,
     early: usize,
     write: f64,
+    phases: [usize; 4],
+    changed: usize,
 }
 
 fn probe(
@@ -100,6 +102,10 @@ fn probe(
         cost.events += 1;
         cost.early += usize::from(obs.early);
         cost.write += obs.write;
+        for (sum, count) in cost.phases.iter_mut().zip(obs.phases) {
+            *sum += count;
+        }
+        cost.changed += obs.changed;
         Ok(obs.activity)
     };
     for &token in prefix {
@@ -279,19 +285,63 @@ pub(super) fn run(seed: u64, matched: bool) -> TokenResult<()> {
             ("Mixed", 64),
             ("Periodic", 64),
         ] {
-            let mut r = Results::default();
-            for index in 0..if delay == 0 { 1 } else { 2 } {
-                let filler = noise(10200 + index, kind == "Periodic");
-                for (i, payload) in data[66..].iter().enumerate() {
-                    for first in 0..4 {
-                        let case =
-                            Case::new(payload, first, &filler[..delay], i + first + index as usize);
-                        r.measure(&mut model, cfg, &head, &case)?;
-                    }
-                }
-            }
+            let r = evaluate(&mut model, cfg, &data, &head, kind, delay)?;
             r.print(seed, cfg, kind, delay);
         }
+    }
+    Ok(())
+}
+
+fn evaluate(
+    model: &mut TokenModel,
+    cfg: Config,
+    data: &[Vec<usize>],
+    head: &Head,
+    kind: &str,
+    delay: usize,
+) -> TokenResult<Results> {
+    let mut r = Results::default();
+    for index in 0..if delay == 0 { 1 } else { 2 } {
+        let filler = noise(10200 + index, kind == "Periodic");
+        for (i, payload) in data[66..].iter().enumerate() {
+            for first in 0..4 {
+                let case = Case::new(payload, first, &filler[..delay], i + first + index as usize);
+                r.measure(model, cfg, head, &case)?;
+            }
+        }
+    }
+    Ok(r)
+}
+
+pub(super) fn run_local(seed: u64, cell: usize) -> TokenResult<()> {
+    let condition = timing::Condition::cell(cell)?;
+    let (mut model, data, gate) = setup(seed)?;
+    let cfg = condition.calibrate(&mut model, gate, &matched_calibration(&data))?;
+    let head = train(&mut model, cfg, &data)?;
+    let pulse = if condition.overlap { "Overlap" } else { "Rect" };
+    let inhibit = u8::from(condition.inhibition);
+    let mode = condition.mode;
+    println!(
+        "seed\tpulse\tinhibit\tmode\tkind\tdelay\ttrials\tkept\tcorrected\tspared\tall\tdistinct\th_rms\ts_rms\tevents\tp1\tp2\tp3\tp4\tchanged\twrite\tscale"
+    );
+    for (kind, delay) in [("Immediate", 0), ("Mixed", 64), ("Periodic", 64)] {
+        let r = evaluate(&mut model, cfg, &data, &head, kind, delay)?;
+        let n = r.trials;
+        let [p1, p2, p3, p4] = r.cost.phases;
+        println!(
+            "{seed}\t{pulse}\t{inhibit}\t{mode:?}\t{kind}\t{delay}\t{n}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{p1}\t{p2}\t{p3}\t{p4}\t{}\t{}\t{}",
+            r.kept,
+            r.corrected,
+            r.spared,
+            r.all,
+            r.distinct,
+            r.h / n as f64,
+            r.s / n as f64,
+            r.cost.events,
+            r.cost.changed,
+            r.cost.write,
+            cfg.scale
+        );
     }
     Ok(())
 }
