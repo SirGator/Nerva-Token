@@ -51,6 +51,13 @@ auf 30 Graphen von 21,91 % mit offenem Lesen auf 8,44 % mit der
 angepassten Leseregel. Der Verlust tritt auch bei identischer
 gespeicherter Spur auf. Offenes Lesen bleibt der Standard.
 
+[H70-H](docs/benchmarks/h70-multigraph.md) wählt die Leseregel auf
+zehn Initialisierungen aus. Sie lässt mindestens 99,75 % der Spur
+durch und erzielt nach 64 Fülltokens 9.885 vollständige Treffer
+gegenüber 9.886 bei offenem Lesen. Bei identischen Symbolhäufigkeiten
+variiert die Trefferquote des offenen Lesens je nach Reihenfolge der
+vier getesteten Füllfolgen zwischen 9,36 % und 51,61 %.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

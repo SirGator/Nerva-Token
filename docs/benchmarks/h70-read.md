@@ -160,6 +160,10 @@ und zusätzlich die vollständige Trefferquote erhalten. Dafür sind
 frische Prüfgraphen nötig, da die hier untersuchten Graphen bereits
 zur Diagnose beigetragen haben.
 
+[H70-H](h70-multigraph.md) prüft diese Auswahl auf zehn
+Initialisierungen und trennt im Abschlusstest den Einfluss
+der Initialisierung und der Füllfolgen.
+
 ## Reproduktion
 
 Token `3787ea6`, [NERVA `25fee51`](https://github.com/SirGator/NERVA/commit/25fee51),
