@@ -68,6 +68,7 @@ fn filler(length: usize, seed: u64) -> Vec<usize> {
 
 struct Graph {
     reads: read::Gates,
+    release_before_revision: bool,
     prefix_dynamics: Option<TransmissionDynamics>,
     boundary: continuous::Boundary,
     query_dynamics: Option<TransmissionDynamics>,
@@ -118,6 +119,7 @@ impl Graph {
         assert_eq!(control.len(), inhibitory.len());
         Ok(Self {
             reads: read::Gates::default(),
+            release_before_revision: false,
             prefix_dynamics: None,
             boundary: continuous::Boundary::Rest,
             query_dynamics: None,

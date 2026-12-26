@@ -150,19 +150,93 @@ pub(crate) fn run(
         }
     }
     out.flush()?;
-    let mut heads = Vec::new();
-    for rep in 1..=3 {
-        let plan = diversity::schedule(rep, TRAIN_END * COPY_WIDTH);
-        let head = joint::train_schedule(&graph, training, gate, joint::LONG, &plan)?;
-        heads.push((format!("{name}-{rep}"), head));
-    }
+    let heads = train(&graph, gate, training)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, head)| (format!("{name}-{}", i + 1), head))
+        .collect();
     diversity::evaluate(seed, &graph, gate, groups, heads, histories(), None)
+}
+
+fn train(
+    graph: &Graph,
+    gate: SynapticWriteGate,
+    training: &[Vec<usize>],
+) -> TokenResult<Vec<Head>> {
+    (1..=3)
+        .map(|rep| {
+            let plan = diversity::schedule(rep, TRAIN_END * COPY_WIDTH);
+            joint::train_schedule(graph, training, gate, joint::LONG, &plan)
+        })
+        .collect()
+}
+
+/// Diagnostic intervention on a fork. Keep the trace and all cell states.
+pub(super) fn release_depression(lane: &mut IterativeExecution) -> TokenResult<()> {
+    let trace = lane.synaptic_trace().to_vec();
+    lane.clear_synaptic_trace();
+    lane.set_synaptic_trace(trace)?;
+    Ok(())
+}
+
+pub(crate) fn release(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> TokenResult<()> {
+    let (groups, []) = test.as_chunks::<COPY_WIDTH>() else {
+        return Err("incomplete H70-L group".into());
+    };
+    let mut graph = continuous::graph_for(seed, "LiveOpen")?;
+    let gate = SynapticWriteGate::new(read::WRITE)?.with_damping(WriteDamping::Depression);
+    let heads = train(&graph, gate, training)?;
+    // The intervention knows the revision boundary. It is never used in training.
+    graph.release_before_revision = true;
+    println!("{}", revision::HEADER);
+    let filler = histories().filter(|(id, _)| !(6301..=6312).contains(id));
+    for (id, noise) in std::iter::once((6201, Vec::new())).chain(filler) {
+        let cells = revision::probe_many(&graph, Some(gate), &heads, groups, &noise, |_, _| {})?;
+        for (index, cell) in cells.iter().enumerate() {
+            cell.print(seed, id, noise.len(), &format!("Release-{}", index + 1));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn release_is_confined_to_the_revision_branch() -> TokenResult<()> {
+        let mut graph = continuous::graph_for(6101, "LiveOpen")?;
+        let writes = [3, 0, 4, 1, 5, 2, 6, 1];
+        let gate = SynapticWriteGate::new(read::WRITE)?.with_damping(WriteDamping::Depression);
+        let noise = histories().next().unwrap().1;
+        let (before, revised) = {
+            let mut query = revision::branches(&graph, Some(gate), &writes, &noise)?;
+            (query(&[])?, query(&[3, 2])?)
+        };
+        graph.release_before_revision = true;
+        let mut query = revision::branches(&graph, Some(gate), &writes, &noise)?;
+        let released = query(&[3, 2])?;
+        assert_ne!(released, revised);
+        assert_eq!(before, query(&[])?);
+        assert_eq!(released, query(&[3, 2])?);
+        let mut lane = continuous::prefix_lane(&graph)?;
+        for &token in writes.iter().chain(&noise) {
+            stream::local_step(&graph, &mut lane, token, Some(gate))?;
+        }
+        let trace = lane.synaptic_trace().to_vec();
+        let cells = lane.outputs().to_vec();
+        assert!(lane.write_depression().iter().any(|&v| v > 0.0));
+        release_depression(&mut lane)?;
+        assert!(lane.write_depression().is_empty());
+        assert_eq!(trace, lane.synaptic_trace());
+        assert_eq!(cells, lane.outputs());
+        for token in [3, 2, VOCABULARY - 1] {
+            stream::local_step(&graph, &mut lane, token, Some(gate))?;
+        }
+        assert_eq!(released, continuous::responses(&graph, &lane)?);
+        Ok(())
+    }
 
     #[test]
     fn repetition_preserves_counts_and_keeps_test_sequences_held_out() {

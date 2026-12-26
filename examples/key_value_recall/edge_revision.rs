@@ -93,6 +93,9 @@ pub(super) fn branches<'a>(
     let fork = lane.continuous_replay_point()?;
     Ok(move |suffix: &[usize]| {
         lane.restore_continuous_replay_point(&fork)?;
+        if graph.release_before_revision && !suffix.is_empty() {
+            repetition::release_depression(&mut lane)?;
+        }
         for &token in suffix.iter().chain([VOCABULARY - 1].iter()) {
             stream::local_step(graph, &mut lane, token, gate)?;
         }

@@ -181,6 +181,14 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
+    if mode.as_deref() == Some("--h70-release") {
+        let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
+        if arguments.next().is_some() {
+            return Err("expected only the H70-L graph seed".into());
+        }
+        let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        return edges::repetition::release(seed, &train, &held_out);
+    }
     if mode.as_deref() == Some("--h70-repetition") {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
         let rule = arguments.next().ok_or("missing write damping rule")?;
