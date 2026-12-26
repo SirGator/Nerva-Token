@@ -87,17 +87,26 @@ pub(super) fn branches<'a>(
     noise: &[usize],
 ) -> TokenResult<impl FnMut(&[usize]) -> TokenResult<Vec<Vec<f32>>> + 'a> {
     let mut lane = continuous::prefix_lane(graph)?;
+    let mut history = pattern::History::default();
+    let step = move |lane: &mut IterativeExecution, history: &mut pattern::History, token| {
+        if let Some(mode) = graph.pattern_mode {
+            pattern::step(graph, lane, history, token, mode).map(|_| ())
+        } else {
+            stream::local_step(graph, lane, token, gate)
+        }
+    };
     for &token in writes.iter().chain(noise) {
-        stream::local_step(graph, &mut lane, token, gate)?;
+        step(&mut lane, &mut history, token)?;
     }
     let fork = lane.continuous_replay_point()?;
     Ok(move |suffix: &[usize]| {
         lane.restore_continuous_replay_point(&fork)?;
+        let mut local = history.clone();
         if graph.release_before_revision && !suffix.is_empty() {
             repetition::release_depression(&mut lane)?;
         }
         for &token in suffix.iter().chain([VOCABULARY - 1].iter()) {
-            stream::local_step(graph, &mut lane, token, gate)?;
+            step(&mut lane, &mut local, token)?;
         }
         continuous::responses(graph, &lane)
     })

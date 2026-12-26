@@ -2,6 +2,8 @@
 
 #[path = "edge_continuous.rs"]
 pub(super) mod continuous;
+#[path = "edge_correction.rs"]
+pub(super) mod correction;
 #[path = "edge_cross.rs"]
 pub(super) mod cross;
 #[path = "edge_diagnosis.rs"]
@@ -73,6 +75,7 @@ fn filler(length: usize, seed: u64) -> Vec<usize> {
 struct Graph {
     reads: read::Gates,
     release_before_revision: bool,
+    pattern_mode: Option<pattern::Mode>,
     prefix_dynamics: Option<TransmissionDynamics>,
     boundary: continuous::Boundary,
     query_dynamics: Option<TransmissionDynamics>,
@@ -124,6 +127,7 @@ impl Graph {
         Ok(Self {
             reads: read::Gates::default(),
             release_before_revision: false,
+            pattern_mode: None,
             prefix_dynamics: None,
             boundary: continuous::Boundary::Rest,
             query_dynamics: None,

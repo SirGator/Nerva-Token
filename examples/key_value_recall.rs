@@ -181,6 +181,15 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
+    if mode.as_deref() == Some("--h70-correction") {
+        let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
+        let arm = arguments.next().ok_or("missing H70-M arm")?;
+        if arguments.next().is_some() {
+            return Err("expected H70-M seed and arm".into());
+        }
+        let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        return edges::correction::run(seed, &arm, &train, &held_out);
+    }
     if mode.as_deref() == Some("--h70-novelty") {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
         if arguments.next().is_some() {
