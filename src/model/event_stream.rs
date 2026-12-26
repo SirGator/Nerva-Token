@@ -2,8 +2,10 @@
 use super::{IterativeExecution, NeuronId, SequenceModel, TokenModel, TokenResult, TokenStep};
 use crate::SynapticWriteGate;
 mod activity;
+mod forecast;
 pub use activity::ActivityTrace;
 use activity::LocalWrites;
+pub use forecast::ForecastMode;
 
 /// Local plasticity on an independent clock. A period of one writes on every
 /// transition, including silent ticks. Retention and damping apply per write.
@@ -107,19 +109,50 @@ impl TokenModel {
         kernel: &[f32],
         rule: ActivityTrace,
     ) -> TokenResult<EventStream<'_>> {
+        self.local_stream(kernel, rule, None)
+    }
+
+    /// Track a signed one-step motion prediction for each source. A source
+    /// remembers the gain at its last qualifying peak until it releases.
+    /// Keep this stream across input events to retain the forecast history.
+    pub fn predictive_activity_stream(
+        &mut self,
+        kernel: &[f32],
+        rule: ActivityTrace,
+        mode: ForecastMode,
+    ) -> TokenResult<EventStream<'_>> {
+        if rule.delayed {
+            return Err("predictive writes require immediate release".into());
+        }
+        self.local_stream(kernel, rule, Some(mode))
+    }
+
+    fn local_stream(
+        &mut self,
+        kernel: &[f32],
+        rule: ActivityTrace,
+        mode: Option<ForecastMode>,
+    ) -> TokenResult<EventStream<'_>> {
         rule.validate()?;
         if !self.execution.write_depression().is_empty() {
             return Err("local timing cannot inherit active write depression".into());
         }
         let mut stream = self.event_stream(kernel, None)?;
         stream.origin = stream.lane.outputs().to_vec();
-        stream.local = Some(LocalWrites::new(rule, stream.origin.len()));
+        stream.local = Some(LocalWrites::new(rule, stream.origin.len(), mode));
         stream.lane.set_synaptic_trace_read(true);
         Ok(stream)
     }
 }
 
 impl EventStream<'_> {
+    /// Unmirrored proposal at each source's last qualifying peak, initially
+    /// 0.75. Includes sources not currently released. Only predictive streams
+    /// maintain these diagnostics, including [`ForecastMode::Observe`].
+    pub fn peak_write_gains(&self) -> Option<&[f32]> {
+        self.local.as_ref()?.peak_gains()
+    }
+
     /// Advance exactly one physical tick. None means no new impulse. Pending
     /// inputs, recurrent activity and the local write clock still advance.
     pub fn tick(&mut self, token: Option<usize>) -> TokenResult<()> {
