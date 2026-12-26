@@ -17,6 +17,22 @@ mit demselben Ausgabekopf ausgewertet. Schreibanzahlen pro Token
 stehen für die intrinsische Regel auf `NA`, weil jede Kante separat
 entscheidet.
 
+| Mehrdeutige Füllfolge | Einzelabrufe / 19.200 | Abfragepaare / 19.840 | Schreibpaare / 2.560 |
+|---|---:|---:|---:|
+| Intrinsische Regel | 5.984 | 1.776 | 0 |
+| Intrinsische Spur gelöscht | 6.784 | 1.440 | 0 |
+| Gelernte Paarregel aus H70-B2 | 5.808 | 1.712 | 0 |
+| Vorgegebene Schreibpositionen | 18.446 | 18.268 | 2.254 |
+
+Die intrinsische Regel löst in keiner der fünf Füllbedingungen ein
+Schreibpaar. Auch bei eingestreuten eindeutigen Paaren erreicht sie
+6.032 Einzelabrufe, gegenüber 6.784 nach dem Löschen der Spur.
+Somit zeigt der Versuch keine zuverlässig nutzbare Speicherung mit
+dieser Regel und diesem Ausgabekopf. Welche Fehler auf die Aufnahme,
+die Füllstrecke oder den Abruf entfallen, wurde hier nicht isoliert.
+Alle 600 älteren Kontrollzeilen stimmen mit H70-B2 überein.
+[200 zusätzliche Messzeilen](h70-intrinsic-stream.tsv)
+
 ```bash
 cargo run --locked --release --example key_value_recall -- --h70-stream 801
 ```
