@@ -87,6 +87,7 @@ pub(super) fn branches<'a>(
     noise: &[usize],
 ) -> TokenResult<impl FnMut(&[usize]) -> TokenResult<Vec<Vec<f32>>> + 'a> {
     let mut lane = graph.template.spawn(0)?;
+    lane.set_synaptic_read_gate(graph.reads.prefix);
     for &token in writes.iter().chain(noise) {
         stream::local_step(graph, &mut lane, token, gate)?;
     }

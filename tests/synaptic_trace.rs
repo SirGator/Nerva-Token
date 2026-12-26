@@ -107,3 +107,47 @@ fn gated_trace_is_reproducible_during_free_generation() -> TokenResult<()> {
     assert_ne!(intact[0], generate(true)?[0]);
     Ok(())
 }
+
+#[test]
+fn local_reads_are_session_scoped_and_reproducible_during_generation() -> TokenResult<()> {
+    let size = ModelSize {
+        neurons: 32,
+        layers: 4,
+        degree: 4,
+        steps: 4,
+        context_length: 32,
+        vocabulary_size: 8,
+    };
+    let write = nerva_token::SynapticWriteGate::new([-0.5, 12.0, 9.0, 8.0])?;
+    let read = nerva_token::SynapticReadGate::new([6.0, -12.0, 16.0, 0.0, 0.0])?;
+    let generate = |enabled| -> TokenResult<Vec<Vec<f32>>> {
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        assert_eq!(model.execution().synaptic_read_gate(), None);
+        model.set_synaptic_read_gate(Some(read));
+        for token in [3, 0, 4, 1, 5, 2, 6, 1, 7] {
+            model.forward_with_gated_trace(token, 0.9995, write)?;
+        }
+        let stored = model.execution().synaptic_trace().to_vec();
+        model.reset_state()?;
+        assert_eq!(model.execution().synaptic_read_gate(), Some(read));
+        if !enabled {
+            model.set_synaptic_read_gate(None);
+        }
+        assert_eq!(model.execution().synaptic_trace(), stored);
+        let mut scores = Vec::new();
+        let mut token = 3;
+        for _ in 0..16 {
+            let step = model.forward_with_gated_trace(token, 0.9995, write)?;
+            assert!(step.logits.iter().all(|x| x.is_finite()));
+            token = (0..step.logits.len())
+                .max_by(|&a, &b| step.logits[a].total_cmp(&step.logits[b]))
+                .unwrap();
+            scores.push(step.logits);
+        }
+        Ok(scores)
+    };
+    let adaptive = generate(true)?;
+    assert_eq!(adaptive, generate(true)?);
+    assert_ne!(adaptive[0], generate(false)?[0]);
+    Ok(())
+}

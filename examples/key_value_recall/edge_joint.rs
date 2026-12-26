@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, rc::Rc};
 const TRAIN_NOISE: [u64; COPY_WIDTH] = [731, 733, 739, 743];
 const VALIDATION_NOISE: [u64; COPY_WIDTH] = [751, 757, 761, 769];
 const SHORT: &[usize] = &[0, 16];
-const LONG: &[usize] = &[0, 16, 64];
+pub(super) const LONG: &[usize] = &[0, 16, 64];
 const PRIOR: [f32; 4] = [-3.0, 12.0, 0.0, 8.0];
 
 type Arm = (&'static str, SynapticWriteGate, Rc<Head>);
@@ -92,7 +92,7 @@ fn train_head(graph: &Graph, rows: &[Vec<usize>], gate: SynapticWriteGate) -> To
     train_lengths(graph, rows, gate, SHORT)
 }
 
-fn train_lengths(
+pub(super) fn train_lengths(
     graph: &Graph,
     rows: &[Vec<usize>],
     gate: SynapticWriteGate,
@@ -123,7 +123,10 @@ struct Loss {
     count: usize,
 }
 
-fn mean_loss(cells: &[[Loss; 3]; 2]) -> TokenResult<f64> {
+fn mean_loss(cells: &[[Loss; 3]]) -> TokenResult<f64> {
+    if cells.is_empty() {
+        return Err("missing delay conditions".into());
+    }
     let mut total = 0.0;
     for cell in cells.iter().flatten() {
         if cell.count == 0 || !cell.sum.is_finite() {
@@ -131,7 +134,7 @@ fn mean_loss(cells: &[[Loss; 3]; 2]) -> TokenResult<f64> {
         }
         total += cell.sum / cell.count as f64;
     }
-    Ok(total / 6.0)
+    Ok(total / (3 * cells.len()) as f64)
 }
 
 pub(crate) fn fit_loss(
@@ -139,17 +142,28 @@ pub(crate) fn fit_loss(
     training: &[Vec<usize>],
     validation: &[Vec<usize>],
 ) -> TokenResult<f64> {
+    validation_loss(gate, training, validation, SHORT, read::Gates::default())
+}
+
+pub(super) fn validation_loss(
+    gate: SynapticWriteGate,
+    training: &[Vec<usize>],
+    validation: &[Vec<usize>],
+    delays: &[usize],
+    reads: read::Gates,
+) -> TokenResult<f64> {
     let mut total = 0.0;
     for seed in [881, 883] {
-        let graph = Graph::new(seed)?;
-        let head = train_head(&graph, training, gate)?;
-        let mut cells: [[Loss; 3]; 2] = Default::default();
+        let mut graph = Graph::new(seed)?;
+        graph.reads = reads;
+        let head = train_lengths(&graph, training, gate, delays)?;
+        let mut cells: Vec<[Loss; 3]> = (0..delays.len()).map(|_| Default::default()).collect();
         examples(
             &graph,
             gate,
             validation,
             VALIDATION_NOISE,
-            SHORT,
+            delays,
             |length, kind, row, target| {
                 let cell = &mut cells[length][kind as usize];
                 cell.sum += local::nll(head.scores(row), target);

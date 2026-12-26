@@ -1578,6 +1578,13 @@ impl TokenModel {
         model.project(execution.outputs(), report.steps, report.spikes)
     }
 
+    /// Set a shared local rule for enabled trace reads in this session.
+    /// Each synapse computes its own strength at every internal step.
+    /// `None` restores full reads. The stored trace and write rule are unchanged.
+    pub fn set_synaptic_read_gate(&mut self, gate: Option<crate::SynapticReadGate>) {
+        self.execution.set_synaptic_read_gate(gate);
+    }
+
     /// Process one token with a fitted local synaptic write rule. Pass the
     /// same gate and retention across the sequence. Each edge derives its
     /// write strength from local activity and the previous trace.

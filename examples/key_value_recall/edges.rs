@@ -6,6 +6,8 @@ pub(super) mod diagnosis;
 pub(super) mod joint;
 #[path = "edge_local.rs"]
 pub(super) mod local;
+#[path = "edge_read.rs"]
+pub(super) mod read;
 #[path = "edge_readout.rs"]
 mod readout;
 #[path = "edge_revision.rs"]
@@ -22,7 +24,7 @@ use nerva::{
         ContinuousExecutionTemplate, HaltingConfig, IterativeExecution, SignalChannel,
     },
 };
-use nerva_token::{SplitMix64, SynapticWriteGate};
+use nerva_token::{SplitMix64, SynapticReadGate, SynapticWriteGate};
 use readout::{Head, Standardization};
 use std::collections::BTreeMap;
 
@@ -51,6 +53,7 @@ fn filler(length: usize, seed: u64) -> Vec<usize> {
 }
 
 struct Graph {
+    reads: read::Gates,
     template: ContinuousExecutionTemplate,
     drives: Vec<Vec<(NeuronId, f32)>>,
     standard: Standardization,
@@ -97,6 +100,7 @@ impl Graph {
         control.truncate(inhibitory.len());
         assert_eq!(control.len(), inhibitory.len());
         Ok(Self {
+            reads: read::Gates::default(),
             template,
             drives,
             standard: Standardization::fit(&calibration),
@@ -135,6 +139,7 @@ impl Graph {
             lane.set_synaptic_trace(gain.to_vec())?;
             lane.set_synaptic_trace_read(true);
         }
+        lane.set_synaptic_read_gate(self.reads.query);
         lane.set_halting(HaltingConfig::fixed(steps))?;
         let point = lane.continuous_replay_point()?;
         let mut responses = Vec::with_capacity(COPY_WIDTH);

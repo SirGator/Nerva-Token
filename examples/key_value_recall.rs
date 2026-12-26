@@ -175,23 +175,34 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
-    if let Some(command @ ("--h70-fit-local" | "--h70-fit-joint" | "--h70-local"
+    if let Some(command @ ("--h70-fit-read" | "--h70-read" | "--h70-fit-local" | "--h70-fit-joint" | "--h70-local"
         | "--h70-update" | "--h70-joint" | "--h70-transfer" | "--h70-constant")) = mode.as_deref()
     {
         let mut number = || -> TokenResult<u64> {
             Ok(arguments.next().ok_or("missing H70 seed")?.parse()?)
         };
-        let seed = if matches!(command, "--h70-fit-local" | "--h70-fit-joint") {
+        let seed = if matches!(command, "--h70-fit-local" | "--h70-fit-joint" | "--h70-fit-read") {
             None
         } else {
             Some(number()?)
         };
-        let fillers = if matches!(command, "--h70-joint" | "--h70-constant") {
+        let fillers = if matches!(command, "--h70-joint" | "--h70-constant" | "--h70-read") {
             Some([number()?, number()?])
         } else {
             None
         };
         let coefficients = arguments.map(|s| s.parse::<f32>()).collect::<Result<Vec<_>, _>>()?;
+        if matches!(command, "--h70-fit-read" | "--h70-read") {
+            let gate = nerva_token::SynapticReadGate::new(
+                coefficients.try_into().map_err(|_| "expected five read gate coefficients")?,
+            )?;
+            if let (Some(seed), Some(fillers)) = (seed, fillers) {
+                let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+                return edges::read::run(seed, fillers, gate, &train, &held_out);
+            }
+            println!("{}", edges::read::fit_loss(gate, &train, &validation)?);
+            return Ok(());
+        }
         let gate = nerva_token::SynapticWriteGate::new(
             coefficients.try_into().map_err(|_| "expected four local gate coefficients")?,
         )?;
