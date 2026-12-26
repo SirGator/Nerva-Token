@@ -37,7 +37,7 @@ pub use generation::{
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,
     greedy_with_memory, greedy_with_projected_associative_memory, greedy_with_top_k_attention, sample,
 };
-pub use model::{EventStream, EventTrace};
+pub use model::{ActivityTrace, EventStream, EventTrace};
 pub use memory::{
     AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection, AssociativeReadout,
     AssociativeTrainingRates, AssociativeWriteGate, AssociativeWriteRule, GatedAssociativeReadout,

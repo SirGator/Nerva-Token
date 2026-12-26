@@ -1,6 +1,9 @@
 //! Persistent inference driven by a finite impulse response and a local clock.
 use super::{IterativeExecution, NeuronId, SequenceModel, TokenModel, TokenResult, TokenStep};
 use crate::SynapticWriteGate;
+mod activity;
+pub use activity::ActivityTrace;
+use activity::LocalWrites;
 
 /// Local plasticity on an independent clock. A period of one writes on every
 /// transition, including silent ticks. Retention and damping apply per write.
@@ -20,6 +23,7 @@ pub struct EventStream<'a> {
     model: SequenceModel<'a>,
     lane: &'a mut IterativeExecution,
     trace: Option<EventTrace>,
+    local: Option<LocalWrites>,
     kernel: Vec<f32>,
     // Scheduled amplitudes, never token IDs. Slots are reused after delivery.
     pending: Vec<Vec<(NeuronId, f32)>>,
@@ -69,6 +73,7 @@ impl TokenModel {
             model,
             lane,
             trace,
+            local: None,
             kernel: kernel.to_vec(),
             pending,
             slot: 0,
@@ -77,6 +82,40 @@ impl TokenModel {
             ticks: 0,
             old_read,
         })
+    }
+
+    /// Begin a periodic stream partway through its first write interval.
+    /// No time elapses and the initial reference is the current activity.
+    pub fn event_stream_with_phase(
+        &mut self,
+        kernel: &[f32],
+        trace: EventTrace,
+        phase: u32,
+    ) -> TokenResult<EventStream<'_>> {
+        if phase >= trace.period {
+            return Err("initial phase must be less than the write period".into());
+        }
+        let mut stream = self.event_stream(kernel, Some(trace))?;
+        stream.phase = phase;
+        Ok(stream)
+    }
+
+    /// Each source decides when to release its own outgoing edges. The local
+    /// detector sees only its activity. Unreleased traces have no passive decay.
+    pub fn activity_stream(
+        &mut self,
+        kernel: &[f32],
+        rule: ActivityTrace,
+    ) -> TokenResult<EventStream<'_>> {
+        rule.validate()?;
+        if !self.execution.write_depression().is_empty() {
+            return Err("local timing cannot inherit active write depression".into());
+        }
+        let mut stream = self.event_stream(kernel, None)?;
+        stream.origin = stream.lane.outputs().to_vec();
+        stream.local = Some(LocalWrites::new(rule, stream.origin.len()));
+        stream.lane.set_synaptic_trace_read(true);
+        Ok(stream)
     }
 }
 
@@ -122,7 +161,9 @@ impl EventStream<'_> {
         }
         self.slot = (self.slot + 1) % len;
         self.ticks += 1;
-        if let Some(t) = self.trace {
+        if let Some(local) = &mut self.local {
+            local.advance(self.lane, &mut self.origin, observe)?;
+        } else if let Some(t) = self.trace {
             self.phase += 1;
             if self.phase == t.period {
                 self.lane.advance_gated_trace_observed(
@@ -160,6 +201,7 @@ impl EventStream<'_> {
         use std::mem::size_of_val;
         size_of_val(self.origin.as_slice())
             + size_of_val(self.kernel.as_slice())
+            + self.local.as_ref().map_or(0, LocalWrites::buffer_bytes)
             + self
                 .pending
                 .iter()
