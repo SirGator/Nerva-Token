@@ -58,6 +58,28 @@ gegenüber 9.886 bei offenem Lesen. Bei identischen Symbolhäufigkeiten
 variiert die Trefferquote des offenen Lesens je nach Reihenfolge der
 vier getesteten Füllfolgen zwischen 9,36 % und 51,61 %.
 
+[H70-I](docs/benchmarks/h70-dynamics.md) untersucht lokale Hemmung,
+Rezeptordynamik, Modulation und Konkurrenz. Bei identischen gespeicherten
+Spuren erreicht die angepasste Kombination nach 64 Fülltokens 28,34 %
+vollständige Treffer gegenüber 29,27 % bei offenem Lesen und 27,59 %
+mit momentanen Zuständen. Die neue Dynamik ist für kontinuierliche
+Inferenz optional. Der Standard bleibt unverändert.
+
+Die Stärken für Hemmung, Rezeptor, Modulation und Konkurrenz lassen
+sich einmal pro Sitzung einstellen. Für die Kombination aus H70-I
+genügen diese Aufrufe am kontinuierlichen Modell.
+
+```rust
+let dynamics = nerva_token::TransmissionDynamics::new([0.125, 0.875, 0.0, 0.0])?;
+model.set_synaptic_read_gate(None);
+model.set_transmission_dynamics(Some(dynamics))?;
+```
+
+Ein erneuter Aufruf von `set_transmission_dynamics` und `reset_state()`
+setzen den Verlauf der Übertragung zurück und erhalten die synaptische
+Spur. `None` deaktiviert die Zusatzdynamik. Das explizite Lesegatter
+lässt sich unabhängig davon deaktivieren.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

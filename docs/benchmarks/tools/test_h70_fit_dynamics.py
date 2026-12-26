@@ -4,14 +4,60 @@ import contextlib
 import csv
 import io
 from itertools import product
+from math import isfinite
+from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
 
 import h70_fit_dynamics as fit
+import h70_dynamics_report as report
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def archive(suffix):
+    with (ROOT / f"h70-dynamics-{suffix}.tsv").open() as stream:
+        return list(csv.DictReader(stream, delimiter="\t"))
 
 
 class FitDynamicsTests(unittest.TestCase):
+    def test_archived_candidates_and_graph_separation(self):
+        test, _ = report.COHORTS["test"]
+        self.assertEqual(len(set((*fit.SEARCH, *fit.VALIDATION, *test))), 22)
+        expected = archive("fit")
+        losses = {}
+        for r in expected:
+            arm = r["name"] if r["name"] in ("A", "B") else "H"
+            params = tuple(float(r[k]) for k in fit.AXES) if arm == "H" else ()
+            for seed in fit.SEARCH:
+                losses[seed, arm, params] = float(r[f"seed_{seed}"])
+        g, h, trials = self.search(lambda *key: losses[key])
+        self.assertEqual(trials, expected)
+        self.assertEqual(g, (0.5, 0.5, 0, 0))
+        self.assertEqual(h, (0.125, 0.875, 0, 0))
+        self.assertEqual(len(report.read([ROOT / "h70-dynamics.tsv"])), 1200)
+
+    def test_archived_control_design_and_validation_nll(self):
+        validation = {int(r["seed"]): r for r in archive("validation")}
+        self.assertEqual(sorted(validation), list(fit.VALIDATION))
+        strengths = [(0.125, 0, 0, 0), (0, 0.875, 0, 0), (0.125, 0.875, 0, 0)]
+        strengths += [(0, 0, 0, x) for x in (0, 1/1024, 1/256, 1/64, 1/16, 1/8, 1/4, 1/2)]
+        remaining = set(product(fit.VALIDATION, strengths))
+        for row in archive("controls"):
+            seed = int(row["seed"])
+            params = tuple(float(row[k]) for k in fit.AXES)
+            remaining.remove((seed, params))
+            self.assertEqual(int(row["queries"]), 192)
+            self.assertTrue(0 <= int(row["equal"]) <= 192)
+            self.assertEqual(float(row["rms"]) == 0, int(row["equal"]) == 192)
+            for field in ("nll", "rms"):
+                self.assertTrue(isfinite(float(row[field])) and float(row[field]) >= 0)
+            for k, arm in [(2, "H"), (3, "A"), (-1, "F")]:
+                if params == strengths[k]:
+                    self.assertEqual(row["nll"], validation[seed][arm])
+        self.assertFalse(remaining)
+
     def search(self, score):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):

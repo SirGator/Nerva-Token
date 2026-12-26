@@ -177,6 +177,9 @@ frühe und späte Blöcke unabhängig vertauscht. So ließe sich prüfen,
 ob der Einbruch überwiegend in den letzten Tokens oder über die
 gesamte Ablenkung entsteht. Bislang bleibt offenes Lesen der Standard.
 
+[H70-I](h70-dynamics.md) hält die gespeicherte Spur konstant und prüft
+den Einfluss lokaler neuronaler und synaptischer Zustände beim Abruf.
+
 ## Reproduktion
 
 Token `221cf8b` enthält den Rust-Versuch, die Auswertungsskripte
