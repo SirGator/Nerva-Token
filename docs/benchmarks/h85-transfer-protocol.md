@@ -30,3 +30,27 @@ und dienen deshalb ausschließlich der Transfermessung. Das Weglassen
 ändert auch die Häufigkeit der Wörter im Training. Dieser Versuch kann
 einen Einfluss dieser Häufigkeiten auf den Transfer nicht ausschließen.
 Er ändert die vorab festgelegte Entscheidung zur Hauptmessung nicht.
+
+## Ergänzung nach dem ersten Transfertest
+
+Beim Ausschluss eines Paars sinkt die Quote für vollständige Fortsetzungen
+von Fast mit regelmäßigem Zwischentext auf 19,72 %. Durch den Ausschluss
+wird zugleich das geprüfte Tier seltener und die geprüfte Jahreszeit
+unterrepräsentiert. Wir prüfen deshalb zusätzlich **Reweighted**.
+
+Für jede Geschichte und Länge verwenden wir dieselben fünf zulässigen
+Kombinationen wie bei Holdout. Wir gewichten jede ihrer Trainingszeilen
+einschließlich der Normierung nach der folgenden Tabelle. Die Auslassung
+steht beispielhaft links oben.
+
+| Gewicht | geprüftes Tier | anderes Tier A | anderes Tier B |
+|---|---:|---:|---:|
+| geprüfte Jahreszeit | 0 | 3 | 3 |
+| andere Jahreszeit | 4 | 1 | 1 |
+
+Damit hat jedes Tier Gewicht 4 und jede Jahreszeit Gewicht 6. Die
+Gewichtung wird über identische Kopien der Trainingszeilen realisiert.
+Die Ridge-Strafe skaliert wie bisher mit der Zeilenzahl. Die ausgelassene
+Kombination bleibt ausgeschlossen. Die beiden Merkmale bleiben statistisch
+abhängig. Dieser Test prüft, ob der Ausgleich der einzelnen Häufigkeiten
+für den Transfer ausreicht. Auswertung und Testfälle bleiben gleich.
