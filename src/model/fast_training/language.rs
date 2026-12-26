@@ -151,6 +151,17 @@ mod tests {
             model.train_activity_language(rule, &batch)?;
         }
         assert!(model.evaluate_activity_language(rule, &batch)?.loss < before.loss);
+        let checkpoint = model.training_checkpoint()?;
+        let mut resumed = TokenModel::from_checkpoint(&checkpoint)?;
+        assert_eq!(
+            model.train_activity_language(rule, &batch)?,
+            resumed.train_activity_language(rule, &batch)?
+        );
+        assert_eq!(model.host_values(), resumed.host_values());
+        assert_eq!(
+            model.execution.edges().amplitudes(),
+            resumed.execution.edges().amplitudes()
+        );
         assert!(model.train_activity_language(rule, &[vec![0, 8]]).is_err());
         Ok(())
     }
