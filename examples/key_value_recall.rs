@@ -174,10 +174,15 @@ fn main() -> TokenResult<()> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
     let evaluation = arguments.next();
-    if mode.as_deref() == Some("--h70") {
-        let seed = evaluation.ok_or("--h70 requires one model seed")?.parse::<u64>()?;
+    let study = match mode.as_deref() {
+        Some("--h70") => Some(addresses::Study::Matrix),
+        Some("--h70-gate") => Some(addresses::Study::Gate),
+        _ => None,
+    };
+    if let Some(study) = study {
+        let seed = evaluation.ok_or("H70 requires one model seed")?.parse::<u64>()?;
         if arguments.next().is_some() {
-            return Err("expected --h70 SEED".into());
+            return Err("expected only the H70 model seed".into());
         }
         let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
         return addresses::run(
@@ -186,7 +191,7 @@ fn main() -> TokenResult<()> {
                 test: &test, reverse: &reverse, held_out: Some(&held_out),
             },
             AssociativeWriteRule::NormalizedDelta, true, true, None,
-            Some(addresses::GateTraining::LearnedMixedFillers), false, Some(seed),
+            Some(addresses::GateTraining::LearnedMixedFillers), false, Some((study, seed)),
         );
     }
     let gate = match evaluation.as_deref() {
