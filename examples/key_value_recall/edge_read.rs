@@ -2,7 +2,7 @@
 //! Switching phases independently is a diagnostic intervention only.
 use super::*;
 
-const WRITE: [f32; 4] = [-0.5, 12.0, 9.0, 8.0];
+pub(super) const WRITE: [f32; 4] = [-0.5, 12.0, 9.0, 8.0];
 // Only for the post-selection diagnostics. The search takes its own parameters.
 const SELECTED: [f32; 5] = [6.0, -12.0, 16.0, 0.0, 0.0];
 
@@ -122,10 +122,6 @@ pub(crate) fn run(
     test: &[Vec<usize>],
     multigraph: bool,
 ) -> TokenResult<()> {
-    let (groups, []) = test.as_chunks::<COPY_WIDTH>() else {
-        return Err("incomplete H70-G test group".into());
-    };
-    let write = SynapticWriteGate::new(WRITE)?;
     let mut graph = Graph::new(seed)?;
     println!("{}", revision::HEADER);
     let configurations: &[_] = if multigraph {
@@ -135,23 +131,39 @@ pub(crate) fn run(
     };
     for &(arm, reads) in configurations {
         graph.reads = reads;
-        let head = joint::train_lengths(&graph, training, write, joint::LONG)?;
-        let immediate = revision::probe(&graph, Some(write), &head, groups, &[])?;
-        let erased = matches!(arm, "Adaptive" | "Multi")
-            .then(|| revision::erased(&graph, &head, groups))
-            .transpose()?;
-        for filler in fillers {
-            let noise = revision::key_noise(filler);
-            for &delay in joint::LONG {
-                if delay == 0 {
-                    immediate.print(seed, filler, delay, arm);
-                } else {
-                    revision::probe(&graph, Some(write), &head, groups, &noise[..delay])?
-                        .print(seed, filler, delay, arm);
-                }
-                if let Some(control) = &erased {
-                    control.print(seed, filler, delay, "Erased");
-                }
+        evaluate_arm(&graph, seed, &fillers, arm, training, test)?;
+    }
+    Ok(())
+}
+
+pub(super) fn evaluate_arm(
+    graph: &Graph,
+    seed: u64,
+    fillers: &[u64],
+    arm: &str,
+    training: &[Vec<usize>],
+    test: &[Vec<usize>],
+) -> TokenResult<()> {
+    let (groups, []) = test.as_chunks::<COPY_WIDTH>() else {
+        return Err("incomplete H70 test group".into());
+    };
+    let write = SynapticWriteGate::new(WRITE)?;
+    let head = joint::train_lengths(graph, training, write, joint::LONG)?;
+    let immediate = revision::probe(graph, Some(write), &head, groups, &[])?;
+    let erased = matches!(arm, "Adaptive" | "Multi" | "H")
+        .then(|| revision::erased(graph, &head, groups))
+        .transpose()?;
+    for &filler in fillers {
+        let noise = revision::key_noise(filler);
+        for &delay in joint::LONG {
+            if delay == 0 {
+                immediate.print(seed, filler, delay, arm);
+            } else {
+                revision::probe(graph, Some(write), &head, groups, &noise[..delay])?
+                    .print(seed, filler, delay, arm);
+            }
+            if let Some(control) = &erased {
+                control.print(seed, filler, delay, "Erased");
             }
         }
     }

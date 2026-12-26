@@ -1585,6 +1585,17 @@ impl TokenModel {
         self.execution.set_synaptic_read_gate(gate);
     }
 
+    /// Configure local transmission dynamics for continuous inference. Set
+    /// once per session, as reconfiguration starts fresh transmission states.
+    /// The synaptic trace is independent and survives reconfiguration.
+    pub fn set_transmission_dynamics(
+        &mut self,
+        dynamics: Option<crate::TransmissionDynamics>,
+    ) -> TokenResult<()> {
+        self.execution.set_transmission_dynamics(dynamics)?;
+        Ok(())
+    }
+
     /// Process one token with a fitted local synaptic write rule. Pass the
     /// same gate and retention across the sequence. Each edge derives its
     /// write strength from local activity and the previous trace.

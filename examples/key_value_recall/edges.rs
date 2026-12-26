@@ -2,6 +2,8 @@
 
 #[path = "edge_diagnosis.rs"]
 pub(super) mod diagnosis;
+#[path = "edge_dynamics.rs"]
+pub(super) mod dynamics;
 #[path = "edge_joint.rs"]
 pub(super) mod joint;
 #[path = "edge_local.rs"]
@@ -24,7 +26,7 @@ use nerva::{
         ContinuousExecutionTemplate, HaltingConfig, IterativeExecution, SignalChannel,
     },
 };
-use nerva_token::{SplitMix64, SynapticReadGate, SynapticWriteGate};
+use nerva_token::{SplitMix64, SynapticReadGate, SynapticWriteGate, TransmissionDynamics};
 use readout::{Head, Standardization};
 use std::collections::BTreeMap;
 
@@ -54,6 +56,7 @@ fn filler(length: usize, seed: u64) -> Vec<usize> {
 
 struct Graph {
     reads: read::Gates,
+    query_dynamics: Option<TransmissionDynamics>,
     template: ContinuousExecutionTemplate,
     drives: Vec<Vec<(NeuronId, f32)>>,
     standard: Standardization,
@@ -101,6 +104,7 @@ impl Graph {
         assert_eq!(control.len(), inhibitory.len());
         Ok(Self {
             reads: read::Gates::default(),
+            query_dynamics: None,
             template,
             drives,
             standard: Standardization::fit(&calibration),
@@ -140,6 +144,9 @@ impl Graph {
             lane.set_synaptic_trace_read(true);
         }
         lane.set_synaptic_read_gate(self.reads.query);
+        if self.query_dynamics.is_some() {
+            lane.set_transmission_dynamics(self.query_dynamics)?;
+        }
         lane.set_halting(HaltingConfig::fixed(steps))?;
         let point = lane.continuous_replay_point()?;
         let mut responses = Vec::with_capacity(COPY_WIDTH);

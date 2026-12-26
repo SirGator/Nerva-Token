@@ -169,23 +169,33 @@ pub(super) fn validation_loss(
     for &seed in seeds {
         let mut graph = Graph::new(seed)?;
         graph.reads = reads;
-        let head = train_lengths(&graph, training, gate, delays)?;
-        let mut cells: Vec<[Loss; 3]> = (0..delays.len()).map(|_| Default::default()).collect();
-        examples(
-            &graph,
-            gate,
-            validation,
-            VALIDATION_NOISE,
-            delays,
-            |length, kind, row, target| {
-                let cell = &mut cells[length][kind as usize];
-                cell.sum += local::nll(head.scores(row), target);
-                cell.count += 1;
-            },
-        )?;
-        total += mean_loss(&cells)?;
+        total += score_graph(&graph, gate, training, validation, delays)?;
     }
     Ok(total / seeds.len() as f64)
+}
+
+pub(super) fn score_graph(
+    graph: &Graph,
+    gate: SynapticWriteGate,
+    training: &[Vec<usize>],
+    validation: &[Vec<usize>],
+    delays: &[usize],
+) -> TokenResult<f64> {
+    let head = train_lengths(graph, training, gate, delays)?;
+    let mut cells: Vec<[Loss; 3]> = (0..delays.len()).map(|_| Default::default()).collect();
+    examples(
+        graph,
+        gate,
+        validation,
+        VALIDATION_NOISE,
+        delays,
+        |length, kind, row, target| {
+            let cell = &mut cells[length][kind as usize];
+            cell.sum += local::nll(head.scores(row), target);
+            cell.count += 1;
+        },
+    )?;
+    mean_loss(&cells)
 }
 
 pub(super) fn heads(

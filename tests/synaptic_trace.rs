@@ -151,3 +151,52 @@ fn local_reads_are_session_scoped_and_reproducible_during_generation() -> TokenR
     assert_ne!(adaptive[0], generate(false)?[0]);
     Ok(())
 }
+
+#[test]
+fn transmission_dynamics_preserve_the_trace_across_reconfiguration() -> TokenResult<()> {
+    let size = ModelSize {
+        neurons: 32,
+        layers: 4,
+        degree: 4,
+        steps: 4,
+        context_length: 32,
+        vocabulary_size: 8,
+    };
+    let write = nerva_token::SynapticWriteGate::new([-0.5, 12.0, 9.0, 8.0])?;
+    let dynamics = nerva_token::TransmissionDynamics::new([0.125, 0.875, 0.0, 0.0])?;
+    let generate = |configuration| -> TokenResult<Vec<Vec<f32>>> {
+        let mut model = TokenModel::from_size_with_seed(size, 37)?.into_model();
+        for token in [3, 0, 4, 1, 5, 2, 6, 1, 7] {
+            model.forward_with_gated_trace(token, 0.9995, write)?;
+        }
+        let trace = model.execution().synaptic_trace().to_vec();
+        model.set_transmission_dynamics(configuration)?;
+        model.reset_state()?;
+        assert_eq!(model.execution().transmission_dynamics(), configuration);
+        assert!(model.execution().synaptic_read_gate().is_none());
+        assert_eq!(model.execution().synaptic_trace(), trace);
+        let mut token = 3;
+        let mut scores = Vec::new();
+        for _ in 0..16 {
+            let step = model.forward_with_gated_trace(token, 0.9995, write)?;
+            assert!(step.logits.iter().all(|x| x.is_finite()));
+            token = (0..step.logits.len())
+                .max_by(|&a, &b| step.logits[a].total_cmp(&step.logits[b]))
+                .unwrap();
+            scores.push(step.logits);
+        }
+        assert_ne!(model.execution().synaptic_trace(), trace);
+        Ok(scores)
+    };
+    let adaptive = generate(Some(dynamics))?;
+    assert_eq!(adaptive, generate(Some(dynamics))?);
+    assert_ne!(adaptive[0], generate(None)?[0]);
+    assert_ne!(adaptive[0], generate(Some(dynamics.instantaneous()))?[0]);
+    // At a high threshold the small graph can lose all projected signal.
+    // Compare with the very same C/D/E strengths and no competition.
+    let strong = nerva_token::TransmissionDynamics::new([0.5; 4])?;
+    let unopposed = nerva_token::TransmissionDynamics::new([0.5, 0.5, 0.5, 0.0])?;
+    assert!(generate(Some(strong))?[0].iter().all(|&x| x == 0.0));
+    assert!(generate(Some(unopposed))?[0].iter().any(|&x| x != 0.0));
+    Ok(())
+}
