@@ -17,7 +17,7 @@ pub(super) fn key_noise(seed: u64) -> Vec<usize> {
     noise
 }
 
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Counts {
     trials: usize,
     before_all: usize,
@@ -137,6 +137,40 @@ pub(super) fn probe(
     Ok(counts)
 }
 
+/// H70-K shares one set of neural responses across all readout heads.
+/// The cache lives for a single prefix and contains only evaluation data.
+pub(super) fn probe_many(
+    graph: &Graph,
+    gate: Option<SynapticWriteGate>,
+    heads: &[Head],
+    groups: &[[Vec<usize>; COPY_WIDTH]],
+    noise: &[usize],
+    mut before_read: impl FnMut(&[Vec<f32>], Answers),
+) -> TokenResult<Vec<Counts>> {
+    use std::collections::{BTreeMap, btree_map::Entry};
+
+    let mut counts: Vec<_> = heads.iter().map(|_| Counts::default()).collect();
+    for group in groups {
+        let mut branch = branches(graph, gate, &group[0][..2 * COPY_WIDTH], noise)?;
+        let original = std::array::from_fn(|i| group[i][FIRST_TARGET + 1]);
+        let before = branch(&[])?;
+        before_read(&before, original);
+        let mut revisions = BTreeMap::new();
+        for (head, result) in heads.iter().zip(&mut counts) {
+            let predict =
+                |responses: &[Vec<f32>]| std::array::from_fn(|i| head.predict(&responses[i]));
+            result.observe(original, predict(&before), |key, value| {
+                let responses = match revisions.entry((key, value)) {
+                    Entry::Vacant(slot) => slot.insert(branch(&[key, value])?),
+                    Entry::Occupied(slot) => slot.into_mut(),
+                };
+                Ok(predict(responses))
+            })?;
+        }
+    }
+    Ok(counts)
+}
+
 pub(crate) fn run(
     seed: u64,
     gate: SynapticWriteGate,
@@ -199,6 +233,47 @@ mod tests {
         assert_eq!((counts.updated, counts.old, counts.unchanged), (6, 2, 23));
         assert_eq!((counts.paired_update, counts.paired_preserved), (3, 3));
         assert_eq!((counts.paired_all, counts.before_and_after), (2, 2));
+        Ok(())
+    }
+
+    #[test]
+    fn shared_probes_match_independent_counts_and_report_each_prefix_once() -> TokenResult<()> {
+        let gate = SynapticWriteGate::new(read::WRITE)?;
+        let training = queries(&[vec![0, 1, 2, 0], vec![1, 1, 2, 0]], false);
+        let test = queries(&[vec![2, 1, 0, 1]], false);
+        let groups = test.as_chunks::<COPY_WIDTH>().0;
+        for arm in ["Open", "LiveOpen"] {
+            let graph = continuous::graph_for(881, arm)?;
+            let heads = [
+                joint::train_lengths(&graph, &training, gate, &[16])?,
+                joint::train_schedule(&graph, &training, gate, &[16], &[731])?,
+            ];
+            for seed in continuous::FILLERS {
+                let noise = key_noise(seed);
+                let mut observed = Vec::new();
+                let shared = probe_many(
+                    &graph,
+                    Some(gate),
+                    &heads,
+                    groups,
+                    &noise,
+                    |rows, targets| {
+                        observed.push((rows.to_vec(), targets));
+                    },
+                )?;
+                assert_eq!(observed.len(), groups.len());
+                for ((rows, targets), group) in observed.iter().zip(groups) {
+                    let writes = &group[0][..2 * COPY_WIDTH];
+                    let mut direct = branches(&graph, Some(gate), writes, &noise)?;
+                    assert_eq!(*rows, direct(&[])?);
+                    assert_eq!(*targets, [2, 1, 0, 1]);
+                }
+                assert_eq!(shared.len(), heads.len());
+                for (counts, head) in shared.iter().zip(&heads) {
+                    assert_eq!(*counts, probe(&graph, Some(gate), head, groups, &noise)?);
+                }
+            }
+        }
         Ok(())
     }
 

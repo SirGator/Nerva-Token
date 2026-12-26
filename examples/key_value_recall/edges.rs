@@ -6,6 +6,8 @@ pub(super) mod continuous;
 pub(super) mod cross;
 #[path = "edge_diagnosis.rs"]
 pub(super) mod diagnosis;
+#[path = "edge_diversity.rs"]
+pub(super) mod diversity;
 #[path = "edge_dynamics.rs"]
 pub(super) mod dynamics;
 #[path = "edge_joint.rs"]

@@ -4,7 +4,7 @@ use super::*;
 use revision::Answers;
 use std::{collections::BTreeSet, rc::Rc};
 
-const TRAIN_NOISE: [u64; COPY_WIDTH] = [731, 733, 739, 743];
+pub(super) const TRAIN_NOISE: [u64; COPY_WIDTH] = [731, 733, 739, 743];
 pub(super) const VALIDATION_NOISE: [u64; COPY_WIDTH] = [751, 757, 761, 769];
 const SHORT: &[usize] = &[0, 16];
 pub(super) const LONG: &[usize] = &[0, 16, 64];
@@ -51,18 +51,25 @@ fn examples(
     graph: &Graph,
     gate: SynapticWriteGate,
     rows: &[Vec<usize>],
-    noise_seeds: [u64; COPY_WIDTH],
+    noise_seeds: &[u64],
     delays: &[usize],
     mut observe: impl FnMut(usize, Target, &[f32], usize),
 ) -> TokenResult<()> {
     let (groups, []) = rows.as_chunks::<COPY_WIDTH>() else {
         return Err("incomplete H70-F prefix".into());
     };
+    if noise_seeds.is_empty() {
+        return Err("missing filler seeds".into());
+    }
     let allowed = groups.iter().map(answers).collect::<BTreeSet<_>>();
-    let noises = noise_seeds.map(revision::key_noise);
+    let noises: Vec<_> = noise_seeds
+        .iter()
+        .copied()
+        .map(revision::key_noise)
+        .collect();
     for (number, group) in groups.iter().enumerate() {
         let original = answers(group);
-        let noise = &noises[number % COPY_WIDTH];
+        let noise = &noises[number % noises.len()];
         for (length, &delay) in delays.iter().enumerate() {
             let mut query = revision::branches(
                 graph,
@@ -98,13 +105,23 @@ pub(super) fn train_lengths(
     gate: SynapticWriteGate,
     delays: &[usize],
 ) -> TokenResult<Head> {
+    train_schedule(graph, rows, gate, delays, &TRAIN_NOISE)
+}
+
+pub(super) fn train_schedule(
+    graph: &Graph,
+    rows: &[Vec<usize>],
+    gate: SynapticWriteGate,
+    delays: &[usize],
+    noise_seeds: &[u64],
+) -> TokenResult<Head> {
     let mut features = Vec::new();
     let mut targets = Vec::new();
     examples(
         graph,
         gate,
         rows,
-        TRAIN_NOISE,
+        noise_seeds,
         delays,
         |_, kind, row, target| {
             // Repetition also weights the centering and scaling of the ridge fit.
@@ -187,7 +204,7 @@ pub(super) fn score_graph(
         graph,
         gate,
         validation,
-        VALIDATION_NOISE,
+        &VALIDATION_NOISE,
         delays,
         |length, kind, row, target| {
             let cell = &mut cells[length][kind as usize];
@@ -343,6 +360,54 @@ mod tests {
             seen.extend(allowed);
         }
         assert_eq!(seen.len(), 81);
+    }
+
+    #[test]
+    fn filler_rotation_preserves_the_training_budget() {
+        let rows = queries(&shuffled_copy_sequences(0)[..TRAIN_END], false);
+        let (groups, remainder) = rows.as_chunks::<COPY_WIDTH>();
+        assert!(remainder.is_empty());
+        assert_eq!(groups.len(), 54 * 4);
+        let allowed = groups.iter().map(answers).collect::<BTreeSet<_>>();
+        let revisions: usize = groups
+            .iter()
+            .map(|group| changes(answers(group), &allowed).count())
+            .sum();
+        assert_eq!(revisions, 1_160);
+        let before = groups.len() * COPY_WIDTH * Target::Before.weight();
+        let after =
+            revisions * (Target::Updated.weight() + (COPY_WIDTH - 1) * Target::Preserved.weight());
+        assert_eq!(LONG.len() * (before + after), 36_432);
+    }
+
+    #[test]
+    fn schedules_rotate_per_prefix_and_reject_missing_fillers() -> TokenResult<()> {
+        let graph = Graph::new(881)?;
+        let gate = SynapticWriteGate::new(read::WRITE)?;
+        // A single assignment has no admissible revisions.
+        let rows = queries(&[vec![0, 1, 2, 0]], false);
+        assert!(train_schedule(&graph, &rows, gate, &[16], &[]).is_err());
+        for seeds in [&TRAIN_NOISE[..], &TRAIN_NOISE[..3]] {
+            let head = train_schedule(&graph, &rows, gate, &[16], seeds)?;
+            let mut features = Vec::new();
+            let mut targets = Vec::new();
+            for (i, group) in rows.as_chunks::<COPY_WIDTH>().0.iter().enumerate() {
+                let noise = revision::key_noise(seeds[i % seeds.len()]);
+                let writes = &group[0][..2 * COPY_WIDTH];
+                let mut branch = revision::branches(&graph, Some(gate), writes, &noise[..16])?;
+                for (response, target) in branch(&[])?.iter().zip(answers(group)) {
+                    for _ in 0..6 {
+                        features.push(response.clone());
+                        targets.push(target);
+                    }
+                }
+            }
+            let direct = Head::fit(&features, &targets)?;
+            for response in features.iter().step_by(6) {
+                assert_eq!(head.scores(response), direct.scores(response));
+            }
+        }
+        Ok(())
     }
 
     #[test]

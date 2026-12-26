@@ -181,6 +181,16 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
+    if mode.as_deref() == Some("--h70-diversity") {
+        let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
+        let boundary = arguments.next().ok_or("missing query boundary")?;
+        let masks = arguments.next().ok_or("missing H70-K mask output path")?;
+        if arguments.next().is_some() {
+            return Err("expected H70-K seed, query boundary and mask output path".into());
+        }
+        let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        return edges::diversity::run(seed, &boundary, &train, &held_out, &masks);
+    }
     if let Some(command @ ("--h70-continuous" | "--h70-timeline" | "--h70-cross")) = mode.as_deref() {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
         let arm = arguments.next().ok_or("missing H70-J arm")?;
