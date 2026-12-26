@@ -34,6 +34,14 @@ Abruf früher Inhalte nach 64 Ablenkungen geht mit schlechterer
 Aufnahme später Inhalte einher. Auf Buchtext zeigte sich bislang
 kein Vorteil gegenüber dem Grundmodell.
 
+[H70-F](docs/benchmarks/h70-joint.md) prüft das gemeinsame Training
+von Schreibregel und Lesekopf. Neun von zehn neuen Graphen erfüllen
+das Kriterium für vollständige Änderungen nach 0 und 16 Fülltokens.
+Bei 64 Fülltokens hilft ein auf diese Länge vorbereiteter Lesekopf.
+Mit diesem erweiterten Kopftraining erzielt ein konstant offenes
+Gatter bei Länge 64 in beiden Gruppen mehr vollständige Treffer
+als die gelernte Variante.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert

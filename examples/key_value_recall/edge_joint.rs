@@ -309,6 +309,27 @@ mod tests {
     }
 
     #[test]
+    fn readout_controls_share_the_frozen_heads_and_keep_rules_separate() -> TokenResult<()> {
+        let graph = Graph::new(881)?;
+        let rows = queries(&[vec![0, 1, 2, 0], vec![1, 1, 2, 0]], false);
+        let gate = SynapticWriteGate::new([-0.5, 12.0, 9.0, 8.0])?;
+        let arms = heads(&graph, &rows, gate)?;
+        let find = |name| arms.iter().find(|(arm, _, _)| *arm == name).unwrap();
+        assert!(Rc::ptr_eq(&find("Baseline").2, &find("GateOnly").2));
+        assert!(Rc::ptr_eq(&find("Joint").2, &find("Erased").2));
+        assert!(!Rc::ptr_eq(&find("HeadOnly").2, &find("Baseline").2));
+        assert_eq!(find("HeadOnly").1.coefficients(), PRIOR);
+        assert_eq!(find("Baseline").1.coefficients(), PRIOR);
+        assert_eq!(find("GateOnly").1.coefficients(), gate.coefficients());
+        assert_eq!(find("Joint").1.coefficients(), gate.coefficients());
+        assert_eq!(
+            find("ActivityOnly").1.coefficients(),
+            [-0.5, 12.0, 0.0, 0.0]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn loss_weights_categories_equally_even_when_counts_differ() -> TokenResult<()> {
         let mut cells: [[Loss; 3]; 2] = Default::default();
         assert!(mean_loss(&cells).is_err());

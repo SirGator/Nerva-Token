@@ -60,10 +60,9 @@ Die Kontrollregel ohne direkte Spurenmerkmale hat ihren eigenen
 Lesekopf. Das Experiment trennt daher nicht alle Ursachen innerhalb
 von Gatter, Netzantwort und Lesekopf.
 
-Der nächste aussagekräftige Vergleich wäre, dieselbe Architektur auf
-Behalten und Ersetzen gemeinsam anzupassen und zuvor festzulegen, wann
-eine spätere Zuordnung verbindlich ist. Ein Kontrollversuch mit nur
-neu trainiertem Lesekopf könnte dessen Anteil am Fehler eingrenzen.
+[H70-F](h70-joint.md) prüft die gemeinsame Anpassung auf Behalten
+und Ersetzen. Separate Vergleiche mit eingefrorenem Gatter und
+eingefrorenem Lesekopf grenzen die Ursache des Fehlers ein.
 
 ## Reproduktion
 
