@@ -108,6 +108,8 @@ fn association_events(sequence: &[usize]) -> Vec<AssociationEvent> {
 mod addresses;
 #[path = "key_value_recall/projected.rs"]
 mod projected;
+#[path = "key_value_recall/edges.rs"]
+mod edges;
 
 fn explicit_reference(
     splits: [(&str, &[Vec<usize>]); 3],
@@ -174,6 +176,14 @@ fn main() -> TokenResult<()> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
     let evaluation = arguments.next();
+    if mode.as_deref() == Some("--h70-edges") {
+        let seed = evaluation.ok_or("H70 needs a model seed")?.parse::<u64>()?;
+        if arguments.next().is_some() {
+            return Err("expected --h70-edges SEED".into());
+        }
+        let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        return edges::run(seed, &train, &held_out);
+    }
     let study = match mode.as_deref() {
         Some("--h70") => Some(addresses::Study::Matrix),
         Some("--h70-gate") => Some(addresses::Study::Gate),

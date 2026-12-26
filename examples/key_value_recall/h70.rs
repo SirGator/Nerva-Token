@@ -8,7 +8,7 @@ pub(super) const HEADER: &str = "seed\tprojection\tfiller_seed\tdelay\tcondition
 
 /// Every unordered pair differs in exactly the value of the queried key.
 /// A pair counts once even if both directed substitutions are possible.
-pub(super) fn write_pairs(rows: &[Vec<usize>]) -> Vec<(usize, usize)> {
+pub(crate) fn write_pairs(rows: &[Vec<usize>]) -> Vec<(usize, usize)> {
     let mut groups = BTreeMap::<_, Vec<usize>>::new();
     let mut pairs = Vec::new();
     for (index, row) in rows.iter().enumerate() {

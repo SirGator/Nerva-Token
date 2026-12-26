@@ -4,7 +4,7 @@ use nerva_token::{AddressedAssociativeReadout, AssociativeAddresses, Associative
 use std::time::Instant;
 
 #[path = "h70.rs"]
-mod h70;
+pub(super) mod h70;
 #[path = "h70_gate.rs"]
 mod h70_gate;
 

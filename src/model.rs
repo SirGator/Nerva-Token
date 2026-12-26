@@ -1526,6 +1526,12 @@ impl TokenModel {
         Ok(())
     }
 
+    /// External drive for running the same token on a diagnostic graph lane.
+    /// Does not advance the model or the lane.
+    pub fn token_drive(&mut self, token: usize) -> TokenResult<Vec<(NeuronId, f32)>> {
+        self.sequence_parts().0.token_input(token)
+    }
+
     /// Processes one token and returns the scores for the next one.
     pub fn forward(&mut self, token: usize) -> TokenResult<TokenStep> {
         let (model, execution) = self.sequence_parts();
