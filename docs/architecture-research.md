@@ -8,6 +8,9 @@ nachweisbare Nutzung früherer Information.
 [H70 · Gedächtnis nach einer Unterbrechung der Aktivität](benchmarks/h70-matrix.md)
 untersucht, welche Information bei freiem und geschütztem Schreiben
 nach einem Reset des rekurrenten Graphen abrufbar bleibt.
+[H70-B · Temporäre Kantenspuren](benchmarks/h70-edge.md) prüft
+die Reaktivierung innerhalb des Graphen mit 128 Neuronen, getrennten
+Löschkontrollen und fünf Retentionsvarianten.
 
 Funktionsnachweise beginnen bei 100–1.000 Neuronen. Modelle um
 100.000 Parameter prüfen das Zusammenspiel, Modelle um eine Million
