@@ -5,9 +5,9 @@ use super::*;
 fn gaps(seed: u64) -> [usize; 64] {
     let mut random = SplitMix64::new(seed);
     let mut schedule = [4; 64];
-    for pair in schedule[..62].chunks_exact_mut(2) {
+    for pair in schedule[..62].as_chunks_mut::<2>().0 {
         let first = if random.next_u64() & 1 == 0 { 3 } else { 5 };
-        pair.copy_from_slice(&[first, 8 - first]);
+        *pair = [first, 8 - first];
     }
     schedule
 }
@@ -23,19 +23,17 @@ struct Outcome {
 }
 
 impl Outcome {
-    fn measure(
+    fn responses(
         &mut self,
         model: &mut TokenModel,
         cfg: Config,
-        head: &Head,
         case: &Case,
         schedule: &[usize; 64],
-    ) -> TokenResult<(bool, bool)> {
-        let mut hits = [false; 4];
-        let labels = case.targets();
+    ) -> TokenResult<Vec<Vec<f32>>> {
+        let mut rows = Vec::with_capacity(4);
         let p = &case.prefix;
         assert_eq!(p.len(), 72);
-        for (i, hit) in hits.iter_mut().enumerate() {
+        for i in 0..4 {
             let mut lane = Lane::new(model, cfg)?;
             let Runner::Stream(stream) = &mut lane.runner else {
                 return Err("requires event stream".into());
@@ -58,15 +56,54 @@ impl Outcome {
                 self.write += amount;
             }
             self.ticks += stream.ticks();
-            *hit = head.predict(stream.execution().outputs()) == labels[i];
+            rows.push(stream.execution().outputs().to_vec());
         }
+        Ok(rows)
+    }
+
+    fn score(&mut self, head: &Head, case: &Case, rows: &[Vec<f32>]) -> (bool, bool) {
+        let labels = case.targets();
+        let hits: [bool; 4] = std::array::from_fn(|i| head.predict(&rows[i]) == labels[i]);
         let complete = hits.iter().all(|&h| h);
         let spared = hits[1] && hits[3];
         self.kept += usize::from(hits[0] && hits[1]);
         self.corrected += usize::from(hits[2]);
         self.spared += usize::from(spared);
         self.all += usize::from(complete);
-        Ok((complete, spared))
+        (complete, spared)
+    }
+}
+
+pub(super) fn training_rows(
+    model: &mut TokenModel,
+    cfg: Config,
+    case: &Case,
+    seed: u64,
+) -> TokenResult<Vec<Vec<f32>>> {
+    Outcome::default().responses(model, cfg, case, &gaps(seed))
+}
+
+#[derive(Default)]
+struct Transfer {
+    scores: Outcome,
+    gained: usize,
+    lost: usize,
+}
+
+impl Transfer {
+    fn compare(&mut self, head: &Head, case: &Case, rows: &[Vec<f32>], original: bool) {
+        let (hit, _) = self.scores.score(head, case, rows);
+        self.gained += usize::from(hit && !original);
+        self.lost += usize::from(!hit && original);
+    }
+
+    fn fields(&self, original: usize) -> String {
+        let s = &self.scores;
+        assert_eq!(original + self.gained, s.all + self.lost);
+        format!(
+            "\t{}\t{}\t{}\t{}\t{}\t{}",
+            s.kept, s.corrected, s.spared, s.all, self.gained, self.lost
+        )
     }
 }
 
@@ -78,16 +115,25 @@ fn validate_cell(cell: usize) -> TokenResult<timing::Condition> {
     Ok(condition)
 }
 
-pub(crate) fn run(seed: u64, cell: usize) -> TokenResult<()> {
+pub(crate) fn run(seed: u64, cell: usize, readout: bool) -> TokenResult<()> {
     let condition = validate_cell(cell)?;
     let (mut model, data, gate) = setup(seed)?;
     let cfg = condition.calibrate(&mut model, gate, &matched_calibration(&data))?;
     let head = train(&mut model, cfg, &data)?;
+    let adjusted = readout
+        .then(|| train_schedule(&mut model, cfg, &data, true))
+        .transpose()?;
+    let extra = if readout {
+        "\tfit_kept\tfit_corrected\tfit_spared\tfit_all\tfit_gained\tfit_lost\tfit_var_kept\tfit_var_corrected\tfit_var_spared\tfit_var_all\tfit_var_gained\tfit_var_lost"
+    } else {
+        ""
+    };
     println!(
-        "seed\tmode\tkind\ttrials\tticks\tkept\tcorrected\tspared\tall\twrite\tvar_kept\tvar_corrected\tvar_spared\tvar_all\tvar_write\tgained\tlost\tboth_spared"
+        "seed\tmode\tkind\ttrials\tticks\tkept\tcorrected\tspared\tall\twrite\tvar_kept\tvar_corrected\tvar_spared\tvar_all\tvar_write\tgained\tlost\tboth_spared{extra}"
     );
     for kind in ["Mixed", "Periodic"] {
         let (mut base, mut varied) = (Outcome::default(), Outcome::default());
+        let (mut regular_readout, mut varied_readout) = (Transfer::default(), Transfer::default());
         let (mut gained, mut lost, mut both_spared) = (0, 0, 0);
         let mut n = 0;
         for index in 0..2 {
@@ -96,8 +142,14 @@ pub(crate) fn run(seed: u64, cell: usize) -> TokenResult<()> {
             for (i, payload) in data[66..].iter().enumerate() {
                 for first in 0..4 {
                     let case = Case::new(payload, first, &filler, i + first + index as usize);
-                    let (a, old) = base.measure(&mut model, cfg, &head, &case, &[4; 64])?;
-                    let (b, new) = varied.measure(&mut model, cfg, &head, &case, &schedule)?;
+                    let regular_rows = base.responses(&mut model, cfg, &case, &[4; 64])?;
+                    let varied_rows = varied.responses(&mut model, cfg, &case, &schedule)?;
+                    let (a, old) = base.score(&head, &case, &regular_rows);
+                    let (b, new) = varied.score(&head, &case, &varied_rows);
+                    if let Some(other) = &adjusted {
+                        regular_readout.compare(other, &case, &regular_rows, a);
+                        varied_readout.compare(other, &case, &varied_rows, b);
+                    }
                     gained += usize::from(!a && b);
                     lost += usize::from(a && !b);
                     both_spared += usize::from(old && new);
@@ -108,8 +160,13 @@ pub(crate) fn run(seed: u64, cell: usize) -> TokenResult<()> {
         assert_eq!(base.ticks, varied.ticks);
         assert_eq!(base.ticks, n * 4 * (4 * 74 + 4));
         assert_eq!(base.all + gained, varied.all + lost);
+        let extra = if readout {
+            regular_readout.fields(base.all) + &varied_readout.fields(varied.all)
+        } else {
+            String::new()
+        };
         println!(
-            "{seed}\t{:?}\t{kind}\t{n}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{gained}\t{lost}\t{both_spared}",
+            "{seed}\t{:?}\t{kind}\t{n}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{gained}\t{lost}\t{both_spared}{extra}",
             condition.mode,
             base.ticks,
             base.kept,

@@ -271,7 +271,9 @@ fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [cmd, seed, cell] if cmd == "local" => recall::run_local(seed.parse()?, cell.parse()?),
-        [cmd, seed, cell] if cmd == "spacing" => recall::spacing::run(seed.parse()?, cell.parse()?),
+        [cmd, seed, cell] if cmd == "spacing" || cmd == "readout" => {
+            recall::spacing::run(seed.parse()?, cell.parse()?, cmd == "readout")
+        }
         [cmd, seed] if cmd == "recall" || cmd == "recall-matched" => recall::run(seed.parse()?,cmd=="recall-matched"),
         [cmd, seed] if cmd == "cost" => recall::cost(seed.parse()?),
         #[cfg(feature = "checkpoint")]
@@ -281,7 +283,7 @@ fn main() -> TokenResult<()> {
             books::books(archive, path, seed.parse()?, book.parse()?,cmd=="books-matched")
         }
         _ => {
-            Err("expected local SEED CELL, spacing SEED CELL, recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
+            Err("expected local|spacing|readout SEED CELL, recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
         }
     }
 }

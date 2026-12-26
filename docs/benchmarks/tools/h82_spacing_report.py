@@ -55,16 +55,65 @@ def report(rows):
         ok = sum(controlled({"write": r["var_write"]}, r) for r in cells)
         n = counts["trials"]
         solved = counts["all"]
-        pct = lambda field: f"{100 * counts[field] / n:.2f}"
+        def pct(field):
+            return f"{100 * counts[field] / n:.2f}"
+
         tab(kind, mode, n, solved, counts["var_all"], pct("var_all"), counts["gained"],
             counts["lost"], f'{100 * (solved - counts["lost"]) / solved:.2f}' if solved else "n/a",
             pct("var_corrected"), pct("var_spared"), pct("both_spared"),
             f'{100 * (counts["var_write"] / counts["write"] - 1):.2f}' if counts["write"] else "n/a", ok)
 
 
+def readout_report(path, reference):
+    metrics = (*FIELDS, "gained", "lost")
+    extra = [f"fit_{prefix}{m}" for prefix in ("", "var_") for m in metrics]
+    fitted = {}
+    with path.open(newline="") as stream:
+        table = csv.DictReader(stream, delimiter="\t")
+        if table.fieldnames != HEADER + extra:
+            raise ValueError("unexpected readout schema")
+        for raw in table:
+            if None in raw or None in raw.values():
+                raise ValueError("missing or extra readout field")
+            key = int(raw["seed"]), raw["mode"], raw["kind"]
+            if key not in reference:
+                raise ValueError(f"{key}: unknown readout cell")
+            ref = reference[key]
+            if key in fitted or any(
+                (raw[m] if m in ("mode", "kind") else parse(m.removeprefix("var_"), raw[m])) != ref[m]
+                for m in HEADER
+            ):
+                raise ValueError(f"{key}: duplicate or changed original readout")
+            r = {m: int(raw[m]) for m in extra}
+            for prefix in ("", "var_"):
+                old, n = ref[prefix + "all"], ref["trials"]
+                kept, corrected, spared, new, gained, lost = [r[f"fit_{prefix}{m}"] for m in metrics]
+                if (not 0 <= gained <= n - old or not 0 <= lost <= old or old + gained != new + lost
+                        or not max(0, kept + corrected + spared - 2 * n) <= new <= min(kept, corrected, spared)
+                        or max(kept, corrected, spared) > n):
+                    raise ValueError(f"{key}: inconsistent transfer")
+            fitted[key] = r
+    if reference.keys() != fitted.keys():
+        raise ValueError("missing readout cells")
+    tab("kind", "mode", "test", "all_before", "all_after", "after_pct",
+        "kept_pct", "corrected_pct", "spared_pct", "gained", "lost")
+    for kind, mode, prefix in product(KINDS, MODES, ("", "var_")):
+        keys = [(s, mode, kind) for s in SEEDS]
+        n = sum(reference[k]["trials"] for k in keys)
+        old = sum(reference[k][prefix + "all"] for k in keys)
+        sums = {m: sum(fitted[k][f"fit_{prefix}{m}"] for k in keys) for m in metrics}
+        tab(kind, mode, "varied" if prefix else "regular", old, sums["all"],
+            *(f"{100*sums[m]/n:.2f}" for m in ("all", "kept", "corrected", "spared")),
+            sums["gained"], sums["lost"])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spacing", type=Path)
+    parser.add_argument("--readout", type=Path)
     parser.add_argument("--main", type=Path, default=Path(__file__).resolve().parents[1] / "h82.tsv")
     args = parser.parse_args()
-    report(read(args.spacing, read_main(args.main)))
+    rows = read(args.spacing, read_main(args.main))
+    report(rows)
+    if args.readout:
+        readout_report(args.readout, rows)

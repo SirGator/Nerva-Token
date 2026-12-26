@@ -166,6 +166,15 @@ impl Case {
 }
 
 fn train(model: &mut TokenModel, cfg: Config, data: &[Vec<usize>]) -> TokenResult<Head> {
+    train_schedule(model, cfg, data, false)
+}
+
+fn train_schedule(
+    model: &mut TokenModel,
+    cfg: Config,
+    data: &[Vec<usize>],
+    vary: bool,
+) -> TokenResult<Head> {
     let mut rows = Vec::new();
     let mut targets = Vec::new();
     for (i, payload) in data[..54].iter().enumerate() {
@@ -173,11 +182,21 @@ fn train(model: &mut TokenModel, cfg: Config, data: &[Vec<usize>]) -> TokenResul
             let filler = noise(10400 + (4 * i + first) as u64, (i + first) % 2 == 1);
             for delay in [0, 16, 64] {
                 let case = Case::new(payload, first, &filler[..delay], (i / 2 + first) % 2);
-                rows.extend(case.responses(model, cfg, &mut Cost::default(), false)?.0);
+                if vary && delay == 64 && (i / 4 + first).is_multiple_of(2) {
+                    rows.extend(spacing::training_rows(
+                        model,
+                        cfg,
+                        &case,
+                        11300 + (4 * i + first) as u64,
+                    )?);
+                } else {
+                    rows.extend(case.responses(model, cfg, &mut Cost::default(), false)?.0);
+                }
                 targets.extend(case.targets());
             }
         }
     }
+    assert_eq!(rows.len(), 2592);
     Head::fit(&rows, &targets)
 }
 
