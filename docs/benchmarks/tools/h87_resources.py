@@ -52,6 +52,7 @@ def measure(binary, mode, size, limit_gib):
     def cap_memory():
         limit = limit_gib * 1024**3
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
     command = [str(binary), str(size)]
     if mode == "train":
@@ -67,7 +68,7 @@ def measure(binary, mode, size, limit_gib):
             return [
                 mode, size, child.returncode, usage.ru_maxrss,
                 f"{usage.ru_utime:.6f}", f"{usage.ru_stime:.6f}",
-                *result,
+                *(field or "NA" for field in result),
             ]
 
 
