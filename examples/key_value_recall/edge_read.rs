@@ -1,4 +1,4 @@
-//! H70-G. Fit on continuous prefixes and isolated retrieval together.
+//! H70-G and H70-H. Fit on continuous prefixes and isolated retrieval together.
 //! Switching phases independently is a diagnostic intervention only.
 use super::*;
 
@@ -54,6 +54,17 @@ fn arms(gate: SynapticReadGate) -> TokenResult<[(&'static str, Gates); 7]> {
     ])
 }
 
+fn multigraph_arms(gate: SynapticReadGate) -> TokenResult<[(&'static str, Gates); 4]> {
+    let [bias, _, _, magnitude, _] = gate.coefficients();
+    let trace = SynapticReadGate::new([bias, 0.0, 0.0, magnitude, 0.0])?;
+    Ok([
+        ("OpenRead", Gates::default()),
+        ("Pair", Gates::both(SynapticReadGate::new(SELECTED)?)),
+        ("Static", Gates::both(trace)),
+        ("Multi", Gates::both(gate)),
+    ])
+}
+
 pub(crate) fn fit_loss(
     gate: SynapticReadGate,
     training: &[Vec<usize>],
@@ -69,6 +80,23 @@ pub(crate) fn fit_loss(
     )
 }
 
+/// One graph's contribution to the same validation objective as H70-G.
+pub(crate) fn graph_loss(
+    seed: u64,
+    gate: Option<SynapticReadGate>,
+    training: &[Vec<usize>],
+    validation: &[Vec<usize>],
+) -> TokenResult<f64> {
+    joint::validation_loss(
+        SynapticWriteGate::new(WRITE)?,
+        training,
+        validation,
+        joint::LONG,
+        gate.map(Gates::both).unwrap_or_default(),
+        &[seed],
+    )
+}
+
 /// Hold every validation input and the original selection objective fixed.
 /// Only the graph seed changes, with a matching readout per condition.
 pub(crate) fn validate_graph(
@@ -76,14 +104,12 @@ pub(crate) fn validate_graph(
     training: &[Vec<usize>],
     validation: &[Vec<usize>],
 ) -> TokenResult<()> {
-    let write = SynapticWriteGate::new(WRITE)?;
     let read = SynapticReadGate::new(SELECTED)?;
-    let loss =
-        |gates| joint::validation_loss(write, training, validation, joint::LONG, gates, &[seed]);
+    let loss = |gate| graph_loss(seed, gate, training, validation);
     let scalar = SynapticReadGate::new([SELECTED[0], 0.0, 0.0, 0.0, 0.0])?;
-    let open = loss(Gates::default())?;
-    let constant = loss(Gates::both(scalar))?;
-    let adaptive = loss(Gates::both(read))?;
+    let open = loss(None)?;
+    let constant = loss(Some(scalar))?;
+    let adaptive = loss(Some(read))?;
     println!("{seed}\t{open}\t{constant}\t{adaptive}");
     Ok(())
 }
@@ -94,6 +120,7 @@ pub(crate) fn run(
     gate: SynapticReadGate,
     training: &[Vec<usize>],
     test: &[Vec<usize>],
+    multigraph: bool,
 ) -> TokenResult<()> {
     let (groups, []) = test.as_chunks::<COPY_WIDTH>() else {
         return Err("incomplete H70-G test group".into());
@@ -101,11 +128,16 @@ pub(crate) fn run(
     let write = SynapticWriteGate::new(WRITE)?;
     let mut graph = Graph::new(seed)?;
     println!("{}", revision::HEADER);
-    for (arm, reads) in arms(gate)? {
+    let configurations: &[_] = if multigraph {
+        &multigraph_arms(gate)?
+    } else {
+        &arms(gate)?
+    };
+    for &(arm, reads) in configurations {
         graph.reads = reads;
         let head = joint::train_lengths(&graph, training, write, joint::LONG)?;
         let immediate = revision::probe(&graph, Some(write), &head, groups, &[])?;
-        let erased = (arm == "Adaptive")
+        let erased = matches!(arm, "Adaptive" | "Multi")
             .then(|| revision::erased(&graph, &head, groups))
             .transpose()?;
         for filler in fillers {
@@ -202,6 +234,35 @@ pub(crate) fn activity(seeds: &[u64], test: &[Vec<usize>]) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multigraph_controls_match_the_original_read_interventions() -> TokenResult<()> {
+        let gate = SynapticReadGate::new([-2.0, 1.0, -4.0, 9.0, 8.0])?;
+        let prior = BTreeMap::from(arms(SynapticReadGate::new(SELECTED)?)?);
+        let current = BTreeMap::from(arms(gate)?);
+        let multi = BTreeMap::from(multigraph_arms(gate)?);
+        assert_eq!(multi["OpenRead"], prior["OpenRead"]);
+        assert_eq!(multi["Pair"], prior["Adaptive"]);
+        assert_eq!(multi["Static"], current["TraceOnly"]);
+        assert_eq!(multi["Multi"], current["Adaptive"]);
+        assert_ne!(multi["Multi"], multi["Pair"]);
+        Ok(())
+    }
+
+    #[test]
+    fn separate_graph_losses_reproduce_the_two_graph_objective() -> TokenResult<()> {
+        let training = queries(&[vec![0, 1, 2, 0], vec![1, 1, 2, 0]], false);
+        let validation = queries(&[vec![2, 0, 1, 2], vec![2, 0, 0, 2]], false);
+        let gate = SynapticReadGate::new(SELECTED)?;
+        let [a, b] = joint::FIT_SEEDS;
+        let loss = |seed, read| graph_loss(seed, read, &training, &validation);
+        let mean = (loss(a, Some(gate))? + loss(b, Some(gate))?) / 2.0;
+        assert_eq!(mean, fit_loss(gate, &training, &validation)?);
+        // A bias of 64 yields exactly 1 in the runtime's FP32 logistic.
+        let open = SynapticReadGate::new([64.0, 0.0, 0.0, 0.0, 0.0])?;
+        assert_eq!(loss(a, None)?, loss(a, Some(open))?);
+        Ok(())
+    }
 
     #[test]
     fn query_interventions_leave_the_prefix_unchanged() -> TokenResult<()> {

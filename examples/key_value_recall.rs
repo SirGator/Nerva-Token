@@ -167,6 +167,12 @@ fn explicit_reference(
     Ok(())
 }
 
+fn read_gate(coefficients: Vec<f32>) -> TokenResult<nerva_token::SynapticReadGate> {
+    Ok(nerva_token::SynapticReadGate::new(
+        coefficients.try_into().map_err(|_| "expected five read gate coefficients")?,
+    )?)
+}
+
 fn main() -> TokenResult<()> {
     let payloads = shuffled_copy_sequences(0);
     let train = queries(&payloads[..TRAIN_END], false);
@@ -187,7 +193,8 @@ fn main() -> TokenResult<()> {
         let seeds = arguments.map(|s| s.parse::<u64>()).collect::<Result<Vec<_>, _>>()?;
         return edges::read::activity(&seeds, &held_out);
     }
-    if let Some(command @ ("--h70-fit-read" | "--h70-read" | "--h70-fit-local" | "--h70-fit-joint" | "--h70-local"
+    if let Some(command @ ("--h70-fit-read" | "--h70-read" | "--h70-graph-loss" | "--h70-multigraph"
+        | "--h70-fit-local" | "--h70-fit-joint" | "--h70-local"
         | "--h70-update" | "--h70-joint" | "--h70-transfer" | "--h70-constant")) = mode.as_deref()
     {
         let mut number = || -> TokenResult<u64> {
@@ -198,19 +205,22 @@ fn main() -> TokenResult<()> {
         } else {
             Some(number()?)
         };
-        let fillers = if matches!(command, "--h70-joint" | "--h70-constant" | "--h70-read") {
+        let fillers = if matches!(command, "--h70-joint" | "--h70-constant" | "--h70-read" | "--h70-multigraph") {
             Some([number()?, number()?])
         } else {
             None
         };
         let coefficients = arguments.map(|s| s.parse::<f32>()).collect::<Result<Vec<_>, _>>()?;
-        if matches!(command, "--h70-fit-read" | "--h70-read") {
-            let gate = nerva_token::SynapticReadGate::new(
-                coefficients.try_into().map_err(|_| "expected five read gate coefficients")?,
-            )?;
+        if let ("--h70-graph-loss", Some(seed)) = (command, seed) {
+            let gate = if coefficients.is_empty() { None } else { Some(read_gate(coefficients)?) };
+            println!("{}", edges::read::graph_loss(seed, gate, &train, &validation)?);
+            return Ok(());
+        }
+        if matches!(command, "--h70-fit-read" | "--h70-read" | "--h70-multigraph") {
+            let gate = read_gate(coefficients)?;
             if let (Some(seed), Some(fillers)) = (seed, fillers) {
                 let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
-                return edges::read::run(seed, fillers, gate, &train, &held_out);
+                return edges::read::run(seed, fillers, gate, &train, &held_out, command == "--h70-multigraph");
             }
             println!("{}", edges::read::fit_loss(gate, &train, &validation)?);
             return Ok(());
@@ -475,6 +485,15 @@ fn main() -> TokenResult<()> {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn read_gate_requires_five_valid_coefficients() {
+        assert!(read_gate(vec![0.0; 4]).is_err());
+        assert!(read_gate(vec![0.0; 6]).is_err());
+        assert!(read_gate(vec![f32::NAN; 5]).is_err());
+        let coefficients = [1.0, -2.0, 3.0, -4.0, 5.0];
+        assert_eq!(read_gate(coefficients.to_vec()).unwrap().coefficients(), coefficients);
+    }
 
     #[test]
     fn held_out_orders_cover_all_remaining_permutations() {
