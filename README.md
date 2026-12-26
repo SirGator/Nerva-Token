@@ -33,6 +33,15 @@ die schnelle Variante 73,25 % vollständige Treffer, die feste Schreibphase
 82,75 %. Bei wechselnden Eingabeabständen kann schon ein anders trainierter
 Lesekopf viele zuvor verlorene Fälle auf denselben Zuständen wieder lösen.
 
+[`TokenModel::predictive_activity_stream`](src/model/event_stream.rs)
+ergänzt eine lokale Prognose der Bewegungsrichtung. In [H83](docs/benchmarks/h83.md)
+verbessert sie den vollständigen Abruf nicht zuverlässig. Die zusätzlichen
+Eingriffe zeigen, wie stark die Auslesbarkeit des alten Werts vom Reiz
+abhängt. Nach 64 gemischten Ablenkungen und einer Werteingabe erreichen
+getrennt trainierte lineare Köpfe mit dem passenden Schlüssel 91,31 %
+und mit den anderen Schlüsseln im Mittel 65,66 %. Bei ausgeschaltetem
+Lesen der synaptischen Spuren liegen beide bei rund 38,7 %.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
