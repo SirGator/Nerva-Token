@@ -201,7 +201,7 @@ Die getesteten lokalen Regeln können schon während des Einlesens die
 Darstellung verändern. Ein Vergleich bei identischer Anfangsspur
 würde diese Effekte weiter trennen.
 
-Der nächste Test sollte prüfen, ob eine lokale Reaktion auf einen
+[H70-M](h70-novelty.md) prüft, ob eine lokale Reaktion auf einen
 Wechsel der Aktivitätsmuster die Hemmung selektiv lösen kann.
 Dafür muss das Netz echte Änderungen von weiteren Wiederholungen
 unterscheiden, ohne den Ersetzungszeitpunkt mitgeteilt zu bekommen.

@@ -105,6 +105,14 @@ der Stichprobe die Sättigung, verfehlen aber das Leistungsziel.
 `SynapticWriteGate::with_damping` aktiviert die experimentellen Regeln.
 Der Standard bleibt `WriteDamping::Off`.
 
+[H70-M](docs/benchmarks/h70-novelty.md) prüft, wann eine Veränderung
+der lokalen Aktivitätsrichtung eine Korrektur anzeigt. Nach 64
+gemischten Fülltokens fällt die Rangquote von 83,73 % auf 42,80 %,
+wenn der betroffene Schlüssel an zweiter Stelle gelernt wurde.
+Die musterabhängige Freigabe erfüllt das Verhaltenskriterium auf
+fünf von zehn Graphen bei gemischten Folgen und auf einem bei
+periodischen Folgen. Die Regel bleibt auf den Versuch beschränkt.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert
