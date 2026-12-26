@@ -18,6 +18,15 @@ def read(paths):
     return read_design(paths, SEEDS, SETS, ARMS)
 
 
+def read_restore(paths, reference):
+    rows = read_design(paths, SEEDS, SETS, ("Restore",))
+    control = read([reference])
+    for seed in SEEDS:
+        if dict(rows[seed, 0, 0, "Restore"], arm="Predict") != control[seed, 0, 0, "Predict"]:
+            raise ValueError(f"{seed}: restoring without fillers must reproduce Predict")
+    return rows
+
+
 def passes(rows, seed, group):
     fillers, _ = SETS[group]
     predict, shadow, uniform, zero = (totals(rows, (seed,), fillers, 64, arm)
@@ -36,8 +45,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", type=Path, nargs="+")
     parser.add_argument("--combine", action="store_true")
+    parser.add_argument("--restore", type=Path, metavar="ORIGINAL",
+                        help="check the restoration intervention against the main experiment")
     args = parser.parse_args()
-    rows = read(args.paths)
+    rows = read_restore(args.paths, args.restore) if args.restore else read(args.paths)
     if args.combine:
         writer = csv.DictWriter(sys.stdout, fieldnames=HEADER, delimiter="\t", lineterminator="\n")
         writer.writeheader()
@@ -45,10 +56,10 @@ def main():
         return
     print("set", "delay", "arm", *COUNTS, sep="\t")
     for group, (fillers, delays) in SETS.items():
-        for delay, arm in product(delays, ARMS):
+        for delay, arm in product(delays, ("Restore",) if args.restore else ARMS):
             counts = totals(rows, SEEDS, fillers, delay, arm)
             print(group, delay, arm, *counts.values(), sep="\t")
-        if 64 in delays:
+        if 64 in delays and not args.restore:
             passing = [s for s in SEEDS if passes(rows, s, group)]
             print(group, 64, f"{len(passing)}/{len(SEEDS)}", "pass" if len(passing) >= 8 else "fail",
                   *passing, sep="\t", file=sys.stderr)

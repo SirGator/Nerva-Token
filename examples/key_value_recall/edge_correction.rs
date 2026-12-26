@@ -54,7 +54,7 @@ fn configure(graph: &mut Graph, arm: &str, predictive: bool) -> TokenResult<Syna
         (_, "Off" | "Shadow") => WriteStudy::Standard,
         (false, "Pattern") => WriteStudy::Pattern(pattern::Mode::Pattern),
         (false, "Matched") => WriteStudy::Pattern(pattern::Mode::Matched),
-        (true, "Predict") => WriteStudy::Prediction(prediction::Mode::Predict),
+        (true, "Predict" | "Restore") => WriteStudy::Prediction(prediction::Mode::Predict),
         (true, "Uniform") => WriteStudy::Prediction(prediction::Mode::Uniform),
         (true, "Zero") => WriteStudy::Prediction(prediction::Mode::Zero),
         _ => return Err("invalid arm for this correction study".into()),
@@ -83,6 +83,10 @@ pub(crate) fn run(
     let gate = configure(&mut graph, arm, predictive)?;
     let plan = diversity::schedule(1, TRAIN_END * COPY_WIDTH);
     let head = joint::train_schedule(&graph, training, gate, joint::LONG, &plan)?;
+    // Intervention only after the identical Predict training pass.
+    if arm == "Restore" {
+        graph.write_study = WriteStudy::RestoreForecast;
+    }
     let predict =
         |outputs: &[Vec<f32>]| -> Answers { std::array::from_fn(|i| head.predict(&outputs[i])) };
     println!(
@@ -154,6 +158,38 @@ mod tests {
             (c.before_and_after, c.confirmed, c.ignored, c.selective),
             (3, 3, 3, 1)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn restore_changes_only_the_predictor_at_the_test_boundary() -> TokenResult<()> {
+        let mut graph = continuous::graph_for(8101, "LiveOpen")?;
+        let gate = configure(&mut graph, "Restore", true)?;
+        assert!(matches!(
+            graph.write_study,
+            WriteStudy::Prediction(prediction::Mode::Predict)
+        ));
+        let writes = [3, 0, 4, 1, 5, 2, 6, 0];
+        let noise = [3, 5, 6, 4];
+        let mut lane = continuous::prefix_lane(&graph)?;
+        let mut saved = prediction::History::default();
+        let mode = prediction::Mode::Predict;
+        for token in writes {
+            prediction::step(&graph, &mut lane, &mut saved, token, mode)?;
+        }
+        let mut live = saved.clone();
+        for token in noise {
+            prediction::step(&graph, &mut lane, &mut live, token, mode)?;
+        }
+        for token in [3, 1, VOCABULARY - 1] {
+            prediction::step(&graph, &mut lane, &mut saved, token, mode)?;
+        }
+        let expected = continuous::responses(&graph, &lane)?;
+        let regular = revision::branches(&graph, Some(gate), &writes, &noise)?(&[3, 1])?;
+        graph.write_study = WriteStudy::RestoreForecast;
+        let restored = revision::branches(&graph, Some(gate), &writes, &noise)?(&[3, 1])?;
+        assert_eq!(restored, expected);
+        assert_ne!(regular, restored);
         Ok(())
     }
 

@@ -32,6 +32,17 @@ def tsv(rows):
 
 
 class PlasticityTests(unittest.TestCase):
+    def test_restoration_requires_the_same_immediate_predictions(self):
+        rows = [dict(r, arm="Restore") for r in sample() if r["arm"] == "Predict"]
+        paths = [report.Path("restore.tsv")]
+        reference = report.Path("predict.tsv")
+        with patch.object(report.Path, "open", side_effect=[tsv(rows), tsv(sample())]):
+            self.assertEqual(len(report.read_restore(paths, reference)), 170)
+        rows[0]["confirmed"] += 1
+        with patch.object(report.Path, "open", side_effect=[tsv(rows), tsv(sample())]):
+            with self.assertRaisesRegex(ValueError, "without fillers"):
+                report.read_restore(paths, reference)
+
     def test_exact_pooled_thresholds(self):
         with patch.object(report.Path, "open", return_value=tsv(sample())):
             rows = report.read([report.Path("test.tsv")])

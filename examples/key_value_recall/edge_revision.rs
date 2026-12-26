@@ -100,9 +100,24 @@ pub(super) fn branches<'a>(
         WriteStudy::Prediction(mode) => {
             prediction::step(graph, lane, &mut history.1, token, mode).map(|_| ())
         }
+        WriteStudy::RestoreForecast => prediction::step(
+            graph,
+            lane,
+            &mut history.1,
+            token,
+            prediction::Mode::Predict,
+        )
+        .map(|_| ()),
     };
-    for &token in writes.iter().chain(noise) {
+    for &token in writes {
         step(&mut lane, &mut history, token)?;
+    }
+    let saved = matches!(graph.write_study, WriteStudy::RestoreForecast).then(|| history.1.clone());
+    for &token in noise {
+        step(&mut lane, &mut history, token)?;
+    }
+    if let Some(coefficients) = saved {
+        history.1 = coefficients;
     }
     let fork = lane.continuous_replay_point()?;
     Ok(move |suffix: &[usize]| {

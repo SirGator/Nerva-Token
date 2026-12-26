@@ -83,6 +83,7 @@ enum WriteStudy {
     Standard,
     Pattern(pattern::Mode),
     Prediction(prediction::Mode),
+    RestoreForecast,
 }
 
 struct Graph {
