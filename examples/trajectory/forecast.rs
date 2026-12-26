@@ -100,7 +100,11 @@ fn proposal(
             total += weight;
         }
     }
-    Ok((total > 0.).then(|| sum / total))
+    if total > 0. {
+        Ok(Some(sum / total))
+    } else {
+        Ok(None)
+    }
 }
 
 pub(crate) fn probe(seed: u64) -> TokenResult<()> {
