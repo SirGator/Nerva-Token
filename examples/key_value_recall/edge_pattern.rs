@@ -24,7 +24,7 @@ struct EdgeHistory {
 impl EdgeHistory {
     /// Return direction novelty and the two refractory gates, all evaluated
     /// against the state before this write.
-    fn advance(&mut self, pre: f32, post: f32, raw: f64) -> (f64, f64, f64) {
+    fn advance(&mut self, pre: f32, post: f32, raw: f64) -> (f64, f64, f64, [f64; 3]) {
         let x = f64::from(pre.clamp(-1.0, 1.0));
         let y = f64::from(post.clamp(-1.0, 1.0));
         let norm = (x * x + y * y).sqrt();
@@ -37,12 +37,18 @@ impl EdgeHistory {
         let n = (((x - self.a_pre).powi(2) + (y - self.a_post).powi(2)) / 4.0).min(1.0);
         let g = (1.0 - self.r) * n;
         let g_q = (1.0 - self.r) * (q - self.b).powi(2);
+        // Expand the squared mismatch using the reference before adaptation.
+        let parts = [
+            (x * x + y * y) / 4.0,
+            (self.a_pre.powi(2) + self.a_post.powi(2)) / 4.0,
+            -(self.a_pre * x + self.a_post * y) / 2.0,
+        ];
         let rate = q / 4.0;
         self.a_pre = (1.0 - rate) * self.a_pre + rate * x;
         self.a_post = (1.0 - rate) * self.a_post + rate * y;
         self.b = (1.0 - rate) * self.b + rate * q;
         self.r = (self.r + (1.0 - self.r) * q) / 2.0;
-        (n, g_q, g)
+        (n, g_q, g, parts)
     }
 }
 
@@ -55,6 +61,7 @@ pub(super) struct Scores {
     pub(super) no_refractory: f64,
     pub(super) pattern: f64,
     pub(super) released: f64,
+    pub(super) geometry: [f64; 3],
 }
 
 pub(super) fn step(
@@ -98,7 +105,10 @@ pub(super) fn step(
         let pre = previous[lane.edges().sources()[i] as usize];
         let post = lane.outputs()[lane.edges().targets()[i] as usize];
         let (u, v0) = (f64::from(u), f64::from(v0));
-        let (n, g_q, g) = history.0[i].advance(pre, post, u);
+        let (n, g_q, g, parts) = history.0[i].advance(pre, post, u);
+        for (total, term) in scores.geometry.iter_mut().zip(parts) {
+            *total += u.abs() * term;
+        }
         let w = (u - v0).abs();
         weight += w;
         scores.raw += u.abs();
@@ -113,6 +123,9 @@ pub(super) fn step(
     }
     if scores.raw > 0.0 {
         scores.direction /= scores.raw;
+        for total in &mut scores.geometry {
+            *total /= scores.raw;
+        }
     }
     if weight > 0.0 {
         scores.amount /= weight;
@@ -140,12 +153,12 @@ mod tests {
     #[test]
     fn reversal_after_adaptation_changes_direction_at_fixed_amount() {
         let mut edge = EdgeHistory::default();
-        assert_eq!(edge.advance(0.0, 0.0, 0.0), (0.0, 0.0, 0.0));
+        assert_eq!(edge.advance(0.0, 0.0, 0.0), (0.0, 0.0, 0.0, [0.0; 3]));
         for _ in 0..128 {
             edge.advance(0.6, 0.8, 0.04);
         }
-        let (same, amount, familiar) = edge.clone().advance(0.6, 0.8, 0.04);
-        let (opposite, equal_amount, novel) = edge.advance(-0.6, -0.8, 0.04);
+        let (same, amount, familiar, _) = edge.clone().advance(0.6, 0.8, 0.04);
+        let (opposite, equal_amount, novel, _) = edge.advance(-0.6, -0.8, 0.04);
         assert_eq!(amount, equal_amount);
         assert!(same < 1e-12 && familiar < 1e-12);
         assert!(opposite > 0.999 && novel > 0.5 && novel < opposite);
@@ -189,6 +202,7 @@ mod tests {
                 }
                 assert!(s.base >= 0.0 && s.base + s.released <= s.raw + 1e-12);
                 assert!(s.released >= 0.0 && s.pattern <= s.no_refractory);
+                assert!((s.geometry.iter().sum::<f64>() - s.direction).abs() < 1e-12);
                 for value in [s.amount, s.direction, s.no_refractory, s.pattern] {
                     assert!((0.0..=1.0).contains(&value));
                 }

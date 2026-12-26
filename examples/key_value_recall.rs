@@ -190,12 +190,12 @@ fn main() -> TokenResult<()> {
         let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
         return edges::correction::run(seed, &arm, &train, &held_out);
     }
-    if let Some(command @ ("--h70-novelty" | "--h70-position")) = mode.as_deref() {
+    if let Some(command @ ("--h70-novelty" | "--h70-position" | "--h70-components")) = mode.as_deref() {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
         if arguments.next().is_some() {
             return Err("expected only the H70-M graph seed".into());
         }
-        return edges::novelty::run(seed, command == "--h70-position");
+        return edges::novelty::run(seed, command);
     }
     if mode.as_deref() == Some("--h70-release") {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;

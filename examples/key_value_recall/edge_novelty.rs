@@ -128,11 +128,30 @@ fn observe(group: &mut [Counts; METRICS.len()], left: Scores, right: Scores) {
     }
 }
 
-pub(crate) fn run(seed: u64, positions: bool) -> TokenResult<()> {
+fn components(s: Scores) -> [f64; 5] {
+    let [current, reference, alignment] = s.geometry;
+    [
+        current,
+        reference,
+        alignment,
+        s.no_refractory - s.direction,
+        s.pattern - s.no_refractory,
+    ]
+}
+
+pub(crate) fn run(seed: u64, command: &str) -> TokenResult<()> {
+    let decompose = command == "--h70-components";
+    let positions = decompose || command == "--h70-position";
     let graph = continuous::graph_for(seed, "LiveOpen")?;
-    println!(
-        "seed\tfiller_seed\tdelay\tcomparison\tscore\ttrials\twins\tties\tleft_sum\tright_sum"
-    );
+    if decompose {
+        println!(
+            "seed\tfiller_seed\tdelay\tcomparison\ttrials\tcurrent\treference\talignment\tdepression\trefractory"
+        );
+    } else {
+        println!(
+            "seed\tfiller_seed\tdelay\tcomparison\tscore\ttrials\twins\tties\tleft_sum\tright_sum"
+        );
+    }
     for (id, noise) in histories() {
         let mut rows = BTreeMap::new();
         let mut late = BTreeMap::new();
@@ -148,12 +167,27 @@ pub(crate) fn run(seed: u64, positions: bool) -> TokenResult<()> {
             &["Correct", "Key", "New", "Distractor"]
         };
         let mut counts = vec![[Counts::default(); METRICS.len()]; names.len()];
+        let mut deltas = [[0.0; 5]; 2];
         for (&[k, l, m, p, v, w, z], same) in &rows {
             let swap = &rows[&[k, l, m, p, w, v, z]];
             observe(&mut counts[0], swap.change, same.confirm);
             if positions {
                 let changed = late[&[k, l, m, p, w, v, z]].change;
                 let confirmed = late[&[k, l, m, p, v, w, z]].confirm;
+                if decompose {
+                    for (parts, (left, right)) in deltas
+                        .iter_mut()
+                        .zip([(swap.change, same.confirm), (changed, confirmed)])
+                    {
+                        for (sum, (a, b)) in parts
+                            .iter_mut()
+                            .zip(components(left).into_iter().zip(components(right)))
+                        {
+                            *sum += a - b;
+                        }
+                    }
+                    continue;
+                }
                 observe(&mut counts[1], changed, confirmed);
                 // Pair the four outcomes within each assignment before ranking.
                 let (s11, s12, s21, s22) = (
@@ -171,6 +205,16 @@ pub(crate) fn run(seed: u64, positions: bool) -> TokenResult<()> {
                 observe(&mut counts[2], fresh.new, same.confirm);
                 observe(&mut counts[3], swap.change, swap.distractor);
             }
+        }
+        if decompose {
+            for (name, [x, a, dot, d, r]) in names.iter().zip(deltas) {
+                println!(
+                    "{seed}\t{id}\t{}\t{name}\t{}\t{x}\t{a}\t{dot}\t{d}\t{r}",
+                    noise.len(),
+                    rows.len()
+                );
+            }
+            continue;
         }
         for (comparison, group) in names.iter().zip(counts) {
             for (metric, c) in METRICS.into_iter().zip(group) {
