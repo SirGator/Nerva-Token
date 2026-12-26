@@ -10,6 +10,8 @@ const VALUES: usize = copy_data::VOCABULARY - 1;
 #[path = "../key_value_recall/edge_readout.rs"]
 mod readout;
 use readout::Head;
+#[path = "spacing.rs"]
+pub(super) mod spacing;
 
 const MARKER: usize = 7;
 
