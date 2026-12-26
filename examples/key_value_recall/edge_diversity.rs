@@ -6,15 +6,18 @@ use std::io::{BufWriter, Write};
 const PREFIXES: usize = TRAIN_END * COPY_WIDTH;
 const DIVERSITIES: [usize; 4] = [1, 4, 24, PREFIXES];
 
+pub(super) fn schedule(rep: u64, n: usize) -> Vec<u64> {
+    let mut order: Vec<_> = (0..PREFIXES).collect();
+    shuffle(&mut order, &mut SplitMix64::new(2500 + rep));
+    let base = 2001 + 1000 * rep;
+    order.iter().map(|&i| base + (i % n) as u64).collect()
+}
+
 fn schedules() -> Vec<(String, Vec<u64>)> {
     let mut plans = vec![("Legacy".to_owned(), joint::TRAIN_NOISE.to_vec())];
     for rep in 1..=3 {
-        let mut order: Vec<_> = (0..PREFIXES).collect();
-        shuffle(&mut order, &mut SplitMix64::new(2500 + rep));
-        let base = 2001 + 1000 * rep;
         for n in DIVERSITIES {
-            let seeds = order.iter().map(|&i| base + (i % n) as u64).collect();
-            plans.push((format!("D{n}-{rep}"), seeds));
+            plans.push((format!("D{n}-{rep}"), schedule(rep, n)));
         }
     }
     plans
@@ -76,25 +79,40 @@ pub(crate) fn run(
     let gate = SynapticWriteGate::new(read::WRITE)?;
     let mut masks = BufWriter::new(std::fs::File::create(mask_path)?);
     writeln!(masks, "seed\tfiller_seed\tarm\tstrict_mask")?;
-    let mut names = Vec::new();
-    let mut heads = Vec::new();
+    let mut models = Vec::new();
     for (name, schedule) in schedules() {
-        heads.push(joint::train_schedule(
-            &graph,
-            training,
-            gate,
-            joint::LONG,
-            &schedule,
-        )?);
-        names.push(format!("{boundary}-{name}"));
+        let head = joint::train_schedule(&graph, training, gate, joint::LONG, &schedule)?;
+        models.push((format!("{boundary}-{name}"), head));
     }
+    evaluate(
+        seed,
+        &graph,
+        gate,
+        groups,
+        models,
+        test_histories(),
+        Some(&mut masks),
+    )?;
+    masks.flush()?;
+    Ok(())
+}
 
+pub(super) fn evaluate(
+    seed: u64,
+    graph: &Graph,
+    gate: SynapticWriteGate,
+    groups: &[[Vec<usize>; COPY_WIDTH]],
+    models: Vec<(String, Head)>,
+    histories: impl Iterator<Item = (u64, Vec<usize>)>,
+    mut masks: Option<&mut dyn Write>,
+) -> TokenResult<()> {
+    let (names, heads): (Vec<_>, Vec<_>) = models.into_iter().unzip();
     // One network simulation per branch, independent of the number of readers.
     let mut probe = |id: u64, noise: &[usize]| -> TokenResult<Vec<revision::Counts>> {
-        let record = matches!(noise.len(), 0 | 64);
+        let record = masks.is_some() && matches!(noise.len(), 0 | 64);
         let mut hits = vec![Vec::new(); heads.len()];
         let counts = revision::probe_many(
-            &graph,
+            graph,
             Some(gate),
             &heads,
             groups,
@@ -107,16 +125,16 @@ pub(crate) fn run(
                 }
             },
         )?;
-        if record {
+        if let Some(writer) = masks.as_mut().filter(|_| record) {
             for (name, row) in names.iter().zip(hits) {
-                writeln!(masks, "{seed}\t{id}\t{name}\t{}", encode(&row))?;
+                writeln!(writer, "{seed}\t{id}\t{name}\t{}", encode(&row))?;
             }
         }
         Ok(counts)
     };
     println!("{}", revision::HEADER);
     let initial = probe(0, &[])?;
-    for (id, noise) in test_histories() {
+    for (id, noise) in histories {
         for (result, name) in initial.iter().zip(&names) {
             result.print(seed, id, 0, name);
         }
@@ -126,7 +144,6 @@ pub(crate) fn run(
             }
         }
     }
-    masks.flush()?;
     Ok(())
 }
 

@@ -51,25 +51,32 @@ fn examples(
     graph: &Graph,
     gate: SynapticWriteGate,
     rows: &[Vec<usize>],
-    noise_seeds: &[u64],
+    histories: &[Vec<usize>],
     delays: &[usize],
     mut observe: impl FnMut(usize, Target, &[f32], usize),
 ) -> TokenResult<()> {
     let (groups, []) = rows.as_chunks::<COPY_WIDTH>() else {
         return Err("incomplete H70-F prefix".into());
     };
-    if noise_seeds.is_empty() {
-        return Err("missing filler seeds".into());
+    if histories.is_empty() {
+        return Err("missing filler histories".into());
+    }
+    let longest = delays.iter().copied().max().ok_or("missing delays")?;
+    for history in histories {
+        if history.is_empty() || history.len() < longest {
+            return Err("empty or incomplete filler history".into());
+        }
+        if !history
+            .iter()
+            .all(|key| (VALUES..VALUES + COPY_WIDTH).contains(key))
+        {
+            return Err("filler histories must contain only keys".into());
+        }
     }
     let allowed = groups.iter().map(answers).collect::<BTreeSet<_>>();
-    let noises: Vec<_> = noise_seeds
-        .iter()
-        .copied()
-        .map(revision::key_noise)
-        .collect();
     for (number, group) in groups.iter().enumerate() {
         let original = answers(group);
-        let noise = &noises[number % noises.len()];
+        let noise = &histories[number % histories.len()];
         for (length, &delay) in delays.iter().enumerate() {
             let mut query = revision::branches(
                 graph,
@@ -115,13 +122,28 @@ pub(super) fn train_schedule(
     delays: &[usize],
     noise_seeds: &[u64],
 ) -> TokenResult<Head> {
+    let histories: Vec<_> = noise_seeds
+        .iter()
+        .copied()
+        .map(revision::key_noise)
+        .collect();
+    train_histories(graph, rows, gate, delays, &histories)
+}
+
+pub(super) fn train_histories(
+    graph: &Graph,
+    rows: &[Vec<usize>],
+    gate: SynapticWriteGate,
+    delays: &[usize],
+    histories: &[Vec<usize>],
+) -> TokenResult<Head> {
     let mut features = Vec::new();
     let mut targets = Vec::new();
     examples(
         graph,
         gate,
         rows,
-        noise_seeds,
+        histories,
         delays,
         |_, kind, row, target| {
             // Repetition also weights the centering and scaling of the ridge fit.
@@ -204,7 +226,7 @@ pub(super) fn score_graph(
         graph,
         gate,
         validation,
-        &VALIDATION_NOISE,
+        &VALIDATION_NOISE.map(revision::key_noise),
         delays,
         |length, kind, row, target| {
             let cell = &mut cells[length][kind as usize];
@@ -407,6 +429,23 @@ mod tests {
                 assert_eq!(head.scores(response), direct.scores(response));
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn histories_require_complete_key_sequences_and_valid_unused_suffixes() -> TokenResult<()> {
+        let graph = Graph::new(881)?;
+        let gate = SynapticWriteGate::new(read::WRITE)?;
+        let rows = queries(&[vec![0, 1, 2, 0]], false);
+        let fit = |delays: &[usize], histories: &[Vec<usize>]| {
+            train_histories(&graph, &rows, gate, delays, histories)
+        };
+        assert!(fit(&[0], &[vec![]]).is_err());
+        assert!(fit(&[2, 0], &[vec![3, 4], vec![3]]).is_err());
+        for invalid in [VALUES - 1, VALUES + COPY_WIDTH] {
+            assert!(fit(&[1], &[vec![3, invalid]]).is_err());
+        }
+        fit(&[2, 0], &[vec![3, 3], vec![6, 4]])?;
         Ok(())
     }
 

@@ -181,6 +181,14 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
+    if mode.as_deref() == Some("--h70-periodic") {
+        let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
+        if arguments.next().is_some() {
+            return Err("expected only the H70-K graph seed".into());
+        }
+        let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+        return edges::periodic::run(seed, &train, &held_out);
+    }
     if mode.as_deref() == Some("--h70-diversity") {
         let seed = arguments.next().ok_or("missing graph seed")?.parse()?;
         let boundary = arguments.next().ok_or("missing query boundary")?;

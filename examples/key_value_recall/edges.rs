@@ -14,6 +14,8 @@ pub(super) mod dynamics;
 pub(super) mod joint;
 #[path = "edge_local.rs"]
 pub(super) mod local;
+#[path = "edge_periodic.rs"]
+pub(super) mod periodic;
 #[path = "edge_read.rs"]
 pub(super) mod read;
 #[path = "edge_readout.rs"]
