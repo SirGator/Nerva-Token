@@ -146,6 +146,14 @@ impl TokenModel {
 }
 
 impl EventStream<'_> {
+    /// Clear the transient synaptic trace and any associated write depression,
+    /// as in [`TokenModel::clear_synaptic_trace`]. This diagnostic intervention
+    /// leaves activity, time, pending inputs, detector and forecast history,
+    /// and the trace read flag unchanged. Subsequent writes proceed normally.
+    pub fn clear_synaptic_trace(&mut self) {
+        self.lane.clear_synaptic_trace();
+    }
+
     /// Unmirrored proposal at each source's last qualifying peak, initially
     /// 0.75. Includes sources not currently released. Only predictive streams
     /// maintain these diagnostics, including [`ForecastMode::Observe`].

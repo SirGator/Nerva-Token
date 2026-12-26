@@ -60,12 +60,14 @@ fn tick(stream: &mut EventStream<'_>, t: usize) -> TokenResult<Vec<Write>> {
 #[test]
 fn each_release_uses_the_last_peak_prediction_on_its_own_trajectory() -> TokenResult<()> {
     let rule = fast()?;
-    for mode in [
-        ForecastMode::Predict,
-        ForecastMode::Mirror,
-        ForecastMode::Observe,
+    for (mode, erase) in [
+        (ForecastMode::Predict, false),
+        (ForecastMode::Mirror, false),
+        (ForecastMode::Observe, false),
+        (ForecastMode::Predict, true),
     ] {
         let mut m = model()?;
+        let pending = m.token_drive(irregular(41).unwrap())?;
         // Include a saturated prefix so reporting the post-clip difference
         // in place of the proposed scaled write would fail this comparison.
         let warm = matches!(mode, ForecastMode::Mirror);
@@ -89,8 +91,33 @@ fn each_release_uses_the_last_peak_prediction_on_its_own_trajectory() -> TokenRe
         let (mut above, mut below, mut retained) = (false, false, false);
         for t in 0..160 {
             let before = stream.execution().outputs().to_vec();
+            let mut reference = None;
+            if erase && t == 42 {
+                // The pulse started at tick 41 and is still the only active input.
+                let lane = stream.execution();
+                let state = lane.state().clone();
+                let mut direct = lane
+                    .continuous_template()?
+                    .spawn_from_replay(&lane.continuous_replay_point()?)?;
+                direct.clear_synaptic_trace();
+                direct.tick_inference(&pending)?;
+                reference = Some(direct);
+                assert!(trace.iter().any(|&v| v != 0.0));
+                trace.clear();
+                stream.clear_synaptic_trace();
+                assert!(stream.execution().synaptic_trace().is_empty());
+                assert_eq!(*stream.execution().state(), state);
+                assert_eq!(stream.ticks(), t as u64);
+                assert!(stream.execution().synaptic_trace_read());
+                same_bits(stream.peak_write_gains().unwrap(), &gains);
+                // Continue the independent detector simulation without resetting
+                // peaks, armed sources, write origins or prediction statistics.
+            }
             let observed = tick(&mut stream, t)?;
             let lane = stream.execution();
+            if let Some(direct) = reference {
+                same_bits(lane.outputs(), direct.outputs());
+            }
             let mut selected = vec![false; n];
             for (i, &now) in lane.outputs().iter().enumerate() {
                 let delta = now - before[i];
