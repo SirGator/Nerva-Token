@@ -50,6 +50,17 @@ Schlüssel 62,05 % bei gemischten und 64,56 % bei periodischen Ablenkungen.
 Ohne Lesen der eingefrorenen Synapsenspuren sind es jeweils 33,33 %.
 Selbstständige Reaktivierung bleibt offen.
 
+[H85 mit generierten Texten und Transfermessung](docs/benchmarks/h85.md)
+prüft, ob der Anfang einer Geschichte die freie Fortsetzung verändert.
+Tier und Jahreszeit bestimmen zwei verschiedene Verben. Mit einer
+gemeinsamen Auslese und acht je zweimal vorkommenden Zwischensätzen
+(64 Tokens) trifft die lokale Schreibregel alle 1.440 Fortsetzungen.
+Nach einmaligem Löschen
+der Spuren sind es 16,67 %. Bei zufällig gezogenen Zwischensätzen sinkt
+die Quote mit Spuren auf 70,49 %. Fehlt zusätzlich die geprüfte Kombination
+im Training, bleiben 15,56 %. Der Versuch nutzt einen synthetischen
+Wortschatz und sieben Ausgabeschritte.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
