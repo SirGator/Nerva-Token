@@ -64,9 +64,30 @@ def report(rows):
             f'{100 * (counts["var_write"] / counts["write"] - 1):.2f}' if counts["write"] else "n/a", ok)
 
 
+HEADS = ("fit", "balanced")
+TIMES = ("", "var_")
+METRICS = (*FIELDS, "gained", "lost")
+
+
+def check_transfer(key, ref, r, head):
+    n = ref["trials"]
+    for prefix in TIMES:
+        old = ref[prefix + "all"]
+        kept, corrected, spared, new, gained, lost = [r[f"{head}_{prefix}{m}"] for m in METRICS]
+        if (not 0 <= gained <= n - old or not 0 <= lost <= old or old + gained != new + lost
+                or not max(0, kept + corrected + spared - 2 * n) <= new <= min(kept, corrected, spared)
+                or max(kept, corrected, spared) > n):
+            raise ValueError(f"{key}: inconsistent transfer")
+    # Both sets are subsets of the old head's failures under varied timing.
+    lost, gained = ref["lost"], r[head + "_var_gained"]
+    failures = n - ref["var_all"]
+    if not max(0, lost + gained - failures) <= r[head + "_recovered"] <= min(lost, gained):
+        raise ValueError(f"{key}: inconsistent recovery")
+
+
 def readout_report(path, reference):
-    metrics = (*FIELDS, "gained", "lost")
-    extra = [f"fit_{prefix}{m}" for prefix in ("", "var_") for m in metrics]
+    extra = [f"{h}_{t}{m}" for h, t, m in product(HEADS, TIMES, METRICS)]
+    extra.extend(h + "_recovered" for h in HEADS)
     fitted = {}
     with path.open(newline="") as stream:
         table = csv.DictReader(stream, delimiter="\t")
@@ -85,26 +106,27 @@ def readout_report(path, reference):
             ):
                 raise ValueError(f"{key}: duplicate or changed original readout")
             r = {m: int(raw[m]) for m in extra}
-            for prefix in ("", "var_"):
-                old, n = ref[prefix + "all"], ref["trials"]
-                kept, corrected, spared, new, gained, lost = [r[f"fit_{prefix}{m}"] for m in metrics]
-                if (not 0 <= gained <= n - old or not 0 <= lost <= old or old + gained != new + lost
-                        or not max(0, kept + corrected + spared - 2 * n) <= new <= min(kept, corrected, spared)
-                        or max(kept, corrected, spared) > n):
-                    raise ValueError(f"{key}: inconsistent transfer")
+            for head in HEADS:
+                check_transfer(key, ref, r, head)
             fitted[key] = r
     if reference.keys() != fitted.keys():
         raise ValueError("missing readout cells")
-    tab("kind", "mode", "test", "all_before", "all_after", "after_pct",
+    tab("head", "kind", "mode", "test", "all_before", "all_after", "after_pct",
         "kept_pct", "corrected_pct", "spared_pct", "gained", "lost")
-    for kind, mode, prefix in product(KINDS, MODES, ("", "var_")):
+    for head, kind, mode, prefix in product(HEADS, KINDS, MODES, TIMES):
         keys = [(s, mode, kind) for s in SEEDS]
         n = sum(reference[k]["trials"] for k in keys)
         old = sum(reference[k][prefix + "all"] for k in keys)
-        sums = {m: sum(fitted[k][f"fit_{prefix}{m}"] for k in keys) for m in metrics}
-        tab(kind, mode, "varied" if prefix else "regular", old, sums["all"],
-            *(f"{100*sums[m]/n:.2f}" for m in ("all", "kept", "corrected", "spared")),
+        sums = {m: sum(fitted[k][f"{head}_{prefix}{m}"] for k in keys) for m in METRICS}
+        tab(head, kind, mode, "varied" if prefix else "regular", old, sums["all"],
+            *(f"{100 * sums[m] / n:.2f}" for m in ("all", "kept", "corrected", "spared")),
             sums["gained"], sums["lost"])
+    tab("head", "kind", "mode", "lost_on_timing_change", "recovered", "recovered_pct")
+    for head, kind, mode in product(HEADS, KINDS, MODES):
+        keys = [(s, mode, kind) for s in SEEDS]
+        lost = sum(reference[k]["lost"] for k in keys)
+        recovered = sum(fitted[k][head + "_recovered"] for k in keys)
+        tab(head, kind, mode, lost, recovered, f"{100 * recovered / lost:.2f}" if lost else "n/a")
 
 
 if __name__ == "__main__":

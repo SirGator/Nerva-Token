@@ -33,7 +33,8 @@ class PairedTimingTests(unittest.TestCase):
             timing.readout_report(READOUT, self.rows)
         lines = out.getvalue().splitlines()
         self.assertIn("Periodic\tFast\t1200\t1012\t115\t9.58\t8\t905", out.getvalue())
-        self.assertIn("Periodic\tFast\tvaried\t115\t732\t61.00\t73.67\t88.25\t86.08\t641\t24", lines)
+        self.assertIn("fit\tPeriodic\tFast\tvaried\t115\t732\t61.00\t73.67\t88.25\t86.08\t641\t24", lines)
+        self.assertIn("balanced\tPeriodic\tFast\t905\t578\t63.87", lines)
 
     def test_spacing_must_keep_time_and_original_trials(self):
         for field in ("ticks", "write", "lost", "both_spared"):
@@ -41,6 +42,11 @@ class PairedTimingTests(unittest.TestCase):
                 timing.read(altered(SPACING, field, "0"), self.main)
 
     def test_new_head_must_reproduce_controls_and_balance_gains_and_losses(self):
-        for field in ("seed", "var_write", "fit_all", "fit_var_gained", "fit_var_spared"):
+        for field in ("seed", "var_write", "fit_all", "fit_var_gained", "fit_var_spared", "balanced_all"):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 timing.readout_report(altered(READOUT, field, "0"), self.rows)
+
+    def test_recovered_cases_must_have_been_lost_first(self):
+        for head in timing.HEADS:
+            with self.subTest(head=head), self.assertRaisesRegex(ValueError, "inconsistent recovery"):
+                timing.readout_report(altered(READOUT, head + "_recovered", "120"), self.rows)

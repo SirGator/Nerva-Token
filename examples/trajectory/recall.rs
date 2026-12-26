@@ -166,14 +166,31 @@ impl Case {
 }
 
 fn train(model: &mut TokenModel, cfg: Config, data: &[Vec<usize>]) -> TokenResult<Head> {
-    train_schedule(model, cfg, data, false)
+    train_schedule(model, cfg, data, Schedule::Regular)
+}
+
+#[derive(Clone, Copy)]
+enum Schedule {
+    Regular,
+    Formula,
+    Balanced,
+}
+
+impl Schedule {
+    fn varies(self, i: usize, first: usize) -> bool {
+        match self {
+            Self::Regular => false,
+            Self::Formula => (i / 4 + first).is_multiple_of(2),
+            Self::Balanced => (i / 4 + first / 2).is_multiple_of(2),
+        }
+    }
 }
 
 fn train_schedule(
     model: &mut TokenModel,
     cfg: Config,
     data: &[Vec<usize>],
-    vary: bool,
+    schedule: Schedule,
 ) -> TokenResult<Head> {
     let mut rows = Vec::new();
     let mut targets = Vec::new();
@@ -182,7 +199,7 @@ fn train_schedule(
             let filler = noise(10400 + (4 * i + first) as u64, (i + first) % 2 == 1);
             for delay in [0, 16, 64] {
                 let case = Case::new(payload, first, &filler[..delay], (i / 2 + first) % 2);
-                if vary && delay == 64 && (i / 4 + first).is_multiple_of(2) {
+                if delay == 64 && schedule.varies(i, first) {
                     rows.extend(spacing::training_rows(
                         model,
                         cfg,

@@ -91,10 +91,11 @@ struct Transfer {
 }
 
 impl Transfer {
-    fn compare(&mut self, head: &Head, case: &Case, rows: &[Vec<f32>], original: bool) {
+    fn compare(&mut self, head: &Head, case: &Case, rows: &[Vec<f32>], original: bool) -> bool {
         let (hit, _) = self.scores.score(head, case, rows);
         self.gained += usize::from(hit && !original);
         self.lost += usize::from(!hit && original);
+        hit
     }
 
     fn fields(&self, original: usize) -> String {
@@ -105,6 +106,13 @@ impl Transfer {
             s.kept, s.corrected, s.spared, s.all, self.gained, self.lost
         )
     }
+}
+
+#[derive(Default)]
+struct HeadComparison {
+    regular: Transfer,
+    varied: Transfer,
+    recovered: usize,
 }
 
 fn validate_cell(cell: usize) -> TokenResult<timing::Condition> {
@@ -120,20 +128,33 @@ pub(crate) fn run(seed: u64, cell: usize, readout: bool) -> TokenResult<()> {
     let (mut model, data, gate) = setup(seed)?;
     let cfg = condition.calibrate(&mut model, gate, &matched_calibration(&data))?;
     let head = train(&mut model, cfg, &data)?;
-    let adjusted = readout
-        .then(|| train_schedule(&mut model, cfg, &data, true))
-        .transpose()?;
-    let extra = if readout {
-        "\tfit_kept\tfit_corrected\tfit_spared\tfit_all\tfit_gained\tfit_lost\tfit_var_kept\tfit_var_corrected\tfit_var_spared\tfit_var_all\tfit_var_gained\tfit_var_lost"
+    let adjusted = if readout {
+        Some([
+            train_schedule(&mut model, cfg, &data, Schedule::Formula)?,
+            train_schedule(&mut model, cfg, &data, Schedule::Balanced)?,
+        ])
     } else {
-        ""
+        None
+    };
+    let extra = if readout {
+        let mut fields = String::new();
+        for prefix in ["fit", "balanced"] {
+            for time in ["", "var_"] {
+                for metric in ["kept", "corrected", "spared", "all", "gained", "lost"] {
+                    fields.push_str(&format!("\t{prefix}_{time}{metric}"));
+                }
+            }
+        }
+        fields + "\tfit_recovered\tbalanced_recovered"
+    } else {
+        String::new()
     };
     println!(
         "seed\tmode\tkind\ttrials\tticks\tkept\tcorrected\tspared\tall\twrite\tvar_kept\tvar_corrected\tvar_spared\tvar_all\tvar_write\tgained\tlost\tboth_spared{extra}"
     );
     for kind in ["Mixed", "Periodic"] {
         let (mut base, mut varied) = (Outcome::default(), Outcome::default());
-        let (mut regular_readout, mut varied_readout) = (Transfer::default(), Transfer::default());
+        let mut comparisons = [HeadComparison::default(), HeadComparison::default()];
         let (mut gained, mut lost, mut both_spared) = (0, 0, 0);
         let mut n = 0;
         for index in 0..2 {
@@ -146,9 +167,12 @@ pub(crate) fn run(seed: u64, cell: usize, readout: bool) -> TokenResult<()> {
                     let varied_rows = varied.responses(&mut model, cfg, &case, &schedule)?;
                     let (a, old) = base.score(&head, &case, &regular_rows);
                     let (b, new) = varied.score(&head, &case, &varied_rows);
-                    if let Some(other) = &adjusted {
-                        regular_readout.compare(other, &case, &regular_rows, a);
-                        varied_readout.compare(other, &case, &varied_rows, b);
+                    if let Some(heads) = &adjusted {
+                        for (other, scores) in heads.iter().zip(&mut comparisons) {
+                            scores.regular.compare(other, &case, &regular_rows, a);
+                            let hit = scores.varied.compare(other, &case, &varied_rows, b);
+                            scores.recovered += usize::from(a && !b && hit);
+                        }
                     }
                     gained += usize::from(!a && b);
                     lost += usize::from(a && !b);
@@ -160,11 +184,17 @@ pub(crate) fn run(seed: u64, cell: usize, readout: bool) -> TokenResult<()> {
         assert_eq!(base.ticks, varied.ticks);
         assert_eq!(base.ticks, n * 4 * (4 * 74 + 4));
         assert_eq!(base.all + gained, varied.all + lost);
-        let extra = if readout {
-            regular_readout.fields(base.all) + &varied_readout.fields(varied.all)
-        } else {
-            String::new()
-        };
+        let mut extra = String::new();
+        if readout {
+            for scores in &comparisons {
+                extra.push_str(&scores.regular.fields(base.all));
+                extra.push_str(&scores.varied.fields(varied.all));
+            }
+            for scores in comparisons {
+                assert!(scores.recovered <= lost.min(scores.varied.gained));
+                extra.push_str(&format!("\t{}", scores.recovered));
+            }
+        }
         println!(
             "{seed}\t{:?}\t{kind}\t{n}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{gained}\t{lost}\t{both_spared}{extra}",
             condition.mode,
@@ -182,6 +212,26 @@ pub(crate) fn run(seed: u64, cell: usize, readout: bool) -> TokenResult<()> {
         );
     }
     Ok(())
+}
+
+#[test]
+fn balanced_readout_varies_one_sequence_per_kind_and_correction() {
+    let mut total = [0; 2];
+    for i in 0..54 {
+        let mut kinds = [0; 2];
+        let mut corrections = [0; 2];
+        for first in 0..4 {
+            let kind = (i + first) % 2;
+            if Schedule::Balanced.varies(i, first) {
+                kinds[kind] += 1;
+                corrections[(i / 2 + first) % 2] += 1;
+            }
+            total[kind] += usize::from(Schedule::Formula.varies(i, first));
+        }
+        assert_eq!(kinds, [1, 1]);
+        assert_eq!(corrections, [1, 1]);
+    }
+    assert_eq!(total, [54, 54]);
 }
 
 #[test]
