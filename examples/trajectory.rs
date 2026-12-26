@@ -1,0 +1,237 @@
+//! H75–H81. One event clock for the recall, trajectory and text controls.
+#[cfg(feature = "checkpoint")]
+#[path = "trajectory/books.rs"]
+mod books;
+#[path = "trajectory/recall.rs"]
+mod recall;
+
+use nerva::runtime::iterative::{HaltingMode, IterativeExecution};
+use nerva_token::{EventStream, EventTrace, SynapticWriteGate, TokenModel, TokenResult};
+
+const RETENTION: f32 = 0.9995;
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Arm {
+    A,
+    B,
+    C,
+    D,
+    E,
+    F,
+}
+
+impl Arm {
+    const ALL: [Self; 6] = [Self::A, Self::B, Self::C, Self::D, Self::E, Self::F];
+
+    fn kernel(self, k: usize) -> Vec<f32> {
+        match self {
+            Self::D => vec![k as f32 / k.div_ceil(2) as f32; k.div_ceil(2)],
+            Self::E => {
+                let mut pulse = vec![0.5; k + k / 2];
+                pulse[k / 2..k].fill(1.0);
+                pulse
+            }
+            _ => vec![1.0; k],
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Config {
+    arm: Arm,
+    gate: SynapticWriteGate,
+    scale: f32,
+    threshold: f32,
+}
+
+enum Runner<'a> {
+    Reference(&'a mut TokenModel),
+    Stream(EventStream<'a>),
+}
+
+struct Lane<'a> {
+    runner: Runner<'a>,
+    cfg: Config,
+    k: u32,
+}
+
+struct Observation {
+    #[cfg(feature = "checkpoint")]
+    logits: Vec<f32>,
+    activity: Vec<f32>,
+    early: bool,
+    delta: f32,
+    write: f64,
+}
+
+fn realized(retention: f32, trace: f32, change: f32) -> f64 {
+    let base = retention * trace;
+    (f64::from((base + change).clamp(-0.9, 0.9)) - f64::from(base)).abs()
+}
+
+impl<'a> Lane<'a> {
+    fn new(model: &'a mut TokenModel, cfg: Config) -> TokenResult<Self> {
+        let k = model.config().steps;
+        let halting = model.execution().config().halting;
+        if k < 2
+            || halting.mode != HaltingMode::Fixed
+            || halting.max_steps != k
+            || model
+                .execution()
+                .continuous_params()
+                .is_none_or(|p| p.noise.is_some())
+        {
+            return Err(
+                "experiment requires a deterministic continuous model with fixed K >= 2".into(),
+            );
+        }
+        // Only between independent trials. No graph resets within a stream.
+        model.reset_state()?;
+        model.clear_synaptic_trace();
+        let runner = if cfg.arm == Arm::A {
+            Runner::Reference(model)
+        } else {
+            let rule = EventTrace {
+                gate: cfg.gate,
+                scale: cfg.scale,
+                period: if cfg.arm == Arm::B { k } else { 1 },
+                retention: Self::retention(cfg.arm, k),
+            };
+            Runner::Stream(model.event_stream(&cfg.arm.kernel(k as usize), Some(rule))?)
+        };
+        Ok(Self { runner, cfg, k })
+    }
+
+    fn retention(arm: Arm, k: u32) -> f32 {
+        if matches!(arm, Arm::A | Arm::B) {
+            RETENTION
+        } else {
+            RETENTION.powf(1.0 / k as f32)
+        }
+    }
+
+    fn graph(&self) -> &IterativeExecution {
+        match &self.runner {
+            Runner::Reference(model) => model.execution(),
+            Runner::Stream(stream) => stream.execution(),
+        }
+    }
+
+    fn event(&mut self, token: usize) -> TokenResult<Observation> {
+        let mut write = 0.0;
+        let mut delta = 0.0;
+        let mut early = false;
+        let retention = Self::retention(self.cfg.arm, self.k);
+        let mut collect = |_: usize, old: f32, _: f32, change: f32| {
+            write += realized(retention, old, change);
+        };
+        let (step, activity) = match &mut self.runner {
+            Runner::Reference(model) => {
+                let step = model.forward_with_gated_trace_observed(
+                    token,
+                    retention,
+                    self.cfg.gate,
+                    collect,
+                )?;
+                assert_eq!(step.steps, self.k);
+                (step, model.execution().outputs().to_vec())
+            }
+            Runner::Stream(stream) => {
+                let mut selected = None;
+                for i in 1..=self.k {
+                    stream.tick_observed((i == 1).then_some(token), &mut collect)?;
+                    if i == self.k - 1 {
+                        delta = stream.execution().state().max_output_delta();
+                        early = self.cfg.arm == Arm::F && delta <= self.cfg.threshold;
+                    }
+                    if (i == self.k && !early) || (i == self.k - 1 && early) {
+                        selected = Some((stream.observe()?, stream.execution().outputs().to_vec()));
+                    }
+                }
+                selected.expect("one observation within the fixed window")
+            }
+        };
+        if !write.is_finite() || !step.logits.iter().all(|v| v.is_finite()) {
+            return Err("non-finite trajectory".into());
+        }
+        Ok(Observation {
+            #[cfg(feature = "checkpoint")]
+            logits: step.logits,
+            activity,
+            early,
+            delta,
+            write,
+        })
+    }
+}
+
+/// Fit one scalar per drive schedule without a target label. F reuses C's
+/// dynamics and observes at most once per event, including calibration.
+fn calibrate(
+    model: &mut TokenModel,
+    arm: Arm,
+    tokens: &[usize],
+    gate: SynapticWriteGate,
+) -> TokenResult<Config> {
+    if tokens.len() != 128 {
+        return Err("expected 128 calibration inputs".into());
+    }
+    let mut cfg = Config {
+        arm: Arm::A,
+        gate,
+        scale: 1.0,
+        threshold: 0.0,
+    };
+    if matches!(arm, Arm::A | Arm::B) {
+        return Ok(Config { arm, ..cfg });
+    }
+    let k = model.config().steps;
+    let mut sample = |cfg| -> TokenResult<(f64, Vec<f32>)> {
+        let mut lane = Lane::new(model, cfg)?;
+        let mut amount = 0.;
+        let mut deltas = Vec::new();
+        for &token in tokens {
+            let obs = lane.event(token)?;
+            amount += obs.write;
+            deltas.push(obs.delta);
+        }
+        if amount <= 0. {
+            return Err("no realized writing during calibration".into());
+        }
+        Ok((amount, deltas))
+    };
+    let target = sample(cfg)?.0;
+    cfg.arm = if arm == Arm::F { Arm::C } else { arm };
+    cfg.scale = 1.0 / k as f32;
+    for _ in 0..3 {
+        let actual = sample(cfg)?.0;
+        cfg.scale = (f64::from(cfg.scale) * target / actual).min(1.0) as f32;
+    }
+    let (_, mut deltas) = sample(cfg)?;
+    deltas.sort_by(f32::total_cmp);
+    cfg.threshold = deltas[63].midpoint(deltas[64]);
+    Ok(Config { arm, ..cfg })
+}
+
+fn main() -> TokenResult<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [cmd, seed] if cmd == "recall" => recall::run(seed.parse()?),
+        [cmd, seed] if cmd == "cost" => recall::cost(seed.parse()?),
+        #[cfg(feature = "checkpoint")]
+        [cmd, archive, path, seed, book] if cmd == "books" => {
+            books::books(archive, path, seed.parse()?, book.parse()?)
+        }
+        _ => {
+            Err("expected recall SEED, cost SEED or books MODEL FILE SEED BOOK (checkpoint)".into())
+        }
+    }
+}
+
+#[test]
+fn profiles_have_identical_total_area() {
+    for k in 2..20 {
+        for arm in Arm::ALL {
+            assert!((arm.kernel(k).iter().sum::<f32>() - k as f32).abs() < 1e-5);
+        }
+    }
+}
