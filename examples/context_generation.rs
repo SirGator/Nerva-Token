@@ -5,6 +5,10 @@ use nerva_token::{
     TokenModel, TokenResult,
 };
 use std::collections::BTreeSet;
+#[path = "context_generation/joint.rs"]
+mod joint;
+#[path = "context_generation/width.rs"]
+mod width;
 
 const WORDS: &[&str] = &[
     "Es", "ist", "Winter", "Sommer", ".", "Der", "Hund", "Hahn", "Frosch", "wartet", "Jetzt",
@@ -95,8 +99,12 @@ fn distinct_stories(count: usize) -> Vec<Vec<usize>> {
 }
 
 fn with_replacement() -> Vec<Vec<usize>> {
+    draw(8510)
+}
+
+fn draw(seed: u64) -> Vec<Vec<usize>> {
     let phrases = phrases();
-    let mut random = SplitMix64::new(8510);
+    let mut random = SplitMix64::new(seed);
     (0..24)
         .map(|_| {
             (0..16)
@@ -120,16 +128,19 @@ fn graph(seed: u64) -> TokenResult<TokenModel> {
     sized_graph(128, seed)
 }
 
-fn sized_graph(neurons: u64, seed: u64) -> TokenResult<TokenModel> {
-    let size = ModelSize {
+fn size(neurons: u64) -> ModelSize {
+    ModelSize {
         neurons,
         layers: 4,
         degree: 16,
         steps: 4,
         context_length: 1040,
         vocabulary_size: VALUES as u64,
-    };
-    Ok(TokenModel::from_size_with_seed(size, seed)?.into_model())
+    }
+}
+
+fn sized_graph(neurons: u64, seed: u64) -> TokenResult<TokenModel> {
+    Ok(TokenModel::from_size_with_seed(size(neurons), seed)?.into_model())
 }
 
 fn present(stream: &mut EventStream<'_>, word: usize) -> TokenResult<()> {
@@ -151,6 +162,10 @@ fn fast(gate: SynapticWriteGate) -> ActivityTrace {
     }
 }
 
+fn write_gate() -> TokenResult<SynapticWriteGate> {
+    Ok(SynapticWriteGate::new([-0.5, 12., 9., 8.])?)
+}
+
 fn prompt<'a>(
     model: &'a mut TokenModel,
     arm: Arm,
@@ -159,7 +174,7 @@ fn prompt<'a>(
 ) -> TokenResult<EventStream<'a>> {
     model.reset_state()?;
     model.clear_synaptic_trace();
-    let gate = SynapticWriteGate::new([-0.5, 12., 9., 8.])?;
+    let gate = write_gate()?;
     let kernel = &[1.; 4];
     let mut stream = match arm {
         Arm::Static => model.event_stream(kernel, None)?,
@@ -263,9 +278,16 @@ fn train(data: &[Example], fit: Fit) -> TokenResult<Head> {
 
 // No story labels, target sequence, allowed-word mask or position as input.
 fn generate(stream: &mut EventStream<'_>, head: &Head) -> TokenResult<[usize; LENGTH]> {
+    generate_with(stream, |row| head.predict(row))
+}
+
+fn generate_with(
+    stream: &mut EventStream<'_>,
+    predict: impl Fn(&[f32]) -> usize,
+) -> TokenResult<[usize; LENGTH]> {
     let mut result = [0; LENGTH];
     for (i, word) in result.iter_mut().enumerate() {
-        *word = head.predict(stream.execution().outputs());
+        *word = predict(stream.execution().outputs());
         if i + 1 < LENGTH {
             present(stream, *word)?;
         }
@@ -357,11 +379,10 @@ fn grid(seed: u64, width: u64, arm: &str) -> TokenResult<()> {
 }
 
 fn main() -> TokenResult<()> {
+    const USAGE: &str =
+        "expected SEED [--transfer | --grid WIDTH ARM | --joint PAIR | --width | --replica]";
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let seed: u64 = args
-        .first()
-        .ok_or("expected SEED [--transfer | --grid WIDTH ARM]")?
-        .parse()?;
+    let seed: u64 = args.first().ok_or(USAGE)?.parse()?;
     if let [_, flag, width, arm] = args.as_slice()
         && flag == "--grid"
     {
@@ -369,11 +390,22 @@ fn main() -> TokenResult<()> {
     }
     let corpus = stories();
     let (training, test) = corpus.split_at(48);
+    if args[1..] == ["--replica"] {
+        return width::replicate(seed, training);
+    }
+    if args[1..] == ["--width"] {
+        return width::run(seed, training, test);
+    }
+    if let [_, flag, pair] = args.as_slice()
+        && flag == "--joint"
+    {
+        return joint::run(seed, pair.parse()?, training, test);
+    }
     if args[1..] == ["--transfer"] {
         return transfer(seed, training, test);
     }
     if args.len() != 1 {
-        return Err("expected SEED [--transfer | --grid WIDTH ARM]".into());
+        return Err(USAGE.into());
     }
     let mut model = graph(seed)?;
     println!("seed\tarm\tgap\tstory\tseason\tanimal\tgenerated");
