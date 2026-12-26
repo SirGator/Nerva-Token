@@ -197,10 +197,43 @@ fn evaluate(
     }
     Ok(())
 }
+fn intrinsic_prefix(
+    graph: &Graph,
+    tokens: &[usize],
+    reset_at: Option<usize>,
+) -> TokenResult<IterativeExecution> {
+    let mut lane = graph.template.spawn(0)?;
+    for (index, &token) in tokens.iter().enumerate() {
+        if reset_at == Some(index) {
+            lane.reset()?;
+        }
+        lane.run_intrinsic_trace(&graph.drives[token], SLOW)?;
+    }
+    lane.reset()?;
+    Ok(lane)
+}
+
+fn intrinsic_head(graph: &Graph, training: &[Vec<usize>]) -> TokenResult<Head> {
+    let mut features = Vec::new();
+    let mut targets = Vec::new();
+    for group in training.chunks_exact(COPY_WIDTH) {
+        for delay in [0, 16] {
+            let mut prefix = group[0][..2 * COPY_WIDTH].to_vec();
+            prefix.extend(filler(delay, 701));
+            prefix.push(MARKER);
+            let lane = intrinsic_prefix(graph, &prefix, None)?;
+            features.extend(graph.read(&lane, lane.synaptic_trace(), &[], true, 4)?);
+            targets.extend(group.iter().map(|row| row[FIRST_TARGET + 1]));
+        }
+    }
+    Head::fit(&features, &targets)
+}
+
 pub(crate) fn run(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> TokenResult<()> {
     let graph = Graph::new(seed)?;
     let head = train(&graph, training)?;
     let roles = train_roles(&graph, training)?;
+    let intrinsic = intrinsic_head(&graph, training)?;
     let pairs = addresses::h70::write_pairs(test);
     println!(
         "seed\tfiller_seed\ttask\tarm\tcorrect\ttargets\tquery_correct\tquery_pairs\twrite_correct\twrite_pairs\twrites\twrite_targets\tfalse_writes\tnegative_positions"
@@ -217,6 +250,19 @@ pub(crate) fn run(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> To
             for group in test.chunks_exact(COPY_WIDTH) {
                 let (tokens, labels) = stream(&group[0][..2 * COPY_WIDTH], task, filler_seed);
                 evaluate(&graph, &roles, &head, group, &tokens, &labels, &mut results)?;
+                let lane = intrinsic_prefix(&graph, &tokens, Some(LENGTH / 2 + 2 * COPY_WIDTH))?;
+                for (arm, trace) in [
+                    ("Intrinsic", lane.synaptic_trace()),
+                    ("IntrinsicErased", &[][..]),
+                ] {
+                    let responses = graph.read(&lane, trace, &[], true, 4)?;
+                    let result = results.entry(arm).or_default();
+                    for (response, row) in responses.iter().zip(group) {
+                        result
+                            .hits
+                            .push(intrinsic.predict(response) == row[FIRST_TARGET + 1]);
+                    }
+                }
             }
             for (arm, result) in results {
                 let hits = &result.hits;
@@ -224,16 +270,21 @@ pub(crate) fn run(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> To
                 let (query_correct, query_pairs) = contrastive_pairs(test, hits);
                 let write_correct = pairs.iter().filter(|&&(a, b)| hits[a] && hits[b]).count();
                 let negatives = (LENGTH + COPY_WIDTH + 1) * test.len() / COPY_WIDTH;
-                if arm == "ClearBoth" && write_correct != 0 {
+                if matches!(arm, "ClearBoth" | "IntrinsicErased") && write_correct != 0 {
                     return Err("target leakage after reset".into());
                 }
+                // The intrinsic rule gates each edge independently. There
+                // is no single binary write decision per token to count.
+                let (writes, false_writes) = if matches!(arm, "Intrinsic" | "IntrinsicErased") {
+                    ("NA".to_owned(), "NA".to_owned())
+                } else {
+                    (result.writes.to_string(), result.false_writes.to_string())
+                };
                 println!(
-                    "{seed}\t{filler_seed}\t{task:?}\t{arm}\t{correct}\t{}\t{query_correct}\t{query_pairs}\t{write_correct}\t{}\t{}\t{}\t{}\t{negatives}",
+                    "{seed}\t{filler_seed}\t{task:?}\t{arm}\t{correct}\t{}\t{query_correct}\t{query_pairs}\t{write_correct}\t{}\t{writes}\t{}\t{false_writes}\t{negatives}",
                     hits.len(),
                     pairs.len(),
-                    result.writes,
-                    test.len(),
-                    result.false_writes
+                    test.len()
                 );
             }
         }

@@ -4,6 +4,23 @@ Die ausgewertete Regel verwendet die lokale Aktivität und die vorhandene
 Kantenspur. Die Retention beträgt 0,9995 pro Token. Die Regel wurde
 weder auf die Auswertung abgestimmt noch über den Sprachverlust trainiert.
 
+## Abruf aus einem mehrdeutigen Eingabestrom
+
+Der Vergleich verwendet die zehn Graphinitialisierungen und zwei
+Füllfolgen aus [H70-B2](h70-stream.md). Beide Aktivitätsresets bleiben
+erhalten. Ein eigener linearer Ausgabekopf liest die Antworten des
+intrinsischen Pfads. Er wird mit den vorhandenen Trainingsbelegungen
+bei 0 und 16 Distraktoren trainiert. Der Schreibpfad selbst erhält
+weder diesen Ausgabekopf noch Rollenlabels oder eine Positionsmaske.
+Für die Löschkontrolle wird dieselbe Anfrage nach Entfernen der Spur
+mit demselben Ausgabekopf ausgewertet. Schreibanzahlen pro Token
+stehen für die intrinsische Regel auf `NA`, weil jede Kante separat
+entscheidet.
+
+```bash
+cargo run --locked --release --example key_value_recall -- --h70-stream 801
+```
+
 ## Buchtext mit eingefrorenen Gewichten
 
 Zwei bestehende Medium-Exporte nach 4.096 Updates (Seeds 37 und 91).
