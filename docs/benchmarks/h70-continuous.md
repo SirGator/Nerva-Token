@@ -172,6 +172,9 @@ im Training bei gleicher Zahl von Beispielen variieren. Die Prüfung
 muss auch echte Ersetzungen verlangen. Sonst könnte eine pauschale
 Schreibsperre gut abschneiden, obwohl sie neue Informationen blockiert.
 
+[H70-K](h70-diversity.md) prüft diese Frage mit bis zu 216 verschiedenen
+Trainingsfolgen und untersucht den Abruf bei periodischer Ablenkung.
+
 Alle Ergebnisse betreffen eine synthetische Aufgabe mit vier Schlüsseln
 und drei Werten. Geänderte Endbelegungen können mit Trainingsbelegungen
 überlappen. Schreibpause und Spurersatz sind kontrollierte Eingriffe

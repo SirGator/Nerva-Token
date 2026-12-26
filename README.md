@@ -88,6 +88,14 @@ erreicht nach regulärem Schreiben 98,75 % bei bekannter Füllfolge
 und 22,91 % beim Wechsel auf eine andere Füllfolge. Die durchgehende
 Zusatzdynamik verbessert den Abruf nach 64 Fülltokens nicht verlässlich.
 
+[H70-K](docs/benchmarks/h70-diversity.md) variiert bei gleichem
+Trainingsbudget die Zahl der Störfolgen. Im durchgehenden Lauf steigt
+der Anteil vollständiger Änderungsfälle nach 64 unbekannten gemischten
+Fülltokens von 24,38 % mit vier Trainingsfolgen auf 50,98 % mit 216.
+Bei periodischer Wiederholung erreicht derselbe Trainingsplan nur
+1,90 %. In einem Zusatzversuch mit neuen Graphen gelingt die
+Übertragung auf eine neue zyklische Reihenfolge nur eingeschränkt.
+
 Kontinuierliche Modelle können mit `TokenModel::use_halting` pro Token
 nach Konvergenz oder nach Erreichen eines Neuronen-Update-Budgets stoppen.
 `TokenConfig::steps` bleibt die harte Obergrenze. Training differenziert
