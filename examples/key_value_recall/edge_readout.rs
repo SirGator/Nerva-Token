@@ -56,6 +56,38 @@ pub(super) struct Head {
 }
 
 impl Head {
+    /// Import a standardized affine head fitted by an external numerical solver.
+    #[allow(dead_code)]
+    pub fn from_parameters(
+        mean: &[f64],
+        scale: &[f64],
+        bias: &[f64],
+        weights: &[f64],
+    ) -> TokenResult<Self> {
+        if mean.is_empty()
+            || mean.len() != scale.len()
+            || bias.len() != VALUES
+            || mean.len().checked_mul(VALUES) != Some(weights.len())
+            || mean
+                .iter()
+                .chain(scale)
+                .chain(bias)
+                .chain(weights)
+                .any(|x| !x.is_finite())
+            || scale.iter().any(|&s| s < 0.)
+        {
+            return Err("invalid fitted readout parameters".into());
+        }
+        Ok(Self {
+            standard: Standardization {
+                mean: mean.to_vec(),
+                scale: scale.to_vec(),
+            },
+            weights: weights.as_chunks::<VALUES>().0.to_vec(),
+            bias: bias.try_into()?,
+        })
+    }
+
     pub fn fit(rows: &[Vec<f32>], targets: &[usize]) -> TokenResult<Self> {
         if rows.is_empty() || rows.len() != targets.len() {
             return Err("training responses and targets must be paired".into());
@@ -197,6 +229,21 @@ impl Head {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imported_readout_preserves_scores_and_rejects_bad_parameters() -> TokenResult<()> {
+        let rows = [vec![-1., 0.], vec![1., 0.], vec![0., 2.]];
+        let head = Head::fit(&rows, &[0, 1, 2])?;
+        let std = &head.standard;
+        let flat = head.weights.as_flattened();
+        let imported = Head::from_parameters(&std.mean, &std.scale, &head.bias, flat)?;
+        for row in rows {
+            assert_eq!(head.scores(&row), imported.scores(&row));
+        }
+        assert!(Head::from_parameters(&std.mean, &std.scale, &head.bias, &flat[1..]).is_err());
+        assert!(Head::from_parameters(&std.mean, &[0., f64::NAN], &head.bias, flat).is_err());
+        Ok(())
+    }
 
     #[test]
     fn ridge_handles_duplicate_and_constant_activations() -> TokenResult<()> {
