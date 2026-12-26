@@ -3,6 +3,9 @@ use super::{Arm, Lane, TokenModel, TokenResult, calibrate};
 use nerva_token::{SynapticWriteGate, load_exported_model};
 use std::collections::{BTreeSet, VecDeque};
 use std::fs;
+#[path = "fit.rs"]
+mod training;
+pub(super) use training::fit;
 
 const WARM: usize = 256;
 const TARGETS: usize = 128;

@@ -72,6 +72,11 @@ fn realized(retention: f32, trace: f32, change: f32) -> f64 {
 
 impl<'a> Lane<'a> {
     fn new(model: &'a mut TokenModel, cfg: Config) -> TokenResult<Self> {
+        let kernel = cfg.arm.kernel(model.config().steps as usize);
+        Self::with_kernel(model, cfg, &kernel)
+    }
+
+    fn with_kernel(model: &'a mut TokenModel, cfg: Config, kernel: &[f32]) -> TokenResult<Self> {
         let k = model.config().steps;
         let halting = model.execution().config().halting;
         if k < 2
@@ -98,7 +103,7 @@ impl<'a> Lane<'a> {
                 period: if cfg.arm == Arm::B { k } else { 1 },
                 retention: Self::retention(cfg.arm, k),
             };
-            Runner::Stream(model.event_stream(&cfg.arm.kernel(k as usize), Some(rule))?)
+            Runner::Stream(model.event_stream(kernel, Some(rule))?)
         };
         Ok(Self { runner, cfg, k })
     }
@@ -242,11 +247,13 @@ fn main() -> TokenResult<()> {
         [cmd, seed] if cmd == "recall" || cmd == "recall-matched" => recall::run(seed.parse()?,cmd=="recall-matched"),
         [cmd, seed] if cmd == "cost" => recall::cost(seed.parse()?),
         #[cfg(feature = "checkpoint")]
+        [cmd, archive, corpus, seed] if cmd == "fit" => books::fit(archive,corpus,seed.parse()?),
+        #[cfg(feature = "checkpoint")]
         [cmd, archive, path, seed, book] if cmd == "books" || cmd=="books-matched" => {
             books::books(archive, path, seed.parse()?, book.parse()?,cmd=="books-matched")
         }
         _ => {
-            Err("expected recall[-matched] SEED, cost SEED or books[-matched] MODEL FILE SEED BOOK (checkpoint)".into())
+            Err("expected recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
         }
     }
 }
