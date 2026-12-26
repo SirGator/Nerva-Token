@@ -6,6 +6,7 @@
 
 mod declarative;
 mod event_stream;
+mod fast_training;
 pub use event_stream::{ActivityTrace, EventStream, EventTrace, ForecastMode};
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
