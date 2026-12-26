@@ -2,6 +2,8 @@
 
 #[path = "edge_continuous.rs"]
 pub(super) mod continuous;
+#[path = "edge_cross.rs"]
+pub(super) mod cross;
 #[path = "edge_diagnosis.rs"]
 pub(super) mod diagnosis;
 #[path = "edge_dynamics.rs"]
