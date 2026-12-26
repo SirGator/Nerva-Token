@@ -3,6 +3,8 @@
 use super::*;
 
 const WRITE: [f32; 4] = [-0.5, 12.0, 9.0, 8.0];
+// Only for the post-selection diagnostics. The search takes its own parameters.
+const SELECTED: [f32; 5] = [6.0, -12.0, 16.0, 0.0, 0.0];
 
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
 pub(super) struct Gates {
@@ -63,7 +65,27 @@ pub(crate) fn fit_loss(
         validation,
         joint::LONG,
         Gates::both(gate),
+        &joint::FIT_SEEDS,
     )
+}
+
+/// Hold every validation input and the original selection objective fixed.
+/// Only the graph seed changes, with a matching readout per condition.
+pub(crate) fn validate_graph(
+    seed: u64,
+    training: &[Vec<usize>],
+    validation: &[Vec<usize>],
+) -> TokenResult<()> {
+    let write = SynapticWriteGate::new(WRITE)?;
+    let read = SynapticReadGate::new(SELECTED)?;
+    let loss =
+        |gates| joint::validation_loss(write, training, validation, joint::LONG, gates, &[seed]);
+    let scalar = SynapticReadGate::new([SELECTED[0], 0.0, 0.0, 0.0, 0.0])?;
+    let open = loss(Gates::default())?;
+    let constant = loss(Gates::both(scalar))?;
+    let adaptive = loss(Gates::both(read))?;
+    println!("{seed}\t{open}\t{constant}\t{adaptive}");
+    Ok(())
 }
 
 pub(crate) fn run(
@@ -115,7 +137,7 @@ pub(crate) fn activity(seeds: &[u64], test: &[Vec<usize>]) -> TokenResult<()> {
         return Err("expected at least one H70-G graph seed".into());
     }
     let write = SynapticWriteGate::new(WRITE)?;
-    let read = SynapticReadGate::new([6.0, -12.0, 16.0, 0.0, 0.0])?;
+    let read = SynapticReadGate::new(SELECTED)?;
     println!("seed\tfiller_seed\tstep\tdeliveries\tbelow_half\tcomparable_edges\tswitching_edges");
     for &seed in seeds {
         let mut graph = Graph::new(seed)?;

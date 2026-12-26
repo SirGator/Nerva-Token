@@ -142,8 +142,17 @@ pub(crate) fn fit_loss(
     training: &[Vec<usize>],
     validation: &[Vec<usize>],
 ) -> TokenResult<f64> {
-    validation_loss(gate, training, validation, SHORT, read::Gates::default())
+    validation_loss(
+        gate,
+        training,
+        validation,
+        SHORT,
+        read::Gates::default(),
+        &FIT_SEEDS,
+    )
 }
+
+pub(super) const FIT_SEEDS: [u64; 2] = [881, 883];
 
 pub(super) fn validation_loss(
     gate: SynapticWriteGate,
@@ -151,9 +160,13 @@ pub(super) fn validation_loss(
     validation: &[Vec<usize>],
     delays: &[usize],
     reads: read::Gates,
+    seeds: &[u64],
 ) -> TokenResult<f64> {
+    if seeds.is_empty() {
+        return Err("missing validation graph seeds".into());
+    }
     let mut total = 0.0;
-    for seed in [881, 883] {
+    for &seed in seeds {
         let mut graph = Graph::new(seed)?;
         graph.reads = reads;
         let head = train_lengths(&graph, training, gate, delays)?;
@@ -172,7 +185,7 @@ pub(super) fn validation_loss(
         )?;
         total += mean_loss(&cells)?;
     }
-    Ok(total / 2.0)
+    Ok(total / seeds.len() as f64)
 }
 
 pub(super) fn heads(

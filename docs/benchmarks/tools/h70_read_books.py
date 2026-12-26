@@ -68,6 +68,8 @@ def main():
             scores = book_scores(*paths, (*WRITE, *read))
             for p, row in enumerate(rows):
                 row.extend([scores[p, "gated"], scores[p, "gated_clear"]])
+                if read == reads["disabled"] and row[-2:] != [fixed[p, "backbone"]] * 2:
+                    raise ValueError(f"{(seed, book, p)}: disabled read differs from backbone")
         return rows
 
     with ThreadPoolExecutor(max_workers=4) as pool:

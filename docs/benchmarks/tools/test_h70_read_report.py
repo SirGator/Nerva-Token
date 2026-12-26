@@ -3,6 +3,8 @@
 import csv
 import io
 from itertools import product
+from pathlib import Path
+from statistics import mean
 from types import SimpleNamespace
 import unittest
 
@@ -33,6 +35,28 @@ def read(rows):
 
 
 class ReadTests(unittest.TestCase):
+    def test_selected_read_rule_reproduces_its_nested_control(self):
+        root = Path(__file__).resolve().parents[1]
+        cells = report.read([root / "h70-read.tsv"])
+        # The selected trace coefficient is zero, so both controls are identical.
+        for (s, f, d, arm), row in cells.items():
+            if arm == "Scalar":
+                self.assertEqual(dict(row, arm="TraceOnly"), cells[s, f, d, "TraceOnly"])
+
+    def test_validation_replays_the_two_search_graphs(self):
+        root = Path(__file__).resolve().parents[1]
+        with (root / "h70-read-validation.tsv").open() as stream:
+            rows = list(csv.DictReader(stream, delimiter="\t"))
+        fit = (881, 883)
+        expected = set(fit).union(*(seeds for seeds, _ in report.COHORTS.values()))
+        self.assertEqual(sorted(int(r["seed"]) for r in rows), sorted(expected))
+        with (root / "h70-read-fit.tsv").open() as stream:
+            trials = list(csv.DictReader(stream, delimiter="\t"))
+        for arm, stage in (("scalar", "0"), ("adaptive", "4")):
+            selected = min(float(r["nll"]) for r in trials if r["stage"] == stage)
+            actual = mean(float(r[arm]) for r in rows if int(r["seed"]) in fit)
+            self.assertEqual(actual, selected)
+
     def test_control_thresholds(self):
         rows = read(sample())
         self.assertEqual(len(rows), 1440)
