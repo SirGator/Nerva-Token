@@ -1,8 +1,8 @@
-//! H85. One full-vocabulary next-token head, with a single uninterrupted
+//! H85–86. One full-vocabulary next-token head, with a single uninterrupted
 //! causal stream from the first word through the last generated word.
 use nerva_token::{
-    ActivityTrace, EventStream, EventTrace, ModelSize, SplitMix64, SynapticWriteGate, TokenModel,
-    TokenResult,
+    ActivityTrace, EventStream, EventTrace, ForecastMode, ModelSize, SplitMix64, SynapticWriteGate,
+    TokenModel, TokenResult,
 };
 use std::collections::BTreeSet;
 
@@ -70,11 +70,15 @@ fn phrases() -> [[usize; 4]; 8] {
 }
 
 fn stories() -> Vec<Vec<usize>> {
+    distinct_stories(72)
+}
+
+fn distinct_stories(count: usize) -> Vec<Vec<usize>> {
     let phrases = phrases();
     let mut random = SplitMix64::new(8500);
     let mut distinct = BTreeSet::new();
     let mut corpus = Vec::new();
-    while corpus.len() < 72 {
+    while corpus.len() < count {
         let mut words = Vec::new();
         for _ in 0..2 {
             let mut sentences = phrases;
@@ -109,11 +113,16 @@ enum Arm {
     Static,
     Erase,
     Blank,
+    Forecast(ForecastMode),
 }
 
 fn graph(seed: u64) -> TokenResult<TokenModel> {
+    sized_graph(128, seed)
+}
+
+fn sized_graph(neurons: u64, seed: u64) -> TokenResult<TokenModel> {
     let size = ModelSize {
-        neurons: 128,
+        neurons,
         layers: 4,
         degree: 16,
         steps: 4,
@@ -129,6 +138,17 @@ fn present(stream: &mut EventStream<'_>, word: usize) -> TokenResult<()> {
         stream.tick(None)?;
     }
     Ok(())
+}
+
+fn fast(gate: SynapticWriteGate) -> ActivityTrace {
+    ActivityTrace {
+        gate,
+        scale: 0.65,
+        peak_retention: 0.5,
+        release_fraction: 0.5,
+        delayed: false,
+        threshold: 1e-5,
+    }
 }
 
 fn prompt<'a>(
@@ -152,17 +172,8 @@ fn prompt<'a>(
                 scale: 0.5,
             }),
         )?,
-        _ => model.activity_stream(
-            kernel,
-            ActivityTrace {
-                gate,
-                scale: 0.65,
-                peak_retention: 0.5,
-                release_fraction: 0.5,
-                delayed: false,
-                threshold: 1e-5,
-            },
-        )?,
+        Arm::Forecast(mode) => model.predictive_activity_stream(kernel, fast(gate), mode)?,
+        _ => model.activity_stream(kernel, fast(gate))?,
     };
     if arm != Arm::Blank {
         for &word in prefix {
@@ -267,25 +278,42 @@ fn transfer(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> TokenRes
     let drawn = with_replacement();
     println!("seed\tarm\tfiller\tfit\tstory\tseason\tanimal\tgenerated");
     for arm in [Arm::Fast, Arm::End] {
-        let data = examples(&mut model, arm, training)?;
-        let full = train(&data, Fit::Full)?;
-        for (s, season) in SEASONS.iter().enumerate() {
-            for (a, animal) in ANIMALS.iter().enumerate() {
-                let holdout = train(&data, Fit::Holdout(s, a))?;
-                let reweighted = train(&data, Fit::Reweighted(s, a))?;
-                for (fit, head) in [
-                    ("Full", &full),
-                    ("Holdout", &holdout),
-                    ("Reweighted", &reweighted),
-                ] {
-                    for (filler, texts) in [("Balanced", test), ("Drawn", drawn.as_slice())] {
-                        for (i, story) in texts.iter().enumerate() {
-                            let mut stream = prompt(&mut model, arm, &beginning(s, a), story)?;
-                            let output = generate(&mut stream, head)?.map(|w| WORDS[w]).join(" ");
-                            println!(
-                                "{seed}\t{arm:?}\t{filler}\t{fit}\t{i}\t{season}\t{animal}\t{output}"
-                            );
-                        }
+        evaluate(
+            &mut model,
+            arm,
+            training,
+            test,
+            &drawn,
+            &format!("{seed}\t{arm:?}"),
+        )?;
+    }
+    Ok(())
+}
+
+fn evaluate(
+    model: &mut TokenModel,
+    arm: Arm,
+    training: &[Vec<usize>],
+    test: &[Vec<usize>],
+    drawn: &[Vec<usize>],
+    columns: &str,
+) -> TokenResult<()> {
+    let data = examples(model, arm, training)?;
+    let full = train(&data, Fit::Full)?;
+    for (s, season) in SEASONS.iter().enumerate() {
+        for (a, animal) in ANIMALS.iter().enumerate() {
+            let holdout = train(&data, Fit::Holdout(s, a))?;
+            let reweighted = train(&data, Fit::Reweighted(s, a))?;
+            for (fit, head) in [
+                ("Full", &full),
+                ("Holdout", &holdout),
+                ("Reweighted", &reweighted),
+            ] {
+                for (filler, texts) in [("Balanced", test), ("Drawn", drawn)] {
+                    for (i, story) in texts.iter().enumerate() {
+                        let mut stream = prompt(model, arm, &beginning(s, a), story)?;
+                        let output = generate(&mut stream, head)?.map(|w| WORDS[w]).join(" ");
+                        println!("{columns}\t{filler}\t{fit}\t{i}\t{season}\t{animal}\t{output}");
                     }
                 }
             }
@@ -294,16 +322,58 @@ fn transfer(seed: u64, training: &[Vec<usize>], test: &[Vec<usize>]) -> TokenRes
     Ok(())
 }
 
+// The baseline test split stays in place. Only extend the training split.
+fn scale_split() -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
+    let mut train = distinct_stories(168);
+    let test = train.drain(48..72).collect();
+    (train, test)
+}
+
+fn grid(seed: u64, width: u64, arm: &str) -> TokenResult<()> {
+    let mode = match arm {
+        "Fast" => ForecastMode::Observe,
+        "Predict" => ForecastMode::Predict,
+        "Mirror" => ForecastMode::Mirror,
+        _ => return Err("expected Fast, Predict or Mirror".into()),
+    };
+    if !matches!(width, 128 | 256) {
+        return Err("expected 128 or 256 neurons".into());
+    }
+    let mut model = sized_graph(width, seed)?;
+    let (train, test) = scale_split();
+    let drawn = with_replacement();
+    println!("seed\tneurons\tstories\tarm\tfiller\tfit\tstory\tseason\tanimal\tgenerated");
+    for count in [48, 144] {
+        evaluate(
+            &mut model,
+            Arm::Forecast(mode),
+            &train[..count],
+            &test,
+            &drawn,
+            &format!("{seed}\t{width}\t{count}\t{arm}"),
+        )?;
+    }
+    Ok(())
+}
+
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let seed: u64 = args.first().ok_or("expected SEED [--transfer]")?.parse()?;
+    let seed: u64 = args
+        .first()
+        .ok_or("expected SEED [--transfer | --grid WIDTH ARM]")?
+        .parse()?;
+    if let [_, flag, width, arm] = args.as_slice()
+        && flag == "--grid"
+    {
+        return grid(seed, width.parse()?, arm);
+    }
     let corpus = stories();
     let (training, test) = corpus.split_at(48);
     if args[1..] == ["--transfer"] {
         return transfer(seed, training, test);
     }
     if args.len() != 1 {
-        return Err("expected SEED [--transfer]".into());
+        return Err("expected SEED [--transfer | --grid WIDTH ARM]".into());
     }
     let mut model = graph(seed)?;
     println!("seed\tarm\tgap\tstory\tseason\tanimal\tgenerated");
@@ -338,6 +408,27 @@ fn main() -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn more_training_keeps_the_h85_test_split_disjoint() {
+        let (train, test) = scale_split();
+        let prior = stories();
+        assert_eq!(&prior[..48], &train[..48]);
+        assert_eq!(&prior[48..], test);
+        assert_eq!(train.len(), 144);
+        assert_eq!(
+            train
+                .iter()
+                .chain(&test)
+                .map(|w| &w[..16])
+                .collect::<BTreeSet<_>>()
+                .len(),
+            168
+        );
+        for words in with_replacement() {
+            assert!(!train.contains(&words));
+        }
+    }
 
     #[test]
     fn balance_keeps_the_held_out_pair_absent() {

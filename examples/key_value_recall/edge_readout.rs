@@ -3,6 +3,8 @@
 
 use super::{TokenResult, VALUES};
 
+const RIDGE: f64 = 1.0e-5;
+
 #[derive(Clone)]
 pub(super) struct Standardization {
     mean: Vec<f64>,
@@ -77,7 +79,7 @@ impl Head {
         // Cholesky factor of X^T X + n lambda I. Centered inputs leave the
         // class means as the unpenalized intercept.
         for i in 0..width {
-            gram[i][i] += count * 1.0e-5;
+            gram[i][i] += count * RIDGE;
             for j in 0..=i {
                 let product = gram[i][..j]
                     .iter()
@@ -114,6 +116,65 @@ impl Head {
         })
     }
 
+    /// Regularized optimal loss and its gradient with respect to the raw rows.
+    /// The caller must pass the same rows and targets used to fit this head.
+    /// At the optimum the weight and bias derivatives vanish, so the envelope
+    /// theorem leaves only the path through the standardized training features.
+    #[allow(dead_code)]
+    pub fn fitted_loss_gradient(
+        &self,
+        rows: &[Vec<f32>],
+        targets: &[usize],
+    ) -> TokenResult<(f64, Vec<Vec<f32>>)> {
+        let width = self.weights.len();
+        if rows.is_empty() || rows.len() != targets.len() {
+            return Err("training responses and targets must be paired".into());
+        }
+        let n = rows.len() as f64;
+        let mut squared = 0.0;
+        let mut sum = vec![0.0; width];
+        let mut cross = vec![0.0; width];
+        let mut gradients = Vec::with_capacity(rows.len());
+        for (row, &target) in rows.iter().zip(targets) {
+            if target >= VALUES || row.len() != width || row.iter().any(|v| !v.is_finite()) {
+                return Err("invalid fitted readout training example".into());
+            }
+            let mut residual = self.scores(row);
+            residual[target] -= 1.0;
+            squared += residual.iter().map(|r| r * r).sum::<f64>();
+            let mut g = Vec::with_capacity(width);
+            for (j, z) in self.standard.normalized(row).enumerate() {
+                let v = self.weights[j]
+                    .iter()
+                    .zip(&residual)
+                    .map(|(w, r)| w * r)
+                    .sum::<f64>();
+                sum[j] += v;
+                cross[j] += v * z;
+                g.push(v);
+            }
+            gradients.push(g);
+        }
+        let penalty = self.weights.iter().flatten().map(|w| w * w).sum::<f64>();
+        let loss = 0.5 * (squared / n + RIDGE * penalty);
+        // Per-column Jacobian of z = (x - mean(x)) / std(x). The inverse
+        // standard deviation stored by fit is zero for a constant column.
+        let mut result = Vec::with_capacity(rows.len());
+        for (row, g) in rows.iter().zip(gradients) {
+            let mut dx = Vec::with_capacity(width);
+            for (j, z) in self.standard.normalized(row).enumerate() {
+                let centered = g[j] - (sum[j] + z * cross[j]) / n;
+                let value = (self.standard.scale[j] * centered / n) as f32;
+                if !value.is_finite() {
+                    return Err("non-finite fitted readout gradient".into());
+                }
+                dx.push(value);
+            }
+            result.push(dx);
+        }
+        Ok((loss, result))
+    }
+
     pub fn scores(&self, response: &[f32]) -> [f64; VALUES] {
         let mut scores = self.bias;
         for (value, weights) in self.standard.normalized(response).zip(&self.weights) {
@@ -148,6 +209,57 @@ mod tests {
         assert_eq!(head.standard.activity(&rows[0])[2], 0.0);
         for (target, row) in rows.iter().enumerate() {
             assert_eq!(head.predict(row), target);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn fitted_gradient_matches_refitted_central_differences() -> TokenResult<()> {
+        let mut rows = vec![
+            vec![-1.0, 0.25, 4.0],
+            vec![0.5, 1.0, 4.0],
+            vec![-0.5, -0.75, 4.0],
+            vec![0.25, 0.5, 4.0],
+            vec![1.0, -0.25, 4.0],
+            vec![0.5, 1.0, 4.0],
+            vec![0.75, 0.0, 4.0],
+        ];
+        let targets = [0, 1, 2, 0, 1, 1, 2];
+        let (loss, gradient) = Head::fit(&rows, &targets)?.fitted_loss_gradient(&rows, &targets)?;
+        let objective = |rows: &[Vec<f32>]| -> TokenResult<f64> {
+            let head = Head::fit(rows, &targets)?;
+            let mut total = 0.0;
+            for (row, target) in rows.iter().zip(targets) {
+                for (k, score) in head.scores(row).into_iter().enumerate() {
+                    total += (score - f64::from(k == target)).powi(2);
+                }
+            }
+            let norm = head
+                .weights
+                .iter()
+                .flatten()
+                .map(|w| w.powi(2))
+                .sum::<f64>();
+            Ok(total / (2.0 * rows.len() as f64) + 0.5e-5 * norm)
+        };
+        assert!((loss - objective(&rows)?).abs() < 1e-12);
+        let step = 1.0 / 4096.0;
+        for i in 0..rows.len() {
+            assert_eq!(gradient[i][2], 0.0);
+            for j in 0..2 {
+                let original = rows[i][j];
+                rows[i][j] = original + step;
+                let plus = objective(&rows)?;
+                rows[i][j] = original - step;
+                let minus = objective(&rows)?;
+                rows[i][j] = original;
+                let numeric = (plus - minus) / (2.0 * f64::from(step));
+                let analytic = f64::from(gradient[i][j]);
+                assert!(
+                    (numeric - analytic).abs() < 1e-7,
+                    "({i},{j}) {numeric} vs {analytic}"
+                );
+            }
         }
         Ok(())
     }
