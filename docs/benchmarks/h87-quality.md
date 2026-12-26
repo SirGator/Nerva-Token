@@ -59,8 +59,8 @@ Für die Neuberechnung exportiert Rust nur die Trainingsantworten.
 Der gewichtete Ridge-Fit verwendet bei 10.000 Ausgängen die duale
 Darstellung mit 3.395 Zeilen. Beim ersten ausgelassenen Paar jedes
 256er-Seeds unterschieden sich die gewichteten Trainingsscores zwischen
-primalem und dualem Fit um weniger als acht Billionstel mal zehn
-($8\\times10^{-11}$. Die freie Generierung mit Rückführung läuft in Rust.
+primalem und dualem Fit um weniger als $8\times10^{-11}$.
+Die freie Generierung mit Rückführung läuft in Rust.
 
 ```sh
 cargo build --locked --release --example context_generation
