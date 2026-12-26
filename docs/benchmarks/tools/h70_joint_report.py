@@ -14,10 +14,12 @@ COHORTS = {
     "new": ((1009, 1013, 1019, 1021, 1031, 1033, 1039, 1049, 1051, 1061), (929, 937)),
 }
 ARMS = ("Baseline", "HeadOnly", "GateOnly", "Joint", "ActivityOnly", "Erased")
+CONTROLS = ("Half", "Open", "JointLong", "OpenLong")
 REFERENCE = Path(__file__).resolve().parents[1] / "h70-update.tsv"
 
 
-def read(paths):
+def read(paths, controls=False):
+    arms = CONTROLS if controls else ARMS
     rows = {}
     for path in paths:
         with path.open(newline="") as stream:
@@ -35,12 +37,12 @@ def read(paths):
                 update.audit_cell(key, row)
                 rows[key] = row
     expected = {key for seeds, fillers in COHORTS.values()
-                for key in product(seeds, fillers, DELAYS, ARMS)}
+                for key in product(seeds, fillers, DELAYS, arms)}
     if set(rows) != expected:
         raise ValueError(f"unmatched design cells: {len(expected ^ rows.keys())}")
-    prior = update.read([REFERENCE])
+    prior = {} if controls else update.read([REFERENCE])
     for cohort, (seeds, fillers) in COHORTS.items():
-        for key in product(seeds, fillers, DELAYS, ARMS):
+        for key in product(seeds, fillers, DELAYS, arms):
             seed, filler, delay, arm = key
             if arm == "Erased" or delay == 0:
                 control = rows[seed, fillers[0], 0, arm]
@@ -74,18 +76,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", type=Path, nargs="+")
     parser.add_argument("--combine", action="store_true")
+    parser.add_argument("--controls", action="store_true", help="use exploratory constant and length controls")
     args = parser.parse_args()
-    rows = read(args.paths)
+    rows = read(args.paths, args.controls)
     if args.combine:
         writer = csv.DictWriter(sys.stdout, fieldnames=HEADER, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows[key] for key in sorted(rows))
         return
+    if args.controls:
+        rows.update(read([REFERENCE.with_name("h70-joint.tsv")]))
     print("cohort", "delay", "arm", *COUNTS, sep="\t")
     for cohort, (seeds, fillers) in COHORTS.items():
-        for delay, arm in product(DELAYS, ARMS):
+        arms = ("Joint", *CONTROLS) if args.controls else ARMS
+        for delay, arm in product(DELAYS, arms):
             cells = [rows[s, f, delay, arm] for s, f in product(seeds, fillers)]
             print(cohort, delay, arm, *(sum(r[m] for r in cells) for m in COUNTS), sep="\t")
+        if args.controls:
+            for d, (a, b) in product(DELAYS, (("Joint", "Open"), ("JointLong", "Joint"),
+                                              ("JointLong", "OpenLong"), ("OpenLong", "Open"))):
+                diffs = [sum(rows[s, f, d, a]["before_and_after"] - rows[s, f, d, b]["before_and_after"]
+                             for f in fillers) for s in seeds]
+                print(cohort, d, a, "vs", b, "wins", sum(x > 0 for x in diffs),
+                      "ties", sum(x == 0 for x in diffs), sep="\t", file=sys.stderr)
+            continue
         results = {s: decisions(rows, s, fillers) for s in seeds}
         for name in results[seeds[0]]:
             passing = [s for s in seeds if results[s][name]]

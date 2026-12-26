@@ -6,6 +6,8 @@ use std::{collections::BTreeSet, rc::Rc};
 
 const TRAIN_NOISE: [u64; COPY_WIDTH] = [731, 733, 739, 743];
 const VALIDATION_NOISE: [u64; COPY_WIDTH] = [751, 757, 761, 769];
+const SHORT: &[usize] = &[0, 16];
+const LONG: &[usize] = &[0, 16, 64];
 const PRIOR: [f32; 4] = [-3.0, 12.0, 0.0, 8.0];
 
 type Arm = (&'static str, SynapticWriteGate, Rc<Head>);
@@ -50,6 +52,7 @@ fn examples(
     gate: SynapticWriteGate,
     rows: &[Vec<usize>],
     noise_seeds: [u64; COPY_WIDTH],
+    delays: &[usize],
     mut observe: impl FnMut(usize, Target, &[f32], usize),
 ) -> TokenResult<()> {
     let (groups, []) = rows.as_chunks::<COPY_WIDTH>() else {
@@ -60,7 +63,7 @@ fn examples(
     for (number, group) in groups.iter().enumerate() {
         let original = answers(group);
         let noise = &noises[number % COPY_WIDTH];
-        for (length, delay) in [0, 16].into_iter().enumerate() {
+        for (length, &delay) in delays.iter().enumerate() {
             let mut query = revision::branches(
                 graph,
                 Some(gate),
@@ -86,15 +89,31 @@ fn examples(
 }
 
 fn train_head(graph: &Graph, rows: &[Vec<usize>], gate: SynapticWriteGate) -> TokenResult<Head> {
+    train_lengths(graph, rows, gate, SHORT)
+}
+
+fn train_lengths(
+    graph: &Graph,
+    rows: &[Vec<usize>],
+    gate: SynapticWriteGate,
+    delays: &[usize],
+) -> TokenResult<Head> {
     let mut features = Vec::new();
     let mut targets = Vec::new();
-    examples(graph, gate, rows, TRAIN_NOISE, |_, kind, row, target| {
-        // Repetition also weights the centering and scaling of the ridge fit.
-        for _ in 0..kind.weight() {
-            features.push(row.to_vec());
-            targets.push(target);
-        }
-    })?;
+    examples(
+        graph,
+        gate,
+        rows,
+        TRAIN_NOISE,
+        delays,
+        |_, kind, row, target| {
+            // Repetition also weights the centering and scaling of the ridge fit.
+            for _ in 0..kind.weight() {
+                features.push(row.to_vec());
+                targets.push(target);
+            }
+        },
+    )?;
     Head::fit(&features, &targets)
 }
 
@@ -130,6 +149,7 @@ pub(crate) fn fit_loss(
             gate,
             validation,
             VALIDATION_NOISE,
+            SHORT,
             |length, kind, row, target| {
                 let cell = &mut cells[length][kind as usize];
                 cell.sum += local::nll(head.scores(row), target);
@@ -169,19 +189,43 @@ pub(super) fn heads(
     ])
 }
 
+fn controls(
+    graph: &Graph,
+    training: &[Vec<usize>],
+    gate: SynapticWriteGate,
+) -> TokenResult<Vec<Arm>> {
+    let half = SynapticWriteGate::new([0.0; 4])?;
+    // In the runtime's f32 arithmetic, 1 + exp(-64) rounds to 1.
+    let open = SynapticWriteGate::new([64.0, 0.0, 0.0, 0.0])?;
+    [
+        ("Half", half, SHORT),
+        ("Open", open, SHORT),
+        ("JointLong", gate, LONG),
+        ("OpenLong", open, LONG),
+    ]
+    .into_iter()
+    .map(|(name, rule, delays)| {
+        let head = train_lengths(graph, training, rule, delays)?;
+        Ok((name, rule, Rc::new(head)))
+    })
+    .collect()
+}
+
 pub(crate) fn run(
     seed: u64,
     fillers: [u64; 2],
     gate: SynapticWriteGate,
     training: &[Vec<usize>],
     test: &[Vec<usize>],
+    constant_controls: bool,
 ) -> TokenResult<()> {
     let (groups, []) = test.as_chunks::<COPY_WIDTH>() else {
         return Err("incomplete H70-F test group".into());
     };
     let graph = Graph::new(seed)?;
     println!("{}", revision::HEADER);
-    for (arm, rule, head) in heads(&graph, training, gate)? {
+    let compare = if constant_controls { controls } else { heads };
+    for (arm, rule, head) in compare(&graph, training, gate)? {
         let erased = (arm == "Erased")
             .then(|| revision::erased(&graph, &head, groups))
             .transpose()?;
@@ -203,6 +247,32 @@ pub(crate) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn constant_controls_match_explicit_strengths() -> TokenResult<()> {
+        let graph = Graph::new(881)?;
+        for (bias, strength) in [(0.0, 0.5), (64.0, 1.0)] {
+            let rule = SynapticWriteGate::new([bias, 0.0, 0.0, 0.0])?;
+            let mut intrinsic = graph.template.spawn(0)?;
+            let mut explicit = graph.template.spawn(0)?;
+            explicit.set_synaptic_trace_read(true);
+            let activity = |lane: &IterativeExecution| {
+                lane.outputs()
+                    .iter()
+                    .map(|s| s.clamp(-1.0, 1.0))
+                    .collect::<Vec<_>>()
+            };
+            for token in [3, 0, 4, 1, 5, 2, 6, 1, 4, 2, 7] {
+                stream::local_step(&graph, &mut intrinsic, token, Some(rule))?;
+                let before = activity(&explicit);
+                explicit.run_inference(&graph.drives[token])?;
+                explicit.advance_synaptic_trace(&before, &activity(&explicit), SLOW, strength)?;
+                assert_eq!(intrinsic.synaptic_trace(), explicit.synaptic_trace());
+                assert_eq!(intrinsic.outputs(), explicit.outputs());
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn fit_transitions_never_cross_assignment_splits() {

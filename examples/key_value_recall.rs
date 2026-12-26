@@ -176,7 +176,7 @@ fn main() -> TokenResult<()> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
     if let Some(command @ ("--h70-fit-local" | "--h70-fit-joint" | "--h70-local"
-        | "--h70-update" | "--h70-joint" | "--h70-transfer")) = mode.as_deref()
+        | "--h70-update" | "--h70-joint" | "--h70-transfer" | "--h70-constant")) = mode.as_deref()
     {
         let mut number = || -> TokenResult<u64> {
             Ok(arguments.next().ok_or("missing H70 seed")?.parse()?)
@@ -186,7 +186,7 @@ fn main() -> TokenResult<()> {
         } else {
             Some(number()?)
         };
-        let fillers = if command == "--h70-joint" {
+        let fillers = if matches!(command, "--h70-joint" | "--h70-constant") {
             Some([number()?, number()?])
         } else {
             None
@@ -199,7 +199,9 @@ fn main() -> TokenResult<()> {
             let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
             return match (command, fillers) {
                 ("--h70-update", _) => edges::revision::run(seed, gate, &train, &held_out),
-                ("--h70-joint", Some(seeds)) => edges::joint::run(seed, seeds, gate, &train, &held_out),
+                (_, Some(seeds)) => edges::joint::run(
+                    seed, seeds, gate, &train, &held_out, command == "--h70-constant",
+                ),
                 ("--h70-transfer", _) => edges::transfer::run(seed, gate, &train, &held_out),
                 _ => edges::local::run(seed, gate, &train, &held_out),
             };
