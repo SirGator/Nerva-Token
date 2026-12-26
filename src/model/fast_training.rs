@@ -26,25 +26,8 @@ impl TokenModel {
     ) -> TokenResult<()> {
         let mut batch = self.activity_gradients(rule, inputs, suffix_seeds)?;
         let plastic = self.prepare_optimizer_batch(&mut batch, 1, false)?;
-
-        // A zero head gradient would still update existing Adam moments.
-        // Mask those parameters, then use the regular graph-only update path.
-        let mut host = ParameterBuffers::from_values(self.host_values(), self.host_parameters());
-        let mut optimizer = self.host_optimizer.clone();
-        let rate = self.config.head_learning_rate;
-        if rate > 0.0 {
-            let mut mask = vec![false; host.edges()];
-            mask[..self.embedding.len()].fill(true);
-            optimizer.learning_rate = rate;
-            optimizer.step_masked(&mut host, &batch.host, &mask)?;
-        }
-        self.config.head_learning_rate = 0.0;
-        let result = self.apply_fixed_graph_batch(&batch, 1.0, false, &plastic, 0.0);
-        self.config.head_learning_rate = rate;
-        result?;
-        self.host_optimizer = optimizer;
-        self.set_host_values(host.values());
-        Ok(())
+        batch.freeze_head = true;
+        self.apply_fixed_graph_batch(&batch, 1.0, false, &plastic, 0.0)
     }
 
     fn activity_gradients(

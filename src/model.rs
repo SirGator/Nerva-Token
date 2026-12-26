@@ -2811,7 +2811,14 @@ impl TokenModel {
         }
         if head_rate > 0.0 {
             host_optimizer.learning_rate = head_rate;
-            host_optimizer.step(&mut host, &batch.host)?;
+            if batch.freeze_head {
+                // Zero gradients alone would still apply Adam momentum and decay.
+                let mut mask = vec![false; host.edges()];
+                mask[..self.embedding.len()].fill(true);
+                host_optimizer.step_masked(&mut host, &batch.host, &mask)?;
+            } else {
+                host_optimizer.step(&mut host, &batch.host)?;
+            }
             host_optimizer.learning_rate = self.config.head_learning_rate;
             self.set_host_values(host.values());
         }
@@ -3879,6 +3886,7 @@ struct Batch {
     graph: Gradients,
     local: Option<LocalUpdates>,
     host: Gradients,
+    freeze_head: bool,
     attention_scales: Option<crate::attention::AttentionScales>,
     attention_relative_bias: Vec<f32>,
     updates: u64,
@@ -3973,6 +3981,7 @@ impl Batch {
             graph: Gradients::zeros(edges),
             local: None,
             host: Gradients::zeros(host_parameters),
+            freeze_head: false,
             attention_scales: None,
             attention_relative_bias: Vec::new(),
             updates: 0,
