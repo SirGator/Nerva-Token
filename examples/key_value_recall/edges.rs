@@ -1,5 +1,7 @@
 //! H70-B: bounded, short-lived gain changes on the graph's actual synapses.
 
+#[path = "edge_continuous.rs"]
+pub(super) mod continuous;
 #[path = "edge_diagnosis.rs"]
 pub(super) mod diagnosis;
 #[path = "edge_dynamics.rs"]
@@ -16,6 +18,8 @@ mod readout;
 pub(super) mod revision;
 #[path = "edge_stream.rs"]
 pub(super) mod stream;
+#[path = "edge_timeline.rs"]
+pub(super) mod timeline;
 #[path = "edge_transfer.rs"]
 pub(super) mod transfer;
 
@@ -56,6 +60,8 @@ fn filler(length: usize, seed: u64) -> Vec<usize> {
 
 struct Graph {
     reads: read::Gates,
+    prefix_dynamics: Option<TransmissionDynamics>,
+    boundary: continuous::Boundary,
     query_dynamics: Option<TransmissionDynamics>,
     template: ContinuousExecutionTemplate,
     drives: Vec<Vec<(NeuronId, f32)>>,
@@ -104,6 +110,8 @@ impl Graph {
         assert_eq!(control.len(), inhibitory.len());
         Ok(Self {
             reads: read::Gates::default(),
+            prefix_dynamics: None,
+            boundary: continuous::Boundary::Rest,
             query_dynamics: None,
             template,
             drives,
@@ -147,6 +155,10 @@ impl Graph {
         if self.query_dynamics.is_some() {
             lane.set_transmission_dynamics(self.query_dynamics)?;
         }
+        self.read_keys(lane, steps)
+    }
+
+    fn read_keys(&self, mut lane: IterativeExecution, steps: u32) -> TokenResult<Vec<Vec<f32>>> {
         lane.set_halting(HaltingConfig::fixed(steps))?;
         let point = lane.continuous_replay_point()?;
         let mut responses = Vec::with_capacity(COPY_WIDTH);

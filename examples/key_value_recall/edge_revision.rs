@@ -86,8 +86,7 @@ pub(super) fn branches<'a>(
     writes: &[usize],
     noise: &[usize],
 ) -> TokenResult<impl FnMut(&[usize]) -> TokenResult<Vec<Vec<f32>>> + 'a> {
-    let mut lane = graph.template.spawn(0)?;
-    lane.set_synaptic_read_gate(graph.reads.prefix);
+    let mut lane = continuous::prefix_lane(graph)?;
     for &token in writes.iter().chain(noise) {
         stream::local_step(graph, &mut lane, token, gate)?;
     }
@@ -97,7 +96,7 @@ pub(super) fn branches<'a>(
         for &token in suffix.iter().chain([VOCABULARY - 1].iter()) {
             stream::local_step(graph, &mut lane, token, gate)?;
         }
-        graph.read(&lane, lane.synaptic_trace(), &[], true, 4)
+        continuous::responses(graph, &lane)
     })
 }
 
