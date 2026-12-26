@@ -62,6 +62,11 @@ def validate(score, params, jobs):
     return passing
 
 
+def graph_loss(binary, seed, params):
+    command = [binary, "--h70-graph-loss", str(seed), *map(str, params)]
+    return float(subprocess.check_output(command, text=True))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/release/examples/key_value_recall"))
@@ -70,8 +75,7 @@ def main():
     args = parser.parse_args()
 
     def score(seed, params):
-        command = [args.binary, "--h70-graph-loss", str(seed), *map(str, params)]
-        return float(subprocess.check_output(command, text=True))
+        return graph_loss(args.binary, seed, params)
 
     if args.validate:
         validate(score, tuple(args.validate), args.jobs)
