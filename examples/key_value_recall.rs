@@ -175,7 +175,7 @@ fn main() -> TokenResult<()> {
     let reverse = queries(&payloads[VALIDATION_END..], true);
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next();
-    if matches!(mode.as_deref(), Some("--h70-fit-local" | "--h70-local")) {
+    if matches!(mode.as_deref(), Some("--h70-fit-local" | "--h70-local" | "--h70-update")) {
         let fit = mode.as_deref() == Some("--h70-fit-local");
         let seed = if fit { None } else {
             Some(arguments.next().ok_or("missing model seed")?.parse::<u64>()?)
@@ -186,6 +186,9 @@ fn main() -> TokenResult<()> {
         )?;
         if let Some(seed) = seed {
             let held_out = held_out_order_queries(&payloads[VALIDATION_END..]);
+            if mode.as_deref() == Some("--h70-update") {
+                return edges::revision::run(seed, gate, &train, &held_out);
+            }
             return edges::local::run(seed, gate, &train, &held_out);
         }
         println!("{}", edges::local::fit_loss(gate, &train, &validation)?);

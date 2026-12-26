@@ -197,6 +197,21 @@ fn evaluate(
     }
     Ok(())
 }
+
+pub(super) fn local_step(
+    graph: &Graph,
+    lane: &mut IterativeExecution,
+    token: usize,
+    gate: Option<SynapticWriteGate>,
+) -> TokenResult<()> {
+    if let Some(gate) = gate {
+        lane.run_gated_trace(&graph.drives[token], SLOW, gate)?;
+    } else {
+        lane.run_intrinsic_trace(&graph.drives[token], SLOW)?;
+    }
+    Ok(())
+}
+
 pub(super) fn local_prefix(
     graph: &Graph,
     tokens: &[usize],
@@ -208,11 +223,7 @@ pub(super) fn local_prefix(
         if reset_at == Some(index) {
             lane.reset()?;
         }
-        if let Some(gate) = gate {
-            lane.run_gated_trace(&graph.drives[token], SLOW, gate)?;
-        } else {
-            lane.run_intrinsic_trace(&graph.drives[token], SLOW)?;
-        }
+        local_step(graph, &mut lane, token, gate)?;
     }
     lane.reset()?;
     Ok(lane)

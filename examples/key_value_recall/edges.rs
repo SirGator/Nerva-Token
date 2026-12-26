@@ -6,6 +6,8 @@ pub(super) mod diagnosis;
 pub(super) mod local;
 #[path = "edge_readout.rs"]
 mod readout;
+#[path = "edge_revision.rs"]
+pub(super) mod revision;
 #[path = "edge_stream.rs"]
 pub(super) mod stream;
 
