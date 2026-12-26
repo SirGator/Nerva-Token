@@ -12,6 +12,9 @@ auf beiden Paarmaßen erfüllen 7/10. Dafür waren 8/10 gefordert.
 [Kantenspur und Abfrage](../../examples/key_value_recall/edges.rs) ·
 [Linearer Kopf](../../examples/key_value_recall/edge_readout.rs)
 
+[H70-B2](h70-stream.md) prüft gelernte Schreibentscheidungen bei
+eingestreuten Vorgaben und einer zusätzlichen Aktivitätsunterbrechung.
+
 ## Was die Ausgabe tragen kann
 
 Der Versuch vom 26. Dezember 2026 verwendet den regulären kontinuierlichen
