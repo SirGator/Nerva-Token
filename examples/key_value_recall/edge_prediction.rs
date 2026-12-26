@@ -77,6 +77,31 @@ pub(super) fn step(
     token: usize,
     mode: Mode,
 ) -> TokenResult<Observation> {
+    step_observed(graph, lane, history, token, mode, None)
+}
+
+/// H70-O. Record the three bounded trace endpoints and the contribution
+/// of the predictor *before* it learns from the current target.
+pub(super) fn credit_step(
+    graph: &Graph,
+    lane: &mut IterativeExecution,
+    history: &mut History,
+    token: usize,
+    seed: u64,
+) -> TokenResult<credit::Allocation> {
+    let mut edges = Vec::with_capacity(lane.edges().len());
+    step_observed(graph, lane, history, token, Mode::Predict, Some(&mut edges))?;
+    Ok(credit::distribute(&edges, lane.edges().rows(), seed))
+}
+
+fn step_observed(
+    graph: &Graph,
+    lane: &mut IterativeExecution,
+    history: &mut History,
+    token: usize,
+    mode: Mode,
+    mut record: Option<&mut Vec<credit::Edge>>,
+) -> TokenResult<Observation> {
     let drive = graph.drives.get(token).ok_or("invalid H70-N token")?;
     let gate = SynapticWriteGate::new(read::WRITE)?.with_damping(WriteDamping::Depression);
     let edges = lane.edges();
@@ -102,12 +127,12 @@ pub(super) fn step(
     let mut writes = Vec::with_capacity(edges.len());
     lane.run_gated_trace_observed(drive, SLOW, gate, |i, old, u, v0| {
         debug_assert_eq!(i, writes.len());
-        writes.push((old, v0, f64::from(u) - f64::from(v0)));
+        writes.push((old, v0, u));
     })?;
     let actual = lane.outputs().iter().copied().map(bounded).collect();
     let mut weights = vec![0.0; rows];
-    for (&target, &(_, _, delta)) in lane.edges().targets().iter().zip(&writes) {
-        weights[target as usize] += delta.abs();
+    for (&target, &(_, v0, u)) in lane.edges().targets().iter().zip(&writes) {
+        weights[target as usize] += (f64::from(u) - f64::from(v0)).abs();
     }
     let observation = Observation {
         expected,
@@ -117,8 +142,9 @@ pub(super) fn step(
     if mode != Mode::Shadow {
         let uniform = (mode == Mode::Uniform).then(|| observation.gain(&observation.expected));
         let mut trace = Vec::with_capacity(writes.len());
-        for (&target, (old, v0, delta)) in lane.edges().targets().iter().zip(writes) {
+        for (i, (&target, (old, v0, u))) in lane.edges().targets().iter().zip(writes).enumerate() {
             let j = target as usize;
+            let delta = f64::from(u) - f64::from(v0);
             let p = if mode == Mode::Zero {
                 0.0
             } else {
@@ -126,7 +152,17 @@ pub(super) fn step(
             };
             let g = uniform.unwrap_or_else(|| (observation.actual[j] - p).abs() / 2.0);
             let v = f64::from(v0) + delta * g;
-            trace.push(update(old, SLOW, v as f32));
+            let reference = update(old, SLOW, v as f32);
+            if let Some(records) = record.as_mut() {
+                records.push(credit::Edge {
+                    target: j,
+                    base: lane.synaptic_trace()[i],
+                    full: update(old, SLOW, u),
+                    reference,
+                    score: credit::score(observation.actual[j], z[j], history.0[i] * x[i]),
+                });
+            }
+            trace.push(reference);
         }
         lane.set_synaptic_trace(trace)?;
     }

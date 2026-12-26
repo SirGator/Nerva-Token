@@ -1,9 +1,13 @@
 //! H70-B: bounded, short-lived gain changes on the graph's actual synapses.
 
+#[path = "edge_attribution.rs"]
+pub(super) mod attribution;
 #[path = "edge_continuous.rs"]
 pub(super) mod continuous;
 #[path = "edge_correction.rs"]
 pub(super) mod correction;
+#[path = "edge_credit.rs"]
+pub(super) mod credit;
 #[path = "edge_cross.rs"]
 pub(super) mod cross;
 #[path = "edge_diagnosis.rs"]
