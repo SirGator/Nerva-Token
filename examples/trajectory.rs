@@ -273,6 +273,7 @@ fn main() -> TokenResult<()> {
         [cmd, seed] if cmd == "forecast" => recall::forecast::run(seed.parse()?),
         [cmd, seed] if cmd == "forecast-probe" => recall::forecast::probe(seed.parse()?),
         [cmd, seed] if cmd == "forecast-decode" => recall::decode::run(seed.parse()?),
+        [cmd, seed] if cmd == "forecast-intervene" => recall::decode::intervention::run(seed.parse()?),
         [cmd, seed, cell] if cmd == "local" => recall::run_local(seed.parse()?, cell.parse()?),
         [cmd, seed, cell] if cmd == "spacing" || cmd == "readout" => {
             recall::spacing::run(seed.parse()?, cell.parse()?, cmd == "readout")
@@ -286,7 +287,7 @@ fn main() -> TokenResult<()> {
             books::books(archive, path, seed.parse()?, book.parse()?,cmd=="books-matched")
         }
         _ => {
-            Err("expected forecast[-probe|-decode] SEED, local|spacing|readout SEED CELL, recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
+            Err("expected forecast[-probe|-decode|-intervene] SEED, local|spacing|readout SEED CELL, recall[-matched] SEED, cost SEED, books[-matched] MODEL FILE SEED BOOK or fit MODEL CORPUS SEED (text commands require checkpoint)".into())
         }
     }
 }

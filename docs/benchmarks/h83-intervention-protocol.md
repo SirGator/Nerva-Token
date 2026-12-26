@@ -44,3 +44,19 @@ somit die jeweilige lineare Auslesbarkeit. Ein einzelner Kopf im
 laufenden Modell kennt den Zeitpunkt und den Eingriff nicht.
 Alle Eingriffe und gespeicherten Zustandskopien dienen ausschließlich
 der Messung. Wir ändern weder die Hauptentscheidung noch den Standard.
+
+## Nachtrag nach dem Vergleich mit Warten
+
+Nach vier Schritten mit Werteingabe und normaler Schreibung erreicht Key
+bei gemischten Ablenkungen 91,31 %, Wait 49,20 % für den alten Wert.
+Um eine unspezifische Aktivierung zu prüfen, ergänzen wir vor der
+abschließenden Auswertung alle drei anderen Schlüssel als Kontrollen.
+Other1 bis Other3 bezeichnen den zweiten bis vierten Schlüssel der
+ursprünglichen Präsentation. Die Endung Off kennzeichnet wieder
+abgeschaltetes Lesen. Über alle vier Rotationen treten die physischen
+Schlüssel in jeder Bedingung gleich oft auf. Die Eingabestärke einer
+einzelnen Kombination ist nicht eigens normiert. Pro Position wird
+der Kopf erneut trainiert. Verglichen wird die Auslesbarkeit des ersten
+alten Wertes mit seinem Schlüssel und im Mittel über alle anderen
+Schlüssel, mit und ohne Lesen. Die ersten acht Messpunkte jedes
+Zweiges müssen unverändert reproduziert werden.

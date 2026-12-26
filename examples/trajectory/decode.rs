@@ -1,11 +1,13 @@
 //! H83 diagnostic only. No target, classifier or decoded value feeds the stream.
 use super::*;
+#[path = "intervention.rs"]
+pub(crate) mod intervention;
 
 struct Sample {
     fold: usize,
     old: usize,
     new: usize,
-    views: [Vec<f32>; 3],
+    views: Vec<Vec<f32>>,
 }
 
 fn context(index: usize) -> [usize; 3] {
@@ -22,7 +24,12 @@ fn present(stream: &mut EventStream<'_>, token: usize) -> TokenResult<()> {
 
 // The three alternative endings of each prefix must be in the same fold.
 // Each binding is in presentation order, with the first key rotated.
-fn samples(model: &mut TokenModel, cfg: Config, kind: &str) -> TokenResult<Vec<Sample>> {
+fn samples(
+    model: &mut TokenModel,
+    cfg: Config,
+    kind: &str,
+    mut observe: impl FnMut(&mut EventStream<'_>, usize, usize) -> TokenResult<Vec<Vec<f32>>>,
+) -> TokenResult<Vec<Sample>> {
     let mut data = Vec::new();
     for i in 0..27 {
         let [a, b, c] = context(i);
@@ -46,18 +53,13 @@ fn samples(model: &mut TokenModel, cfg: Config, kind: &str) -> TokenResult<Vec<S
                     for &id in &prefix {
                         present(stream, id)?;
                     }
-                    let before = stream.execution().outputs().to_vec();
-                    present(stream, new)?;
-                    let after = stream.execution().outputs().to_vec();
-                    let gains = stream
-                        .peak_write_gains()
-                        .ok_or("missing forecast")?
-                        .to_vec();
+                    let mut views = vec![stream.execution().outputs().to_vec()];
+                    views.extend(observe(stream, prefix[0], new)?);
                     data.push(Sample {
                         fold,
                         old,
                         new,
-                        views: [before, after, gains],
+                        views,
                     });
                 }
                 let last = &data[data.len() - 3..];
@@ -68,43 +70,39 @@ fn samples(model: &mut TokenModel, cfg: Config, kind: &str) -> TokenResult<Vec<S
     Ok(data)
 }
 
-struct Decoders {
-    old: Head,
-    new: Head,
-    direct: Head,
-}
-
-impl Decoders {
-    fn fit(samples: &[Sample], view: usize, held_out: usize) -> TokenResult<Self> {
-        let mut rows = Vec::new();
-        let mut old = Vec::new();
-        let mut new = Vec::new();
-        let mut change = Vec::new();
-        for s in samples.iter().filter(|s| s.fold != held_out) {
-            rows.push(s.views[view].clone());
-            old.push(s.old);
-            new.push(s.new);
-            change.push(usize::from(s.old != s.new));
-        }
-        assert_eq!(rows.len(), 648);
-        let old = Head::fit(&rows, &old)?;
-        let new = Head::fit(&rows, &new)?;
-        // Double the weight of repeats only for the binary classifier.
-        for i in 0..rows.len() {
-            if change[i] == 0 {
-                rows.push(rows[i].clone());
-                change.push(0);
-            }
-        }
-        assert_eq!(rows.len(), 864);
-        let direct = Head::fit(&rows, &change)?;
-        Ok(Self { old, new, direct })
+fn fit_values(samples: &[Sample], view: usize, held_out: usize) -> TokenResult<(Head, Head)> {
+    let mut rows = Vec::new();
+    let mut old = Vec::new();
+    let mut new = Vec::new();
+    for s in samples.iter().filter(|s| s.fold != held_out) {
+        rows.push(s.views[view].clone());
+        old.push(s.old);
+        new.push(s.new);
     }
+    assert_eq!(rows.len(), 648);
+    Ok((Head::fit(&rows, &old)?, Head::fit(&rows, &new)?))
 }
 
-pub(crate) fn run(seed: u64) -> TokenResult<()> {
-    let (mut model, _, gate) = setup(seed)?;
-    let cfg = Config {
+fn fit_change(samples: &[Sample], view: usize, held_out: usize) -> TokenResult<Head> {
+    let mut rows = Vec::new();
+    let mut change = Vec::new();
+    for s in samples.iter().filter(|s| s.fold != held_out) {
+        rows.push(s.views[view].clone());
+        change.push(usize::from(s.old != s.new));
+    }
+    // Double the weight of repeats only for the binary classifier.
+    for i in 0..rows.len() {
+        if change[i] == 0 {
+            rows.push(rows[i].clone());
+            change.push(0);
+        }
+    }
+    assert_eq!(rows.len(), 864);
+    Head::fit(&rows, &change)
+}
+
+fn observation(gate: SynapticWriteGate) -> Config {
+    Config {
         arm: Arm::Timing(timing::Condition {
             mode: timing::Mode::Observe,
             overlap: false,
@@ -113,24 +111,38 @@ pub(crate) fn run(seed: u64) -> TokenResult<()> {
         gate,
         scale: 0.65,
         threshold: 0.,
-    };
+    }
+}
+
+pub(crate) fn run(seed: u64) -> TokenResult<()> {
+    let (mut model, _, gate) = setup(seed)?;
+    let cfg = observation(gate);
     println!(
         "seed\tkind\tfeature\ttrials\told\tnew\tdirect_same\tdirect_change\tcompare_same\tcompare_change"
     );
     for kind in ["Immediate", "Mixed", "Periodic"] {
-        let data = samples(&mut model, cfg, kind)?;
+        let data = samples(&mut model, cfg, kind, |stream, _, new| {
+            present(stream, new)?;
+            let after = stream.execution().outputs().to_vec();
+            let gains = stream
+                .peak_write_gains()
+                .ok_or("missing forecast")?
+                .to_vec();
+            Ok(vec![after, gains])
+        })?;
         for (view, name) in ["Before", "After", "Gains"].iter().enumerate() {
             let (mut old, mut new) = (0, 0);
             let mut direct = [0; 2];
             let mut compare = [0; 2];
             let mut counts = [0; 2];
             for fold in 0..3 {
-                let heads = Decoders::fit(&data, view, fold)?;
+                let (prior, incoming) = fit_values(&data, view, fold)?;
+                let classifier = fit_change(&data, view, fold)?;
                 for s in data.iter().filter(|s| s.fold == fold) {
                     let x = &s.views[view];
-                    let a = heads.old.predict(x);
-                    let b = heads.new.predict(x);
-                    let scores = heads.direct.scores(x);
+                    let a = prior.predict(x);
+                    let b = incoming.predict(x);
+                    let scores = classifier.scores(x);
                     let change = s.old != s.new;
                     let k = usize::from(change);
                     counts[k] += 1;
