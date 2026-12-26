@@ -1,5 +1,7 @@
 //! H70-B: bounded, short-lived gain changes on the graph's actual synapses.
 
+#[path = "edge_diagnosis.rs"]
+pub(super) mod diagnosis;
 #[path = "edge_readout.rs"]
 mod readout;
 #[path = "edge_stream.rs"]

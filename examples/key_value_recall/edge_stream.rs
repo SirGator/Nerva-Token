@@ -213,7 +213,7 @@ fn intrinsic_prefix(
     Ok(lane)
 }
 
-fn intrinsic_head(graph: &Graph, training: &[Vec<usize>]) -> TokenResult<Head> {
+pub(super) fn intrinsic_head(graph: &Graph, training: &[Vec<usize>]) -> TokenResult<Head> {
     let mut features = Vec::new();
     let mut targets = Vec::new();
     for group in training.chunks_exact(COPY_WIDTH) {
