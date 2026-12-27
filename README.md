@@ -29,6 +29,11 @@ reagiert. Für die direkten Neuronenzuordnungen
 und die lokale Freigabe nutzt Token gemeinsame Mechanismen.
 [Framework-Dokumentation](https://github.com/SirGator/NERVA/blob/main/docs/research/shared-foundation.md)
 
+[H107](docs/benchmarks/h107-token.md) prüft eine Trainingsregel
+gegen auseinanderlaufende Ruheaktivitäten der Ausgabezellen.
+Der [Sprachvergleich](docs/benchmarks/h107-language.md) misst
+ihre Wirkung auf Geschichten und natürliche Prosa.
+
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 

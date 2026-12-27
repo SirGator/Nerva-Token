@@ -74,8 +74,9 @@ mit 0,0436 Nats weniger Verlust als C. Bei 0,1 fehlen dabei 47 Treffer.
 | 0,4 | 8 | 192 | 2,5942 |
 
 Alle Messungen betreffen wiederholt trainierte Zuordnungen in einem
-48-Zellen-Modell mit 16 direkten Ausgängen. Ob die Methode auch für
-unbekannte Texte hilft, erfordert einen getrennten Versuch.
+48-Zellen-Modell mit 16 direkten Ausgängen. Der
+[Sprachvergleich](h107-language.md) prüft die Regel auf separaten
+Testgeschichten und einem zurückgehaltenen Buchtext.
 
 ## Reproduktion
 
