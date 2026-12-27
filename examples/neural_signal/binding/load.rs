@@ -5,6 +5,8 @@ mod batches;
 mod lengths;
 #[path = "load/swap.rs"]
 mod swap;
+#[path = "load/windows.rs"]
+mod windows;
 use super::{
     ActivityTrace, BATCH, BufWriter, Dynamics, File, Instant, Path, PhaseBudgets, Split,
     SplitMix64, TokenResult, Trial, Write, data, model, schedule, trace, weights, words,
@@ -112,6 +114,11 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         && flag == "--lengths"
     {
         return lengths::run(rest);
+    }
+    if let [flag, model] = args
+        && flag == "--windows"
+    {
+        return windows::run(Path::new(model));
     }
     if let [flag, model] = args
         && flag == "--exchange"
