@@ -18,12 +18,11 @@ fn rss() -> TokenResult<usize> {
 }
 
 fn main() -> TokenResult<()> {
-    let args: Vec<usize> = std::env::args()
-        .skip(1)
-        .map(|s| s.parse())
-        .collect::<Result<_, _>>()?;
+    let mut args = std::env::args().skip(1).peekable();
+    let reuse = args.next_if(|s| s == "--reuse").is_some();
+    let args: Vec<usize> = args.map(|s| s.parse()).collect::<Result<_, _>>()?;
     let &[neurons, vocab, degree, targets, generated] = args.as_slice() else {
-        return Err("expected NEURONS VOCAB DEGREE TRAIN_TARGETS GENERATED".into());
+        return Err("expected [--reuse] NEURONS VOCAB DEGREE TRAIN_TARGETS GENERATED".into());
     };
     if vocab < 2 || !(2..=256).contains(&targets) || generated == 0 {
         return Err(
@@ -90,6 +89,11 @@ fn main() -> TokenResult<()> {
     emit("build", start, 0, None, None, None, None)?;
     let start = Instant::now();
     let device = CudaCompute::new(0)?;
+    let device = if reuse {
+        device.with_activity_index_reuse()
+    } else {
+        device
+    };
     emit("device", start, 0, None, None, None, None)?;
     for phase in stages {
         assert_eq!(model.phase_scheduler().unwrap().phase(), phase);
@@ -107,6 +111,17 @@ fn main() -> TokenResult<()> {
             None,
         )?;
         model.observe_training_quality(-result.loss, PhaseBudgets::default())?;
+    }
+    if reuse {
+        let stats = device.activity_index_stats()?.unwrap();
+        assert_eq!((stats.uploads, stats.reuses), (1, 2));
+        assert_eq!(
+            stats.resident_bytes,
+            4 * (5 * neurons * degree + 2 * (neurons + 1))
+        );
+        eprintln!("training index {stats:?}");
+        device.clear_activity_index()?;
+        assert_eq!(device.activity_index_stats()?.unwrap().resident_bytes, 0);
     }
     // Only the diagnostic stores a short logit reference. The live generator
     // uses no sequence-sized input, score or feedback buffers.

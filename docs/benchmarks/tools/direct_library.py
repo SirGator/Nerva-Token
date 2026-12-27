@@ -168,6 +168,8 @@ def main():
     parser.add_argument("--balance", type=Path, default=ROOT / "direct-balance-validation.tsv")
     parser.add_argument("--confirm", type=Path, help="directory with the development results")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--cuda-reuse", action="store_true",
+                        help="128 threads per block, 16 per cell, reuse immutable graph indices")
     parser.add_argument("--export-dir", type=Path, help="new directory for the trained models and curves")
     args = parser.parse_args()
     graph = direct_balance.audit(args.balance) or direct_balance.BASE
@@ -192,10 +194,11 @@ def main():
             subprocess.run([binary, "--library", "--frequencies", arm, stage, args.books], stdout=f, check=True)
         refs.extend(read(path))
     write(directory / "frequencies.tsv", refs)
+    execution = ["--cuda-reuse", "0", "128", "16"] if args.cuda_reuse else ["--cuda-batch", "0"]
     for seed, arm in product(seeds, strategies):
         path = directory / f"{arm}-{seed}.tsv"
         archive = path.with_suffix(".nvt")
-        command = [binary, "--library", "--cuda-batch", "0", str(seed), *map(str, graph), arm,
+        command = [binary, "--library", *execution, str(seed), *map(str, graph), arm,
                    stage, args.books, archive]
         rec = measure(command, path, archive)
         write(path.with_suffix(".meta"), rec)

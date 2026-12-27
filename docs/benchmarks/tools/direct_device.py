@@ -15,11 +15,12 @@ STAGES = ["build", "device", "Development", "Consolidation", "FineTuning",
           "cpu_prompt", "upload", "cuda_prompt", "cuda_greedy", "reset_and_replay"]
 
 
-def trial(binary, neurons, vocab, degree):
+def trial(binary, neurons, vocab, degree, reuse=False):
     path = binary.parent / f"{neurons}-{degree}.tsv"
     sample = binary.parent / f"{neurons}-{degree}.csv"
+    flags = ["--reuse"] if reuse else []
     with path.open("x") as output, sample.open("x") as handle:
-        with subprocess.Popen([binary, str(neurons), str(vocab), str(degree), "22", "1024"], stdout=output) as child:
+        with subprocess.Popen([binary, *flags, str(neurons), str(vocab), str(degree), "22", "1024"], stdout=output) as child:
             with subprocess.Popen(["nvidia-smi", "--query-compute-apps=pid,used_memory",
                                    "--format=csv,noheader,nounits", "--loop-ms=200"], stdout=handle) as monitor:
                 try:
@@ -60,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--reuse", action="store_true", help="reuse the two sparse adjacencies during training")
     parser.add_argument("--include-degree16", action="store_true",
                         help="also measure 1M cells and 16M edges, needs substantial RAM and VRAM")
     args = parser.parse_args()
@@ -78,7 +80,7 @@ def main():
     rows = []
     for shape in probes:
         print("starting", shape, flush=True)
-        rows.extend(trial(binary, *shape))
+        rows.extend(trial(binary, *shape, reuse=args.reuse))
     write(directory / "direct-device.tsv", rows)
     report(rows, probes)
 
