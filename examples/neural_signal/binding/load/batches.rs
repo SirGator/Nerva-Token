@@ -137,3 +137,71 @@ fn no_batch_control_changes_the_data_and_balanced_batches_cover_every_animal() -
     }
     Ok(())
 }
+
+/// Replace examples only with members of the same training octet. The lower
+/// bits encode assignment, question order and mention order, respectively.
+/// When the first question changes, swap the assignment as well so that the
+/// two target sounds stay exactly the same in this row of this update.
+pub(super) fn constrained(
+    rows: &[Vec<usize>],
+    size: usize,
+    arm: &str,
+    duration: &str,
+) -> TokenResult<Vec<Vec<usize>>> {
+    if size != 12 || !matches!(duration, "half" | "all") {
+        return Err("unsupported order schedule".into());
+    }
+    let mut batches = schedule(rows, size, "random")?;
+    let limit = if duration == "all" { STEPS } else { STEPS / 2 };
+    for batch in &mut batches[..limit] {
+        for row in batch {
+            let reverse = *row & 4 != 0;
+            let query = *row & 2 != 0;
+            match arm {
+                "scene" => *row &= !4,
+                "query" | "first" | "last" => {
+                    let desired = match arm {
+                        "query" => false,
+                        "first" => reverse,
+                        _ => !reverse,
+                    };
+                    if desired != query {
+                        *row ^= 3;
+                    }
+                }
+                _ => return Err("unknown order constraint".into()),
+            }
+        }
+    }
+    Ok(batches)
+}
+
+#[test]
+fn constrained_courses_keep_both_sounds_unchanged_in_every_example() -> TokenResult<()> {
+    let v = data::vocabulary();
+    let rows = super::scenes(&v, 12, super::Split::Train, None);
+    let baseline = schedule(&rows, 12, "random")?;
+    for arm in ["scene", "query", "first", "last"] {
+        let half = constrained(&rows, 12, arm, "half")?;
+        let all = constrained(&rows, 12, arm, "all")?;
+        assert_eq!(half[..STEPS / 2], all[..STEPS / 2]);
+        assert_eq!(half[STEPS / 2..], baseline[STEPS / 2..]);
+        let mut counts = vec![0; rows.len()];
+        for (&i, &j) in baseline.iter().flatten().zip(all.iter().flatten()) {
+            assert_eq!(i / 8, j / 8);
+            let old = &rows[i];
+            let new = &rows[j];
+            assert_eq!([old[16], old[22]], [new[16], new[22]]);
+            assert!(match arm {
+                "scene" => v[new[2]] == "Tor",
+                "query" => v[new[14]] == "Tor",
+                "first" => new[2] == new[14],
+                _ => new[8] == new[14],
+            });
+            counts[j] += 1;
+        }
+        assert_eq!(counts.iter().filter(|&&c| c == 108).count(), 168);
+        assert_eq!(counts.iter().filter(|&&c| c == 0).count(), 168);
+    }
+    Ok(())
+}

@@ -53,13 +53,17 @@ fn schedule_pairs(pairs: usize) -> Vec<[usize; BATCH]> {
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    let (order, args) = match args {
+        [flag, arm, duration, rest @ ..] if flag == "--order" => (Some((arm, duration)), rest),
+        _ => (None, args),
+    };
     let (composition, args) = match args {
         [flag, mode, rest @ ..] if flag == "--batches" => (Some(mode.as_str()), rest),
         _ => (None, args),
     };
     let [seed, size, mode, detail, archive] = args else {
         return Err(
-            "expected --binding-load [--batches ORDER] SEED ANIMALS short|long DETAILS MODEL"
+            "expected --binding-load [--batches ORDER | --order ARM half|all] SEED ANIMALS short|long DETAILS MODEL"
                 .into(),
         );
     };
@@ -75,7 +79,12 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     let frame = (mode == "long").then_some(0);
     let vocab = data::vocabulary();
     let train = scenes(&vocab, size, Split::Train, frame);
-    let batches = if let Some(mode) = composition {
+    let batches = if let Some((arm, duration)) = order {
+        if composition.is_some() || frame.is_some() {
+            return Err("the order comparison uses short shuffled examples".into());
+        }
+        batches::constrained(&train, size, arm, duration)?
+    } else if let Some(mode) = composition {
         batches::schedule(&train, size, mode)?
     } else {
         schedule_pairs(train.len() / 8)
