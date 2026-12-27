@@ -4,7 +4,7 @@ use super::*;
 use nerva::compute::cuda::CudaActivityInput;
 
 impl NeuralTokenModel {
-    /// Evaluate equal-length sequences from rest without changing the model
+    /// Evaluate independent sequences from rest without changing the model
     /// or retaining a backward tape. The batch limit bounds the number of
     /// simultaneous network states and input/output tables. Observations
     /// arrive in sequence order at the same positions as on the CPU.
@@ -17,18 +17,19 @@ impl NeuralTokenModel {
         mut observe: impl FnMut(usize, usize, &TokenStep),
     ) -> TokenResult<SequenceReport> {
         self.inner.validate_language_sequences(sequences)?;
-        let periods = sequences[0].len() - 1;
-        if max_batch == 0 || sequences.iter().any(|seq| seq.len() != periods + 1) {
-            return Err(
-                "CUDA evaluation needs a positive batch limit and equal sequence lengths".into(),
-            );
+        if max_batch == 0 {
+            return Err("CUDA evaluation needs a positive batch limit".into());
         }
         let mut report = SequenceReport {
             tokens: 0,
             loss: 0.,
             spikes: 0,
         };
-        for batch in sequences.chunks(max_batch) {
+        for batch in sequences
+            .chunk_by(|x, y| x.len() == y.len())
+            .flat_map(|group| group.chunks(max_batch))
+        {
+            let periods = batch[0].len() - 1;
             let drives = self.inner.cuda_drives(batch, periods);
             let spec = self.inner.cuda_input(rule, &drives, periods)?;
             let outputs = device.observe_activity(self.execution(), spec)?;
@@ -48,7 +49,7 @@ impl NeuralTokenModel {
         Ok(report)
     }
 
-    /// Train equal-length independent sequences with resident CUDA trajectories.
+    /// Train independent sequences with resident CUDA trajectories.
     /// This explicit batch operation leaves the inference backend unchanged.
     /// Fixed topology only. State transitions, releases, trace replay and
     /// derivatives run on the GPU. Softmax and optimizer steps run on the CPU.
@@ -105,20 +106,64 @@ impl TokenModel {
         batch: &mut Batch,
         report: &mut SequenceReport,
         paired: Option<PairObjective>,
+        mut signals: NeuralBatchConfig<'_>,
+    ) -> TokenResult<()> {
+        // Adjacent runs avoid padding and preserve the order of local evidence.
+        // Every run sees the original weights. The caller normalizes and commits
+        // just once, including when a short tail splits two full windows.
+        if !self.is_direct() {
+            return Err("resident CUDA needs direct ports".into());
+        }
+        let runs = || sequences.chunk_by(|x, y| x.len() == y.len());
+        if let Some(objective) = paired {
+            for group in runs() {
+                objective.validate(group)?;
+            }
+        }
+        let mut offset = 0;
+        for group in runs() {
+            let end = offset + group.len();
+            self.accumulate_cuda_uniform(
+                device,
+                rule,
+                group,
+                batch,
+                report,
+                paired,
+                NeuralBatchConfig {
+                    weights: signals.weights.map(|w| &w[offset..end]),
+                    local: signals.local,
+                    formation: signals.formation.as_deref_mut(),
+                    ..Default::default()
+                },
+            )?;
+            offset = end;
+        }
+        Ok(())
+    }
+
+    fn accumulate_cuda_uniform(
+        &mut self,
+        device: &CudaCompute,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        batch: &mut Batch,
+        report: &mut SequenceReport,
+        paired: Option<PairObjective>,
         signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
-        // validate_language_sequences already checked every token and length.
         let periods = sequences[0].len() - 1;
-        if !self.is_direct() || sequences.iter().any(|seq| seq.len() != periods + 1) {
-            return Err("resident CUDA needs direct ports and equal sequence lengths".into());
-        }
         let drives = self.cuda_drives(sequences, periods);
         let spec = self.cuda_input(rule, &drives, periods)?;
         let ticks_per_period = spec.ticks_per_period;
         let recording = if let Some(local) = signals.local {
             let (recording, updates) =
                 device.record_activity_with_oja(&self.execution, spec, local)?;
-            batch.local = Some(updates);
+            if let Some(pooled) = batch.local.as_mut() {
+                pooled.merge(updates)?;
+            } else {
+                batch.local = Some(updates);
+            }
             recording
         } else {
             device.record_activity(&self.execution, spec)?
@@ -158,18 +203,21 @@ impl TokenModel {
             seeds.extend(readout.backward_readout_rows(&[], delta)?);
         }
         let result = recording.backward(&seeds)?;
-        batch
-            .graph
-            .edge_weights_mut()
-            .copy_from_slice(&result.weights);
+        let add = |sum: &mut [f32], part: &[f32]| {
+            assert_eq!(sum.len(), part.len());
+            for (s, x) in sum.iter_mut().zip(part) {
+                *s += x;
+            }
+        };
+        add(batch.graph.edge_weights_mut(), &result.weights);
         if self.execution.continuous_memory_offsets().is_empty() {
-            batch.memory = result.memories.iter().sum();
+            batch.memory += result.memories.iter().sum::<f32>();
         } else {
-            batch.memory_rows = result.memories;
+            add(&mut batch.memory_rows, &result.memories);
         }
-        batch.bias = result.biases.iter().sum();
+        batch.bias += result.biases.iter().sum::<f32>();
         if !self.execution.continuous_bias_offsets().is_empty() {
-            batch.bias_rows = result.biases;
+            add(&mut batch.bias_rows, &result.biases);
         }
         Ok(())
     }
@@ -178,6 +226,83 @@ impl TokenModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn short_windows_use_one_optimizer_update_without_padding_or_local_phantom_steps()
+    -> TokenResult<()> {
+        let device = CudaCompute::new(0)?.with_activity_index_reuse();
+        let rule = ActivityTrace {
+            gate: crate::SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        let seq = [
+            vec![0, 3, 7, 2, 4],
+            vec![0, 3, 6, 2, 4],
+            vec![2, 7],
+            vec![0, 5, 7, 2, 1],
+            vec![4, 5, 3],
+        ];
+        let weights = [
+            vec![1, 2, 3, 4],
+            vec![0, 0, 0, 0],
+            vec![7],
+            vec![0, 1, 1, 8],
+            vec![5, 3],
+        ];
+        let mut worst = 0f32;
+        for per_cell in [false, true] {
+            let mut cpu = NeuralTokenModel::from_size(73, 8, 7, Default::default())?;
+            if per_cell {
+                cpu.enable_trainable_cell_biases()?;
+                cpu.set_trainable_cell_memory(|id| if id.get() % 2 == 0 { 0.4 } else { 0.3 })?;
+            }
+            let mut gpu = NeuralTokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+            let state = |m: &NeuralTokenModel, loss: f32| {
+                let mut v = vec![loss, m.execution().continuous_params().unwrap().memory];
+                v.extend(m.execution().edges().amplitudes());
+                v.extend(m.execution().continuous_bias_offsets().values());
+                v.extend(m.execution().continuous_memory_offsets().values());
+                v.extend(m.inner.graph_optimizer.first_moments());
+                v.extend(m.inner.graph_optimizer.second_moments());
+                v
+            };
+            for i in 1..=4 {
+                let train = |m: &mut NeuralTokenModel, d| {
+                    m.train_activity_language_batch(
+                        rule,
+                        &seq,
+                        NeuralBatchConfig {
+                            device: d,
+                            weights: Some(&weights),
+                            local: Some(LocalOja {
+                                learning_rate: 0.03,
+                            }),
+                            ..Default::default()
+                        },
+                    )
+                };
+                let left = train(&mut cpu, None)?.0;
+                let right = train(&mut gpu, Some(&device))?.0;
+                assert_eq!((left.tokens, right.tokens), (15, 15));
+                assert_eq!(gpu.inner.graph_optimizer.steps(), i);
+                let a = state(&cpu, left.loss);
+                let b = state(&gpu, right.loss);
+                assert_eq!(a.len(), b.len());
+                for (x, y) in a.into_iter().zip(b) {
+                    assert!(x.is_finite() && y.is_finite());
+                    worst = worst.max((x - y).abs());
+                }
+            }
+        }
+        eprintln!("maximum CPU/CUDA uneven batch difference {worst}");
+        assert!(worst < 2e-5);
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires NVIDIA GPU and NVRTC"]
@@ -204,7 +329,11 @@ mod tests {
             3,
         )?;
         let sequences: Vec<Vec<usize>> = (0..13)
-            .map(|i| (0..19).map(|j| (i + j * j) % 8).collect())
+            .map(|i| {
+                (0..if i == 7 { 3 } else { 19 })
+                    .map(|j| (i + j * j) % 8)
+                    .collect()
+            })
             .collect();
         model.enable_trainable_cell_biases()?;
         model.train_activity_language_cuda_batch(&device, rule, &sequences)?;
@@ -223,7 +352,7 @@ mod tests {
                 n,
                 |i, t, s| observed.push((i, t, s.clone())),
             )?;
-            assert_eq!(scores.tokens, 13 * 18);
+            assert_eq!(scores.tokens, 12 * 18 + 2);
             assert_eq!(report.tokens, scores.tokens);
             assert!((report.loss - scores.loss).abs() < 2e-5);
             if n == 1 {
@@ -245,7 +374,7 @@ mod tests {
         for (invalid, limit) in [
             (vec![], 3),
             (sequences.clone(), 0),
-            (vec![vec![0, 1], vec![2, 3, 4]], 1),
+            (vec![vec![0, 1], vec![2]], 1),
             (vec![vec![0, 1], vec![1, 8]], 1),
         ] {
             assert!(
@@ -438,7 +567,7 @@ mod tests {
             let ports = (cpu.input_ids().to_vec(), cpu.output_ids().to_vec());
             for bad in [
                 vec![],
-                vec![vec![0, 1], vec![2, 3, 4]],
+                vec![vec![0, 1], vec![2]],
                 vec![vec![0, 135]],
                 vec![vec![0]],
             ] {

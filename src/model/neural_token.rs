@@ -42,7 +42,9 @@ impl Default for NeuralTokenConfig {
 /// The default runs the ordinary CPU next-token objective.
 #[derive(Default)]
 pub struct NeuralBatchConfig<'a> {
-    /// Record equal-length trajectories and derivatives on this GPU.
+    /// Record trajectories and derivatives on this GPU. Consecutive
+    /// sequences of the same length share a recording. A contrastive
+    /// pair or square must fit inside one such recording.
     #[cfg(feature = "cuda")]
     pub device: Option<&'a CudaCompute>,
     /// One weight per prediction. Their sum normalizes the language loss.

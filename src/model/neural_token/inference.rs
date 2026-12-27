@@ -80,7 +80,7 @@ impl NeuralTokenInference {
             .evaluate_activity_language_observed(rule, sequences, observe)
     }
 
-    /// Score equal-length prompts on independent CUDA states. Does not
+    /// Score variable-length prompts on independent CUDA states. Does not
     /// alter this frozen graph or its ongoing host activity.
     #[cfg(feature = "cuda")]
     pub fn evaluate_activity_language_cuda_observed(
