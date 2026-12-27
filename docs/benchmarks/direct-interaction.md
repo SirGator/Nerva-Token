@@ -66,3 +66,29 @@ Die sieben CPU-Prozesse benötigten zusammen 2.196,09 s und bis zu
 python3 -B docs/benchmarks/tools/direct_interaction.py --report docs/benchmarks/direct-interaction
 python3 -B docs/benchmarks/tools/direct_interaction.py --models "$MODELS" --jobs 3
 ~~~
+
+## Gemeinsame Vorgeschichten einmal ausführen
+
+Für jede vollständige Zeile der gekreuzten Tabelle sichern wir den
+Zustand vor dem letzten Token. Jeder der acht Reize wird vom selben
+Punkt derselben Sitzung aus ausgewertet. Das erfasst auch die
+synaptischen Spuren. Der Prüfstand hält nur einen vorübergehenden
+Vergleichspunkt. Die normale Generation braucht keinen solchen Punkt.
+
+Auf den drei eingefrorenen Graphen, jeweils mit und ohne Schreiben,
+stimmen alle 14.929.920 Ausgabewerte bitgenau mit einem erneuten
+Durchlauf ab dem Anfang überein. Alle aggregierten Werte einschließlich
+der Projektion stimmen zusätzlich mit der veröffentlichten Tabelle
+überein. Die sechs CPU-Prozesse benötigten ursprünglich zusammen
+2.195,00 s, mit wiederverwendeter Vorgeschichte 320,52 s. Die separaten
+Gleichheitsprüfungen, die beide Wege ausführen, benötigten 2.379,60 s.
+Der höchste Prozessspeicher über die zwölf neuen Prozesse lag bei
+52.780 KiB. Die Zeitwerte wurden unter wechselnder Rechnerlast gemessen,
+ohne den getrennten Zählmodellvergleich.
+
+[Laufzeiten und Prüfsummen](direct-branches.tsv)
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_branches.py --report docs/benchmarks/direct-branches.tsv
+python3 -B docs/benchmarks/tools/direct_branches.py --models "$MODELS" --jobs 3
+~~~
