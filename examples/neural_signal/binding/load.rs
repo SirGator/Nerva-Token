@@ -1,6 +1,8 @@
 //! More combinations under a fixed sentence form, without modifying token ports.
 #[path = "load/batches.rs"]
 mod batches;
+#[path = "load/lengths.rs"]
+mod lengths;
 #[path = "load/swap.rs"]
 mod swap;
 use super::{
@@ -106,6 +108,11 @@ fn replay(part: &str, archive: &str, detail: &str) -> TokenResult<()> {
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [flag, rest @ ..] = args
+        && flag == "--lengths"
+    {
+        return lengths::run(rest);
+    }
     if let [flag, model] = args
         && flag == "--exchange"
     {
