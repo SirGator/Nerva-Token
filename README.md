@@ -53,6 +53,8 @@ mit 1.024 Trainingsgeschichten in drei Starts je 64 von 64 gültige
 Satzpaare bei geringer Vielfalt. Bei englischen Buchausschnitten
 bleibt der Verlust mit 2.048 Trainingsbeispielen über der
 Bigramm-Referenz (3,914 gegenüber 3,603).
+Die [Kalibrierung auf einem weiteren Buchabschnitt](docs/benchmarks/direct-calibration.md)
+behebt den Rückstand bei 2.048 Trainingsfolgen ebenfalls nicht.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

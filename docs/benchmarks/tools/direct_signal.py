@@ -112,7 +112,10 @@ def main():
     group.add_argument("--confirm", type=Path, help="use this validation grid to select the NLL arm")
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--free-archive", type=Path)
+    parser.add_argument("--temperature-archive", type=Path)
     opt = parser.parse_args()
+    if opt.temperature_archive and not opt.calibrate:
+        parser.error("--temperature-archive requires --calibrate")
     if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh or opt.timescales):
         parser.error("--free-archive requires a trial with free generation")
     for book, digest in BOOKS.items():
@@ -171,6 +174,8 @@ def main():
                     seed, n = file.stem.split("-")[1], file.stem.split("-")[-1]
                     for line in handle:
                         dest.write(f"{seed}\t{n}\t{line}")
+        if opt.temperature_archive and (directory / "temperature.tsv").read_bytes() != opt.temperature_archive.read_bytes():
+            raise SystemExit("different calibration results")
     if opt.archive:
         def content(path):
             with path.open() as handle:
