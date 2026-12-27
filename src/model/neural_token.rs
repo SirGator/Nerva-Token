@@ -1,6 +1,7 @@
 //! Direct ports over the same continuous graph, Fast tape and phase scheduler.
 use super::*;
 use nerva::core::Neuron;
+use nerva::development::ActivityFormation;
 use nerva::math::Position3D;
 
 const TICKS: usize = 4;
@@ -331,6 +332,78 @@ impl NeuralTokenModel {
     pub fn use_phase_scheduler(&mut self, scheduler: PhaseScheduler) {
         self.inner.use_phase_scheduler(scheduler);
     }
+
+    /// Install new, locally selected contacts between sessions. A successful
+    /// install consumes the observation window. Fixed topology and inference
+    /// reject formation. Weight budget grows only as needed for the new inputs.
+    pub fn form_activity_synapses(
+        &mut self,
+        formation: &mut ActivityFormation,
+    ) -> TokenResult<usize> {
+        let inner = &mut self.inner;
+        if inner.inference {
+            return Err("synapse formation requires development or consolidation".into());
+        }
+        #[cfg(feature = "cuda")]
+        if inner.cuda.is_some() {
+            return Err("synapse formation currently requires the CPU Fast backend".into());
+        }
+
+        let mut limit = formation.contact_budget();
+        if let Some(settings) = inner.phase_settings() {
+            if settings.synapse_formation == PlasticityLevel::Off
+                || settings.topology == TopologyMode::Fixed
+                || inner.phase_scheduler().map(PhaseScheduler::phase)
+                    == Some(TrainingPhase::FineTuning)
+            {
+                return Err("the training phase disallows synapse formation".into());
+            }
+            if settings.synapse_formation == PlasticityLevel::Reduced
+                || settings.topology == TopologyMode::Consolidating
+            {
+                limit = limit.div_ceil(2);
+            }
+        }
+        let plan = formation.plan(&inner.execution, inner.identity_maxima.1, limit)?;
+        let Some(last) = plan.synapses.last() else {
+            return Ok(0);
+        };
+        if plan
+            .synapses
+            .iter()
+            .any(|edge| edge.weight().get() > inner.config.max_weight)
+        {
+            return Err("formed weight exceeds the backbone weight bound".into());
+        }
+
+        let network = plan.network_after(inner.execution.network())?;
+        let edges = EdgeTable::from_network(
+            &network,
+            inner.execution.config().decay_length,
+            inner.execution.channel_overrides(),
+        )?;
+        let required = incoming_weight_sums(&network, &edges)?;
+        if !required.is_finite() {
+            return Err("formed contacts would exceed the finite incoming weight budget".into());
+        }
+        let mut optimizer = inner.graph_optimizer.clone();
+        optimizer.align(&ParameterBuffers::from_execution(
+            &network,
+            &edges,
+            &inner.routing,
+        )?);
+
+        inner.execution.replace_network(network.clone())?;
+        inner.template = network;
+        inner.graph_optimizer = optimizer;
+        inner.weight_budget = inner.weight_budget.max(required);
+        inner.identity_maxima.1 = last.id();
+        if let Some(progress) = &mut inner.phase {
+            progress.pending_changes = progress.pending_changes.saturating_add(plan.len() as u64);
+        }
+        formation.clear_window();
+        Ok(plan.synapses.len())
+    }
     pub fn phase_scheduler(&self) -> Option<&PhaseScheduler> {
         self.inner.phase_scheduler()
     }
@@ -537,6 +610,107 @@ mod tests {
             delayed: false,
             threshold: 1e-5,
         })
+    }
+
+    #[test]
+    fn activity_formation_respects_training_phase_and_survives_the_next_update() -> TokenResult<()>
+    {
+        use nerva::development::ActivityFormationConfig;
+        use nerva::training::TransitionConfig;
+
+        let [a, driver, b, quiet] = [1, 2, 3, 4].map(NeuronId);
+        let mut network = Network::new();
+        for id in [a, driver, b, quiet] {
+            network.add_neuron(Neuron::new(
+                id,
+                Position3D::ORIGIN,
+                Polarity::Excitatory,
+                None,
+                NeuronConfig::default(),
+                SimTime::ZERO,
+            )?)?;
+        }
+        let driver_edge = SynapseId(10);
+        network.add_synapse(Synapse::new(
+            driver_edge,
+            driver,
+            b,
+            Weight::new(0.4)?,
+            1,
+            true,
+        )?)?;
+        let mut model = NeuralTokenModel::from_network(
+            network,
+            vec![a, driver],
+            vec![b, quiet],
+            NeuralTokenConfig::default(),
+        )?;
+        let mut formation = ActivityFormation::new(
+            model.execution(),
+            &[b],
+            ActivityFormationConfig {
+                radius: 1.0,
+                candidates_per_target: 2,
+                min_samples: 8,
+                min_covariance: 1e-5,
+                max_new_synapses: 1,
+                initial_weight: Weight::new(0.15)?,
+                delay_us: 1,
+            },
+        )?;
+        let activity = rule()?;
+        {
+            let mut stream = model.activity_stream(&[1., 1.], activity)?;
+            for _ in 0..8 {
+                for token in [Some(0), Some(1), None, None, None, None, None, None] {
+                    stream.tick(token)?;
+                    formation.observe(stream.execution())?;
+                }
+            }
+        }
+        let mut scheduler = PhaseScheduler::new(TransitionConfig::default())?;
+        scheduler.start_in(TrainingPhase::FineTuning);
+        model.use_phase_scheduler(scheduler);
+        assert!(model.form_activity_synapses(&mut formation).is_err());
+        assert_eq!(model.execution().network().synapse_count(), 1);
+        model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig::default())?);
+        let at = model.execution().state().time();
+        let state = model.execution().outputs().to_vec();
+        assert_eq!(model.form_activity_synapses(&mut formation)?, 1);
+        assert_eq!(model.execution().state().time(), at);
+        assert_eq!(model.execution().outputs(), state);
+        let id = SynapseId(11);
+        let edge = model.execution().network().synapse(id).unwrap();
+        assert_eq!((edge.pre(), edge.post(), edge.weight().get()), (a, b, 0.15));
+        assert_eq!(
+            model
+                .execution()
+                .network()
+                .synapse(driver_edge)
+                .unwrap()
+                .weight()
+                .get(),
+            0.4
+        );
+        assert_eq!(model.form_activity_synapses(&mut formation)?, 0);
+
+        let mut restored = NeuralTokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        let sequence = [vec![0, 0]];
+        let left = model.train_activity_language(activity, &sequence)?;
+        let right = restored.train_activity_language(activity, &sequence)?;
+        assert_eq!(left.loss, right.loss);
+        let weight = |model: &NeuralTokenModel| {
+            model
+                .execution()
+                .network()
+                .synapse(id)
+                .unwrap()
+                .weight()
+                .get()
+        };
+        assert_ne!(weight(&model), 0.15);
+        assert_eq!(weight(&model), weight(&restored));
+        Ok(())
     }
 
     #[test]

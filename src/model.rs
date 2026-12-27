@@ -948,7 +948,7 @@ impl TokenModel {
 
     /// Largest sum of incoming weight magnitudes any neuron currently has.
     pub fn largest_incoming_weight_sum(&self) -> TokenResult<f32> {
-        incoming_weight_sums(self.execution.network(), &self.execution)
+        incoming_weight_sums(self.execution.network(), self.execution.edges())
     }
 
     /// Factor between an embedding entry and the amplitude it injects.
@@ -4245,7 +4245,7 @@ impl Calibration<'_> {
         };
         execution.reset()?;
         execution.set_noise_stream_state(noise_stream);
-        let weight_budget = incoming_weight_sums(execution.network(), &execution)?;
+        let weight_budget = incoming_weight_sums(execution.network(), execution.edges())?;
         Ok(Calibrated {
             network: execution.network().clone(), execution, embedding_scale, readout_scale,
             weight_budget, measurement,
@@ -4378,7 +4378,7 @@ fn calibrate(
     } else {
         config.readout_scale
     };
-    let weight_budget = config.stability_factor * incoming_weight_sums(&network, &execution)?;
+    let weight_budget = config.stability_factor * incoming_weight_sums(&network, execution.edges())?;
 
     Ok(Calibrated {
         network,
@@ -4421,8 +4421,7 @@ where
 }
 
 /// Largest sum of incoming weight magnitudes over all neurons.
-fn incoming_weight_sums(network: &Network, execution: &IterativeExecution) -> TokenResult<f32> {
-    let edges = execution.edges();
+fn incoming_weight_sums(network: &Network, edges: &EdgeTable) -> TokenResult<f32> {
     let mut sums = vec![0.0_f32; edges.rows()];
     for (index, id) in edges.synapse_ids().iter().enumerate() {
         let synapse = network
