@@ -14,6 +14,14 @@ cargo run --release --features checkpoint --example train_neural -- train train.
 cargo run --release --features checkpoint --example train_neural -- generate model.bin 'der hund' 32
 ~~~
 
+Mit `NeuralTokenModel::set_trainable_cell_memory` kann jede Zelle
+ihre eigene Rückkopplungsstärke auf die Aktivität des vorigen
+Zeitschritts lernen. Dabei bleibt der gemeinsame Wert konstant.
+Neugeborene Zellen starten mit diesem gemeinsamen Wert. Die
+Graph-Checkpoints mit und ohne Tokenizer speichern solche Modelle
+als Version 2. Modelle mit gemeinsamer Rückkopplungsstärke lesen
+und schreiben weiterhin das Format der Version 1.
+
 Der Texttrainer durchläuft Entwicklung, Stabilisierung und
 Fine-Tuning. Das Modellarchiv enthält die BPE-Regeln, den
 Graphen und den Trainingszustand an einer Sequenzgrenze.

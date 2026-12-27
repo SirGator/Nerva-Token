@@ -4,6 +4,8 @@ use nerva::core::Neuron;
 use nerva::development::ActivityFormation;
 use nerva::math::Position3D;
 
+#[cfg(test)]
+mod memory_tests;
 mod regions;
 pub use regions::RegionalContacts;
 
@@ -246,6 +248,24 @@ impl NeuralTokenModel {
             offsets.entry(id).or_insert(0.0);
         }
         self.inner.use_trainable_bias_offsets(offsets)
+    }
+
+    /// Set each cell's own coefficient on its previous activity, before tanh.
+    /// The common coefficient is then frozen. The offsets train with the
+    /// graph learning rate and newborn cells start at the common coefficient.
+    /// These are recurrent connections, not slow-state decay probabilities.
+    pub fn set_trainable_cell_memory(
+        &mut self,
+        mut factor: impl FnMut(NeuronId) -> f32,
+    ) -> TokenResult<()> {
+        let base = self.execution().continuous_params().unwrap().memory;
+        let offsets = self
+            .execution()
+            .neuron_ids()
+            .iter()
+            .map(|&id| (id, factor(id) - base))
+            .collect();
+        self.inner.use_trainable_memory_offsets(offsets)
     }
 
     pub fn trainable_cell_biases(&self) -> usize {
@@ -571,15 +591,12 @@ impl NeuralTokenCheckpoint {
     /// Write a versioned direct-model checkpoint. The ordered tokenizer
     /// vocabulary belongs to the caller, alongside this graph checkpoint.
     pub fn write(&self, mut writer: impl std::io::Write) -> TokenResult<()> {
-        writer.write_all(&Self::MAGIC)?;
-        postcard::to_io(&(&self.0, &self.0.bias_offsets), &mut writer)?;
-        writer.flush()?;
-        Ok(())
+        self.write_payload(&mut writer, Self::MAGIC, (&self.0, &self.0.bias_offsets))
     }
 
     pub fn read(reader: impl std::io::Read) -> TokenResult<Self> {
-        let (checkpoint, offsets) = Self::read_payload(reader, Self::MAGIC)?;
-        Self::with_biases(checkpoint, offsets)
+        let ((checkpoint, biases), memory) = Self::read_payload(reader, Self::MAGIC)?;
+        Self::with_offsets(checkpoint, biases, memory)
     }
 
     /// Store the exact lexical token order along with the port identities.
@@ -591,26 +608,24 @@ impl NeuralTokenCheckpoint {
         if tokenizer.vocab_size() != self.0.vocab_size {
             return Err("tokenizer vocabulary size differs from the direct ports".into());
         }
-        writer.write_all(&Self::TOKENIZED_MAGIC)?;
-        postcard::to_io(
-            &(
+        self.write_payload(
+            &mut writer,
+            Self::TOKENIZED_MAGIC,
+            (
                 &self.0,
                 &self.0.bias_offsets,
                 tokenizer.symbols(),
                 tokenizer.merges(),
             ),
-            &mut writer,
-        )?;
-        writer.flush()?;
-        Ok(())
+        )
     }
 
     pub fn read_with_tokenizer(
         reader: impl std::io::Read,
     ) -> TokenResult<(Self, crate::Tokenizer)> {
-        let (checkpoint, offsets, symbols, merges) =
+        let ((checkpoint, biases, symbols, merges), memory) =
             Self::read_payload(reader, Self::TOKENIZED_MAGIC)?;
-        let checkpoint = Self::with_biases(checkpoint, offsets)?;
+        let checkpoint = Self::with_offsets(checkpoint, biases, memory)?;
         let tokenizer = crate::Tokenizer::from_symbols(symbols, merges)?;
         if tokenizer.vocab_size() != checkpoint.0.vocab_size {
             return Err("checkpoint tokenizer and port counts differ".into());
@@ -618,28 +633,66 @@ impl NeuralTokenCheckpoint {
         Ok((checkpoint, tokenizer))
     }
 
+    // Keep the byte-identical v1 payload for shared-memory models. Version 2
+    // appends the local recurrent coefficients, keyed by stable neuron id.
+    fn write_payload(
+        &self,
+        mut writer: impl std::io::Write,
+        mut magic: [u8; 8],
+        payload: impl serde::Serialize,
+    ) -> TokenResult<()> {
+        if self.0.memory_offsets.is_empty() {
+            writer.write_all(&magic)?;
+            postcard::to_io(&payload, &mut writer)?;
+        } else {
+            magic[7] = b'2';
+            writer.write_all(&magic)?;
+            postcard::to_io(&(payload, &self.0.memory_offsets), &mut writer)?;
+        }
+        writer.flush()?;
+        Ok(())
+    }
+
     fn read_payload<T: serde::de::DeserializeOwned>(
         mut reader: impl std::io::Read,
         expected: [u8; 8],
-    ) -> TokenResult<T> {
+    ) -> TokenResult<(T, BTreeMap<NeuronId, f32>)> {
         let mut magic = [0; 8];
         reader.read_exact(&mut magic)?;
-        if magic != expected {
+        if magic[..7] != expected[..7] || !matches!(magic[7], b'1' | b'2') {
             return Err("expected a direct neural token checkpoint".into());
         }
         let mut scratch = [0; 64];
-        let (payload, (mut reader, _)) = postcard::from_io((reader, &mut scratch))?;
+        let (payload, (mut reader, _)) = if magic[7] == b'1' {
+            let (legacy, rest) = postcard::from_io((reader, &mut scratch))?;
+            ((legacy, BTreeMap::new()), rest)
+        } else {
+            postcard::from_io((reader, &mut scratch))?
+        };
         if reader.read(&mut [0])? != 0 {
             return Err("trailing bytes in direct neural token checkpoint".into());
         }
         Ok(payload)
     }
 
-    fn with_biases(
+    fn with_offsets(
         mut checkpoint: TokenTrainingCheckpoint,
-        offsets: BTreeMap<NeuronId, f32>,
+        biases: BTreeMap<NeuronId, f32>,
+        memory: BTreeMap<NeuronId, f32>,
     ) -> TokenResult<Self> {
-        checkpoint.bias_offsets = offsets;
+        if !memory.is_empty()
+            && (memory.len() != checkpoint.topology.neuron_count()
+                || memory.iter().any(|(id, offset)| {
+                    checkpoint.topology.neuron(*id).is_none()
+                        || !checkpoint
+                            .continuous
+                            .is_some_and(|p| (p.memory + offset).is_finite())
+                }))
+        {
+            return Err("invalid cell memory offsets in direct checkpoint".into());
+        }
+        checkpoint.bias_offsets = biases;
+        checkpoint.memory_offsets = memory;
         if !valid_checkpoint(&checkpoint) {
             return Err("invalid direct neural token checkpoint payload".into());
         }

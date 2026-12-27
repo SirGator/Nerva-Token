@@ -62,8 +62,9 @@ impl TokenModel {
             || lane.config().routing != RoutingConfig::soft(0.0, 0.5)
             || lane.config().decay_length.is_some()
             || !lane.channel_overrides().is_empty()
-            || !lane.continuous_memory_offsets().is_empty()
-            || (!self.is_direct() && !lane.continuous_bias_offsets().is_empty())
+            || (!self.is_direct()
+                && (!lane.continuous_memory_offsets().is_empty()
+                    || !lane.continuous_bias_offsets().is_empty()))
             || params.activation != Activation::Tanh
             || params.gate.is_some()
             || params.noise.is_some()
@@ -343,6 +344,16 @@ impl FastTape {
         let (src, dst) = (edges.sources(), edges.targets());
         let (amp, sign) = (edges.amplitudes(), edges.weight_sensitivities());
         let memory = model.execution.continuous_params().unwrap().memory;
+        let offsets = model.execution.continuous_memory_offsets();
+        // Resolve stable identities once per sequence. No per-tick map lookups
+        // or per-edge state are needed for the local time scales.
+        let row_memory: Option<Vec<_>> = (!offsets.is_empty()).then(|| {
+            edges
+                .neuron_ids()
+                .iter()
+                .map(|id| memory + offsets.get(id).copied().unwrap_or_default())
+                .collect()
+        });
         let intrinsic_bias = !model.execution.continuous_bias_offsets().is_empty();
         let mut dy = vec![0.; edges.rows()];
         if let Some(last) = released.seeds.last() {
@@ -398,8 +409,14 @@ impl FastTape {
                 if intrinsic_bias {
                     batch.bias_rows[j] += dy[j];
                 }
-                batch.memory += dy[j] * x[j];
-                dx[j] = released.value(t - 1, j) + memory * dy[j];
+                let factor = if let Some(factors) = &row_memory {
+                    batch.memory_rows[j] += dy[j] * x[j];
+                    factors[j]
+                } else {
+                    batch.memory += dy[j] * x[j];
+                    memory
+                };
+                dx[j] = released.value(t - 1, j) + factor * dy[j];
                 gates[j] = logistic(0.5 * x[j]);
             }
             if !model.is_direct() {
