@@ -79,15 +79,20 @@ impl NeuralTokenModel {
             (&positive, &outputs, excit, Balance::Incoming),
             (&negative, &outputs, inhib, Balance::Incoming),
         ] {
+            let projection_seed = rng.next_u64();
             if budget == 0 {
                 continue;
             }
-            for (source, target) in sample_contacts(src, dst, budget, balance, rng.next_u64())? {
+            for (source, target) in sample_contacts(src, dst, budget, balance, projection_seed)? {
+                // Reallocating contacts at fixed total count keeps both the
+                // endpoints and weights of the common part of each projection.
+                let key = (source.get() << 32) | target.get();
+                let mut weights = SplitMix64::new(seed ^ key);
                 graph.add_synapse(Synapse::new(
                     SynapseId(graph.synapse_count() as u64 + 1),
                     source,
                     target,
-                    Weight::new(rng.range(0.35 * span, span))?,
+                    Weight::new(weights.range(0.35 * span, span))?,
                     1,
                     true,
                 )?)?;
@@ -149,6 +154,39 @@ mod tests {
         let mut session = restored.session(rule)?;
         assert!(session.push_token(2)?.logits.iter().all(|v| v.is_finite()));
         assert_eq!(session.ticks(), 4);
+        Ok(())
+    }
+
+    #[test]
+    fn reallocating_core_edges_preserves_all_other_contacts() -> TokenResult<()> {
+        let bigger = RegionalContacts {
+            input_to_core: 100,
+            core_to_core: 44,
+            ..BUDGET
+        };
+        let collect = |budget| -> TokenResult<BTreeMap<_, _>> {
+            let (g, _, _) = NeuralTokenModel::regional_graph(64, 8, budget, 73)?;
+            Ok(g.synapses()
+                .map(|s| ((s.pre(), s.post()), s.weight()))
+                .collect())
+        };
+        let old = collect(BUDGET)?;
+        let new = collect(bigger)?;
+        let mut removed = 0;
+        for (&key, &value) in &old {
+            if let Some(&next) = new.get(&key) {
+                assert_eq!(next, value);
+            } else {
+                assert!(key.0.get() >= 16 && key.1.get() >= 16);
+                removed += 1;
+            }
+        }
+        assert_eq!(removed, 21);
+        assert!(
+            new.keys()
+                .filter(|k| !old.contains_key(k))
+                .all(|k| k.0.get() < 8 && k.1.get() >= 16)
+        );
         Ok(())
     }
 
