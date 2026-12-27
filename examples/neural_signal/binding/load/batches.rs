@@ -54,14 +54,23 @@ pub(super) fn schedule(
     size: usize,
     order: &str,
 ) -> TokenResult<Vec<Vec<usize>>> {
+    schedule_steps(rows, size, order, STEPS)
+}
+
+fn schedule_steps(
+    rows: &[Vec<usize>],
+    size: usize,
+    order: &str,
+    steps: usize,
+) -> TokenResult<Vec<Vec<usize>>> {
     if !matches!(size, 4 | 12) || !matches!(order, "grouped" | "random" | "paired" | "balanced") {
         return Err("unsupported batch composition".into());
     }
     let mut rng = SplitMix64::new(14700);
     let cycles = factor(rows, size)?;
-    assert!((STEPS * size).is_multiple_of(rows.len()));
-    let mut out = Vec::with_capacity(STEPS);
-    for _ in 0..STEPS * size / rows.len() {
+    assert!((steps * size).is_multiple_of(rows.len()));
+    let mut out = Vec::with_capacity(steps);
+    for _ in 0..steps * size / rows.len() {
         let mut singles = Vec::new();
         match order {
             "grouped" => {
@@ -100,7 +109,7 @@ pub(super) fn schedule(
         }
         out.extend(singles.chunks_exact(size).map(<[_]>::to_vec));
     }
-    assert_eq!(out.len(), STEPS);
+    assert_eq!(out.len(), steps);
     Ok(out)
 }
 
@@ -202,6 +211,76 @@ fn constrained_courses_keep_both_sounds_unchanged_in_every_example() -> TokenRes
         }
         assert_eq!(counts.iter().filter(|&&c| c == 108).count(), 168);
         assert_eq!(counts.iter().filter(|&&c| c == 0).count(), 168);
+    }
+    Ok(())
+}
+
+/// Reorder the two location descriptions while preserving all answer
+/// tokens. The second half uses exactly the reference permutation.
+pub(super) fn practice(
+    rows: &[Vec<usize>],
+    size: usize,
+    arm: &str,
+) -> TokenResult<Vec<Vec<usize>>> {
+    if size != 12 || rows.len() != 336 {
+        return Err("practice expects the 42 training combinations".into());
+    }
+    let mut batches = schedule_steps(rows, size, "random", STEPS * 4)?;
+    let mut rng = SplitMix64::new(14711);
+    for (epoch, group) in batches[..STEPS * 2]
+        .chunks_exact_mut(rows.len() / size)
+        .enumerate()
+    {
+        for row in group.iter_mut().flatten() {
+            let brook = match arm {
+                "mixed" => continue,
+                "gate" => false,
+                "brook" => true,
+                "blocks" => epoch >= 54,
+                "alternate" => epoch % 2 == 1,
+                "fade" => {
+                    let mixed = (epoch as u64).saturating_sub(26).min(54);
+                    if rng.next_u64() % 54 < mixed {
+                        continue;
+                    }
+                    false
+                }
+                _ => return Err("unknown practice schedule".into()),
+            };
+            *row = (*row & !4) | (usize::from(brook) << 2);
+        }
+    }
+    Ok(batches)
+}
+
+#[test]
+fn practice_does_not_change_the_answers_or_final_training_order() -> TokenResult<()> {
+    let v = data::vocabulary();
+    let rows = super::scenes(&v, 12, super::Split::Train, None);
+    let baseline = practice(&rows, 12, "mixed")?;
+    let random = schedule(&rows, 12, "random")?;
+    assert_eq!(&baseline[..STEPS], &random);
+    for arm in ["mixed", "gate", "brook", "blocks", "alternate", "fade"] {
+        let batches = practice(&rows, 12, arm)?;
+        assert_eq!(&batches[STEPS * 2..], &baseline[STEPS * 2..]);
+        let mut counts = vec![0; rows.len()];
+        for (&i, &j) in baseline.iter().flatten().zip(batches.iter().flatten()) {
+            assert_eq!(i & !4, j & !4);
+            assert_eq!(rows[i][12..], rows[j][12..]);
+            counts[j] += 1;
+        }
+        let gates = batches
+            .iter()
+            .flatten()
+            .filter(|&&i| v[rows[i][2]] == "Tor")
+            .count();
+        match arm {
+            "mixed" | "blocks" | "alternate" => assert!(counts.iter().all(|&n| n == 216)),
+            "gate" => assert_eq!(gates, 54_432),
+            "brook" => assert_eq!(gates, 18_144),
+            "fade" => assert!((36_288..54_432).contains(&gates)),
+            _ => unreachable!(),
+        }
     }
     Ok(())
 }

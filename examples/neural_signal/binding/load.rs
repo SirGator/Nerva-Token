@@ -63,7 +63,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     };
     let [seed, size, mode, detail, archive] = args else {
         return Err(
-            "expected --binding-load [--batches ORDER | --order ARM half|all] SEED ANIMALS short|long DETAILS MODEL"
+            "expected --binding-load [--batches ORDER | --order ARM half|all|practice] SEED ANIMALS short|long DETAILS MODEL"
                 .into(),
         );
     };
@@ -83,7 +83,11 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         if composition.is_some() || frame.is_some() {
             return Err("the order comparison uses short shuffled examples".into());
         }
-        batches::constrained(&train, size, arm, duration)?
+        if duration == "practice" {
+            batches::practice(&train, size, arm)?
+        } else {
+            batches::constrained(&train, size, arm, duration)?
+        }
     } else if let Some(mode) = composition {
         batches::schedule(&train, size, mode)?
     } else {
@@ -91,6 +95,16 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             .into_iter()
             .map(Vec::from)
             .collect()
+    };
+    let (columns, extra) = if order.is_some_and(|(_, duration)| duration == "practice") {
+        let count = batches
+            .iter()
+            .flatten()
+            .filter(|&&i| vocab[train[i][2]] == "Tor")
+            .count();
+        ("\tgate_first_rows", format!("\t{count}"))
+    } else {
+        ("", String::new())
     };
     let total = batches.len();
     let batch_size = batches[0].len();
@@ -105,14 +119,14 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         model: model(vocab.len(), seed, 3, spec)?,
         vocab,
         detail: BufWriter::new(File::create_new(detail)?),
-        label: format!("{seed}\t{size}\t{mode}"),
+        label: format!("{seed}\t{size}\t{mode}{extra}"),
         steps: 0,
         targets: 0,
         seconds: 0.,
     };
     writeln!(trial.detail, "stage\trow\tprompt\ttarget\tcontinuation")?;
     println!(
-        "seed\tanimals\tframe\tvocab\tstage\tphase\tupdates\ttrain_targets\trows\tnll\tverb_nll\tteacher1\tteacher2\tfree1\tfree2\texact\tboth_queries\tall_orders\ttrain_seconds"
+        "seed\tanimals\tframe{columns}\tvocab\tstage\tphase\tupdates\ttrain_targets\trows\tnll\tverb_nll\tteacher1\tteacher2\tfree1\tfree2\texact\tboth_queries\tall_orders\ttrain_seconds"
     );
     trial.score_grouped("fit", &train, rule, false, 2)?;
     for section in batches.chunks_exact(total / 4) {

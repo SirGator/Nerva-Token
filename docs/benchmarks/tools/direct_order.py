@@ -17,7 +17,10 @@ from direct_stories import write
 GRID = list(product(("scene", "query", "first", "last"), ("all", "half")))
 
 
-def run(directory, jobs):
+PRACTICE = [(arm, "practice") for arm in ("mixed", "gate", "brook", "blocks", "alternate", "fade")]
+
+
+def run(directory, jobs, grid):
     def train(key):
         arm, duration = key
         path = directory / f"{arm}-{duration}.tsv"
@@ -28,7 +31,7 @@ def run(directory, jobs):
         rows = measure(command, path, tags)
         return rows, [dict(**tags, **r) for r in read(detail)]
     with ThreadPoolExecutor(jobs) as pool:
-        records = list(pool.map(train, GRID))
+        records = list(pool.map(train, grid))
     write(directory / "results.tsv", [r for rows, _ in records for r in rows])
     write(directory / "free.tsv", [r for _, rows in records for r in rows])
 
@@ -42,16 +45,18 @@ def match(arm, row):
     return p[2 if arm == "first" else 8] == p[-2]
 
 
-def report(directory):
+def report(directory, grid=GRID):
+    practice = grid == PRACTICE
+    scale = 4 if practice else 1
     groups, outputs, prompts = defaultdict(list), defaultdict(list), {}
     for r in read(directory / "results.tsv"):
         groups[r["arm"], r["duration"]].append(r)
     for r in read(directory / "free.tsv"):
         outputs[r["arm"], r["duration"], r["stage"]].append(r)
-    if set(groups) != set(GRID):
+    if set(groups) != set(grid):
         raise ValueError("unmatched trials")
     starts, dev, scores, simple = set(), {}, {}, {}
-    for key in GRID:
+    for key in grid:
         arm, duration = key
         group = groups[key]
         stages = ["fit"] * 5 + ["no-write", "length", "novel", "validation"]
@@ -60,11 +65,17 @@ def report(directory):
         starts.add((group[0]["nll"], group[0]["verb_nll"]))
         for index, r in enumerate(group):
             i = min(4, index) * 378
+            if practice:
+                gates = int(r["gate_first_rows"])
+                expected = {"gate": 54432, "brook": 18144}.get(arm, 36288)
+                if (arm == "fade" and not 36288 < gates < 54432
+                        or arm != "fade" and gates != expected):
+                    raise ValueError("unbalanced location exposure")
             phase = "Development" if i <= 756 else "Consolidation" if i <= 1134 else "FineTuning"
             stage = r["stage"]
             n = 96 if stage == "validation" else 336
             if ((int(r["updates"]), int(r["rows"]), int(r["train_targets"]), r["phase"], r["vocab"],
-                 r["seed"], r["animals"], r["frame"]) != (i, n, i * 300, phase, "109", "14701", "12", "short")
+                 r["seed"], r["animals"], r["frame"]) != (i * scale, n, i * 300 * scale, phase, "109", "14701", "12", "short")
                     or any(not 0 <= float(r[k]) < math.inf for k in ("train_seconds", "nll", "verb_nll"))):
                 raise ValueError("changed stage or budget")
             if i <= 756 and dev.setdefault((arm, i), r["nll"]) != r["nll"]:
@@ -75,6 +86,12 @@ def report(directory):
             length = 22 if stage in ("length", "novel") else 16
             check_sentences(rows, r, prompts, query=2, length=length)
             if stage != "validation":
+                continue
+            if practice:
+                scores[arm] = int(r["both_queries"]), int(r["exact"]), -float(r["verb_nll"])
+                print(arm, "Tor first", gates, "fit", group[4]["both_queries"],
+                      "validation", r["both_queries"], r["exact"], "all orders", r["all_orders"],
+                      "verb", r["verb_nll"])
                 continue
             seen = [x for x in rows if match(arm, x)]
             if len(seen) != 48:
@@ -89,8 +106,9 @@ def report(directory):
     if outputs or len(starts) != 1:
         raise ValueError("extraneous output or unmatched initialization")
     winner = max(scores, key=scores.get)
-    print("relative orders >=43", min(simple["first"], simple["last"]) >= 43)
-    print("best half", winner, "replicate", scores[winner][0] >= 34)
+    if not practice:
+        print("relative orders >=43", min(simple["first"], simple["last"]) >= 43)
+    print("best", winner, "replicate", scores[winner][0] >= 34)
     print("seconds", sum(float(g[-1]["elapsed_seconds"]) for g in groups.values()),
           "peak KiB", max(int(g[-1]["peak_rss_kib"]) for g in groups.values()))
 
@@ -99,16 +117,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--jobs", type=int, default=5)
+    parser.add_argument("--practice", action="store_true")
     args = parser.parse_args()
+    grid = PRACTICE if args.practice else GRID
     if args.report:
-        return report(args.report)
+        return report(args.report, grid)
     subprocess.run(["cargo", "build", "--release", "--locked", "--features",
                     "checkpoint", "--example", "neural_signal"], check=True)
     directory = Path(tempfile.mkdtemp(prefix="nerva-order-"))
     print(directory, flush=True)
     shutil.copy("target/release/examples/neural_signal", directory / "run")
-    run(directory, args.jobs)
-    report(directory)
+    run(directory, args.jobs, grid)
+    report(directory, grid)
 
 
 if __name__ == "__main__":
