@@ -29,18 +29,7 @@ impl TokenModel {
         output: GraphOutput,
         feedback: bool,
     ) -> TokenResult<usize> {
-        if self.graph_optimizer.steps() != 0
-            || self.host_optimizer.steps() != 0
-            || self.inference
-            || self.quantized.is_some()
-            || self.attention_scales.is_some()
-            || self.execution.continuous_params().is_none()
-        {
-            return Err(
-                "graph output requires a fresh continuous FP32 model without attention scales"
-                    .into(),
-            );
-        }
+        self.require_fresh_output()?;
         let available = self.readout_ids.len();
         let width = match output {
             GraphOutput::Direct => self.vocab_size,
@@ -84,18 +73,147 @@ impl TokenModel {
         Ok(blocked)
     }
 
+    fn require_fresh_output(&self) -> TokenResult<()> {
+        if self.graph_optimizer.steps() != 0
+            || self.host_optimizer.steps() != 0
+            || self.inference
+            || self.quantized.is_some()
+            || self.attention_scales.is_some()
+            || self.execution.continuous_params().is_none()
+        {
+            return Err(
+                "graph output requires a fresh continuous FP32 model without attention scales"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Append one fixed excitatory return per output to its strongest
+    /// eligible excitatory predecessor. Ties prefer the lowest synapse ID.
+    /// Zero amplitude adds the same topology. The original calibration and
+    /// incoming budgets are retained. The new base weights count toward
+    /// those budgets and still participate in transient Fast modulation.
+    pub fn configure_short_output_feedback(&mut self, amplitude: f32) -> TokenResult<usize> {
+        self.require_fresh_output()?;
+        if !(0.0..=self.config.max_weight).contains(&amplitude)
+            || !self.execution.channel_overrides().is_empty()
+            || self.short_output_ids().is_ok()
+        {
+            return Err(
+                "invalid return weight, overridden channels or existing short feedback".into(),
+            );
+        }
+        let weight = Weight::new(amplitude)?;
+        let network = self.execution.network();
+        let outputs: BTreeSet<_> = self.readout_ids.iter().copied().collect();
+        let excitatory = |id| {
+            network
+                .neuron(id)
+                .is_some_and(|n| n.polarity() == Polarity::Excitatory)
+        };
+        let mut added = Vec::with_capacity(outputs.len());
+        let SynapseId(mut last) = self.identity_maxima.1;
+        for &source in &self.readout_ids {
+            if !excitatory(source) {
+                return Err("short feedback needs excitatory outputs".into());
+            }
+            let targets: BTreeSet<_> = network
+                .outgoing_synapses(source)?
+                .map(|s| s.post())
+                .collect();
+            let incoming = network
+                .incoming_synapses(source)?
+                .filter(|s| {
+                    s.is_enabled()
+                        && s.weight().get() > 0.
+                        && excitatory(s.pre())
+                        && !outputs.contains(&s.pre())
+                        && !targets.contains(&s.pre())
+                })
+                .max_by(|a, b| {
+                    a.weight()
+                        .get()
+                        .total_cmp(&b.weight().get())
+                        .then_with(|| b.id().cmp(&a.id()))
+                })
+                .ok_or("no eligible predecessor for short feedback")?;
+            last = last.checked_add(1).ok_or("feedback ID overflow")?;
+            added.push(Synapse::new(
+                SynapseId(last),
+                source,
+                incoming.pre(),
+                weight,
+                1,
+                false,
+            )?);
+        }
+        for edge in added {
+            self.template.add_synapse(edge.clone())?;
+            self.execution.network_mut().add_synapse(edge)?;
+        }
+        self.identity_maxima.1 = SynapseId(last);
+        self.execution.refresh_edges()?;
+        self.reset_state()?;
+        Ok(outputs.len())
+    }
+
+    // Only the fixed topology is supported. Check the complete suffix of
+    // stable IDs, including its order and reciprocal edges, before masking.
+    fn short_output_ids(&self) -> TokenResult<Vec<SynapseId>> {
+        let network = self.execution.network();
+        let outputs: BTreeSet<_> = self.readout_ids.iter().copied().collect();
+        let SynapseId(last) = self.identity_maxima.1;
+        let start = last
+            .checked_sub(outputs.len() as u64)
+            .ok_or("missing short feedback")?;
+        let mut ids = Vec::with_capacity(outputs.len());
+        for (i, &source) in self.readout_ids.iter().enumerate() {
+            let id = SynapseId(start + i as u64 + 1);
+            let edge = network.synapse(id).ok_or("missing short feedback edge")?;
+            if edge.pre() != source
+                || !edge.is_enabled()
+                || edge.is_plastic()
+                || outputs.contains(&edge.post())
+                || !network
+                    .outgoing_synapses(edge.post())?
+                    .any(|s| s.post() == source && s.is_enabled())
+            {
+                return Err("expected short feedback as last fixed edges".into());
+            }
+            ids.push(id);
+        }
+        Ok(ids)
+    }
+
+    /// Resting copy with only the appended short feedback muted. Use on
+    /// the fixed graph produced by [Self::configure_short_output_feedback].
+    pub fn without_short_output_feedback(&self) -> TokenResult<(Self, usize)> {
+        let blocked = self.short_output_ids()?;
+        let mut copy = self.feedback_copy()?;
+        copy.silence_feedback(&blocked)?;
+        Ok((copy, blocked.len()))
+    }
+
     /// Build an independent, resting copy of a trained model with only
     /// output-to-nonoutput feedback suppressed. Returns the edge count.
     /// Internal output-to-output connections, edge IDs and scaling survive.
     pub fn without_graph_output_feedback(&self) -> TokenResult<(Self, usize)> {
-        let mut copy = Self::from_checkpoint(&self.training_checkpoint()?)?;
-        #[cfg(feature = "cuda")]
-        {
-            copy.cuda = self.cuda.clone();
-            copy.execution = self.attach_backend(copy.execution);
-        }
+        let mut copy = self.feedback_copy()?;
         let blocked = copy.block_output_feedback(&self.readout_ids)?;
         Ok((copy, blocked))
+    }
+
+    fn feedback_copy(&self) -> TokenResult<Self> {
+        let copy = Self::from_checkpoint(&self.training_checkpoint()?)?;
+        #[cfg(feature = "cuda")]
+        let copy = {
+            let mut restored = copy;
+            restored.cuda = self.cuda.clone();
+            restored.execution = self.attach_backend(restored.execution);
+            restored
+        };
+        Ok(copy)
     }
 
     fn block_output_feedback(&mut self, ids: &[NeuronId]) -> TokenResult<usize> {
@@ -107,11 +225,16 @@ impl TokenModel {
             .filter(|s| outputs.contains(&s.pre()) && !outputs.contains(&s.post()))
             .map(|s| s.id())
             .collect();
+        self.silence_feedback(&blocked)?;
+        Ok(blocked.len())
+    }
+
+    fn silence_feedback(&mut self, blocked: &[SynapseId]) -> TokenResult<()> {
         // Both the live graph and the optimizer's rebuild template need the
         // mask. A fixed zero magnitude also suppresses trace-modulated signals.
         let zero = Weight::new(0.)?;
         for graph in [self.execution.network_mut(), &mut self.template] {
-            for &id in &blocked {
+            for &id in blocked {
                 let edge = graph
                     .synapse_mut(id)
                     .ok_or("missing output feedback edge")?;
@@ -120,7 +243,7 @@ impl TokenModel {
             }
         }
         self.execution.refresh_edges()?;
-        Ok(blocked.len())
+        Ok(())
     }
 }
 
@@ -402,6 +525,85 @@ mod tests {
                 let edge = restored.execution.network().synapse(id).unwrap();
                 assert!(!edge.is_plastic());
                 assert_eq!(edge.weight().get(), 0.);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn short_feedback_reaches_its_source_after_two_ticks() -> TokenResult<()> {
+        for output in [GraphOutput::Direct, DISTRIBUTED] {
+            let (mut model, rule) = setup()?;
+            model.configure_graph_output(output, true)?;
+            assert!(model.without_short_output_feedback().is_err());
+            let mut off = model.feedback_copy()?;
+            let n = model.readout_ids.len();
+            for amplitude in [-0.1, f32::NAN, f32::INFINITY, 2.] {
+                assert!(model.configure_short_output_feedback(amplitude).is_err());
+            }
+            assert_eq!(model.configure_short_output_feedback(0.01)?, n);
+            assert_eq!(off.configure_short_output_feedback(0.)?, n);
+            assert!(model.configure_short_output_feedback(0.01).is_err());
+            assert_eq!(
+                model.execution.edges().synapse_ids(),
+                off.execution.edges().synapse_ids()
+            );
+            let ids = model.short_output_ids()?;
+            let edge = model.execution.network().synapse(ids[0]).unwrap();
+            let source = edge.pre();
+            let x = model.execution.edges().row_of(source).unwrap();
+            let y = model.execution.edges().row_of(edge.post()).unwrap();
+            let (a, b) = (&mut model.execution, &mut off.execution);
+            for lane in [&mut *a, &mut *b] {
+                lane.tick_inference(&[(source, 1.)])?;
+            }
+            assert_eq!(a.outputs(), b.outputs());
+            a.tick_inference(&[])?;
+            b.tick_inference(&[])?;
+            assert_ne!(a.outputs()[y], b.outputs()[y]);
+            assert_eq!(a.outputs()[x], b.outputs()[x]);
+            a.tick_inference(&[])?;
+            b.tick_inference(&[])?;
+            assert_ne!(a.outputs()[x], b.outputs()[x]);
+            model.train_activity_language_fixed_output(rule, &[vec![1, 3, 7, 9]])?;
+            let (mut muted, blocked) = model.without_short_output_feedback()?;
+            assert_eq!(blocked, n);
+            assert_eq!(muted.host_values(), model.host_values());
+            for original in model.execution.network().synapses() {
+                let edge = muted.execution.network().synapse(original.id()).unwrap();
+                if ids.contains(&original.id()) {
+                    assert_eq!(original.weight().get(), 0.01);
+                    assert_eq!(edge.weight().get(), 0.);
+                    assert!(!edge.is_plastic());
+                } else {
+                    assert_eq!(edge.weight(), original.weight());
+                }
+            }
+            assert!(muted.configure_short_output_feedback(0.01).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn zero_returns_preserve_the_original_fast_update() -> TokenResult<()> {
+        for output in [GraphOutput::Direct, DISTRIBUTED] {
+            let (mut original, rule) = setup()?;
+            original.configure_graph_output(output, true)?;
+            let mut off = original.feedback_copy()?;
+            off.configure_short_output_feedback(0.)?;
+            let sequences = [vec![2, 9, 0, 7, 11, 14]];
+            assert_eq!(
+                original.train_activity_language_fixed_output(rule, &sequences)?,
+                off.train_activity_language_fixed_output(rule, &sequences)?
+            );
+            assert_eq!(original.host_values(), off.host_values());
+            assert_eq!(
+                original.execution.continuous_params(),
+                off.execution.continuous_params()
+            );
+            for edge in original.execution.network().synapses() {
+                let other = off.execution.network().synapse(edge.id()).unwrap();
+                assert_eq!(edge.weight(), other.weight());
             }
         }
         Ok(())
