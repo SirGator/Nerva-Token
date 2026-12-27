@@ -13,7 +13,7 @@ pub use event_stream::{ActivityTrace, EventStream, EventTrace, ForecastMode};
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
 mod neural_token;
-pub use neural_token::{NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenModel, NeuralTokenSession, OutputHomeostasis};
+pub use neural_token::{NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenModel, NeuralTokenSession, OutputHomeostasis, RegionalContacts};
 mod recall_probe;
 pub use recall_probe::{RecallCondition, RecallProbe, RecallScores};
 mod replay_head;

@@ -4,6 +4,9 @@ use nerva::core::Neuron;
 use nerva::development::ActivityFormation;
 use nerva::math::Position3D;
 
+mod regions;
+pub use regions::RegionalContacts;
+
 const TICKS: usize = 4;
 
 /// Shared physical and learning parameters. None of these values depends on
@@ -46,6 +49,30 @@ pub struct NeuralTokenCheckpoint(TokenTrainingCheckpoint);
 /// exposes the native Fast objectives on this architecture.
 pub struct NeuralTokenModel {
     pub(super) inner: TokenModel,
+}
+
+fn inhibitory(i: usize, ports: usize) -> bool {
+    i >= ports && (i - ports) % 5 == 4
+}
+
+fn seed_cells(neurons: usize, ports: usize) -> TokenResult<Network> {
+    let cell = nerva::config::NeuronConfig::default();
+    let mut network = Network::new();
+    for i in 0..neurons {
+        network.add_neuron(Neuron::new(
+            NeuronId(i as u64),
+            Position3D::new((i % 1024) as f32, (i / 1024) as f32, 0.0),
+            if inhibitory(i, ports) {
+                Polarity::Inhibitory
+            } else {
+                Polarity::Excitatory
+            },
+            None,
+            cell,
+            SimTime::ZERO,
+        )?)?;
+    }
+    Ok(network)
 }
 
 impl NeuralTokenModel {
@@ -143,25 +170,11 @@ impl NeuralTokenModel {
                 "direct seed graph needs live ports and enough interior connection slots".into(),
             );
         }
-        let cell = nerva::config::NeuronConfig::default();
-        let mut network = Network::new();
-        let inhibitory = |i: usize| i >= ports && (i - ports) % 5 == 4;
-        for i in 0..neurons {
-            network.add_neuron(Neuron::new(
-                NeuronId(i as u64),
-                Position3D::new((i % 1024) as f32, (i / 1024) as f32, 0.0),
-                if inhibitory(i) {
-                    Polarity::Inhibitory
-                } else {
-                    Polarity::Excitatory
-                },
-                None,
-                cell,
-                SimTime::ZERO,
-            )?)?;
-        }
+        let mut network = seed_cells(neurons, ports)?;
         let mut rng = SplitMix64::new(seed);
-        let mut order: Vec<_> = (ports..neurons).filter(|&i| !inhibitory(i)).collect();
+        let mut order: Vec<_> = (ports..neurons)
+            .filter(|&i| !inhibitory(i, ports))
+            .collect();
         for i in (1..order.len()).rev() {
             let j = (rng.next_u64() % (i as u64 + 1)) as usize;
             order.swap(i, j);
@@ -639,7 +652,7 @@ mod tests {
     use super::*;
     use crate::SynapticWriteGate;
 
-    fn rule() -> TokenResult<ActivityTrace> {
+    pub(super) fn rule() -> TokenResult<ActivityTrace> {
         Ok(ActivityTrace {
             gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
             scale: 0.65,
