@@ -20,6 +20,7 @@ impl NeuralTokenInference {
         let mut inner = TokenModel::restore_snapshot(&checkpoint.0, None, true)?;
         inner.enter_inference();
         inner.phase = None;
+        inner.cell_training = None;
         inner.graph_optimizer = optimizer(inner.config.backbone_learning_rate)?;
         Ok(Self(NeuralTokenModel { inner }))
     }
@@ -157,9 +158,9 @@ impl NeuralTokenCheckpoint {
     }
 
     pub fn read_with_vocabulary(reader: impl std::io::Read) -> TokenResult<(Self, Vec<String>)> {
-        let ((c, biases, tokens), memory): ((_, _, Vec<String>), _) =
+        let ((c, biases, tokens), memory, cells): ((_, _, Vec<String>), _, _) =
             Self::read_payload(reader, Self::VOCAB_MAGIC)?;
-        let checkpoint = Self::with_offsets(c, biases, memory)?;
+        let checkpoint = Self::with_offsets(c, biases, memory, cells)?;
         checkpoint.validate_vocabulary(&tokens)?;
         Ok((checkpoint, tokens))
     }

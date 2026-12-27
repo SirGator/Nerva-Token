@@ -7,6 +7,8 @@
 mod declarative;
 mod event_stream;
 mod fast_training;
+mod cell_updates;
+use cell_updates::CellTraining;
 mod fixed_batch;
 mod graph_output;
 pub use graph_output::GraphOutput;
@@ -348,6 +350,8 @@ pub struct TokenTrainingCheckpoint {
     #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) memory_offsets: BTreeMap<NeuronId, f32>,
     #[cfg_attr(feature = "checkpoint", serde(skip))]
+    cell_training: Option<Box<CellTraining>>,
+    #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) slow_retention_groups: Vec<SlowRetentionGroup>,
     #[cfg_attr(feature = "checkpoint", serde(skip))]
     pub(crate) attention_scales: Option<crate::attention::AttentionScales>,
@@ -428,6 +432,7 @@ pub struct TokenModel {
     template: RebuildTemplate,
     identity_maxima: (NeuronId, SynapseId),
     graph_optimizer: AdamW,
+    cell_training: Option<Box<CellTraining>>,
     host_optimizer: AdamW,
     rng: SplitMix64,
     phase: Option<PhaseProgress>,
@@ -846,6 +851,7 @@ impl TokenModel {
 
         Ok(Self {
             graph_optimizer: optimizer(config.backbone_learning_rate)?,
+            cell_training: None,
             host_optimizer: optimizer(config.head_learning_rate)?,
             config,
             vocab_size,
@@ -1134,6 +1140,7 @@ impl TokenModel {
             gate_channels: self.execution.channel_overrides().keys().copied().collect(),
             bias_offsets: self.execution.continuous_bias_offsets().clone(),
             memory_offsets: self.execution.continuous_memory_offsets().clone(),
+            cell_training: if training { self.cell_training.clone() } else { None },
             slow_retention_groups: self.slow_retention_groups.clone(),
             attention_scales: self.attention_scales.clone(),
             attention_relative_bias: self.attention_relative_bias.clone(),
@@ -1351,6 +1358,7 @@ impl TokenModel {
             template: RebuildTemplate::capture(&checkpoint.topology, direct),
             identity_maxima: checkpoint.identity_maxima,
             graph_optimizer,
+            cell_training: checkpoint.cell_training.clone(),
             host_optimizer,
             rng: checkpoint.rng.clone(),
             phase: checkpoint.phase.clone(),
@@ -2849,26 +2857,21 @@ impl TokenModel {
 
         copy_execution_overrides(&self.execution, &mut execution)?;
         let mut slow_retention_groups = self.slow_retention_groups.clone();
+        let mut next_cell_training = None;
         if backbone_rate > 0.0 {
             let clip = self.config.gradient_clip;
             slow_retention::step(
                 &mut slow_retention_groups, &mut execution, &batch.slow_retention_rows,
                 backbone_rate, clip,
             )?;
-            if !execution.continuous_bias_offsets().is_empty() {
-                let offsets = updated_offsets(
-                    execution.continuous_bias_offsets(), edges.neuron_ids(),
-                    &batch.bias_rows, backbone_rate, clip,
-                );
-                execution.set_continuous_bias_offsets(offsets)?;
+            let cells = self.updated_cells(batch, backbone_rate)?;
+            if !cells.biases.is_empty() {
+                execution.set_continuous_bias_offsets(cells.biases)?;
             }
-            if !execution.continuous_memory_offsets().is_empty() {
-                let offsets = updated_offsets(
-                    execution.continuous_memory_offsets(), edges.neuron_ids(),
-                    &batch.memory_rows, backbone_rate, clip,
-                );
-                execution.set_continuous_memory_offsets(offsets)?;
+            if !cells.memories.is_empty() {
+                execution.set_continuous_memory_offsets(cells.memories)?;
             }
+            next_cell_training = cells.history;
         }
         execution = self.attach_backend(execution);
         execution.set_noise_stream_state(self.execution.noise_stream_state());
@@ -2952,6 +2955,12 @@ impl TokenModel {
         }
         self.attention_scales = attention_scales;
         self.attention_relative_bias = attention_relative_bias;
+        if backbone_rate > 0.0 {
+            self.cell_training = next_cell_training;
+        }
+        if !plan.is_empty() && let Some(h) = &mut self.cell_training {
+            h.retain(&execution);
+        }
         self.slow_retention_groups = slow_retention_groups;
         self.execution = execution;
         self.routing = routing;

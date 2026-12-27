@@ -45,28 +45,15 @@ impl TokenModel {
             batch,
             rate,
         )?;
-        let clip = self.config.gradient_clip;
-        let biases = updated_offsets(
-            self.execution.continuous_bias_offsets(),
-            edges.neuron_ids(),
-            &batch.bias_rows,
-            rate,
-            clip,
-        );
-        let memories = updated_offsets(
-            self.execution.continuous_memory_offsets(),
-            edges.neuron_ids(),
-            &batch.memory_rows,
-            rate,
-            clip,
-        );
+        let next = self.updated_cells(batch, rate)?;
         self.execution.commit_continuous_batch(
             params.synapse_ids(),
             &magnitudes,
             cells,
-            biases,
-            memories,
+            next.biases,
+            next.memories,
         )?;
+        self.cell_training = next.history;
         Ok(())
     }
 }
@@ -77,7 +64,7 @@ mod tests {
 
     #[test]
     fn bounded_steps_match_graph_rebuild_with_fixed_and_disabled_edges() -> TokenResult<()> {
-        for local in [false, true] {
+        for (local, adaptive) in [(false, false), (true, false), (true, true)] {
             let make = || -> TokenResult<TokenModel> {
                 let (mut graph, inputs, outputs) = NeuralTokenModel::seed_graph(64, 8, 8, 90)?;
                 for (i, s) in graph.synapses_mut().enumerate() {
@@ -100,6 +87,9 @@ mod tests {
                 if local {
                     m.enable_trainable_cell_biases()?;
                     m.set_trainable_cell_memory(|id| 0.2 + (id.get() % 3) as f32 * 0.08)?;
+                }
+                if adaptive {
+                    m.use_cell_adam(Some(0.1), Some(1.))?;
                 }
                 Ok(m.inner)
             };
@@ -144,15 +134,18 @@ mod tests {
                     rebuilt.execution.continuous_memory_offsets()
                 );
                 assert_eq!(fast.graph_optimizer, rebuilt.graph_optimizer);
+                assert_eq!(fast.cell_training, rebuilt.cell_training);
             }
             let weights = fast.execution.edges().amplitudes().to_vec();
             let optimizer = fast.graph_optimizer.clone();
+            let cells = fast.cell_training.clone();
             let mut fail = Batch::new(weights.len(), 0, 64);
             fail.memory = f32::NAN;
             let mask = fast.prepare_optimizer_batch(&mut fail, 1, false)?;
             assert!(fast.apply(&fail, &plan, 1., false, &mask, 0.).is_err());
             assert_eq!(weights, fast.execution.edges().amplitudes());
             assert_eq!(optimizer, fast.graph_optimizer);
+            assert_eq!(cells, fast.cell_training);
         }
         Ok(())
     }

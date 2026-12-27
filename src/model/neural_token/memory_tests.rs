@@ -191,3 +191,116 @@ fn compact_template_matches_original_graph_bytes_across_growth_and_restore() -> 
     }
     Ok(())
 }
+
+#[test]
+fn cell_adam_validates_properties_and_counts_newborns_from_their_first_update() -> TokenResult<()> {
+    let mut m = NeuralTokenModel::from_size(64, 8, 8, Default::default())?;
+    assert!(m.use_cell_adam(None, None).is_err());
+    assert!(m.use_cell_adam(Some(1.), None).is_err());
+    m.enable_trainable_cell_biases()?;
+    assert!(m.use_cell_adam(Some(1.), Some(1.)).is_err());
+    m.set_trainable_cell_memory(|_| 0.3)?;
+    for invalid in [0., -1., f32::NAN, f32::INFINITY] {
+        assert!(m.use_cell_adam(Some(1.), Some(invalid)).is_err());
+    }
+    m.use_cell_adam(Some(0.1), Some(1.))?;
+    assert_eq!(m.cell_optimizer_storage(), (0, 0));
+    m.use_phase_scheduler(PhaseScheduler::new(Default::default())?);
+    let growth = GradientGrowth {
+        minimum_descent: 0.,
+        max_neurons: 65,
+        initial_weight: Weight::new(0.02)?,
+    };
+    let batch = [vec![0, 1, 5, 7, 0, 6], vec![1, 6, 2, 1, 7, 5]];
+    let (_, plan) =
+        m.train_activity_language_with_structure(rule()?, &batch, Some(growth), None, None)?;
+    assert_eq!(plan.neurons.len(), 1);
+    assert_eq!(m.cell_optimizer_storage().0, 128);
+    let id = plan.neurons[0].id();
+    assert_eq!(m.execution().continuous_memory_offsets()[&id], 0.);
+    assert!(m.use_cell_adam(None, Some(1.)).is_err());
+    assert!(m.set_trainable_cell_memory(|_| 0.).is_err());
+    let mut restored = NeuralTokenModel::from_checkpoint(&m.training_checkpoint()?)?;
+    assert_eq!(
+        m.train_activity_language(rule()?, &batch)?,
+        restored.train_activity_language(rule()?, &batch)?
+    );
+    assert_eq!(m.cell_optimizer_storage().0, 130);
+    assert_eq!(m.inner.cell_training, restored.inner.cell_training);
+    assert_eq!(
+        m.execution().continuous_memory_offsets(),
+        restored.execution().continuous_memory_offsets()
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg(feature = "checkpoint")]
+fn cell_training_files_resume_moments_and_omit_them_from_all_frozen_exports() -> TokenResult<()> {
+    let tokenizer = crate::Tokenizer::from_text("abcdefgh");
+    let words = (0..8).map(|k| k.to_string()).collect::<Vec<_>>();
+    let batch = [vec![0, 3, 7, 5, 4, 0], vec![7, 6, 2, 1, 1, 7]];
+    for (b, memory) in [(Some(0.1), None), (None, Some(1.)), (Some(1.), Some(0.1))] {
+        let mut m = NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        m.enable_trainable_cell_biases()?;
+        if memory.is_some() {
+            m.set_trainable_cell_memory(|_| 0.3)?;
+        }
+        m.use_cell_adam(b, memory)?;
+        for _ in 0..3 {
+            m.train_activity_language(rule()?, &batch)?;
+        }
+        let training = m.training_checkpoint()?;
+        let frozen = m.inference_checkpoint()?;
+        let mut loaded = Vec::new();
+        for (c, version) in [
+            (&training, b'3'),
+            (&frozen, if memory.is_some() { b'2' } else { b'1' }),
+        ] {
+            let (mut raw, mut vocab, mut bpe) = (Vec::new(), Vec::new(), Vec::new());
+            c.write(&mut raw)?;
+            c.write_with_vocabulary(&words, &mut vocab)?;
+            c.write_with_tokenizer(&tokenizer, &mut bpe)?;
+            for data in [&raw, &vocab, &bpe] {
+                assert_eq!(data[7], version);
+            }
+            let mut bad = raw.clone();
+            bad.push(0);
+            assert!(NeuralTokenCheckpoint::read(&bad[..]).is_err());
+            assert!(NeuralTokenCheckpoint::read(&raw[..raw.len() - 1]).is_err());
+            let (word_c, names) = NeuralTokenCheckpoint::read_with_vocabulary(&vocab[..])?;
+            let (bpe_c, symbols) = NeuralTokenCheckpoint::read_with_tokenizer(&bpe[..])?;
+            assert_eq!(names, words);
+            assert_eq!(symbols, tokenizer);
+            for restored in [NeuralTokenCheckpoint::read(&raw[..])?, word_c, bpe_c] {
+                if version == b'3' {
+                    loaded.push(NeuralTokenModel::from_checkpoint(&restored)?);
+                } else {
+                    assert!(restored.0.cell_training.is_none());
+                    NeuralTokenInference::from_checkpoint(&restored)?;
+                }
+            }
+        }
+        let report = m.train_activity_language(rule()?, &batch)?;
+        for mut copy in loaded {
+            assert_eq!(report, copy.train_activity_language(rule()?, &batch)?);
+            assert_eq!(m.inner.cell_training, copy.inner.cell_training);
+            assert_eq!(m.execution().network(), copy.execution().network());
+            assert_eq!(
+                m.execution().continuous_memory_offsets(),
+                copy.execution().continuous_memory_offsets()
+            );
+            assert_eq!(
+                m.execution().continuous_bias_offsets(),
+                copy.execution().continuous_bias_offsets()
+            );
+        }
+        let mut invalid = training.clone();
+        invalid.0.graph.step = 0;
+        assert!(NeuralTokenModel::from_checkpoint(&invalid).is_err());
+        let mut invalid = frozen;
+        invalid.0.cell_training = training.0.cell_training;
+        assert!(NeuralTokenInference::from_checkpoint(&invalid).is_err());
+    }
+    Ok(())
+}
