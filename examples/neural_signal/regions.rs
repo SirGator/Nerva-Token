@@ -46,11 +46,13 @@ pub fn audit(
     layout: &str,
     seed: u64,
     path: &Path,
-    validation: bool,
+    split: &str,
 ) -> TokenResult<()> {
     let full;
-    let rows = if validation {
+    let rows = if split == "validation" {
         &data.validation
+    } else if split == "fresh" {
+        &data.test
     } else {
         full = corpus::build(0, 0, 320);
         assert_eq!(data.vocab, full.vocab);
@@ -83,8 +85,8 @@ pub fn audit(
                 break;
             }
         }
-        let split = if validation {
-            "validation"
+        let split = if split != "test" {
+            split
         } else if index < 64 {
             "original"
         } else {

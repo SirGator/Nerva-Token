@@ -11,6 +11,8 @@ import subprocess
 import tempfile
 import time
 
+from direct_data import fresh, volumes
+
 BOOKS = {
     11: "01b38ea4c710a84bc18d0bd41271a5a1a92b94e97b2812f4dece97d4a694725e",
     12: "e40a38f5da841f9fb6acc557355c447b7c2ccb56a208caf5fcf2b05081f14d42",
@@ -79,25 +81,21 @@ def regions():
                    ["0.004"], ["cell"], ["test"], ["seed", "balanced", "input", "output", "broad"])
 
 
-def volumes():
-    for n in ["256", "1024", "2048"]:
-        for gain, temp, lr in product(["1", "2"], ["0.08", "0.125"], ["0.004", "0.008"]):
-            yield ("stories", "13501", gain, temp, lr, "cell", "validation", "broad", n)
-        for layout, bias, (gain, temp) in product(["seed", "broad"], ["shared", "cell"],
-                                                  [("1", "0.125"), ("3", "0.02")]):
-            yield ("books", "13501", gain, temp, "0.004", bias, "validation", layout, n)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
     parser.add_argument("--jobs", type=int, default=6)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--fresh", nargs=2, type=Path, metavar=("VALIDATION", "FREE"),
+                       help="select by validation and compare volumes on new inputs")
     group.add_argument("--volumes", action="store_true", help="compare distinct training set sizes")
     group.add_argument("--regions", action="store_true", help="repeat H103, including free completions")
     group.add_argument("--confirm", type=Path, help="use this validation grid to select the NLL arm")
     parser.add_argument("--archive", type=Path)
+    parser.add_argument("--free-archive", type=Path)
     opt = parser.parse_args()
+    if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh):
+        parser.error("--free-archive needs --regions, --volumes or --fresh")
     for book, digest in BOOKS.items():
         raw = (opt.books / f"pg{book}.raw").read_bytes()
         if hashlib.sha256(raw).hexdigest() != digest:
@@ -108,7 +106,9 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        if opt.volumes:
+        if opt.fresh:
+            queue = list(fresh(*opt.fresh))
+        elif opt.volumes:
             queue = volumes()
         elif opt.regions:
             queue = regions()
@@ -124,15 +124,17 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     print(output)
-    if opt.regions or opt.volumes:
+    if opt.regions or opt.volumes or opt.fresh:
         with (directory / "free.tsv").open("x") as dest:
             for index, file in enumerate(sorted(directory.glob("*.free"))):
                 with file.open() as handle:
                     header = next(handle)
                     if not index:
-                        dest.write(("run\t" if opt.volumes else "") + header)
+                        dest.write(("run\t" if not opt.regions else "") + header)
                     for line in handle:
-                        dest.write((file.stem + "\t" if opt.volumes else "") + line)
+                        dest.write((file.stem + "\t" if not opt.regions else "") + line)
+        if opt.free_archive and (directory / "free.tsv").read_bytes() != opt.free_archive.read_bytes():
+            raise SystemExit("different free generations")
     if opt.archive:
         def content(path):
             with path.open() as handle:

@@ -61,3 +61,23 @@ Trainingspräfixe und die ursprünglichen Evaluationsblöcke exakt.
 NERVA_PROSE_DIR=../../Messungen/token-text/gutenberg-prose cargo test --locked --release --example neural_signal -- --include-ignored
 python3 -B docs/benchmarks/tools/direct_signal.py --volumes --jobs 10
 ```
+
+## Bestätigung nach der Auswahl
+
+Wir frieren pro Korpus Gewichtsfaktor, Temperatur, Lernrate, Bias und
+Graph aus der Auswahl ein. Wir vergleichen alle drei Trainingsmengen
+mit den neuen Netzstarts 13601, 13602 und 13603. Beim Buchtest
+überspringen wir die bereits verwendeten 64 Ausschnitte und messen die
+nächsten 256. Die getrennten Häufigkeitskontrollen übernehmen die
+Glättung aus H101 und zählen jedes Trainingsbeispiel einmal.
+
+Im Geschichtentest verwenden wir 64 neue Paare aus den Testfolgen ab
+Index 320. Wir schließen sämtliche Eingabepräfixe bis einschließlich
+Tier aus den 2.048 Trainingsfolgen, der Validierung und den ersten
+320 Testfolgen aus. Wir behalten beide Alternativen eines Paares,
+fordern 128 verschiedene Präfixe und 16 Vorkommen pro Tier. Die
+feste Auswahl mit Seed 13600 sieht keine Modellausgaben. Alle
+18 Läufe verwenden dieselben Testdaten pro Korpus. Die freie
+Generierung läuft nach dem letzten Eingabetoken ohne Vorgabe bis zum
+Satzende oder maximal zwölf weitere Tokens. Die zusätzliche Messung
+ohne synaptisches Schreiben betrifft nur die vorgegebenen Folgen.

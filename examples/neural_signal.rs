@@ -1,10 +1,14 @@
 //! Direct output signal and conditional decisions at constant graph budget.
 #[path = "fast_language/corpus.rs"]
 mod corpus;
+#[path = "neural_signal/heldout.rs"]
+mod heldout;
 #[path = "fast_language/pair_order.rs"]
 mod pair_order;
 #[path = "fast_language/prose.rs"]
 mod prose;
+#[path = "fast_language/frequencies.rs"]
+mod reference;
 #[path = "neural_signal/regions.rs"]
 mod regions;
 
@@ -226,9 +230,22 @@ impl Trial {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [mode, dir] = args.as_slice()
+        && mode == "--fresh-frequencies"
+    {
+        println!("train_rows\t{}", reference::HEADER);
+        for volume in [256, 1024, 2048] {
+            reference::frequencies(&heldout::stories(volume), &format!("{volume}\tstories"));
+            reference::frequencies(
+                &heldout::books(dir.as_ref(), volume)?,
+                &format!("{volume}\tbooks"),
+            );
+        }
+        return Ok(());
+    }
     let [corpus, seed, gain, temp, lr, bias, split, rest @ ..] = args.as_slice() else {
         return Err(
-            "expected stories|books SEED GAIN TEMP LR shared|cell validation|test [BOOK_DIR]"
+            "expected stories|books SEED GAIN TEMP LR shared|cell validation|test|fresh [--regions LAYOUT AUDIT] [--rows N] [BOOK_DIR]"
                 .into(),
         );
     };
@@ -246,6 +263,8 @@ fn main() -> TokenResult<()> {
         return Err("unsupported training volume".into());
     }
     let data = match (corpus.as_str(), rest) {
+        ("stories", []) if split == "fresh" => heldout::stories(volume),
+        ("books", [dir]) if split == "fresh" => heldout::books(dir.as_ref(), volume)?,
         ("stories", []) => corpus::build(volume, 64, 64),
         ("books", [dir]) if volume == 256 => prose::books(dir.as_ref())?,
         ("books", [dir]) => prose::with_counts(dir.as_ref(), volume, 64, 64)?,
@@ -259,7 +278,7 @@ fn main() -> TokenResult<()> {
         ..Default::default()
     };
     let gain: f32 = gain.parse()?;
-    if !matches!(split.as_str(), "test" | "validation")
+    if !matches!(split.as_str(), "test" | "validation" | "fresh")
         || !matches!(bias.as_str(), "shared" | "cell")
         || !gain.is_finite()
         || gain <= 0.
@@ -293,7 +312,7 @@ fn main() -> TokenResult<()> {
     println!(
         "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds"
     );
-    trial.run(&data, split == "test")?;
+    trial.run(&data, split != "validation")?;
     if let Some(path) = audit
         && trial.stories
     {
@@ -303,7 +322,7 @@ fn main() -> TokenResult<()> {
             layout,
             options.seed,
             path.as_ref(),
-            split == "validation",
+            split,
         )?;
     }
     Ok(())
