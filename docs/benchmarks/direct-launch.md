@@ -62,3 +62,25 @@ target/release/examples/neural_signal --library --cuda-layout 0 128 16 14801 526
 cmp "$old/single-14801.nvt" "$d/new.nvt"
 diff <(cut -f1-14 "$old/single-14801.tsv") <(cut -f1-14 "$d/new.tsv")
 ~~~
+
+## Parallele Auswertung ohne Rückwärtslauf
+
+Der eingefrorene Graph aus dem [Buchversuch](direct-library-protocol.md) mit Start 14801 und der Reihenfolge `interleaved` verarbeitet 256 unabhängige Ausschnitte je Buch. In jedem Ausschnitt behält er seinen Zustand für alle 22 Zielpositionen. Die GPU hält für den Vorwärtslauf den aktuellen Zustand jedes Beispiels, die Eingabeindizes und die angeforderten Ausgaben. Es entfällt die Folge der Zwischenzustände für den Gradienten. Für diese Kontrolle speichert das Prüfprogramm die einzelnen CPU-Logits zusätzlich auf dem Host.
+
+| Backend | Gleichzeitige Ausschnitte | Sekunden für 16.896 Ziele | Ziele/s |
+|---|---:|---:|---:|
+| CPU | 1 | 14,883 | 1.135 |
+| CUDA | 4 | 1,859 | 9.087 |
+| CUDA | 16 | 1,119 | 15.096 |
+| CUDA | 64 | 0,800 | 21.116 |
+| CUDA | 256 | 0,726 | 23.268 |
+
+Die [Messwerte](direct-scoring.tsv) stimmen auf der CPU für alle Bücher mit der ursprünglichen Auswertung überein. Alle GPU-Batchgrößen ergeben untereinander bitgleiche Logits bei gleicher Reihenfolge und gleichem Ziel. Gegenüber der CPU weicht ein Logit um höchstens 0,000289 und die mittlere NLL eines Buchs um höchstens 0,00000048 ab. Für alle 16.896 Positionen ist das wahrscheinlichste Token gleich. Die 2.993 Treffer entsprechen 17,71 %.
+
+Die Zeiten umfassen den Aufruf einschließlich der Vergleiche auf dem Host. Der gesamte Prozess lief einmal für 20,26 s mit maximal 299.020 KiB RSS neben weiterem Training. Die Zeiten gelten für gegebene Textpräfixe mit unabhängigen Ausschnitten. Die Geschwindigkeit beim freien Fortsetzen eines einzelnen Textes ist separat zu messen.
+
+~~~bash
+cargo run --release --example neural_signal --locked --features cuda,checkpoint -- \
+  --library --replay 0 ../../Messungen/token-text/gutenberg-expanded \
+  ../../Messungen/NERVA-Token-Library-14801/interleaved-14801.nvt
+~~~
