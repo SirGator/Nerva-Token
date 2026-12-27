@@ -67,3 +67,38 @@ python3 -B docs/benchmarks/tools/direct_device.py --report docs/benchmarks/direc
 
 [Einzelmessungen](direct-device.tsv) · [Testprogramm](../../examples/neural_device.rs) ·
 [Ausgabevergleich mit trainierten Graphen](direct-replay.md)
+
+## Aktualisierung bei fester Topologie
+
+Der [zweite Durchlauf](direct-device-fixed.tsv) verwendet mit dem
+[Framework ab d4a52ba](https://github.com/SirGator/NERVA/commit/d4a52ba)
+einen aktualisierten Trainingspfad. Wenn der direkte Graph seine
+Topologie behält, übernimmt das Framework die geprüften neuen Gewichte
+und Zellparameter in die vorhandene Struktur. Die Projektion auf die
+Eingangsbudgets bleibt erhalten. Bei einer Strukturänderung erfolgt
+weiterhin ein Neuaufbau. Die kontinuierliche Ausführung spart zusätzlich
+die bisher ungenutzte Momentaufnahme des Spike-Modus.
+
+| Neuronen | Zuvor in Zielen/s | Jetzt in Zielen/s | Maximaler RSS jetzt in KiB |
+|---:|---:|---:|---:|
+| 1.000 | 1.108,85 | 1.354,30 | 277.988 |
+| 100.000 | 69,75 | 209,98 | 877.612 |
+| 1.000.000 | 5,35 | 14,80 | 6.879.984 |
+
+Beim Millionennetz dauern die drei Updates zusammen 4,46 s. Der
+Spitzenverbrauch sinkt von 7,46 auf 6,56 GiB. Alle protokollierten
+Verluste, maximalen Logitabweichungen, Typenzahlen und Größen der
+Gerätearrays stimmen mit dem ersten Durchlauf überein. Bei der freien
+Ausgabe erzielt die Wiederholung 35,83 Tokens/s. Hier ändert sich
+der Algorithmus nicht. Der Unterschied zum ersten Durchlauf zeigt,
+dass einzelne Zeitmessungen schwanken.
+
+Der Test `bounded_steps_match_graph_rebuild_with_fixed_and_disabled_edges`
+vergleicht nach jedem der zwölf Updates je Variante auch feste und
+abgeschaltete Kanten, Budgetgrenzen, Zellparameter, Ausführungszustand
+und Optimierermomente mit dem vollständigen Neuaufbau. Die GPU-Läufe
+mit Start 14401 reproduzieren nach 1.024 Updates alle Zahlen der
+[Qualitätsmessung](direct-cuda.tsv) und alle freien Fortsetzungen
+bytegenau, ausgenommen Zeit und Speicher. Die Trainingszeiten betrugen
+21,67 s für Geschichten und 19,22 s für Bücher mit 272.876 bzw.
+273.868 KiB maximalem RSS.

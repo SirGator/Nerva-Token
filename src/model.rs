@@ -7,6 +7,7 @@
 mod declarative;
 mod event_stream;
 mod fast_training;
+mod fixed_batch;
 mod graph_output;
 pub use graph_output::GraphOutput;
 pub use event_stream::{ActivityTrace, EventStream, EventTrace, ForecastMode};
@@ -2617,11 +2618,18 @@ impl TokenModel {
             *batch.graph.scalars_mut() = [0.0; 3];
         }
         let edges = self.execution.edges();
-        let plastic = edges.synapse_ids().iter().zip(edges.channels()).map(|(&id, channel)| {
-            self.execution.network().synapse(id)
-                .map(|synapse| synapse.is_plastic() && synapse.is_enabled() && channel.carries_amplitude())
-                .ok_or("training edge is missing from the graph")
-        }).collect::<Result<Vec<_>, _>>()?;
+        let network = self.execution.network();
+        if network.synapse_count() != edges.len() {
+            return Err("training edge count differs from the graph".into());
+        }
+        let mut plastic = Vec::with_capacity(edges.len());
+        for (index, synapse) in network.synapses().enumerate() {
+            if synapse.id() != edges.synapse_ids()[index] {
+                return Err("training edge is missing from the graph".into());
+            }
+            plastic.push(synapse.is_plastic() && synapse.is_enabled()
+                && edges.channels()[index].carries_amplitude());
+        }
         for (gradient, &plastic) in batch.graph.edge_weights_mut().iter_mut().zip(&plastic) {
             if !plastic {
                 *gradient = 0.0;
@@ -2720,6 +2728,42 @@ impl TokenModel {
         Ok(plan)
     }
 
+    fn updated_continuous_params(
+        &self, params: ContinuousParams, batch: &Batch, backbone_rate: f32,
+    ) -> TokenResult<ContinuousParams> {
+        if !batch.memory.is_finite() || !batch.bias.is_finite() || !batch.noise.is_finite()
+            || !batch.gate.iter().chain(&batch.slow).chain(&batch.bias_rows).chain(&batch.memory_rows).all(|value| value.is_finite())
+        {
+            return Err("continuous cell gradient must be finite".into());
+        }
+        let clip = self.config.gradient_clip;
+        let params = if backbone_rate > 0.0 {
+            let mut slow_gradient = batch.slow.map(|gradient| gradient.clamp(-clip, clip));
+            if !self.slow_retention_groups.is_empty() {
+                slow_gradient[0] = 0.0;
+            }
+            Sgd::new(backbone_rate)?.step_stochastic(
+                params,
+                if self.execution.continuous_memory_offsets().is_empty() {
+                    batch.memory.clamp(-clip, clip)
+                } else {
+                    0.0
+                },
+                if self.execution.continuous_bias_offsets().is_empty() {
+                    batch.bias.clamp(-clip, clip)
+                } else {
+                    0.0
+                },
+                batch.gate.map(|gradient| gradient.clamp(-clip, clip)),
+                slow_gradient,
+                batch.noise.clamp(-clip, clip),
+            )?
+        } else {
+            params
+        };
+        Ok(params)
+    }
+
     /// Applies one accumulated update to the graph and to the host parameters.
     fn apply(
         &mut self,
@@ -2730,11 +2774,10 @@ impl TokenModel {
         plastic: &[bool],
         attention_bias_rate: f32,
     ) -> TokenResult<()> {
-        let edges = self.execution.edges().clone();
+        let edges = self.execution.edges();
         let mut parameters =
-            ParameterBuffers::from_execution(self.execution.network(), &edges, &self.routing)?;
+            ParameterBuffers::from_execution(self.execution.network(), edges, &self.routing)?;
         let mut graph_optimizer = self.graph_optimizer.clone();
-        let mut network = self.template.clone();
         let mut routing = self.routing;
         let backbone_rate = self.config.backbone_learning_rate * factor;
         if backbone_rate > 0.0 {
@@ -2749,11 +2792,19 @@ impl TokenModel {
         if let Some(local) = &batch.local {
             local.apply(&mut parameters)?;
         }
+        if self.is_direct() && plan.is_empty() && !train_routing && backbone_rate > 0.
+            && self.slow_retention_groups.is_empty() && self.execution.channel_overrides().is_empty()
+        {
+            self.commit_direct_batch(batch, &parameters, backbone_rate, plastic)?;
+            self.graph_optimizer = graph_optimizer;
+            return Ok(());
+        }
+        let mut network = self.template.clone();
         if backbone_rate > 0.0 || batch.local.is_some() {
             let lower = Weight::new(self.config.min_weight)?;
             let upper = Weight::new(self.config.max_weight)?;
-            parameters.write_back_plastic(&mut network, &edges, &mut routing, lower, upper)?;
-            clamp_incoming_weights(&mut network, &edges, self.weight_budget)?;
+            parameters.write_back_plastic(&mut network, edges, &mut routing, lower, upper)?;
+            clamp_incoming_weights(&mut network, edges, self.weight_budget)?;
             if train_routing {
                 let bound = self.config.routing_bound;
                 routing.gate_bias = routing.gate_bias.clamp(-bound, bound);
@@ -2769,36 +2820,7 @@ impl TokenModel {
             ..iterative_config(&self.config, routing)
         };
         let mut execution = if let Some(params) = self.execution.continuous_params() {
-            if !batch.memory.is_finite() || !batch.bias.is_finite() || !batch.noise.is_finite()
-                || !batch.gate.iter().chain(&batch.slow).chain(&batch.bias_rows).chain(&batch.memory_rows).all(|value| value.is_finite())
-            {
-                return Err("continuous cell gradient must be finite".into());
-            }
-            let clip = self.config.gradient_clip;
-            let params = if backbone_rate > 0.0 {
-                let mut slow_gradient = batch.slow.map(|gradient| gradient.clamp(-clip, clip));
-                if !self.slow_retention_groups.is_empty() {
-                    slow_gradient[0] = 0.0;
-                }
-                Sgd::new(backbone_rate)?.step_stochastic(
-                    params,
-                    if self.execution.continuous_memory_offsets().is_empty() {
-                        batch.memory.clamp(-clip, clip)
-                    } else {
-                        0.0
-                    },
-                    if self.execution.continuous_bias_offsets().is_empty() {
-                        batch.bias.clamp(-clip, clip)
-                    } else {
-                        0.0
-                    },
-                    batch.gate.map(|gradient| gradient.clamp(-clip, clip)),
-                    slow_gradient,
-                    batch.noise.clamp(-clip, clip),
-                )?
-            } else {
-                params
-            };
+            let params = self.updated_continuous_params(params, batch, backbone_rate)?;
             IterativeExecution::new_continuous(network, config, params)?
         } else {
             IterativeExecution::new(network, config)?
@@ -4509,6 +4531,16 @@ fn updated_offsets(
     clip: f32,
 ) -> BTreeMap<NeuronId, f32> {
     let mut next = current.clone();
+    if next.is_empty() {
+        return next;
+    }
+    // A validated full set has exactly the ascending graph row order.
+    if next.len() == neurons.len() {
+        for (value, &gradient) in next.values_mut().zip(gradients) {
+            *value -= rate * gradient.clamp(-clip, clip);
+        }
+        return next;
+    }
     for (&id, &gradient) in neurons.iter().zip(gradients) {
         if let Some(value) = next.get_mut(&id) {
             *value -= rate * gradient.clamp(-clip, clip);
