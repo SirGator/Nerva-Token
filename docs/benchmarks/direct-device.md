@@ -154,3 +154,47 @@ bytegenau mit der älteren Datei überein.
 python3 -B docs/benchmarks/tools/direct_device.py --include-degree16
 python3 -B docs/benchmarks/tools/direct_device.py --include-degree16 --report docs/benchmarks/direct-device-compact.tsv
 ~~~
+
+## Neun Updates mit wiederverwendeten GPU-Indizes
+
+Wir haben auf der RTX 3060 die unveränderlichen Indexlisten für
+denselben Graphen wiederverwendet. Alle Lernparameter und der aktuelle
+Zustand werden weiterhin aktualisiert. Der [Versuchsplan](direct-device-index-protocol.md)
+legt die abwechselnde Reihenfolge und die Prüfung auf identische
+numerische Ergebnisse fest. Jede Messung umfasst 198 Trainingsziele
+über drei Phasen, einen Prompt und 128 frei zurückgeführte Tokens.
+Die Zeitangaben in der Tabelle betreffen nur die letzten acht Updates,
+da bei der ersten Ausführung beide Varianten die Indexlisten aufbauen.
+
+| Synapsen | Reihenfolge | Neuaufbau in s | Wiederverwendung in s | Zeitersparnis |
+|---:|---|---:|---:|---:|
+| 4 Millionen | Neuaufbau zuerst | 14,0129 | 13,6400 | 2,66 % |
+| 4 Millionen | Wiederverwendung zuerst | 13,9081 | 13,6248 | 2,04 % |
+| 16 Millionen | Neuaufbau zuerst | 66,4585 | 65,4187 | 1,56 % |
+| 16 Millionen | Wiederverwendung zuerst | 64,6921 | 63,9215 | 1,19 % |
+
+Bei gleicher Größe stimmten die Prüfsummen aller vier Läufe überein.
+Erfasst sind neun Verluste, sämtliche finalen Kantengewichte,
+22 vollständige GPU-Logitvektoren für den Prompt, die 128 generierten
+IDs und der abschließende Logitvektor. Der Zeitgewinn ist klein.
+Weitere GPU-Trainingsläufe pausierten während der Messung. Die übrige
+Systemlast blieb variabel. Zwei Wiederholungen erlauben keine genaue
+Schätzung der Laufzeitstreuung.
+
+Mit vier Millionen Kanten erreichten wir über alle neun Updates
+12,62 bis 12,91 Trainingsziele pro Sekunde und bei der Generierung
+38,28 bis 40,12 Tokens pro Sekunde. Die Messungen mit 16 Millionen
+Kanten ergaben 2,65 bis 2,75 Ziele und 8,73 bis 9,03 Tokens pro
+Sekunde. Der höchste RSS betrug 2,82 bzw. 8,94 GiB, der höchste
+beobachtete GPU-Verbrauch pro Prozess 1.578 bzw. 2.826 MiB.
+Im größeren Graphen stieg der maximale RSS mit Wiederverwendung
+um etwa 61 MiB. Der Verlust blieb nahe ln(32.768). Der kleinere Graph
+wiederholte dieselbe ID 128-mal, der größere erzeugte 48 verschiedene
+IDs. Das bleibt ein technischer Versuch mit zufälligen Zielen.
+
+[Messdaten](direct-device-index.tsv) prüfen oder neu erzeugen
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_device_index.py --report docs/benchmarks/direct-device-index.tsv
+python3 -B docs/benchmarks/tools/direct_device_index.py
+~~~
