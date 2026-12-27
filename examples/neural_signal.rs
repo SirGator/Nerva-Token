@@ -181,7 +181,8 @@ impl Trial {
         self.score("validation", &data.validation)?;
         let mut rng = SplitMix64::new(94100);
         let mut indices: Vec<_> = (0..data.train.len()).collect();
-        for epoch in 1..=16 {
+        assert!(4096usize.is_multiple_of(indices.len()) && indices.len().is_multiple_of(BATCH));
+        for _ in 0..4096 / indices.len() {
             for i in (1..indices.len()).rev() {
                 let j = (rng.next_u64() % (i as u64 + 1)) as usize;
                 indices.swap(i, j);
@@ -199,14 +200,14 @@ impl Trial {
                 assert!(report.loss.is_finite());
                 self.updates += 1;
                 self.targets += report.tokens;
-            }
-            if matches!(epoch, 4 | 8 | 16) {
-                let loss = self.score("validation", &data.validation)?;
-                if epoch != 16 {
-                    let event = self
-                        .model
-                        .observe_training_quality(-loss, PhaseBudgets::default())?;
-                    assert!(event.is_some());
+                if matches!(self.updates, 256 | 512 | 1024) {
+                    let loss = self.score("validation", &data.validation)?;
+                    if self.updates != 1024 {
+                        let event = self
+                            .model
+                            .observe_training_quality(-loss, PhaseBudgets::default())?;
+                        assert!(event.is_some());
+                    }
                 }
             }
         }
@@ -237,9 +238,17 @@ fn main() -> TokenResult<()> {
         }
         _ => ("seed", None, rest),
     };
+    let (volume, rest) = match rest {
+        [flag, n, tail @ ..] if flag == "--rows" => (n.parse::<usize>()?, tail),
+        _ => (256, rest),
+    };
+    if !matches!(volume, 256 | 1024 | 2048) {
+        return Err("unsupported training volume".into());
+    }
     let data = match (corpus.as_str(), rest) {
-        ("stories", []) => corpus::build(256, 64, 64),
-        ("books", [dir]) => prose::books(dir.as_ref())?,
+        ("stories", []) => corpus::build(volume, 64, 64),
+        ("books", [dir]) if volume == 256 => prose::books(dir.as_ref())?,
+        ("books", [dir]) => prose::with_counts(dir.as_ref(), volume, 64, 64)?,
         _ => return Err("invalid corpus or directory".into()),
     };
     assert_eq!(data.vocab.len(), VOCAB);
@@ -287,9 +296,15 @@ fn main() -> TokenResult<()> {
     trial.run(&data, split == "test")?;
     if let Some(path) = audit
         && trial.stories
-        && split == "test"
     {
-        regions::audit(&mut trial, &data, layout, options.seed, path.as_ref())?;
+        regions::audit(
+            &mut trial,
+            &data,
+            layout,
+            options.seed,
+            path.as_ref(),
+            split == "validation",
+        )?;
     }
     Ok(())
 }

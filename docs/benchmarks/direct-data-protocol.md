@@ -46,3 +46,18 @@ Paarzahl und dann die NLL. Für Prosa zählt die niedrigste NLL.
 Die drei Datenmengen der jeweiligen Gewinnerkonfiguration werden
 im Anschluss unabhängig auf zuvor ungenutzten Ausschnitten und mit
 neuen Initialisierungen verglichen.
+
+## Kontrolle der Datensätze
+
+Beim ersten Erweitern brach die Prüfung mit einer doppelten Passage
+im Trainingsbuch ab. Für den vollständigen Durchlauf überspringen
+wir im Training die zweite und jede weitere identische, dekodierte
+23-Token-Folge. Die Reihenfolge der übrigen Passagen bleibt erhalten.
+In Validierung und Test führt jedes Duplikat weiter zum Abbruch.
+Ein Test mit den drei Originaldateien vergleicht Vokabular,
+Trainingspräfixe und die ursprünglichen Evaluationsblöcke exakt.
+
+```sh
+NERVA_PROSE_DIR=../../Messungen/token-text/gutenberg-prose cargo test --locked --release --example neural_signal -- --include-ignored
+python3 -B docs/benchmarks/tools/direct_signal.py --volumes --jobs 10
+```

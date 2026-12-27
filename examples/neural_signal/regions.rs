@@ -46,10 +46,17 @@ pub fn audit(
     layout: &str,
     seed: u64,
     path: &Path,
+    validation: bool,
 ) -> TokenResult<()> {
-    let full = corpus::build(0, 0, 320);
-    assert_eq!(data.vocab, full.vocab);
-    assert_eq!(&full.test[..64], data.test);
+    let full;
+    let rows = if validation {
+        &data.validation
+    } else {
+        full = corpus::build(0, 0, 320);
+        assert_eq!(data.vocab, full.vocab);
+        assert_eq!(&full.test[..64], data.test);
+        &full.test
+    };
     let mut log = BufWriter::new(std::fs::File::create_new(path)?);
     let words = |ids: &[usize]| {
         ids.iter()
@@ -61,7 +68,7 @@ pub fn audit(
         log,
         "layout\tseed\tsplit\trow\tprompt\ttarget_verb\tcontinuation\tcorrect_verb\tvalid\texact"
     )?;
-    for (index, row) in full.test.iter().enumerate() {
+    for (index, row) in rows.iter().enumerate() {
         trial.model.reset_state()?;
         trial.model.clear_synaptic_trace();
         let mut session = trial.model.session(trial.trace)?;
@@ -76,7 +83,13 @@ pub fn audit(
                 break;
             }
         }
-        let split = if index < 64 { "original" } else { "extra" };
+        let split = if validation {
+            "validation"
+        } else if index < 64 {
+            "original"
+        } else {
+            "extra"
+        };
         let verb = output.get(VERB - ANIMAL - 1) == Some(&row[VERB]);
         let ok = valid(&output, row, &data.vocab);
         let exact = output == row[ANIMAL + 1..];

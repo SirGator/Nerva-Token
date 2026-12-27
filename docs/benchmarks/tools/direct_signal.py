@@ -23,6 +23,8 @@ def run_job(binary, books, args):
     command = [binary, *args[:7]]
     if len(args) > 7:
         command.extend(["--regions", args[7], path.with_suffix(".free")])
+    if len(args) > 8:
+        command.extend(["--rows", args[8]])
     if args[0] == "books":
         command.append(books)
     start = time.monotonic()
@@ -37,6 +39,8 @@ def run_job(binary, books, args):
     for row in rows:
         if len(args) > 7:
             row["layout"] = args[7]
+        if len(args) > 8:
+            row["train_rows"] = args[8]
         row.update(elapsed_seconds=f"{elapsed:.6f}", peak_rss_kib=usage.ru_maxrss)
     print(path.stem, next(r["nll"] for r in reversed(rows) if r["stage"] != "no-write"), flush=True)
     return rows
@@ -75,11 +79,21 @@ def regions():
                    ["0.004"], ["cell"], ["test"], ["seed", "balanced", "input", "output", "broad"])
 
 
+def volumes():
+    for n in ["256", "1024", "2048"]:
+        for gain, temp, lr in product(["1", "2"], ["0.08", "0.125"], ["0.004", "0.008"]):
+            yield ("stories", "13501", gain, temp, lr, "cell", "validation", "broad", n)
+        for layout, bias, (gain, temp) in product(["seed", "broad"], ["shared", "cell"],
+                                                  [("1", "0.125"), ("3", "0.02")]):
+            yield ("books", "13501", gain, temp, "0.004", bias, "validation", layout, n)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
     parser.add_argument("--jobs", type=int, default=6)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--volumes", action="store_true", help="compare distinct training set sizes")
     group.add_argument("--regions", action="store_true", help="repeat H103, including free completions")
     group.add_argument("--confirm", type=Path, help="use this validation grid to select the NLL arm")
     parser.add_argument("--archive", type=Path)
@@ -94,7 +108,14 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        queue = regions() if opt.regions else confirmation(opt.confirm) if opt.confirm else jobs()
+        if opt.volumes:
+            queue = volumes()
+        elif opt.regions:
+            queue = regions()
+        elif opt.confirm:
+            queue = confirmation(opt.confirm)
+        else:
+            queue = jobs()
         results = pool.map(lambda args: run_job(binary, opt.books, args), queue)
         rows = [row for group in results for row in group]
     output = directory / "results.tsv"
@@ -103,17 +124,21 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     print(output)
-    if opt.regions:
+    if opt.regions or opt.volumes:
         with (directory / "free.tsv").open("x") as dest:
             for index, file in enumerate(sorted(directory.glob("*.free"))):
                 with file.open() as handle:
-                    if index:
-                        next(handle)
-                    shutil.copyfileobj(handle, dest)
+                    header = next(handle)
+                    if not index:
+                        dest.write(("run\t" if opt.volumes else "") + header)
+                    for line in handle:
+                        dest.write((file.stem + "\t" if opt.volumes else "") + line)
     if opt.archive:
         def content(path):
             with path.open() as handle:
-                return [r[:-3] for r in csv.reader(handle, delimiter="\t")]
+                ignore = {"train_seconds", "elapsed_seconds", "peak_rss_kib"}
+                return [{k: v for k, v in r.items() if k not in ignore}
+                        for r in csv.DictReader(handle, delimiter="\t")]
         if content(output) != content(opt.archive):
             raise SystemExit("different results outside timing and RSS columns")
 
