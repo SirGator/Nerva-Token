@@ -4,10 +4,14 @@ use nerva::development::ActivityFormation;
 use nerva::training::UnrolledStep;
 
 mod paired;
+#[cfg(feature = "cuda")]
+mod resident;
 use paired::PairObjective;
 
 #[derive(Default)]
 struct LanguageUpdate<'a> {
+    #[cfg(feature = "cuda")]
+    device: Option<&'a CudaCompute>,
     formation: Option<&'a mut ActivityFormation>,
     growth: Option<GradientGrowth>,
     pruning: Option<GradientPruning>,
@@ -374,6 +378,24 @@ impl TokenModel {
             tokens: 0,
             loss: pair_adjoints.as_ref().map_or(0., |pair| pair.loss),
             spikes: 0,
+        };
+        #[cfg(feature = "cuda")]
+        let sequences = if let Some(device) = options.device {
+            if weights.is_some()
+                || paired.is_some()
+                || options.formation.is_some()
+                || options.homeostasis.is_some()
+                || options.frozen_table.is_some()
+                || growth.is_some()
+                || pruning.is_some()
+                || local.is_some()
+            {
+                return Err("resident CUDA supports ordinary fixed-graph direct batches".into());
+            }
+            self.accumulate_cuda_batch(device, rule, sequences, &mut batch, &mut report)?;
+            &[][..]
+        } else {
+            sequences
         };
         let start = readout_start(&self.readout_rows);
         for (example, tokens) in sequences.iter().enumerate() {
