@@ -102,3 +102,55 @@ mit Start 14401 reproduzieren nach 1.024 Updates alle Zahlen der
 bytegenau, ausgenommen Zeit und Speicher. Die Trainingszeiten betrugen
 21,67 s für Geschichten und 19,22 s für Bücher mit 272.876 bzw.
 273.868 KiB maximalem RSS.
+
+## Kompakte Vorlage und 16 Millionen Synapsen
+
+Bei der direkten kontinuierlichen Ausführung liegen die kurzzeitigen
+Zustände außerhalb des langfristigen Graphen. Bis zum nächsten
+Struktureingriff ändern sich im Graphen nur die Synapsengewichte.
+Die [kompakte Vorlage](../../src/model/rebuild.rs) sichert deshalb
+für den normalen Fall vier Bytes pro Kante in der stabilen Reihenfolge
+der Synapsen-IDs. Erst beim Export oder Struktureingriff rekonstruiert
+sie den ursprünglichen Graphen. Importierte Graphen mit zusätzlichem
+Lernrest oder Rekrutierungszeitpunkt und die älteren Referenzen behalten
+die vollständige Vorlage. Ein Dateiexport kann temporär mehr Speicher
+benötigen als der hier gemessene Ablauf ohne Export.
+
+Der [dritte Durchlauf](direct-device-compact.tsv) reproduziert für
+die drei bisherigen Größen alle protokollierten Verluste, Abweichungen,
+Gerätearraygrößen und Tokenvielfalten. Der maximale RSS fällt für das
+Millionennetz mit vier Millionen Synapsen von 6.879.984 auf 2.948.532
+KiB, also um **57,1 %**. Der Vergleich umfasst die zwischenzeitlichen
+Änderungen am Aufbau des Graphen. Die Einsparung ist deshalb keine
+isolierte Messung einer einzelnen Codeänderung.
+
+| Zellen | Synapsen | Max. RSS in KiB | Beobachtetes GPU-Maximum in MiB | Training in Zielen/s | Freie Tokens/s |
+|---:|---:|---:|---:|---:|---:|
+| 1.000 | 16.000 | 270.488 | 138 | 743,23 | 727,31 |
+| 100.000 | 400.000 | 526.996 | 266 | 115,80 | 329,95 |
+| 1.000.000 | 4.000.000 | 2.948.532 | 1.578 | 10,53 | 27,10 |
+| 1.000.000 | 16.000.000 | 9.312.008 | 2.826 | 1,89 | 5,82 |
+
+Auf derselben GPU lief gleichzeitig ein anderes Training. Die Zeitwerte
+beschreiben die beobachtete Auslastung und sind mit den vorherigen
+Läufen nur eingeschränkt vergleichbar. Die GPU-Maxima stammen aus
+Stichproben des jeweiligen Prozesses. Die Sitzung des 16-Millionen-
+Graphen hielt bei 32.768 Ein- und 32.768 Ausgabeports **424.131.140
+Byte** in Gerätearrays. Der Prompt wich auf der GPU höchstens
+9,31 × 10⁻¹⁰ in den Logits vom CPU-Ergebnis ab. Nach drei Updates
+betrug der letzte gemessene Verlust 10,39719 Nats. Die 1.024 freien
+Tokens enthielten 156 verschiedene IDs. Dieser Kurzlauf misst die
+Ausführbarkeit. Über Langzeitstabilität, gelernte Sprache oder
+den Ressourcenbedarf mit aktiven Strukturänderungen gibt er
+keine Auskunft.
+
+Der Test `compact_template_matches_original_graph_bytes_across_growth_and_restore`
+prüft Checkpoints über acht Updates, einschließlich einer Geburt und
+zweier Ladevorgänge. Der mit 1.024 Updates nochmals erzeugte
+[Geschichtengraph](direct-stories.md) mit Start 13601 stimmt zudem
+bytegenau mit der älteren Datei überein.
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_device.py --include-degree16
+python3 -B docs/benchmarks/tools/direct_device.py --include-degree16 --report docs/benchmarks/direct-device-compact.tsv
+~~~
