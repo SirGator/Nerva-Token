@@ -84,6 +84,7 @@ impl LocalWrites {
         &mut self,
         lane: &mut IterativeExecution,
         origin: &mut [f32],
+        write: bool,
         observe: impl FnMut(usize, f32, f32, f32),
     ) -> TokenResult<()> {
         let previous = lane.state().previous_outputs();
@@ -97,22 +98,24 @@ impl LocalWrites {
             }
         }
         if self.selected.contains(&true) {
-            if let Some(f) = &self.forecast {
-                lane.advance_modulated_sources_observed(
-                    origin,
-                    &self.selected,
-                    self.rule.gate,
-                    &f.scales,
-                    observe,
-                )?;
-            } else {
-                lane.advance_gated_sources_observed(
-                    origin,
-                    &self.selected,
-                    self.rule.gate,
-                    self.rule.scale,
-                    observe,
-                )?;
+            if write {
+                if let Some(f) = &self.forecast {
+                    lane.advance_modulated_sources_observed(
+                        origin,
+                        &self.selected,
+                        self.rule.gate,
+                        &f.scales,
+                        observe,
+                    )?;
+                } else {
+                    lane.advance_gated_sources_observed(
+                        origin,
+                        &self.selected,
+                        self.rule.gate,
+                        self.rule.scale,
+                        observe,
+                    )?;
+                }
             }
             for (i, selected) in self.selected.iter().enumerate() {
                 if *selected {

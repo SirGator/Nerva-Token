@@ -76,10 +76,25 @@ impl NeuralTokenSession<'_> {
     /// Deliver the entire pulse without downloading any logits. Use this
     /// for processing a prompt whose intermediate predictions are unused.
     pub fn advance_token(&mut self, token: usize) -> TokenResult<()> {
+        self.advance(token, true)
+    }
+
+    /// Diagnostic ablation for one token. All physical ticks, local
+    /// detections and release histories run normally. Existing synaptic
+    /// traces continue to affect transmission but cannot be changed.
+    pub fn advance_without_trace_writes(&mut self, token: usize) -> TokenResult<()> {
+        self.advance(token, false)
+    }
+
+    fn advance(&mut self, token: usize, write: bool) -> TokenResult<()> {
         match &mut self.stream {
             DirectStream::Iterative(stream) => {
                 for _ in 0..self.period {
-                    stream.tick(Some(token))?;
+                    if write {
+                        stream.tick(Some(token))?;
+                    } else {
+                        stream.tick_without_trace_writes(token)?;
+                    }
                 }
             }
             #[cfg(feature = "cuda")]
@@ -90,7 +105,11 @@ impl NeuralTokenSession<'_> {
                 // This stream consumes one physical drive row per tick. The
                 // iterative pulse kernel above spans the same drive rows.
                 for _ in 0..self.period {
-                    state.tick(Some(id))?;
+                    if write {
+                        state.tick(Some(id))?;
+                    } else {
+                        state.tick_without_trace_writes(Some(id))?;
+                    }
                 }
             }
         }
@@ -298,6 +317,60 @@ mod tests {
         assert_eq!(results[0], results[2]);
         assert_ne!(results[0], results[1]);
         Ok(results)
+    }
+
+    fn windows(s: &mut NeuralTokenSession<'_>) -> TokenResult<Vec<Vec<f32>>> {
+        let mut results = Vec::new();
+        for mask in 0..16 {
+            s.reset_sequence()?;
+            assert!(s.advance_without_trace_writes(8).is_err());
+            assert_eq!(s.ticks(), 0);
+            let mut observed = Vec::new();
+            for (i, token) in [5, 6, 4, 2, 0, 3, 5, 6, 2, 0, 3, 7].into_iter().enumerate() {
+                if mask & (1 << (i / 3)) == 0 {
+                    s.advance_without_trace_writes(token)?;
+                } else {
+                    s.advance_token(token)?;
+                }
+                assert_eq!(s.ticks(), 4 * (i as u64 + 1));
+                observed.extend(s.observe()?.logits);
+            }
+            results.push(observed);
+        }
+        Ok(results)
+    }
+
+    #[test]
+    fn temporary_write_ablation_preserves_the_past_and_reproduces_zero_scale() -> TokenResult<()> {
+        let mut model = trained()?;
+        let results = windows(&mut model.session(rule()?)?)?;
+        let off = ActivityTrace {
+            scale: 0.,
+            ..rule()?
+        };
+        let control = windows(&mut model.session(off)?)?;
+        assert!(control.iter().all(|r| r == &results[0]));
+        for i in 0..8 {
+            assert_eq!(results[i][..72], results[i + 8][..72]);
+        }
+        assert_ne!(results[0], results[15]);
+        assert_ne!(results[1][72..], results[0][72..]);
+        assert_ne!(results[12][72..], results[0][72..]);
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_write_windows_match_cpu() -> TokenResult<()> {
+        let mut model = trained()?;
+        let device = CudaCompute::new(0)?;
+        let gpu = windows(&mut model.cuda_session(&device, rule()?)?)?;
+        let cpu = windows(&mut model.session(rule()?)?)?;
+        for (x, y) in gpu.iter().flatten().zip(cpu.iter().flatten()) {
+            assert!((x - y).abs() < 2e-5, "{x} vs {y}");
+        }
+        Ok(())
     }
 
     #[test]

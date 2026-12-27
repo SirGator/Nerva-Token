@@ -227,6 +227,22 @@ impl EventStream<'_> {
         token: Option<usize>,
         observe: impl FnMut(usize, f32, f32, f32),
     ) -> TokenResult<()> {
+        self.tick_inner(token, true, observe)
+    }
+
+    pub(super) fn tick_without_trace_writes(&mut self, token: usize) -> TokenResult<()> {
+        if self.local.is_none() {
+            return Err("diagnostic requires an activity-driven stream".into());
+        }
+        self.tick_inner(Some(token), false, |_, _, _, _| {})
+    }
+
+    fn tick_inner(
+        &mut self,
+        token: Option<usize>,
+        write: bool,
+        observe: impl FnMut(usize, f32, f32, f32),
+    ) -> TokenResult<()> {
         match &mut self.pending {
             Pending::Direct(pulse) => {
                 let input = token
@@ -269,7 +285,7 @@ impl EventStream<'_> {
         }
         self.ticks += 1;
         if let Some(local) = &mut self.local {
-            local.advance(self.lane, &mut self.origin, observe)?;
+            local.advance(self.lane, &mut self.origin, write, observe)?;
         } else if let Some(t) = self.trace {
             self.phase += 1;
             if self.phase == t.period {
