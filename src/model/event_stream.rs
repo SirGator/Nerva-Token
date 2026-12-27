@@ -164,8 +164,18 @@ impl EventStream<'_> {
     /// drive, local clocks, forecasts, recurrent activity and traces. Periodic
     /// writes start at phase zero. The physical clock remains monotone.
     pub fn reset_sequence(&mut self) -> TokenResult<()> {
-        self.lane.reset()?;
+        self.reset_activity_keep_trace()?;
         self.lane.clear_synaptic_trace();
+        self.phase = 0;
+        self.ticks = 0;
+        Ok(())
+    }
+
+    /// Diagnostic intervention at the present time. Reset cell activity,
+    /// pending impulses and local release histories while preserving the
+    /// short-term synaptic trace, its read flag and the periodic clock.
+    pub fn reset_activity_keep_trace(&mut self) -> TokenResult<()> {
+        self.lane.reset()?;
         match &mut self.pending {
             Pending::Direct(pulse) => pulse.reset(),
             Pending::Dense { rows, slot, .. } => {
@@ -181,8 +191,6 @@ impl EventStream<'_> {
         if !self.origin.is_empty() {
             self.origin.copy_from_slice(self.lane.outputs());
         }
-        self.phase = 0;
-        self.ticks = 0;
         Ok(())
     }
 

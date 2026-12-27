@@ -109,6 +109,27 @@ impl NeuralTokenSession<'_> {
         }
     }
 
+    /// Clear local synaptic traces for a controlled intervention, leaving
+    /// activity, the release history and the current clock unchanged.
+    pub fn clear_synaptic_trace(&mut self) -> TokenResult<()> {
+        match &mut self.stream {
+            DirectStream::Iterative(stream) => stream.clear_synaptic_trace(),
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { state, .. } => state.clear_synaptic_trace()?,
+        }
+        Ok(())
+    }
+
+    /// Diagnostic intervention that preserves synaptic traces and elapsed
+    /// time, clearing cellular activity and local release detector history.
+    pub fn reset_activity_keep_trace(&mut self) -> TokenResult<()> {
+        match &mut self.stream {
+            DirectStream::Iterative(stream) => stream.reset_activity_keep_trace(),
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { state, .. } => Ok(state.reset_activity_keep_trace()?),
+        }
+    }
+
     /// Fixed payload of the resident CUDA graph and transient buffers,
     /// excluding driver allocations and host memory.
     pub fn device_bytes(&self) -> Option<usize> {
@@ -182,6 +203,60 @@ mod tests {
         model.reset_state()?;
         model.clear_synaptic_trace();
         Ok(model)
+    }
+
+    fn interventions(session: &mut NeuralTokenSession<'_>) -> TokenResult<Vec<Vec<f32>>> {
+        let mut results = Vec::new();
+        for (cells, traces) in [(false, false), (true, false), (false, true), (true, true)] {
+            session.reset_sequence()?;
+            for id in [5, 6, 4, 2, 0, 3, 5, 6, 2, 0] {
+                session.advance_token(id)?;
+            }
+            if traces {
+                let current = session.observe()?;
+                session.clear_synaptic_trace()?;
+                assert_eq!(current, session.observe()?);
+            }
+            if cells {
+                session.reset_activity_keep_trace()?;
+                assert_eq!(session.observe()?.features, vec![0.; 8]);
+            }
+            assert_eq!(session.ticks(), 40);
+            for id in [5, 6, 4] {
+                session.advance_token(id)?;
+            }
+            results.push(session.observe()?.logits);
+        }
+        session.reset_sequence()?;
+        for id in [5, 6, 4] {
+            session.advance_token(id)?;
+        }
+        assert_eq!(session.observe()?.logits, results[3]);
+        assert_ne!(results[1], results[3]);
+        assert_ne!(results[2], results[3]);
+        assert_ne!(results[0], results[2]);
+        Ok(results)
+    }
+
+    #[test]
+    fn state_interventions_are_selective_and_preserve_time() -> TokenResult<()> {
+        let mut model = trained()?;
+        interventions(&mut model.session(rule()?)?)?;
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_state_interventions_match_iterative_sessions() -> TokenResult<()> {
+        let device = CudaCompute::new(0)?;
+        let mut model = trained()?;
+        let gpu = interventions(&mut model.cuda_session(&device, rule()?)?)?;
+        let cpu = interventions(&mut model.session(rule()?)?)?;
+        for (a, b) in cpu.iter().flatten().zip(gpu.iter().flatten()) {
+            assert!((a - b).abs() < 2e-5, "{a} vs {b}");
+        }
+        Ok(())
     }
 
     #[test]
