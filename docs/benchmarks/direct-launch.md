@@ -41,3 +41,24 @@ Die Kandidaten für die nächste Prüfung sind 128 Threads mit 16 pro Neuron bei
 cargo run --release --example neural_signal --locked --features cuda,checkpoint -- --activity-launch --gather 0 7 > /tmp/gather.tsv
 python3 -B docs/benchmarks/tools/direct_launch.py /tmp/gather.tsv
 ~~~
+
+## 4.096 vollständige Trainingsupdates
+
+Zum ersten Abgleich dient `single` mit Start 14801 aus dem [Buchversuch](direct-library-protocol.md). Bei 128 Threads pro Block und 16 pro Neuron sind alle zwölf Messungen für Verlust und Treffer identisch. Das eingefrorene Modell einschließlich Tokenizer hat 1.984.625 Bytes. Der direkte Dateivergleich zum ursprünglichen Training ergab Übereinstimmung für jedes Byte.
+
+| Lauf | Training in s | Gesamt in s | Spitzen-RSS in KiB | Beobachtetes GPU-Maximum in MiB |
+|---|---:|---:|---:|---:|
+| Ursprünglicher Code | 304,32 | 361,60 | 290.268 | 138 |
+| Gruppe mit 16 Threads | 150,46 | 208,96 | 286.768 | 138 |
+
+Die [Messungen](direct-gather-pilot.tsv) umfassen je 360.448 Ziele. Nur beim neuen Lauf war das laufende Buchtraining gleichzeitig auf der GPU. Die Messung dient primär der Funktionskontrolle. Die Zeiten sind keine Schätzung eines festen Beschleunigungsfaktors. Beide Auswertungen laufen auf der CPU. Mit dem ursprünglichen Binärprogramm aus dem Start des Buchversuchs und dem neuen Programm aus diesem Stand lassen sich die Dateien wie folgt vergleichen.
+
+~~~bash
+d=$(mktemp -d)
+books=../../Messungen/token-text/gutenberg-expanded
+old=../../Messungen/NERVA-Token-Library-14801
+cargo build --release --example neural_signal --locked --features cuda,checkpoint
+target/release/examples/neural_signal --library --cuda-layout 0 128 16 14801 526 2 loop single validation "$books" "$d/new.nvt" > "$d/new.tsv"
+cmp "$old/single-14801.nvt" "$d/new.nvt"
+diff <(cut -f1-14 "$old/single-14801.tsv") <(cut -f1-14 "$d/new.tsv")
+~~~
