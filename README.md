@@ -20,7 +20,9 @@ Graphen und den Trainingszustand an einer Sequenzgrenze.
 Die Eingabedateien verwenden UTF-8. Validierung und Prompt
 müssen sich mit dem Trainingsalphabet kodieren lassen.
 [H101](docs/benchmarks/h101.md) dokumentiert Trainingsvergleiche,
-Skalierung und Formalisierung. Die bisherige Matrixarchitektur
+Skalierung und Formalisierung. [H102](docs/benchmarks/h102.md)
+misst Signalwege, Pfadwachstum und den Einfluss der Vorgeschichte
+auf die direkte Ausgabe. Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 
 Mit `TokenModel::use_continuous_backbone` lässt sich der differenzierbare
