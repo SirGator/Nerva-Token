@@ -36,6 +36,8 @@ ihre Wirkung auf Geschichten und natürliche Prosa.
 Im [Vergleich von Lernrate, Zellbias und Signalstärke](docs/benchmarks/direct-signal.md)
 trifft die direkte Architektur beide richtigen Verben in 91 von 96
 synthetischen Satzpaaren. Bei natürlicher Prosa bleibt der Gewinn klein.
+[H103](docs/benchmarks/h103.md) vergleicht die Kontaktverteilung
+zwischen den Regionen und prüft die vollständige freie Fortsetzung.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
