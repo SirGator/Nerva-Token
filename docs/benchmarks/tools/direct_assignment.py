@@ -1,4 +1,5 @@
 """Check the replication threshold before evaluating untouched location combinations."""
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 from pathlib import Path
@@ -80,6 +81,24 @@ def verdict(selected, baseline):
     return min(selected) >= 34, min(delta) > 0 and sum(delta) >= 15
 
 
+def correct_sets(group):
+    """Match the two questions by their text, independently of the row numbering."""
+    answered = defaultdict(dict)
+    for r in group:
+        prompt = r["prompt"].split()
+        scene, query = tuple(prompt[:-3]), prompt[-2]
+        if (prompt[-3::2] != ["Vom", "her"] or query in answered[scene]
+                or prompt[5] == prompt[11] or set((prompt[2], prompt[8])) != {"Tor", "Bach"}):
+            raise ValueError("invalid or duplicate question")
+        answered[scene][query] = r["target"] == r["continuation"]
+    if any(set(questions) != {"Tor", "Bach"} for questions in answered.values()):
+        raise ValueError("incomplete question pair")
+    complete = {scene for scene, questions in answered.items() if all(questions.values())}
+    squares = Counter(frozenset(((p[2], p[5]), (p[8], p[11]))) for p in complete)
+    animals = Counter(frozenset((p[5], p[11])) for p in complete)
+    return complete, {k for k, n in squares.items() if n == 2}, {k for k, n in animals.items() if n == 4}
+
+
 def audit(directory, training, selected, archives):
     ref = frozen.grouped(training / "free.tsv", ("arm", "stage"))
     train, valid = (animals(ref[selected, s]) for s in ("fit", "validation"))
@@ -88,7 +107,7 @@ def audit(directory, training, selected, archives):
     expected = set(product(map(str, SEEDS), ("mixed", selected)))
     if set(results) != expected:
         raise ValueError("unexpected held-out comparison")
-    scores, prompts = {}, {}
+    scores, prompts, outcomes = {}, {}, defaultdict(list)
     total, peak = 0, 0
     for (seed, arm), pair in results.items():
         if [r["stage"] for r in pair] != ["test", "no-write"]:
@@ -99,6 +118,10 @@ def audit(directory, training, selected, archives):
             group = free.pop((seed, arm, r["stage"]))
             frozen.verify(r, group, prompts)
             test = animals(group)
+            sets = correct_sets(group)
+            if (len(sets[0]), len(sets[1])) != (int(r["both_queries"]), int(r["all_orders"])):
+                raise ValueError("mismatch between word-based and index-based grouping")
+            outcomes[arm, r["stage"]].append(sets)
             if (not train.isdisjoint(valid) or not test.isdisjoint(train | valid)
                     or tuple(map(len, (train, valid, test))) != (42, 12, 12)):
                 raise ValueError("unexpected overlap in the animal split")
@@ -116,6 +139,8 @@ def audit(directory, training, selected, archives):
     actual, base = ([scores[seed, arm] for seed in SEEDS] for arm in (selected, "mixed"))
     success, gain = verdict(actual, base)
     print("held-out", selected, actual, "mixed", base, "threshold", success, "order gain", gain)
+    for key, runs in outcomes.items():
+        print(key, "solved in all starts", *(len(set.intersection(*sets)) for sets in zip(*runs, strict=True)))
     print("seconds", total, "peak KiB", peak)
 
 

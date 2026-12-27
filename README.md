@@ -109,9 +109,11 @@ Die [Rückkopplung zwischen Ausgängen und inneren Zellen](docs/benchmarks/direc
 beeinflusst die erreichbare Qualität. Mit 526 Zellen und 32.000 Synapsen
 erreicht die abgestimmte Initialisierung auf einem weiteren Buchabschnitt
 3,462 Nats pro Ziel gegenüber 3,589 für das Bigramm. Bei den
-[zwei Ortsangaben](docs/benchmarks/direct-binding-practice.md) ermöglicht
-eine andere Reihenfolge der gleichen Lernbeispiele 32 statt 4 von 48
-vollständig gelösten Fragepaaren in einer Validierung. Die
+[zwei Ortsangaben](docs/benchmarks/direct-binding-blocks.md) lösen
+drei Graphen auf denselben unbekannten Tierkombinationen **110 von 144**
+Fragepaaren. Durchgehend gemischte Lernbeispiele ergeben **49 von 144**.
+Ohne neue synaptische Spuren bleibt die bessere Folge bei 16 von 144.
+Die kurze Satzform ist vorgegeben. Die
 [Experimente zur Strukturbildung](docs/benchmarks/h108-selection.md)
 zeigen auch Fälle, in denen neue Verbindungen das Ergebnis verschlechtern.
 
