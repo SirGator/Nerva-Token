@@ -72,6 +72,41 @@ fn trajectory(model: &mut NeuralTokenModel, input: &[usize]) -> TokenResult<Vec<
     Ok(rows)
 }
 
+fn compare(
+    model: &mut NeuralTokenModel,
+    rows: &[Vec<usize>],
+) -> TokenResult<([Response; LEN - 1], [Response; LEN - 1])> {
+    let prompts = rows.get(..WIDTH).ok_or("too few response prompts")?;
+    let mut core = [Response::default(); LEN - 1];
+    let mut outputs = core;
+    for (i, prompt) in prompts.iter().enumerate() {
+        let mut other = prompt.clone();
+        other[CHANGE] = (1..WIDTH)
+            .map(|j| prompts[(i + j) % WIDTH][CHANGE])
+            .find(|&x| x != prompt[CHANGE])
+            .ok_or("no distinct cue")?;
+        let a = trajectory(model, prompt)?;
+        let b = trajectory(model, &other)?;
+        assert_eq!(a[..CHANGE], b[..CHANGE]);
+        for (t, (u, v)) in a.iter().zip(&b).enumerate() {
+            core[t].include(&u[2 * VOCAB..], &v[2 * VOCAB..]);
+            outputs[t].include(&u[VOCAB..2 * VOCAB], &v[VOCAB..2 * VOCAB]);
+        }
+    }
+    Ok((core, outputs))
+}
+
+pub const CHANGE_HEADER: &str =
+    "\toutput_samples\toutput_abs\tsaturation\tchange_rms\tcentered_logit_rms";
+
+pub fn response(model: &mut NeuralTokenModel, rows: &[Vec<usize>]) -> TokenResult<String> {
+    let (_, outputs) = compare(model, rows)?;
+    Ok(format!(
+        "\t{}",
+        outputs[CHANGE].columns(Some(model.temperature()))
+    ))
+}
+
 pub fn probe(seed: u64, cells: usize, scale: usize, arm: &str, books: &Path) -> TokenResult<()> {
     let contrast = match arm {
         "intact" => (false, false),
@@ -107,23 +142,7 @@ pub fn probe(seed: u64, cells: usize, scale: usize, arm: &str, books: &Path) -> 
     let mut model = NeuralTokenModel::from_network(graph, input, output, config)?;
     model.enable_trainable_cell_biases()?;
     let corpus = prose::with_counts(books, 2048, 256, 0)?;
-    let prompts = &corpus.validation[..WIDTH];
-    let mut core = [Response::default(); LEN - 1];
-    let mut outputs = core;
-    for (i, prompt) in prompts.iter().enumerate() {
-        let mut other = prompt.clone();
-        other[CHANGE] = (1..WIDTH)
-            .map(|j| prompts[(i + j) % WIDTH][CHANGE])
-            .find(|&x| x != prompt[CHANGE])
-            .ok_or("no distinct cue")?;
-        let a = trajectory(&mut model, prompt)?;
-        let b = trajectory(&mut model, &other)?;
-        assert_eq!(a[..CHANGE], b[..CHANGE]);
-        for (t, (u, v)) in a.iter().zip(&b).enumerate() {
-            core[t].include(&u[2 * VOCAB..], &v[2 * VOCAB..]);
-            outputs[t].include(&u[VOCAB..2 * VOCAB], &v[VOCAB..2 * VOCAB]);
-        }
-    }
+    let (core, outputs) = compare(&mut model, &corpus.validation)?;
     println!("{HEADER}");
     for i in [0, 3, 7, 9, 10, 11, 12, 15, 21] {
         for (name, row) in [
@@ -149,4 +168,28 @@ fn remove_only_the_shared_component_of_a_logit_shift() {
     r.include(&[0., 0.], &[0.5, -0.5]);
     assert_eq!(r.centered, 0.5);
     assert_eq!(r.energy, 1.);
+}
+
+#[test]
+#[cfg(feature = "checkpoint")]
+fn probing_a_pair_preserves_the_next_update_and_optimizer() -> TokenResult<()> {
+    let (graph, inputs, outputs) = Density::new(526, 1)?.build(17)?;
+    let mut baseline = NeuralTokenModel::from_network(graph, inputs, outputs, Default::default())?;
+    baseline.enable_trainable_cell_biases()?;
+    let rows: Vec<_> = (0..WIDTH)
+        .map(|i| (0..LEN).map(|p| (p + i) % VOCAB).collect::<Vec<_>>())
+        .collect();
+    baseline.train_activity_language(trace()?, &rows[..2])?;
+    let mut observed = NeuralTokenModel::from_checkpoint(&baseline.training_checkpoint()?)?;
+    let measurement = response(&mut observed, &rows)?;
+    assert_eq!(measurement.split_whitespace().count(), 5);
+    assert_eq!(measurement.split_whitespace().next(), Some("2160"));
+    let step = |model: &mut NeuralTokenModel| -> TokenResult<Vec<u8>> {
+        model.train_activity_language(trace()?, &rows[2..4])?;
+        let mut bytes = vec![];
+        model.training_checkpoint()?.write(&mut bytes)?;
+        Ok(bytes)
+    };
+    assert_eq!(step(&mut baseline)?, step(&mut observed)?);
+    Ok(())
 }

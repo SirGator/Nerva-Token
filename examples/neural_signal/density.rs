@@ -23,6 +23,24 @@ impl Density {
         3000. * self.scale as f32 / self.cells as f32
     }
 
+    pub fn factors(self, arm: &str) -> TokenResult<ProjectionScale> {
+        let k = self.scale as f32;
+        let r = (self.cells - 2 * VOCAB) as f32 / (730. * k);
+        let [input, lateral, output, feedback] = match arm {
+            "raw" => [1.; 4],
+            "uniform" => [(r / k).sqrt(); 4],
+            "target" => [r, r, 1. / k, r],
+            "loop" => [1., r, 1., r / k],
+            _ => return Err("unknown projection initialization".into()),
+        };
+        Ok(ProjectionScale {
+            input,
+            lateral,
+            output,
+            feedback,
+        })
+    }
+
     pub fn build(self, seed: u64) -> TokenResult<(Network, Vec<NeuronId>, Vec<NeuronId>)> {
         let k = self.scale;
         NeuralTokenModel::regional_graph(
@@ -36,6 +54,28 @@ impl Density {
             },
             seed,
         )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ProjectionScale {
+    input: f32,
+    lateral: f32,
+    output: f32,
+    feedback: f32,
+}
+
+impl ProjectionScale {
+    pub fn multiplier(self, source: NeuronId, target: NeuronId) -> f32 {
+        if source.get() < VOCAB as u64 {
+            self.input
+        } else if source.get() < (2 * VOCAB) as u64 {
+            self.feedback
+        } else if target.get() < (2 * VOCAB) as u64 {
+            self.output
+        } else {
+            self.lateral
+        }
     }
 }
 
@@ -108,6 +148,36 @@ fn reference_matches_broad_and_larger_budgets_keep_more_short_paths() -> TokenRe
             assert_eq!(metadata[..3], [n, k * 16000, paths]);
             assert!(paths > previous && metadata[3] <= VOCAB * VOCAB);
             previous = paths;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn scaled_starts_preserve_loop_product_relative_to_the_reference() -> TokenResult<()> {
+    for cells in [526, 1000, 1730] {
+        for k in [1, 2] {
+            for mode in ["uniform", "target", "loop"] {
+                let profile = Density::new(cells, k)?.factors(mode)?;
+                let width = (cells - 2 * VOCAB) as f32;
+                let input = NeuronId(0);
+                let out = NeuronId(VOCAB as u64);
+                let core = NeuronId((2 * VOCAB) as u64);
+                let ratio = 730. * (k * k) as f32 / width
+                    * profile.multiplier(out, core)
+                    * profile.multiplier(core, out);
+                assert!((ratio - 1.).abs() < 1e-6);
+                if mode == "loop" {
+                    assert_eq!(profile.multiplier(input, core), 1.);
+                    assert_eq!(profile.multiplier(core, out), 1.);
+                }
+                if mode != "uniform" {
+                    assert!(
+                        (profile.multiplier(core, core) * 730. * k as f32 / width - 1.).abs()
+                            < 1e-6
+                    );
+                }
+            }
         }
     }
     Ok(())

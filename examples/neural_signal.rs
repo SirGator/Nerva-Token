@@ -110,6 +110,7 @@ struct Trial {
     stories: bool,
     label: String,
     profile: Option<String>,
+    response: bool,
     structural: Option<development::Development>,
     updates: usize,
     targets: usize,
@@ -158,8 +159,17 @@ impl Trial {
         } else {
             "NA\tNA\tNA".into()
         };
+        let probe = if self.response {
+            if stage == "validation" && matches!(self.updates, 0 | 1024 | 4096) {
+                intervention::response(&mut self.model, rows)?
+            } else {
+                "\tNA\tNA\tNA\tNA\tNA".to_owned()
+            }
+        } else {
+            String::new()
+        };
         println!(
-            "{}\t{stage}\t{phase:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{types}\t{mode_count}\t{}\t{test}\t{:.9}\t{:.9}\t{:.6}{}{}",
+            "{}\t{stage}\t{phase:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{types}\t{mode_count}\t{}\t{test}\t{:.9}\t{:.9}\t{:.6}{}{}{probe}",
             self.label,
             self.updates,
             self.targets,
@@ -393,6 +403,13 @@ fn main() -> TokenResult<()> {
         }
         _ => (None, rest),
     };
+    let (scale, rest) = match rest {
+        [flag, mode, tail @ ..] if flag == "--scale" => (
+            Some(density.ok_or("scale needs density")?.factors(mode)?),
+            tail,
+        ),
+        _ => (None, rest),
+    };
     let (layout, audit, rest) = match rest {
         [flag, layout, path, tail @ ..] if flag == "--regions" => {
             (layout.as_str(), Some(path), tail)
@@ -533,7 +550,8 @@ fn main() -> TokenResult<()> {
         regions::build(layout, options.seed)?
     };
     for syn in graph.synapses_mut() {
-        syn.set_weight(Weight::new(syn.weight().get() * gain)?)?;
+        let factor = scale.map_or(1., |p| p.multiplier(syn.pre(), syn.post()));
+        syn.set_weight(Weight::new(syn.weight().get() * gain * factor)?)?;
     }
     let mut model = NeuralTokenModel::from_network(graph, inputs, outputs, options)?;
     if bias == "cell" {
@@ -564,13 +582,14 @@ fn main() -> TokenResult<()> {
         stories: corpus == "stories",
         label: format!("{corpus}\t{seed}\t{gain}\t{temp}\t{lr}\t{bias}{details}"),
         profile,
+        response: scale.is_some(),
         structural,
         updates: 0,
         targets: 0,
         seconds: 0.,
     };
     println!(
-        "data\tseed\tgain\ttemperature\tlr\tbias{}\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}{}",
+        "data\tseed\tgain\ttemperature\tlr\tbias{}\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}{}{}",
         if density.is_some() {
             density::HEADER
         } else {
@@ -585,7 +604,12 @@ fn main() -> TokenResult<()> {
             .structural
             .as_ref()
             .map(|d| d.header())
-            .unwrap_or_default()
+            .unwrap_or_default(),
+        if trial.response {
+            intervention::CHANGE_HEADER
+        } else {
+            ""
+        }
     );
     trial.run(
         &data,
