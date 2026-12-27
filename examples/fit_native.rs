@@ -24,7 +24,7 @@ fn read(path: &Path) -> TokenResult<Vec<f32>> {
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [seed, mode, operation, dir] = args.as_slice() else {
-        return Err("expected SEED fast|no-write export|score DIR".into());
+        return Err("expected SEED fast|no-write export|export-train|export-eval|score DIR".into());
     };
     let dir = Path::new(dir);
     let data = corpus::build(256, 64, 64);
@@ -61,15 +61,24 @@ fn main() -> TokenResult<()> {
         ("validation", &data.validation),
         ("test", &data.test),
     ] {
+        if (operation == "export-train" && name != "train")
+            || (operation == "export-eval" && name == "train")
+        {
+            continue;
+        }
         let path = dir.join(format!("{name}.bin"));
         match operation.as_str() {
-            "export" => {
+            "export" | "export-train" | "export-eval" => {
                 let mut features = Vec::new();
                 let mut targets = Vec::new();
-                model.evaluate_activity_language_observed(rule, split, |_, target, step| {
-                    features.extend_from_slice(&step.features);
-                    targets.push(target);
-                })?;
+                let report =
+                    model.evaluate_activity_language_observed(rule, split, |_, target, step| {
+                        features.extend_from_slice(&step.features);
+                        targets.push(target);
+                    })?;
+                if operation == "export-eval" {
+                    println!("{name}\t{:.9}", report.loss);
+                }
                 let mut out = BufWriter::new(std::fs::File::create(path)?);
                 for v in features {
                     out.write_all(&v.to_le_bytes())?;

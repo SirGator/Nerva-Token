@@ -26,7 +26,7 @@ def data(path, name, size):
     return np.column_stack((np.ones(len(y)), x)), y
 
 
-def solve(x, y, fit):
+def solve(x, y, fit, *, diagnostics=None):
     import numpy as np
     from scipy.linalg import solve_triangular
     from scipy.optimize import minimize
@@ -62,6 +62,8 @@ def solve(x, y, fit):
                       options=dict(maxiter=300, gtol=1e-7, ftol=1e-12))
     if not result.success and result.nit != 300:
         raise RuntimeError(result.message)
+    if diagnostics is not None:
+        diagnostics["nfev"] = result.nfev
     b = result.x.reshape(251, 135)
     native = r @ b
     if not np.allclose(inputs @ b, x @ native, atol=1e-7, rtol=1e-10):
@@ -76,7 +78,6 @@ def solve(x, y, fit):
 
 def measure(seed, mode, path):
     import numpy as np
-    from scipy.special import logsumexp
 
     command = [BINARY, str(seed), mode]
     subprocess.run([*command, "export", path], check=True)
@@ -86,27 +87,35 @@ def measure(seed, mode, path):
         raise ValueError("expected eight verbs")
     for fit in FITS:
         native, stats = solve(x, y, fit)
-        with (path / "head.bin").open("wb") as stream:
-            native[0].astype("<f4").tofile(stream)
-            native[1:].T.astype("<f4").tofile(stream)
-        subprocess.run([*command, "score", path], check=True)
-        for name, size in SPLITS:
-            features, labels = data(path, name, size)
-            scores = np.fromfile(path / f"{name}.logits", dtype="<f4").reshape(len(labels), 135)
-            logits = scores.astype(float)
-            drift = np.max(np.abs(logits - features @ native))
-            loss = logsumexp(logits, axis=1) - logits[np.arange(len(labels)), labels]
-            v, truth = logits[18::22], labels[18::22]
-            predicted = 134 - v[:, ::-1].argmax(axis=1)
-            restricted = verbs[::-1][v[:, verbs[::-1]].argmax(axis=1)]
-            i = np.arange(size)
-            if np.any(truth == truth[i ^ 1]):
-                raise ValueError("wrong pairing")
-            correct = predicted == truth
-            choice = v[i, truth] > v[i, truth[i ^ 1]]
-            yield (seed, mode, fit, name, *stats, drift, size, loss.mean(), loss[18::22].mean(),
-                   correct.sum(), (restricted == truth).sum(), np.all(correct.reshape(-1, 2), 1).sum(),
-                   np.all(choice.reshape(-1, 2), 1).sum(), (predicted[::2] != predicted[1::2]).sum())
+        yield from score(seed, mode, path, fit, native, stats, verbs)
+
+
+def score(seed, mode, path, fit, native, stats, verbs):
+    import numpy as np
+    from scipy.special import logsumexp
+
+    command = [BINARY, str(seed), mode]
+    with (path / "head.bin").open("wb") as stream:
+        native[0].astype("<f4").tofile(stream)
+        native[1:].T.astype("<f4").tofile(stream)
+    subprocess.run([*command, "score", path], check=True)
+    for name, size in SPLITS:
+        features, labels = data(path, name, size)
+        scores = np.fromfile(path / f"{name}.logits", dtype="<f4").reshape(len(labels), 135)
+        logits = scores.astype(float)
+        drift = np.max(np.abs(logits - features @ native))
+        loss = logsumexp(logits, axis=1) - logits[np.arange(len(labels)), labels]
+        v, truth = logits[18::22], labels[18::22]
+        predicted = 134 - v[:, ::-1].argmax(axis=1)
+        restricted = verbs[::-1][v[:, verbs[::-1]].argmax(axis=1)]
+        i = np.arange(size)
+        if np.any(truth == truth[i ^ 1]):
+            raise ValueError("wrong pairing")
+        correct = predicted == truth
+        choice = v[i, truth] > v[i, truth[i ^ 1]]
+        yield (seed, mode, fit, name, *stats, drift, size, loss.mean(), loss[18::22].mean(),
+               correct.sum(), (restricted == truth).sum(), np.all(correct.reshape(-1, 2), 1).sum(),
+               np.all(choice.reshape(-1, 2), 1).sum(), (predicted[::2] != predicted[1::2]).sum())
 
 
 def replay(task):
