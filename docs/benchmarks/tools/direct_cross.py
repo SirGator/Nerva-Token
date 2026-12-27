@@ -101,7 +101,7 @@ def report(directory, initial):
           "peak KiB", max(int(groups[g][-1]["peak_rss_kib"]) for g in GRID))
 
 
-def run(directory, jobs):
+def run(directory, jobs, grid=GRID):
     def train(mode):
         path = directory / f"14701-{mode}-8.tsv"
         detail = path.with_suffix(".free")
@@ -111,7 +111,7 @@ def run(directory, jobs):
         return rows, [dict(seed="14701", order=mode, emphasis="8", **r) for r in read(detail)]
 
     with ThreadPoolExecutor(jobs) as pool:
-        records = list(pool.map(train, GRID))
+        records = list(pool.map(train, grid))
     write(directory / "results.tsv", [r for rows, _ in records for r in rows])
     write(directory / "free.tsv", [r for _, rows in records for r in rows])
 

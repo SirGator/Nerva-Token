@@ -1,6 +1,9 @@
 //! Two simultaneous location/animal dependencies followed by free generation.
+#[path = "binding/course.rs"]
+mod course;
 #[path = "binding/data.rs"]
 mod data;
+use course::Course;
 #[path = "binding/schedule.rs"]
 mod schedule;
 use schedule::Schedule;
@@ -180,7 +183,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     };
     let seed: u64 = seed.parse()?;
     let importance: u32 = emphasis.parse()?;
-    let schedule = Schedule::parse(mix)?;
+    let course = Course::parse(mix);
     if !matches!(importance, 1 | 8)
         || !matches!(split.as_str(), "test" | "validation")
         || details == archive
@@ -189,7 +192,11 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         return Err("invalid emphasis, split or archive target".into());
     }
     let vocab = data::vocabulary();
-    let (train, batches) = schedule.build(&vocab);
+    let (train, batches) = if let Some(course) = course {
+        course.build(&vocab)?
+    } else {
+        Schedule::parse(mix)?.build(&vocab)
+    };
     let valid = data::rows(&vocab, Split::Validation, false);
     let rule = trace()?;
 
@@ -207,27 +214,39 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         "seed\torder\temphasis\tvocab\tstage\tphase\tupdates\ttrain_targets\trows\tnll\tverb_nll\tteacher1\tteacher2\tfree1\tfree2\texact\tboth_queries\tall_orders\ttrain_seconds"
     );
     trial.score("validation", &valid, rule, false)?;
-    let weights = weights(importance, train[0].len());
-    for (i, section) in batches.chunks_exact(UPDATES).enumerate() {
+    let full = weights(importance, LEN);
+    let short = weights(importance, LEN - 6);
+    for (i, section) in batches.chunks_exact(batches.len() / EPOCHS).enumerate() {
         let epoch = i + 1;
         for batch in section {
             let seq: Vec<_> = batch.iter().map(|&i| train[i].clone()).collect();
+            let weights = if seq[0].len() == LEN { &full } else { &short };
             let before = Instant::now();
-            let (r, plan) = trial.model.train_activity_language_batch(
-                rule,
-                &seq,
-                NeuralBatchConfig {
-                    #[cfg(feature = "cuda")]
-                    device: device.as_ref(),
-                    weights: Some(&weights),
-                    ..Default::default()
-                },
-            )?;
+            let options = NeuralBatchConfig {
+                #[cfg(feature = "cuda")]
+                device: device.as_ref(),
+                weights: Some(weights),
+                ..Default::default()
+            };
+            let (r, plan) = if course == Some(Course::Contrast) {
+                trial.model.train_activity_language_contrast(
+                    rule,
+                    &seq,
+                    options,
+                    verb_indices(seq[0].len())[0],
+                    8,
+                    1.,
+                )?
+            } else {
+                trial
+                    .model
+                    .train_activity_language_batch(rule, &seq, options)?
+            };
             trial.seconds += before.elapsed().as_secs_f64();
             trial.steps += 1;
             trial.targets += r.tokens;
             assert!(
-                plan.is_empty() && r.loss.is_finite() && r.tokens == BATCH * (train[0].len() - 1)
+                plan.is_empty() && r.loss.is_finite() && r.tokens == BATCH * (seq[0].len() - 1)
             );
         }
         let loss = trial.score("validation", &valid, rule, epoch == EPOCHS)?;
@@ -264,7 +283,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         true,
     )?;
     trial.score("no-write", &held, ActivityTrace { scale: 0., ..rule }, true)?;
-    if schedule == Schedule::Short {
+    if mix == "short" || course.is_some() {
         let mut brief = held;
         schedule::shorten(&mut brief);
         trial.score("short", &brief, rule, true)?;
