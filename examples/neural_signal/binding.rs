@@ -8,13 +8,12 @@ use course::Course;
 mod schedule;
 use schedule::Schedule;
 
-use super::{corpus::EOS, generate::generate, trace, words};
+use super::{corpus::EOS, density::Density, generate::generate, trace, words};
 use data::{LEN, Split, VERBS};
 use nerva::primitives::Weight;
 use nerva::training::{PhaseBudgets, PhaseScheduler, TrainingPhase, TransitionConfig};
 use nerva_token::{
-    ActivityTrace, NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, RegionalContacts,
-    SplitMix64, TokenResult,
+    ActivityTrace, NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, SplitMix64, TokenResult,
 };
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -25,20 +24,71 @@ const BATCH: usize = 4;
 const UPDATES: usize = 384;
 const EPOCHS: usize = 4;
 
-fn model(width: usize, seed: u64, ticks: u32) -> TokenResult<NeuralTokenModel> {
-    let (mut graph, inputs, outputs) = NeuralTokenModel::regional_graph(
-        1000,
-        width,
-        RegionalContacts {
-            input_to_core: 5400,
-            core_to_output: 5400,
-            output_to_core: 2160,
-            core_to_core: 3040,
-        },
-        seed,
-    )?;
+#[derive(Clone, Copy)]
+struct Dynamics<'a> {
+    cells: usize,
+    scale: usize,
+    memory: &'a str,
+}
+
+impl<'a> Dynamics<'a> {
+    fn parse(args: &'a [String]) -> TokenResult<(Self, &'a [String])> {
+        let [flag, n, k, memory, rest @ ..] = args else {
+            return Err("missing binding arguments".into());
+        };
+        if flag != "--dynamics" {
+            return Ok((
+                Self {
+                    cells: 1000,
+                    scale: 1,
+                    memory: "shared",
+                },
+                args,
+            ));
+        }
+        let cells = n.parse()?;
+        let scale = k.parse()?;
+        if !matches!(cells, 474 | 1000)
+            || !matches!(scale, 1 | 2)
+            || !matches!(
+                memory.as_str(),
+                "shared" | "local" | "input" | "core" | "spread"
+            )
+        {
+            return Err("unsupported cell dynamics".into());
+        }
+        Ok((
+            Self {
+                cells,
+                scale,
+                memory,
+            },
+            rest,
+        ))
+    }
+
+    fn label(self, mix: &str, ticks: u32) -> String {
+        let base = if ticks == 4 {
+            mix.to_owned()
+        } else {
+            format!("{mix}-{ticks}")
+        };
+        if (self.cells, self.scale, self.memory) == (1000, 1, "shared") {
+            base
+        } else {
+            format!("{base}-{}-{}-{}", self.cells, self.scale, self.memory)
+        }
+    }
+}
+
+fn model(width: usize, seed: u64, ticks: u32, spec: Dynamics<'_>) -> TokenResult<NeuralTokenModel> {
+    let density = Density::for_width(spec.cells, spec.scale, width)?;
+    let factors = density.factors("loop")?;
+    let (mut graph, inputs, outputs) = density.build(seed)?;
+    let gain = 2000. * spec.scale as f32 / spec.cells as f32;
     for s in graph.synapses_mut() {
-        s.set_weight(Weight::new(s.weight().get() * 2.)?)?;
+        let factor = factors.multiplier(s.pre(), s.post());
+        s.set_weight(Weight::new(s.weight().get() * gain * factor)?)?;
     }
     let mut m = NeuralTokenModel::from_network_with_period(
         graph,
@@ -53,6 +103,17 @@ fn model(width: usize, seed: u64, ticks: u32) -> TokenResult<NeuralTokenModel> {
         ticks,
     )?;
     m.enable_trainable_cell_biases()?;
+    if spec.memory != "shared" {
+        m.set_trainable_cell_memory(|id| {
+            let i = id.get() as usize;
+            match spec.memory {
+                "input" if i < width => 0.85,
+                "core" if i >= 2 * width => 0.75,
+                "spread" if i >= 2 * width => SplitMix64::new(seed ^ id.get()).range(0.30, 0.90),
+                _ => 0.30,
+            }
+        })?;
+    }
     m.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
         stability_windows: u32::MAX,
         yield_windows: u32::MAX,
@@ -176,13 +237,14 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         ),
         _ => (None, args),
     };
+    let (spec, args) = Dynamics::parse(args)?;
     let (ticks, args) = match args {
         [flag, n, tail @ ..] if flag == "--period" => (n.parse::<u32>()?, tail),
         _ => (4, args),
     };
     let [seed, mix, emphasis, split, details, archive] = args else {
         return Err(
-            "expected --binding [--cuda-batch N] [--period T] SEED ORDER 1|8 validation|test DETAILS MODEL"
+            "expected --binding [--cuda-batch N] [--dynamics CELLS K MODE] [--period T] SEED ORDER 1|8 validation|test DETAILS MODEL"
                 .into(),
         );
     };
@@ -206,14 +268,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     let rule = trace()?;
 
     let mut trial = Trial {
-        model: model(vocab.len(), seed, ticks)?,
+        model: model(vocab.len(), seed, ticks, spec)?,
         vocab,
         detail: BufWriter::new(File::create_new(details)?),
-        label: if ticks == 4 {
-            format!("{seed}\t{mix}\t{importance}")
-        } else {
-            format!("{seed}\t{mix}-{ticks}\t{importance}")
-        },
+        label: format!("{seed}\t{}\t{importance}", spec.label(mix, ticks)),
         steps: 0,
         targets: 0,
         seconds: 0.,
@@ -332,4 +390,39 @@ fn targets_and_groups_match_the_observation_times() {
         ids.sort_unstable();
         assert!(ids.into_iter().eq(0..1536));
     }
+}
+
+#[test]
+fn varying_interior_width_keeps_both_ports_and_selective_memory() -> TokenResult<()> {
+    for profile in ["local", "input", "core", "spread", "shared"] {
+        let v = data::vocabulary().len();
+        let spec = Dynamics {
+            cells: 474,
+            scale: 2,
+            memory: profile,
+        };
+        let m = model(v, 14701, 3, spec)?;
+        assert_eq!(m.execution().neuron_ids().len(), 474);
+        assert_eq!(m.execution().edges().amplitudes().len(), 32000);
+        for (i, id) in m.input_ids().iter().chain(m.output_ids()).enumerate() {
+            assert_eq!(id.get() as usize, i);
+        }
+        let offsets = m.execution().continuous_memory_offsets();
+        if profile == "shared" {
+            assert!(offsets.is_empty());
+            continue;
+        }
+        assert_eq!(offsets.len(), 474);
+        for (id, &offset) in offsets {
+            let i = id.get() as usize;
+            let coefficient = 0.3 + offset;
+            match profile {
+                "input" if i < v => assert!((coefficient - 0.85).abs() < 1e-6),
+                "core" if i >= 2 * v => assert!((coefficient - 0.75).abs() < 1e-6),
+                "spread" if i >= 2 * v => assert!((0.3..=0.9).contains(&coefficient)),
+                _ => assert_eq!(offset, 0.),
+            }
+        }
+    }
+    Ok(())
 }

@@ -22,8 +22,31 @@ BUDGET = {
 PERIODS = {f"short-long-{t}": t for t in (2, 3, 6)}
 
 
-def report(directory, periods=False):
-    grid = tuple(PERIODS) if periods else GRID
+DYNAMICS = {
+    f"short-long-3-{n}-{k}-{memory}": (n, k, memory)
+    for n, k, profiles in [
+        (1000, 1, ("local", "input", "core", "spread")),
+        (474, 1, ("shared", "spread")),
+        (1000, 2, ("shared", "spread")),
+        (474, 2, ("shared", "spread")),
+    ]
+    for memory in profiles
+}
+
+
+def query_effect(rows):
+    changed, correct = 0, 0
+    for i, row in enumerate(rows):
+        if i & 4:
+            continue
+        a, b = [rows[j]["continuation"].split()[:1] for j in (i, i ^ 4)]
+        changed += a != b
+        correct += a == row["target"].split()[:1] and b == rows[i ^ 4]["target"].split()[:1]
+    return changed, correct
+
+
+def report(directory, periods=False, dynamics=False):
+    grid = tuple(DYNAMICS) if dynamics else tuple(PERIODS) if periods else GRID
     groups, replies = defaultdict(list), defaultdict(list)
     for row in read(directory / "results.tsv"):
         groups[row["order"]].append(row)
@@ -38,6 +61,15 @@ def report(directory, periods=False):
     for r in read(base):
         if r["stage"] == "validation":
             prompts["validation", int(r["row"])] = r["prompt"].split()
+    if dynamics:
+        old = base.parent.parent / "direct-binding-period"
+        ref = next(r for r in read(old / "results.tsv") if r["order"] == "short-long-3")
+        local = groups["short-long-3-1000-1-local"][0]
+        if any(local[k] != ref[k] for k in ("nll", "verb_nll", "teacher1", "teacher2")):
+            raise ValueError("the two memory parameterizations start differently")
+        replies3 = [r for r in read(old / "free.tsv") if r["order"] == "short-long-3"
+                    and r["stage"] == "validation"]
+        print("short-long-3 changed, correct", query_effect(replies3))
     for arm in grid:
         rows = groups[arm]
         if [r["stage"] for r in rows] != ["validation"] * 5 + ["familiar", "no-write", "short"]:
@@ -63,9 +95,11 @@ def report(directory, periods=False):
                         full = prompts["validation", k]
                         if s["prompt"].split() != full[:13] + full[19:]:
                             raise ValueError("changed short prompt")
+                if dynamics and r["stage"] == "validation":
+                    print(arm, "changed, correct", query_effect(sample))
                 print(arm, r["stage"], r["nll"], r["verb_nll"], confusion(sample))
         scores[arm] = -int(rows[4]["both_queries"]), -int(rows[4]["exact"]), float(rows[4]["verb_nll"])
-    if replies or (not periods and len(starts) != 1):
+    if replies or (not periods and not dynamics and len(starts) != 1):
         raise ValueError("extraneous answers or changed initial graph")
     best = min(grid, key=scores.get)
     print("best", best, "replicate", -scores[best][0] >= 68)
@@ -77,21 +111,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--report", type=Path)
-    parser.add_argument("--periods", action="store_true", help="run the 2, 3 and 6 step follow-up")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dynamics", action="store_true", help="compare time constants and path counts")
+    mode.add_argument("--periods", action="store_true", help="run the 2, 3 and 6 step follow-up")
     opt = parser.parse_args()
     if opt.report:
-        report(opt.report, opt.periods)
+        report(opt.report, opt.periods, opt.dynamics)
         return
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "checkpoint"], check=True)
     directory = Path(tempfile.mkdtemp(prefix="nerva-course-"))
     print(directory, flush=True)
     shutil.copy("target/release/examples/neural_signal", directory / "run")
-    if opt.periods:
+    if opt.dynamics:
+        run(directory, opt.jobs, tuple(DYNAMICS), dict.fromkeys(DYNAMICS, 3), DYNAMICS)
+    elif opt.periods:
         run(directory, opt.jobs, tuple(PERIODS), PERIODS)
     else:
         run(directory, opt.jobs, GRID)
-    report(directory, opt.periods)
+    report(directory, opt.periods, opt.dynamics)
 
 
 if __name__ == "__main__":

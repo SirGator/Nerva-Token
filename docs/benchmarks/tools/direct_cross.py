@@ -101,11 +101,13 @@ def report(directory, initial):
           "peak KiB", max(int(groups[g][-1]["peak_rss_kib"]) for g in GRID))
 
 
-def run(directory, jobs, grid=GRID, periods=None):
+def run(directory, jobs, grid=GRID, periods=None, dynamics=None):
     def train(mode):
         path = directory / f"14701-{mode}-8.tsv"
         detail = path.with_suffix(".free")
         command = [directory / "run", "--binding"]
+        if dynamics:
+            command.extend(["--dynamics", *map(str, dynamics[mode])])
         if periods:
             command.extend(["--period", str(periods[mode])])
         command += ["14701", "short-long" if periods else mode, "8", "validation",

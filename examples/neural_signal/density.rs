@@ -9,6 +9,7 @@ use std::path::Path;
 pub struct Density {
     cells: usize,
     scale: usize,
+    vocab: usize,
 }
 
 impl Density {
@@ -16,7 +17,19 @@ impl Density {
         if !matches!(cells, 526 | 1000 | 1730) || !matches!(scale, 1 | 2) {
             return Err("unsupported density control".into());
         }
-        Ok(Self { cells, scale })
+        Self::for_width(cells, scale, VOCAB)
+    }
+
+    /// Keep a 1,000-cell reference with its own port budget per vocabulary.
+    pub fn for_width(cells: usize, scale: usize, vocab: usize) -> TokenResult<Self> {
+        if !(1..500).contains(&vocab) || cells <= 2 * vocab || !matches!(scale, 1 | 2) {
+            return Err("unsupported regional width or reference".into());
+        }
+        Ok(Self {
+            cells,
+            scale,
+            vocab,
+        })
     }
 
     pub fn gain(self) -> f32 {
@@ -25,7 +38,7 @@ impl Density {
 
     pub fn factors(self, arm: &str) -> TokenResult<ProjectionScale> {
         let k = self.scale as f32;
-        let r = (self.cells - 2 * VOCAB) as f32 / (730. * k);
+        let r = (self.cells - 2 * self.vocab) as f32 / ((1000 - 2 * self.vocab) as f32 * k);
         let [input, lateral, output, feedback] = match arm {
             "raw" => [1.; 4],
             "uniform" => [(r / k).sqrt(); 4],
@@ -34,6 +47,7 @@ impl Density {
             _ => return Err("unknown projection initialization".into()),
         };
         Ok(ProjectionScale {
+            vocab: self.vocab as u64,
             input,
             lateral,
             output,
@@ -45,7 +59,7 @@ impl Density {
         let k = self.scale;
         NeuralTokenModel::regional_graph(
             self.cells,
-            VOCAB,
+            self.vocab,
             RegionalContacts {
                 input_to_core: 5400 * k,
                 core_to_output: 5400 * k,
@@ -59,6 +73,7 @@ impl Density {
 
 #[derive(Clone, Copy)]
 pub struct ProjectionScale {
+    vocab: u64,
     input: f32,
     lateral: f32,
     output: f32,
@@ -67,11 +82,11 @@ pub struct ProjectionScale {
 
 impl ProjectionScale {
     pub fn multiplier(self, source: NeuronId, target: NeuronId) -> f32 {
-        if source.get() < VOCAB as u64 {
+        if source.get() < self.vocab {
             self.input
-        } else if source.get() < (2 * VOCAB) as u64 {
+        } else if source.get() < 2 * self.vocab {
             self.feedback
-        } else if target.get() < (2 * VOCAB) as u64 {
+        } else if target.get() < 2 * self.vocab {
             self.output
         } else {
             self.lateral
