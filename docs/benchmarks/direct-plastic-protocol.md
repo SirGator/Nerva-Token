@@ -54,3 +54,5 @@ jetzt gleich. Die höchste Differenz der Kantengewichte beträgt
 cargo test --locked --release --features cuda,checkpoint --lib resident_cuda -- --ignored --nocapture
 python3 -B docs/benchmarks/tools/direct_plastic.py
 ```
+
+[Ergebnisse der zwölf Durchläufe](direct-plastic.md)

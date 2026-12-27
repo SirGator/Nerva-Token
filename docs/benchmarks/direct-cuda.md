@@ -65,3 +65,6 @@ enthalten die vollständigen Trainings- und Ausgabevergleiche. Alle
 Ausgaben wurden hier mit dem CPU-Verfahren erzeugt. Die [gesonderte
 Ausgabeprüfung](direct-replay.md) verwendet für beide Backends dieselben
 eingefrorenen Parameter.
+
+Der [Vergleich mit Strukturentwicklung](direct-plastic.md) ergänzt
+lokales Oja-Lernen, Neurogenese, Synapsenbildung und Pruning.

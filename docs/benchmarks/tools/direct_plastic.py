@@ -22,6 +22,21 @@ def jobs(backend):
                    "shared", "full", backend)
 
 
+def compare_reference(directory, reference):
+    """Match CPU curves and every continuation against the previous trainer."""
+    for new, old in [("direct-plastic.tsv", "h108.tsv"), ("direct-plastic-free.tsv", "h108-free.tsv")]:
+        expected = [r for r in read(reference / old)
+                    if r.get("development") == "full" or r.get("run", "").endswith("-full")]
+        measured = [r for r in read(directory / new)
+                    if r.get("backend") == "cpu" or r.get("run", "").endswith("-cpu")]
+        def stable(row):
+            return sorted((k, v.removesuffix("-cpu") if k == "run" else v) for k, v in row.items()
+                          if k not in ("train_seconds", "elapsed_seconds", "peak_rss_kib", "backend"))
+        if not measured or sorted(map(stable, measured)) != sorted(map(stable, expected)):
+            raise ValueError(f"unmatched CPU replay for {old}")
+        print("matched CPU reference", old, len(expected))
+
+
 def report(directory):
     trials = directory / "direct-plastic.tsv"
     free = directory / "direct-plastic-free.tsv"
@@ -35,7 +50,9 @@ def report(directory):
         phase = "Development" if n <= 256 else "Consolidation" if n <= 512 else "FineTuning"
         if (r["phase"] != phase or int(r["windows"]) != windows
                 or int(r["observations"]) != 352 * windows
-                or int(r["births"]) != min(n, 64)
+                # Pruning can free a slot while growth is still enabled.
+                or not min(n, 64) <= int(r["births"]) <= min(n, 256)
+                or int(r["cells"]) > 1064
                 or int(r["relay_edges"]) != 2 * int(r["births"])
                 or int(r["cells"]) != 1000 + int(r["births"]) - int(r["removed_cells"])
                 or int(r["formed"]) != 16 * min(windows, 16) + 8 * max(0, windows - 16)
@@ -47,10 +64,13 @@ def report(directory):
         cpu, gpu = pair["cpu"], pair["cuda"]
         if n == 0 and cpu["nll"] != gpu["nll"]:
             raise ValueError("unmatched initial graph loss")
+        if n > 256:
+            if any(r["births"] != paired[data, seed, 256][b]["births"] for b, r in pair.items()):
+                raise ValueError("neurogenesis after development")
         if n == 1024:
             for backend, end in pair.items():
                 boundary = paired[data, seed, 512][backend]
-                if any(end[k] != boundary[k] for k in ("cells", "edges", "surviving", "removed")):
+                if any(end[k] != boundary[k] for k in ("cells", "edges", "surviving", "removed", "removed_cells")):
                     raise ValueError("structural change during fine tuning")
             print(data, seed, "loss difference", float(gpu["nll"]) - float(cpu["nll"]),
                   "edges", cpu["edges"], gpu["edges"])
@@ -93,9 +113,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--compare-h108", type=Path)
     opt = parser.parse_args()
     if opt.report:
         report(opt.report)
+        if opt.compare_h108:
+            compare_reference(opt.report, opt.compare_h108)
         return
     for book, digest in BOOKS.items():
         if hashlib.sha256((opt.books / f"pg{book}.raw").read_bytes()).hexdigest() != digest:
