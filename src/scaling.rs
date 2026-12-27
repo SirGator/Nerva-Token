@@ -64,7 +64,12 @@ pub(crate) fn measure(
         readout_rows,
         tokens,
     } = *inputs;
-    let vocab = embedding.len() / embedding_dim;
+    let direct = embedding.is_empty();
+    let vocab = if direct {
+        input_ids.len()
+    } else {
+        embedding.len() / embedding_dim
+    };
     let rows = execution.edges().rows();
     let targets: Vec<usize> = execution
         .edges()
@@ -86,12 +91,16 @@ pub(crate) fn measure(
     for index in 0..tokens {
         let token = index % vocab;
         execution.reset()?;
-        let row = &embedding[token * embedding_dim..(token + 1) * embedding_dim];
-        let external: Vec<(NeuronId, f32)> = input_ids
-            .iter()
-            .zip(row)
-            .map(|(id, value)| (*id, value * embedding_scale))
-            .collect();
+        let external: Vec<(NeuronId, f32)> = if direct {
+            vec![(input_ids[token], embedding_scale)]
+        } else {
+            let row = &embedding[token * embedding_dim..(token + 1) * embedding_dim];
+            input_ids
+                .iter()
+                .zip(row)
+                .map(|(id, value)| (*id, value * embedding_scale))
+                .collect()
+        };
         let report = execution.run(&external)?;
 
         for step in &report.step_reports {

@@ -1,0 +1,554 @@
+//! Direct ports over the same continuous graph, Fast tape and phase scheduler.
+use super::*;
+use nerva::core::Neuron;
+use nerva::math::Position3D;
+
+const TICKS: usize = 4;
+
+/// Shared physical and learning parameters. None of these values depends on
+/// the token identity. The decoder applies softmax to activity / temperature.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NeuralTokenConfig {
+    pub input_amplitude: f32,
+    pub temperature: f32,
+    pub learning_rate: f32,
+    pub seed: u64,
+}
+
+impl Default for NeuralTokenConfig {
+    fn default() -> Self {
+        Self {
+            input_amplitude: 0.9,
+            temperature: 0.125,
+            learning_rate: 0.001,
+            seed: 13501,
+        }
+    }
+}
+
+/// Graph weights, phase progress and optimizer, with the original port order.
+/// Restoring a training checkpoint starts at a fresh sequence boundary.
+#[derive(Clone, Debug)]
+pub struct NeuralTokenCheckpoint(TokenTrainingCheckpoint);
+
+/// Token input and output are graph ports. The public training surface only
+/// exposes the native Fast objectives on this architecture.
+pub struct NeuralTokenModel {
+    pub(super) inner: TokenModel,
+}
+
+impl NeuralTokenModel {
+    /// Build a deterministic sparse seed graph with graph feedback from every
+    /// output. Groups identify ports; the token and output assignments never
+    /// specify a path from any particular input token to any particular output.
+    pub fn from_size(
+        neurons: usize,
+        vocab: usize,
+        degree: usize,
+        options: NeuralTokenConfig,
+    ) -> TokenResult<Self> {
+        let (network, inputs, outputs) = Self::seed_graph(neurons, vocab, degree, options.seed)?;
+        Self::from_network(network, inputs, outputs, options)
+    }
+
+    /// Import any compatible graph. The two ordered port lists must be
+    /// disjoint and contain one live neuron per token. No topology is imposed.
+    pub fn from_network(
+        network: Network,
+        input_ids: Vec<NeuronId>,
+        output_ids: Vec<NeuronId>,
+        options: NeuralTokenConfig,
+    ) -> TokenResult<Self> {
+        let vocab = input_ids.len();
+        if vocab == 0
+            || output_ids.len() != vocab
+            || !options.input_amplitude.is_finite()
+            || options.input_amplitude <= 0.0
+            || !valid_temperature(options.temperature)
+        {
+            return Err("invalid direct ports, temperature or input amplitude".into());
+        }
+        let ports = input_ids.iter().chain(&output_ids);
+        if ports.clone().collect::<BTreeSet<_>>().len() != 2 * vocab
+            || ports.clone().any(|id| network.neuron(*id).is_none())
+        {
+            return Err("direct token ports must be separate, distinct and live".into());
+        }
+        network.validate_indices()?;
+        let config = TokenConfig {
+            embedding_dim: vocab,
+            readout_width: vocab,
+            hidden_width: network.neuron_count().saturating_sub(2 * vocab).max(1),
+            steps: 4,
+            backbone_learning_rate: options.learning_rate,
+            calibrate_readout: false,
+            readout_scale: options.temperature,
+            calibration_tokens: 2,
+            seed: options.seed,
+            ..TokenConfig::default()
+        };
+        config.validate()?;
+        if network
+            .synapses()
+            .any(|edge| edge.weight().get() > config.max_weight)
+        {
+            return Err("a direct graph weight exceeds the supported magnitude".into());
+        }
+        let params = ContinuousParams {
+            memory: 0.3,
+            ..ContinuousParams::default()
+        };
+        let inner = TokenModel::initialize(
+            vocab,
+            config,
+            network,
+            input_ids,
+            output_ids,
+            Some(ContinuousStart::Direct {
+                params,
+                external_amplitude: options.input_amplitude,
+            }),
+        )?;
+        Ok(Self { inner })
+    }
+
+    /// The common seed graph is also available for controlled matrix baselines.
+    /// Inputs and outputs connect to the interior; outputs receive at least
+    /// one excitatory predecessor. Remaining targets are sampled without a
+    /// ring or locality assumption. Every cell starts with exactly `degree`
+    /// outgoing edges.
+    pub fn seed_graph(
+        neurons: usize,
+        vocab: usize,
+        degree: usize,
+        seed: u64,
+    ) -> TokenResult<(Network, Vec<NeuronId>, Vec<NeuronId>)> {
+        let ports = vocab.checked_mul(2).ok_or("port count overflows")?;
+        let core = neurons.checked_sub(ports).ok_or("missing interior cells")?;
+        let excitatory = core - core / 5;
+        if vocab == 0
+            || degree == 0
+            || degree > core
+            || neurons > u32::MAX as usize
+            || vocab.div_ceil(degree) > excitatory
+            || neurons.checked_mul(degree).is_none()
+        {
+            return Err(
+                "direct seed graph needs live ports and enough interior connection slots".into(),
+            );
+        }
+        let cell = nerva::config::NeuronConfig::default();
+        let mut network = Network::new();
+        let inhibitory = |i: usize| i >= ports && (i - ports) % 5 == 4;
+        for i in 0..neurons {
+            network.add_neuron(Neuron::new(
+                NeuronId(i as u64),
+                Position3D::new((i % 1024) as f32, (i / 1024) as f32, 0.0),
+                if inhibitory(i) {
+                    Polarity::Inhibitory
+                } else {
+                    Polarity::Excitatory
+                },
+                None,
+                cell,
+                SimTime::ZERO,
+            )?)?;
+        }
+        let mut rng = SplitMix64::new(seed);
+        let mut order: Vec<_> = (ports..neurons).filter(|&i| !inhibitory(i)).collect();
+        for i in (1..order.len()).rev() {
+            let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+            order.swap(i, j);
+        }
+        let mut rank = vec![excitatory; core];
+        for (r, i) in order.into_iter().enumerate() {
+            rank[i - ports] = r;
+        }
+        let mut targets = Vec::with_capacity(degree);
+        let span = 0.9 / degree as f32;
+        for source in 0..neurons {
+            targets.clear();
+            if source >= ports {
+                let r = rank[source - ports];
+                if r < excitatory {
+                    targets.extend((r..vocab).step_by(excitatory).map(|id| vocab + id));
+                }
+            }
+            let first = if source < ports { ports } else { vocab };
+            while targets.len() < degree {
+                let target = first + (rng.next_u64() % (neurons - first) as u64) as usize;
+                if target != source && !targets.contains(&target) {
+                    targets.push(target);
+                }
+            }
+            for (offset, &target) in targets.iter().enumerate() {
+                network.add_synapse(Synapse::new(
+                    SynapseId((source * degree + offset + 1) as u64),
+                    NeuronId(source as u64),
+                    NeuronId(target as u64),
+                    Weight::new(rng.range(0.35 * span, span))?,
+                    1,
+                    true,
+                )?)?;
+            }
+        }
+        Ok((
+            network,
+            (0..vocab).map(|i| NeuronId(i as u64)).collect(),
+            (vocab..ports).map(|i| NeuronId(i as u64)).collect(),
+        ))
+    }
+
+    pub fn vocab_size(&self) -> usize {
+        self.inner.vocab_size()
+    }
+    pub fn input_ids(&self) -> &[NeuronId] {
+        self.inner.input_ids()
+    }
+    pub fn output_ids(&self) -> &[NeuronId] {
+        &self.inner.readout_ids
+    }
+    pub fn execution(&self) -> &IterativeExecution {
+        self.inner.execution()
+    }
+    pub fn temperature(&self) -> f32 {
+        self.inner.readout_scale
+    }
+    pub fn input_amplitude(&self) -> f32 {
+        self.inner.embedding_scale
+    }
+
+    /// Stored port identities and their resolved graph rows, excluding the
+    /// graph and its runtime. There are no input or output weight matrices.
+    pub fn port_bytes(&self) -> usize {
+        (self.inner.input_ids.len() + self.inner.readout_ids.len())
+            * std::mem::size_of::<NeuronId>()
+            + (self.inner.input_rows.len() + self.inner.readout_rows.len())
+                * std::mem::size_of::<usize>()
+    }
+
+    pub fn reset_state(&mut self) -> TokenResult<()> {
+        self.inner.reset_state()
+    }
+    pub fn clear_synaptic_trace(&mut self) {
+        self.inner.clear_synaptic_trace()
+    }
+
+    pub fn activity_stream(
+        &mut self,
+        pulse: &[f32],
+        rule: ActivityTrace,
+    ) -> TokenResult<EventStream<'_>> {
+        self.inner.activity_stream(pulse, rule)
+    }
+
+    pub fn session(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>> {
+        Ok(NeuralTokenSession {
+            stream: self.activity_stream(&[1.; TICKS], rule)?,
+        })
+    }
+
+    pub fn evaluate_activity_language(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+    ) -> TokenResult<SequenceReport> {
+        self.inner.evaluate_activity_language(rule, sequences)
+    }
+
+    pub fn evaluate_activity_language_observed(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        observe: impl FnMut(usize, usize, &TokenStep),
+    ) -> TokenResult<SequenceReport> {
+        self.inner
+            .evaluate_activity_language_observed(rule, sequences, observe)
+    }
+
+    pub fn train_activity_language(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+    ) -> TokenResult<SequenceReport> {
+        self.inner.train_activity_language(rule, sequences)
+    }
+
+    pub fn train_activity_language_weighted(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        weights: &[Vec<u32>],
+    ) -> TokenResult<SequenceReport> {
+        self.inner
+            .train_activity_language_weighted(rule, sequences, weights)
+    }
+
+    pub fn train_activity_language_paired(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        target_position: usize,
+        weight: u32,
+        temperature: f32,
+    ) -> TokenResult<SequenceReport> {
+        self.inner.train_activity_language_paired(
+            rule,
+            sequences,
+            target_position,
+            weight,
+            temperature,
+        )
+    }
+
+    /// Route structure and plasticity through the existing NERVA phase policy.
+    /// A scheduler is required when the caller proposes structural changes.
+    pub fn train_activity_language_with_structure(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        growth: Option<GradientGrowth>,
+        pruning: Option<GradientPruning>,
+        local: Option<LocalOja>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        if (growth.is_some() || pruning.is_some()) && self.phase_scheduler().is_none() {
+            return Err("install a phase scheduler before structural direct token training".into());
+        }
+        self.inner
+            .train_activity_language_with_structure(rule, sequences, growth, pruning, local)
+    }
+
+    pub fn use_phase_scheduler(&mut self, scheduler: PhaseScheduler) {
+        self.inner.use_phase_scheduler(scheduler);
+    }
+    pub fn phase_scheduler(&self) -> Option<&PhaseScheduler> {
+        self.inner.phase_scheduler()
+    }
+    pub fn observe_training_quality(
+        &mut self,
+        quality: f32,
+        budgets: PhaseBudgets,
+    ) -> TokenResult<Option<Transition>> {
+        self.inner.observe_training_quality(quality, budgets)
+    }
+
+    #[cfg(feature = "cuda")]
+    pub fn use_cuda(&mut self, ordinal: usize) -> TokenResult<()> {
+        self.inner.use_cuda(ordinal)
+    }
+
+    #[cfg(feature = "cuda")]
+    pub fn use_cuda_with_compact_synapse_aggregation(&mut self, ordinal: usize) -> TokenResult<()> {
+        self.inner
+            .use_cuda_with_compact_synapse_aggregation(ordinal)
+    }
+
+    #[cfg(feature = "cuda")]
+    pub fn use_cpu(&mut self) {
+        self.inner.use_cpu();
+    }
+
+    pub fn training_checkpoint(&self) -> TokenResult<NeuralTokenCheckpoint> {
+        Ok(NeuralTokenCheckpoint(self.inner.training_checkpoint()?))
+    }
+
+    pub fn from_checkpoint(checkpoint: &NeuralTokenCheckpoint) -> TokenResult<Self> {
+        Ok(Self {
+            inner: TokenModel::restore_snapshot(&checkpoint.0, None, true)?,
+        })
+    }
+}
+
+/// Persistent token session. Observation draws no ticks and writing the
+/// selected token back reuses the same stream and local release history.
+pub struct NeuralTokenSession<'a> {
+    stream: EventStream<'a>,
+}
+
+impl NeuralTokenSession<'_> {
+    fn advance_token(&mut self, token: usize) -> TokenResult<()> {
+        for phase in 0..TICKS {
+            self.stream.tick((phase == 0).then_some(token))?;
+        }
+        Ok(())
+    }
+
+    pub fn push_token(&mut self, token: usize) -> TokenResult<TokenStep> {
+        self.advance_token(token)?;
+        let mut step = self.observe()?;
+        step.steps = TICKS as u32;
+        Ok(step)
+    }
+
+    pub fn tick_without_input(&mut self) -> TokenResult<()> {
+        self.stream.tick(None)
+    }
+    pub fn ticks(&self) -> u64 {
+        self.stream.ticks()
+    }
+    pub fn observe(&self) -> TokenResult<TokenStep> {
+        self.stream.observe()
+    }
+
+    pub fn probabilities(&self) -> TokenResult<Vec<f32>> {
+        let (mut probabilities, _, sum) = softmax_exponentials(&self.observe()?.logits);
+        for probability in &mut probabilities {
+            *probability /= sum;
+        }
+        Ok(probabilities)
+    }
+
+    /// Choose a token and apply it as the next input on the same trajectory.
+    pub fn greedy_next(&mut self) -> TokenResult<usize> {
+        let observed = self.observe()?;
+        let token = observed
+            .logits
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(index, _)| index)
+            .ok_or("missing output cells")?;
+        self.advance_token(token)?;
+        Ok(token)
+    }
+}
+
+fn valid_temperature(temperature: f32) -> bool {
+    temperature.is_finite() && temperature > 0.0 && (2.0_f32 / temperature).is_finite()
+}
+
+pub(super) fn valid_checkpoint(c: &TokenTrainingCheckpoint) -> bool {
+    c.config.embedding_dim == c.vocab_size
+        && c.config.readout_width == c.vocab_size
+        && c.config.steps as usize == TICKS
+        && !c.config.calibrate_readout
+        && c.continuous.is_some()
+        && c.host_optimizer.is_none()
+        && c.attention_scales.is_none()
+        && c.attention_relative_bias.is_empty()
+        && valid_temperature(c.readout_scale)
+}
+
+#[cfg(feature = "checkpoint")]
+impl NeuralTokenCheckpoint {
+    const MAGIC: [u8; 8] = *b"NVTNEUR1";
+
+    /// Write a versioned direct-model checkpoint. The ordered tokenizer
+    /// vocabulary belongs to the caller, alongside this graph checkpoint.
+    pub fn write(&self, mut writer: impl std::io::Write) -> TokenResult<()> {
+        writer.write_all(&Self::MAGIC)?;
+        postcard::to_io(&self.0, &mut writer)?;
+        writer.flush()?;
+        Ok(())
+    }
+
+    pub fn read(mut reader: impl std::io::Read) -> TokenResult<Self> {
+        let mut magic = [0; 8];
+        reader.read_exact(&mut magic)?;
+        if magic != Self::MAGIC {
+            return Err("expected a direct neural token checkpoint".into());
+        }
+        let mut scratch = [0; 64];
+        let (checkpoint, (mut reader, _)) = postcard::from_io((reader, &mut scratch))?;
+        if reader.read(&mut [0])? != 0 || !valid_checkpoint(&checkpoint) {
+            return Err("invalid direct neural token checkpoint payload".into());
+        }
+        Ok(Self(checkpoint))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SynapticWriteGate;
+
+    fn rule() -> TokenResult<ActivityTrace> {
+        Ok(ActivityTrace {
+            gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        })
+    }
+
+    #[test]
+    fn direct_seed_graph_and_session_preserve_the_port_contract() -> TokenResult<()> {
+        let options = NeuralTokenConfig::default();
+        let mut model = NeuralTokenModel::from_size(64, 8, 4, options)?;
+        assert_eq!(model.inner.host_parameters(), 0);
+        assert!(model.inner.host_values().iter().all(|value| *value == 0.));
+        assert_eq!(
+            model.inner.token_drive(2)?,
+            [(model.input_ids()[2], options.input_amplitude)]
+        );
+        assert_eq!(model.execution().edges().len(), 64 * 4);
+        for &output in model.output_ids() {
+            let graph = model.execution().network();
+            assert!(graph.incoming_synapses(output)?.next().is_some());
+            assert!(
+                graph
+                    .outgoing_synapses(output)?
+                    .all(|s| s.post().get() >= 16)
+            );
+        }
+        let mut session = model.session(rule()?)?;
+        let first = session.push_token(5)?;
+        assert_eq!(first.steps, 4);
+        assert_eq!(
+            first.logits,
+            first
+                .features
+                .iter()
+                .map(|x| x / options.temperature)
+                .collect::<Vec<_>>()
+        );
+        assert!((session.probabilities()?.iter().sum::<f32>() - 1.).abs() < 1e-6);
+        assert_eq!(session.ticks(), 4);
+        let _ = session.greedy_next()?;
+        session.tick_without_input()?;
+        assert_eq!(session.ticks(), 9);
+        Ok(())
+    }
+
+    #[test]
+    fn direct_checkpoint_preserves_optimizer_phase_and_next_update() -> TokenResult<()> {
+        let mut model = NeuralTokenModel::from_size(64, 8, 4, NeuralTokenConfig::default())?;
+        model.use_phase_scheduler(PhaseScheduler::new(nerva::training::TransitionConfig {
+            max_development_evaluations: 1,
+            ..Default::default()
+        })?);
+        let rule = rule()?;
+        let batch = [vec![0, 1, 5, 7]];
+        let first = model.train_activity_language(rule, &batch)?;
+        model.observe_training_quality(-first.loss, PhaseBudgets::default())?;
+        let checkpoint = model.training_checkpoint()?;
+        #[cfg(feature = "checkpoint")]
+        let checkpoint = {
+            let mut bytes = Vec::new();
+            checkpoint.write(&mut bytes)?;
+            let restored = NeuralTokenCheckpoint::read(bytes.as_slice())?;
+            bytes.push(0);
+            assert!(NeuralTokenCheckpoint::read(bytes.as_slice()).is_err());
+            restored
+        };
+        let mut restored = NeuralTokenModel::from_checkpoint(&checkpoint)?;
+        assert_eq!(model.input_ids(), restored.input_ids());
+        assert_eq!(model.output_ids(), restored.output_ids());
+        assert_eq!(
+            model.phase_scheduler().unwrap().phase(),
+            restored.phase_scheduler().unwrap().phase()
+        );
+        assert_eq!(
+            model.train_activity_language(rule, &batch)?,
+            restored.train_activity_language(rule, &batch)?
+        );
+        assert_eq!(
+            model.execution().edges().amplitudes(),
+            restored.execution().edges().amplitudes()
+        );
+        assert_eq!(restored.inner.host_optimizer.steps(), 0);
+        Ok(())
+    }
+}

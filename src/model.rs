@@ -12,6 +12,8 @@ pub use graph_output::GraphOutput;
 pub use event_stream::{ActivityTrace, EventStream, EventTrace, ForecastMode};
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
+mod neural_token;
+pub use neural_token::{NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenModel, NeuralTokenSession};
 mod recall_probe;
 pub use recall_probe::{RecallCondition, RecallProbe, RecallScores};
 mod replay_head;
@@ -525,6 +527,7 @@ struct AttentionTraining {
 enum ContinuousStart {
     Calibrated(ContinuousParams),
     Imported { params: ContinuousParams, external_amplitude: f32 },
+    Direct { params: ContinuousParams, external_amplitude: f32 },
 }
 
 impl TokenModel {
@@ -749,13 +752,18 @@ impl TokenModel {
         continuous: Option<ContinuousStart>,
     ) -> TokenResult<Self> {
         let mut rng = SplitMix64::new(config.seed);
-        let embedding_len = vocab_size.checked_mul(config.embedding_dim).ok_or("embedding size overflows")?;
-        let head_len = vocab_size.checked_mul(config.readout_width).ok_or("readout size overflows")?;
+        let direct = matches!(continuous, Some(ContinuousStart::Direct { .. }));
+        let embedding_len = if direct { 0 } else {
+            vocab_size.checked_mul(config.embedding_dim).ok_or("embedding size overflows")?
+        };
+        let head_len = if direct { 0 } else {
+            vocab_size.checked_mul(config.readout_width).ok_or("readout size overflows")?
+        };
         // Symmetric magnitudes would make identical neurons diverge only through
         // their inputs, so the start values are spread over a range. Their
         // absolute size does not matter: the calibration scales them until the
         // measured drive hits its target.
-        if !matches!(continuous, Some(ContinuousStart::Imported { .. })) {
+        if !matches!(continuous, Some(ContinuousStart::Imported { .. } | ContinuousStart::Direct { .. })) {
             let synapse_ids: Vec<SynapseId> = network.synapses().map(|synapse| synapse.id()).collect();
             for id in synapse_ids {
                 let magnitude = rng.range(0.5, 1.0);
@@ -772,7 +780,7 @@ impl TokenModel {
         let head = (0..head_len)
             .map(|_| rng.range(-0.1, 0.1))
             .collect();
-        let head_bias = vec![0.0_f32; vocab_size];
+        let head_bias = if direct { Vec::new() } else { vec![0.0_f32; vocab_size] };
 
         let routing = config.routing;
         let calibrated = if let Some(continuous) = continuous {
@@ -794,6 +802,12 @@ impl TokenModel {
                     )?;
                     let embedding_scale = calibration.continuous_embedding_scale(external_amplitude)?.0;
                     calibration.finish_continuous(execution, embedding_scale)?
+                }
+                ContinuousStart::Direct { params, external_amplitude } => {
+                    let execution = IterativeExecution::new_continuous(
+                        network.clone(), iterative_config(&config, routing), params,
+                    )?;
+                    calibration.finish_continuous(execution, external_amplitude)?
                 }
             }
         } else {
@@ -843,6 +857,10 @@ impl TokenModel {
     /// Number of tokens the model can read and write.
     pub fn vocab_size(&self) -> usize {
         self.vocab_size
+    }
+
+    fn is_direct(&self) -> bool {
+        self.quantized.is_none() && self.embedding.is_empty()
     }
 
     /// The configuration the model was built with.
@@ -1117,7 +1135,7 @@ impl TokenModel {
             continuous: self.execution.continuous_params(),
             noise_stream: self.execution.noise_stream_state(),
             host_values: self.host_values(),
-            host_optimizer: training.then(|| self.host_optimizer.clone()),
+            host_optimizer: (training && !self.is_direct()).then(|| self.host_optimizer.clone()),
             rng: self.rng.clone(),
             phase: self.phase.clone().filter(|_| training),
             inference: !training || self.inference,
@@ -1157,6 +1175,14 @@ impl TokenModel {
         checkpoint: &TokenTrainingCheckpoint,
         quantized: Option<QuantizedTokenWeights>,
     ) -> TokenResult<Self> {
+        Self::restore_snapshot(checkpoint, quantized, false)
+    }
+
+    fn restore_snapshot(
+        checkpoint: &TokenTrainingCheckpoint,
+        quantized: Option<QuantizedTokenWeights>,
+        direct: bool,
+    ) -> TokenResult<Self> {
         checkpoint.readout_normalization.validate()?;
         let config = &checkpoint.config;
         config.validate()?;
@@ -1164,10 +1190,10 @@ impl TokenModel {
         let topology = &checkpoint.topology;
         topology.validate_indices()?;
         let vocab = checkpoint.vocab_size;
-        let embedding_end = vocab.checked_mul(config.embedding_dim)
-            .ok_or("checkpoint embedding dimensions overflow")?;
-        let head_len = vocab.checked_mul(config.readout_width)
-            .ok_or("checkpoint readout dimensions overflow")?;
+        let embedding_end = if direct { 0 } else { vocab.checked_mul(config.embedding_dim)
+            .ok_or("checkpoint embedding dimensions overflow")? };
+        let head_len = if direct { 0 } else { vocab.checked_mul(config.readout_width)
+            .ok_or("checkpoint readout dimensions overflow")? };
         let head_end = embedding_end.checked_add(head_len).ok_or("checkpoint dimensions overflow")?;
         let host_bias_start = if let Some(weights) = &quantized {
             weights.embedding.validate(vocab, config.embedding_dim)?;
@@ -1176,7 +1202,11 @@ impl TokenModel {
         } else {
             head_end
         };
-        let bias_end = host_bias_start.checked_add(vocab).ok_or("checkpoint dimensions overflow")?;
+        let bias_end = host_bias_start.checked_add(if direct { 0 } else { vocab })
+            .ok_or("checkpoint dimensions overflow")?;
+        if direct && (quantized.is_some() || !neural_token::valid_checkpoint(checkpoint)) {
+            return Err("invalid direct neural token checkpoint".into());
+        }
         if vocab == 0 || bias_end.checked_add(3) != Some(checkpoint.host_values.len())
             || !checkpoint.host_values.iter().all(|value| value.is_finite())
             || checkpoint.input_ids.len() != config.embedding_dim
@@ -2651,6 +2681,9 @@ impl TokenModel {
 
     /// Number of host-side parameters: embedding, head and head bias.
     fn host_parameters(&self) -> usize {
+        if self.is_direct() {
+            return 0;
+        }
         self.vocab_size * self.config.embedding_dim
             + self.vocab_size * self.config.readout_width
             + self.vocab_size
@@ -2816,7 +2849,6 @@ impl TokenModel {
         // The framework optimizer also serves the host parameters: they are
         // plain values without graph semantics, so they only need a buffer of
         // the right shape.
-        let mut host = ParameterBuffers::from_values(self.host_values(), self.host_parameters());
         let mut host_optimizer = self.host_optimizer.clone();
         let head_rate = self.config.head_learning_rate * factor;
         let mut attention_scales = self.attention_scales.clone();
@@ -2841,7 +2873,8 @@ impl TokenModel {
                 return Err("non-finite attention relative bias update".into());
             }
         }
-        if head_rate > 0.0 {
+        if head_rate > 0.0 && !self.is_direct() {
+            let mut host = ParameterBuffers::from_values(self.host_values(), self.host_parameters());
             host_optimizer.learning_rate = head_rate;
             if let Some(frozen) = batch.frozen_table {
                 // Zero gradients alone would still apply Adam momentum and decay.
@@ -2853,7 +2886,7 @@ impl TokenModel {
                 host_optimizer.step(&mut host, &batch.host)?;
             }
             host_optimizer.learning_rate = self.config.head_learning_rate;
-            self.set_host_values(host.values());
+            self.set_host_values(host.values(), batch.frozen_table);
         }
         self.attention_scales = attention_scales;
         self.attention_relative_bias = attention_relative_bias;
@@ -2892,15 +2925,13 @@ impl TokenModel {
     /// Embedding entries are clamped afterwards: nothing in the loss bounds
     /// them, and an unbounded embedding drives the input layer above the firing
     /// threshold, where a reset membrane destroys the signal a gradient needs.
-    fn set_host_values(&mut self, values: &[f32]) {
+    fn set_host_values(&mut self, values: &[f32], frozen: Option<FrozenTable>) {
         let embedding_end = self.vocab_size * self.config.embedding_dim;
         let head_end = embedding_end + self.vocab_size * self.config.readout_width;
-        for (target, source) in self
-            .embedding
-            .iter_mut()
-            .zip(&values[..embedding_end])
-        {
-            *target = source.clamp(-self.config.embedding_bound, self.config.embedding_bound);
+        if !matches!(frozen, Some(FrozenTable::Input | FrozenTable::Both)) {
+            for (target, source) in self.embedding.iter_mut().zip(&values[..embedding_end]) {
+                *target = source.clamp(-self.config.embedding_bound, self.config.embedding_bound);
+            }
         }
         self.head.copy_from_slice(&values[embedding_end..head_end]);
         self.head_bias.copy_from_slice(&values[head_end..head_end + self.vocab_size]);
@@ -2930,6 +2961,10 @@ struct SequenceModel<'a> {
 }
 
 impl SequenceModel<'_> {
+    fn is_direct(&self) -> bool {
+        self.quantized.is_none() && self.embedding.is_empty()
+    }
+
     /// Feeds one sequence through the model and adds its gradients to `batch`.
     fn accumulate(
         &self,
@@ -3507,6 +3542,12 @@ impl SequenceModel<'_> {
         }
         delta[target] -= 1.0;
 
+        if self.is_direct() {
+            for derivative in &mut delta {
+                *derivative *= weight;
+            }
+            return delta;
+        }
         let bias_base = self.vocab_size * self.embedding_dim + self.head.len();
         let bias = &mut batch.host.edge_weights_mut()[bias_base..];
         for (gradient, derivative) in bias.iter_mut().zip(&mut delta) {
@@ -3795,6 +3836,9 @@ impl SequenceModel<'_> {
         if token >= self.vocab_size {
             return Err(format!("token {token} is outside the vocabulary").into());
         }
+        if self.is_direct() {
+            return Ok(vec![(self.input_ids[token], self.embedding_scale)]);
+        }
         let expanded;
         let row = if let Some(weights) = self.quantized {
             expanded = weights.embedding.expand_row(token)?;
@@ -3841,6 +3885,9 @@ impl SequenceModel<'_> {
     }
 
     fn normalize_readout_rows(&self, raw: &[f32]) -> TokenResult<Vec<f32>> {
+        if self.is_direct() {
+            return Ok(raw.to_vec());
+        }
         if let Some((normalization, epsilon)) = self.normalization.tensor() {
             return self.normalize_readout(normalization, raw, epsilon, None);
         }
@@ -3851,6 +3898,12 @@ impl SequenceModel<'_> {
     }
 
     fn backward_readout_rows(&self, raw: &[f32], mut seeds: Vec<f32>) -> TokenResult<Vec<f32>> {
+        if self.is_direct() {
+            for seed in &mut seeds {
+                *seed /= self.readout_scale;
+            }
+            return Ok(seeds);
+        }
         if let Some((normalization, epsilon)) = self.normalization.tensor() {
             return self.normalize_readout(normalization, raw, epsilon, Some(&seeds));
         }
@@ -3923,6 +3976,9 @@ impl SequenceModel<'_> {
     }
 
     fn readout_logits(&self, features: &[f32]) -> TokenResult<Vec<f32>> {
+        if self.is_direct() {
+            return Ok(features.iter().map(|value| value / self.readout_scale).collect());
+        }
         if self.quantized.is_some_and(|weights| weights.head.value_bytes() >= 4_000_000) {
             let workers = std::thread::available_parallelism()
                 .unwrap_or(NonZeroUsize::MIN)
@@ -4466,9 +4522,8 @@ fn rows_of(all: &[NeuronId], wanted: &[NeuronId]) -> TokenResult<Vec<usize>> {
     wanted
         .iter()
         .map(|id| {
-            all.iter()
-                .position(|candidate| candidate == id)
-                .ok_or_else(|| format!("neuron {id:?} is missing from the edge table").into())
+            all.binary_search(id)
+                .map_err(|_| format!("neuron {id:?} is missing from the edge table").into())
         })
         .collect()
 }
