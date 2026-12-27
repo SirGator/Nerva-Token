@@ -47,3 +47,15 @@ Treffer, Verhalten ohne neue Kurzzeitspuren, Trainingsmenge, Zeit und
 Speicher. Jeder weitere Durchgang kostet zusätzliche Verarbeitung
 bei unveränderter Zahl verschiedener Beispiele. Die Auswahl auf
 pg12 zählt zum Suchaufwand.
+
+## Abgeschlossene Auswahl
+
+Die [24 Validierungsläufe](direct-duration-validation.tsv) ergeben
+0,008 mit Wechseln bei 1.024 und 2.048 und einem Ende nach 4.096
+Updates. Die NLL fällt bei späterem Wechsel auf 3,420402. Der frühe
+Wechsel erreicht mit derselben Lernrate nach 4.096 Updates 3,487662
+und nach den bisherigen 1.024 Updates 3,610172. Der Unterschied
+zwischen beiden Phasenplänen wechselt während des Trainings das
+Vorzeichen. Bei 1.024 Updates liegt der spätere Plan noch bei
+3,691341. Die Bestätigung verwendet die ausgewählte Einstellung
+und die ursprüngliche Referenz unverändert.
