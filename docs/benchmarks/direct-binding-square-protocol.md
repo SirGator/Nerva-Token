@@ -47,3 +47,5 @@ Deaktivierung über die gesamte Sequenz.
 Alle unveränderten ersten Entscheidungen müssen exakt mit den
 gespeicherten Fortsetzungen übereinstimmen. Wir veröffentlichen
 Diagnosewerte ohne Auswahl oder Test auf weiteren Tierpaaren.
+
+[Messwerte zu den vier Eingriffen](direct-binding-square.md)
