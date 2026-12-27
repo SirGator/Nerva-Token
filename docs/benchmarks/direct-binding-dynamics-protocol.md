@@ -51,3 +51,5 @@ vielen es in beiden Richtungen richtig ist. Das grenzt die Wirkung
 des Ortsworts vom Behalten beider Tiernamen ab. Für die Replikation
 gelten weiter mindestens 68 vollständige Paare. Wir behalten die
 Testpaare bis dahin zurück.
+
+[Ergebnisse der Zeitkonstanten und Kontaktzahlen](direct-binding-dynamics.md)
