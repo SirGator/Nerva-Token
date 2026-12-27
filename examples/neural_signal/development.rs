@@ -7,6 +7,7 @@ use nerva::primitives::Weight;
 use nerva::training::{GradientGrowth, GradientPruning, LocalOja};
 use nerva_token::{NeuralBatchConfig, SequenceReport};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufWriter, Write};
 
 pub const HEADER: &str = "\tdevelopment\tcells\tedges\tbirths\tremoved_cells\trelay_edges\tremoved\tformed\tsurviving\twindows\tobservations\tforward_contacts";
 
@@ -23,6 +24,7 @@ pub struct Development {
     windows: usize,
     observations: usize,
     contacts: u64,
+    edits: Option<BufWriter<std::fs::File>>,
 }
 
 impl Development {
@@ -44,6 +46,15 @@ impl Development {
             seed,
             ..Default::default()
         })
+    }
+
+    /// Record structural decisions by stable ID, including source and
+    /// destination for additions. No additional forward pass is needed.
+    pub fn record_edits(&mut self, path: &str) -> TokenResult<()> {
+        let mut file = BufWriter::new(std::fs::File::create_new(path)?);
+        writeln!(file, "update\tevent\tid\tsource\ttarget")?;
+        self.edits = Some(file);
+        Ok(())
     }
 
     pub fn header(&self) -> String {
@@ -131,6 +142,26 @@ impl Development {
                 formation: window.as_mut(),
             },
         )?;
+        if let Some(writer) = &mut self.edits {
+            for id in &plan.removed_synapses {
+                writeln!(writer, "{update}\tprune\t{}\t-\t-", id.get())?;
+            }
+            for id in &plan.removed_neurons {
+                writeln!(writer, "{update}\tretire\t{}\t-\t-", id.get())?;
+            }
+            for n in &plan.neurons {
+                writeln!(writer, "{update}\tbirth\t{}\t-\t-", n.id().get())?;
+            }
+            for s in &plan.synapses {
+                writeln!(
+                    writer,
+                    "{update}\trelay\t{}\t{}\t{}",
+                    s.id().get(),
+                    s.pre().get(),
+                    s.post().get()
+                )?;
+            }
+        }
         if let Some(mut observer) = window {
             assert_eq!(observer.samples(), 352);
             self.observations += observer.samples();
@@ -151,6 +182,15 @@ impl Development {
                     assert!(syn.pre().get() >= 2 * VOCAB as u64);
                     assert!(model.output_ids().contains(&syn.post()));
                     assert!(self.formed.insert(id));
+                    if let Some(writer) = &mut self.edits {
+                        writeln!(
+                            writer,
+                            "{update}\tform\t{}\t{}\t{}",
+                            id.get(),
+                            syn.pre().get(),
+                            syn.post().get()
+                        )?;
+                    }
                 }
             }
             assert_eq!(self.formed.len() - before, added);
@@ -160,6 +200,9 @@ impl Development {
                 .iter()
                 .all(|id| id.get() >= 2 * VOCAB as u64)
         );
+        if let Some(writer) = &mut self.edits {
+            writer.flush()?;
+        }
         self.removed_cells += plan.removed_neurons.len();
         assert!(development || plan.neurons.is_empty());
         assert!(editing || plan.is_empty());

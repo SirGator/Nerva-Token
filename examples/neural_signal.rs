@@ -435,7 +435,7 @@ fn main() -> TokenResult<()> {
         [flag, profile, tail @ ..] if flag == "--memory" => (Some(profile.clone()), tail),
         _ => (None, rest),
     };
-    let (structural, rest) = match rest {
+    let (mut structural, rest) = match rest {
         [flag, mode, tail @ ..] if flag == "--development" || flag == "--endpoint-control" => (
             Some(development::Development::new(
                 mode,
@@ -445,6 +445,16 @@ fn main() -> TokenResult<()> {
             tail,
         ),
         _ => (None, rest),
+    };
+    let rest = match rest {
+        [flag, path, tail @ ..] if flag == "--edits" => {
+            structural
+                .as_mut()
+                .ok_or("--edits needs structural training")?
+                .record_edits(path)?;
+            tail
+        }
+        _ => rest,
     };
     let (schedule, rest) = match rest {
         [flag, phase, total, tail @ ..]
