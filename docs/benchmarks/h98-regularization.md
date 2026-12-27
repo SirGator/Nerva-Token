@@ -60,7 +60,8 @@ zugleich unterscheiden. Der Vergleich isoliert die Norm als Ursache
 daher nur eingeschränkt.
 
 Für diese Diagnose wurden keine Testwerte berechnet. Der längere
-Trainingslauf mit $λ=10^{-6}$ wird gesondert archiviert.
+[Trainingslauf mit $λ=10^{-6}$](h98.md#stärkere-regularisierung) wertet
+die Testgeschichten vor und nach 960 gemeinsamen Updates aus.
 
 ## Reproduktion
 
