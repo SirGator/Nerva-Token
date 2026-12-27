@@ -27,7 +27,7 @@ pub fn build(layout: &str, seed: u64) -> TokenResult<(Network, Vec<NeuronId>, Ve
     )
 }
 
-fn valid(output: &[usize], target: &[usize], words: &[String]) -> bool {
+pub(super) fn valid(output: &[usize], target: &[usize], words: &[String]) -> bool {
     output.len() == LEN - ANIMAL - 1
         && output[0] == target[ANIMAL + 1]
         && corpus::MIDDLE.iter().any(|sentence| {

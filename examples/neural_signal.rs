@@ -15,6 +15,9 @@ mod reference;
 mod regions;
 #[path = "neural_signal/timescales.rs"]
 mod timescales;
+#[cfg(feature = "checkpoint")]
+#[path = "neural_signal/words.rs"]
+mod words;
 
 use corpus::{Corpus, LEN};
 use nerva::primitives::Weight;
@@ -236,6 +239,35 @@ impl Trial {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "checkpoint")]
+    let args = match args.as_slice() {
+        [cmd, file, prompt, rest @ ..] if cmd == "--complete" => {
+            return words::complete(file.as_ref(), prompt, rest);
+        }
+        [cmd, file] if cmd == "--vocabulary" => return words::vocabulary(file.as_ref()),
+        [cmd, file] if cmd == "--score-stories" => return words::score(file.as_ref()),
+        [cmd, file, seed @ ..] if cmd == "--train-stories" && seed.len() < 2 => {
+            let init = seed.first().map_or("13601", String::as_str);
+            [
+                "stories",
+                init,
+                "2",
+                "0.08",
+                "0.008",
+                "cell",
+                "validation",
+                "--layout",
+                "broad",
+                "--rows",
+                "1024",
+                "--word-archive",
+                file,
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+        _ => args,
+    };
     if let [mode, dir] = args.as_slice()
         && mode == "--fresh-frequencies"
     {
@@ -278,6 +310,7 @@ fn main() -> TokenResult<()> {
         [flag, layout, path, tail @ ..] if flag == "--regions" => {
             (layout.as_str(), Some(path), tail)
         }
+        [flag, layout, tail @ ..] if flag == "--layout" => (layout.as_str(), None, tail),
         _ => ("seed", None, rest),
     };
     let (volume, rest) = match rest {
@@ -292,6 +325,17 @@ fn main() -> TokenResult<()> {
         [flag, path, tail @ ..]
             if flag == "--calibrate" && split == "validation" && corpus == "books" =>
         {
+            (Some(path), tail)
+        }
+        _ => (None, rest),
+    };
+    #[cfg(feature = "checkpoint")]
+    let (export, rest) = match rest {
+        [flag, path, tail @ ..] if flag == "--word-archive" && corpus == "stories" => {
+            let path = std::path::Path::new(path);
+            if path.try_exists()? {
+                return Err("story archive already exists".into());
+            }
             (Some(path), tail)
         }
         _ => (None, rest),
@@ -370,6 +414,10 @@ fn main() -> TokenResult<()> {
         }
     );
     trial.run(&data, split != "validation")?;
+    #[cfg(feature = "checkpoint")]
+    if let Some(path) = export {
+        words::save(path, &trial.model, &data.vocab)?;
+    }
     if let Some(path) = calibrate {
         calibration::evaluate(
             path.as_ref(),
