@@ -128,6 +128,14 @@ Referenz. Gezielte Rückkopplungstests und technische Proben mit
 einer Million Zellen und 32.768 Token-IDs prüfen die Graphwirkung
 und den Speicherbedarf separat.
 
+[H100](docs/benchmarks/h100.md) prüft feste neuronale
+Token-Eingaben mit dem bisherigen trainierbaren Lesekopf.
+Ein dünn besetzter Code mit 16 aktiven Eingängen löst
+mit dem H97-Paarverlust sieben von 96 vollständigen
+Testpaaren. Das Einfrieren derselben Eingangstabelle reduziert
+den ersten Verlustanstieg aus H98. Die späteren Merkmale
+verändern sich im regulären Training weiterhin deutlich.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt

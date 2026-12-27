@@ -161,6 +161,20 @@ def choose(runs):
     return min(eligible, key=lambda a: (-scores[a][0], scores[a][1])) if eligible else min(FIXED, key=lambda a: scores[a][1])
 
 
+def check_interfaces(runs, baseline, chosen):
+    if choose(baseline) != chosen:
+        raise ValueError(f"{chosen}: input was not selected by the validation rule")
+    for seed in SEEDS:
+        reference = baseline[1000, seed, chosen]
+        for suffix in ("out", "pair"):
+            candidate = runs[1000, seed, chosen + "+" + suffix]
+            if any(candidate[0][k] != reference[0][k] for k in HEADER[6:9]):
+                raise ValueError(f"{seed} {suffix}: input code changed")
+        for matched, candidate in zip(reference[1:4], runs[1000, seed, chosen + "+pair"][1:4]):
+            if matched["phase"] != "train" and any(candidate[k] != matched[k] for k in METRICS):
+                raise ValueError(f"{seed}: pair objective changed the initial model")
+
+
 def report(runs):
     print("neurons\tarm\tnll\tverb_nll\tverbs\tpairs\tassigned\tno_write_pairs\tfree_verbs\tfree_pairs\t"
           "free_endings\tval_nll\tval_pairs\tstart_rms\tdrift_one\tdrift_final\tdrift_relative\t"
@@ -204,6 +218,10 @@ if __name__ == "__main__":
     if args.select:
         print(choose(runs))
     else:
-        if not args.combo:
-            check_reference(runs, Path(__file__).resolve().parents[1] / "h99-outputs.tsv")
+        references = Path(__file__).resolve().parents[1]
+        if args.combo:
+            baseline = audit(references / "h100-inputs.tsv", MODELS)
+            check_interfaces(runs, baseline, args.combo)
+        else:
+            check_reference(runs, references / "h99-outputs.tsv")
         report(runs)
