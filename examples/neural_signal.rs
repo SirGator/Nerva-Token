@@ -3,6 +3,8 @@
 mod calibration;
 #[path = "fast_language/corpus.rs"]
 mod corpus;
+#[path = "neural_signal/development.rs"]
+mod development;
 #[path = "neural_signal/heldout.rs"]
 mod heldout;
 #[path = "fast_language/pair_order.rs"]
@@ -97,6 +99,7 @@ struct Trial {
     stories: bool,
     label: String,
     profile: Option<String>,
+    structural: Option<development::Development>,
     updates: usize,
     targets: usize,
     seconds: f64,
@@ -145,7 +148,7 @@ impl Trial {
             "NA\tNA\tNA".into()
         };
         println!(
-            "{}\t{stage}\t{phase:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{types}\t{mode_count}\t{}\t{test}\t{:.9}\t{:.9}\t{:.6}{}",
+            "{}\t{stage}\t{phase:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{types}\t{mode_count}\t{}\t{test}\t{:.9}\t{:.9}\t{:.6}{}{}",
             self.label,
             self.updates,
             self.targets,
@@ -155,7 +158,11 @@ impl Trial {
             params.memory,
             params.bias,
             self.seconds,
-            timescales::summary(&self.model, self.profile.as_deref())
+            timescales::summary(&self.model, self.profile.as_deref()),
+            self.structural
+                .as_ref()
+                .map(|d| d.summary(&self.model))
+                .unwrap_or_default()
         );
         std::io::stdout().flush()?;
         Ok(report.loss)
@@ -208,7 +215,11 @@ impl Trial {
             for batch in order.chunks_exact(BATCH) {
                 let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
                 let before = Instant::now();
-                let report = self.model.train_activity_language(self.trace, &rows)?;
+                let report = if let Some(arm) = &mut self.structural {
+                    arm.train(&mut self.model, self.trace, &rows, self.updates + 1)?
+                } else {
+                    self.model.train_activity_language(self.trace, &rows)?
+                };
                 self.seconds += before.elapsed().as_secs_f64();
                 assert!(report.loss.is_finite());
                 self.updates += 1;
@@ -324,6 +335,13 @@ fn main() -> TokenResult<()> {
         [flag, profile, tail @ ..] if flag == "--memory" => (Some(profile.clone()), tail),
         _ => (None, rest),
     };
+    let (structural, rest) = match rest {
+        [flag, mode, tail @ ..] if flag == "--development" => (
+            Some(development::Development::new(mode, seed.parse()?)?),
+            tail,
+        ),
+        _ => (None, rest),
+    };
     let (calibrate, rest) = match rest {
         [flag, path, tail @ ..]
             if flag == "--calibrate" && split == "validation" && corpus == "books" =>
@@ -404,14 +422,20 @@ fn main() -> TokenResult<()> {
         stories: corpus == "stories",
         label: format!("{corpus}\t{seed}\t{gain}\t{temp}\t{lr}\t{bias}"),
         profile,
+        structural,
         updates: 0,
         targets: 0,
         seconds: 0.,
     };
     println!(
-        "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}",
+        "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}{}",
         if trial.profile.is_some() {
             timescales::HEADER
+        } else {
+            ""
+        },
+        if trial.structural.is_some() {
+            development::HEADER
         } else {
             ""
         }

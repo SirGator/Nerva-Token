@@ -29,6 +29,8 @@ def run_job(binary, books, args, *, calibrate=False):
         command.extend(["--rows", args[8]])
     if len(args) > 9:
         command.extend(["--memory", args[9]])
+    if len(args) > 10:
+        command.extend(["--development", args[10]])
     if calibrate:
         command.extend(["--calibrate", path.with_suffix(".temperature")])
     if args[0] == "books":
@@ -107,6 +109,12 @@ def prose_confirm(path):
             yield ("books", str(seed), *arm, "cell", "book-test", "broad", "2048")
 
 
+def development():
+    for seed, arm in product(range(14101, 14104), ["fixed", "oja", "growth", "formation", "full"]):
+        for corpus, gain, temp in [("stories", "2", "0.08"), ("books", "3", "0.02")]:
+            yield (corpus, str(seed), gain, temp, "0.008", "cell", "validation", "broad", "2048", "shared", arm)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
@@ -117,6 +125,7 @@ def main():
     group.add_argument("--prose-confirm", type=Path, help="compare selected prose configuration against baseline")
     group.add_argument("--prose-search", action="store_true", help="compare training signal parameters on prose")
     group.add_argument("--calibrate", action="store_true", help="fit temperature on validation logits only")
+    group.add_argument("--development", action="store_true", help="compare H108 structural development arms")
     group.add_argument("--timescales", action="store_true", help="compare individual cell memory factors")
     group.add_argument("--volumes", action="store_true", help="compare distinct training set sizes")
     group.add_argument("--regions", action="store_true", help="repeat H103, including free completions")
@@ -127,7 +136,7 @@ def main():
     opt = parser.parse_args()
     if opt.temperature_archive and not opt.calibrate:
         parser.error("--temperature-archive requires --calibrate")
-    if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh or opt.timescales):
+    if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh or opt.timescales or opt.development):
         parser.error("--free-archive requires a trial with free generation")
     for book, digest in BOOKS.items():
         raw = (opt.books / f"pg{book}.raw").read_bytes()
@@ -139,7 +148,9 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        if opt.prose_confirm:
+        if opt.development:
+            queue = development()
+        elif opt.prose_confirm:
             queue = list(prose_confirm(opt.prose_confirm))
         elif opt.prose_search:
             queue = prose_search()
@@ -166,7 +177,7 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     print(output)
-    if opt.regions or opt.volumes or opt.fresh or opt.timescales:
+    if opt.regions or opt.volumes or opt.fresh or opt.timescales or opt.development:
         with (directory / "free.tsv").open("x") as dest:
             for index, file in enumerate(sorted(directory.glob("*.free"))):
                 with file.open() as handle:

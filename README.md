@@ -72,6 +72,9 @@ Die [Kalibrierung auf einem weiteren Buchabschnitt](docs/benchmarks/direct-calib
 behebt den Rückstand bei 2.048 Trainingsfolgen ebenfalls nicht.
 Eine [höhere Lernrate](docs/benchmarks/direct-book.md) senkt die
 NLL auf 512 weiteren Passagen von 3,848 auf 3,728.
+[H108](docs/benchmarks/h108.md) vergleicht strukturelles Wachstum
+und festen Graphen. Der Validierungsverlust sinkt leicht, die Zahl
+gültiger freier Satzpaare fällt von 91 auf 86 von 96.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

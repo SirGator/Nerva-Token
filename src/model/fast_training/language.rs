@@ -58,6 +58,9 @@ impl NeuralTokenModel {
                 ..LanguageUpdate::default()
             },
         )?;
+        if !result.1.neurons.is_empty() || !result.1.removed_neurons.is_empty() {
+            pending.rebind_survivors(self.execution());
+        }
         *formation = pending;
         Ok(result)
     }
