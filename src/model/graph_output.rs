@@ -608,4 +608,54 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn paired_fixed_decoder_preserves_fast_gradients_and_zero_weight_update() -> TokenResult<()> {
+        let sequences = [vec![0, 1, 3, 4], vec![0, 2, 3, 5]];
+        for output in [GraphOutput::Direct, DISTRIBUTED] {
+            let (mut original, rule) = setup()?;
+            original.configure_graph_output(output, true)?;
+            for weight in [0, 8] {
+                let mut fixed = original.feedback_copy()?;
+                let mut reference = original.feedback_copy()?;
+                let observed = fixed.train_activity_language_paired_fixed_output(
+                    rule, &sequences, 3, weight, 0.1,
+                )?;
+                let expected = if weight == 0 {
+                    reference.train_activity_language_fixed_output(rule, &sequences)?
+                } else {
+                    reference.train_activity_language_paired(rule, &sequences, 3, weight, 0.1)?
+                };
+                assert_eq!(observed, expected);
+                assert_eq!(fixed.head, original.head);
+                assert_eq!(fixed.head_bias, original.head_bias);
+                assert_eq!(reference.head == original.head, weight == 0);
+                assert_ne!(fixed.embedding, original.embedding);
+                assert_eq!(fixed.embedding, reference.embedding);
+                assert_eq!(
+                    fixed.execution.continuous_params(),
+                    reference.execution.continuous_params()
+                );
+                assert_eq!(
+                    fixed.execution.edges().amplitudes(),
+                    reference.execution.edges().amplitudes()
+                );
+                assert_eq!(
+                    fixed.graph_optimizer.first_moments(),
+                    reference.graph_optimizer.first_moments()
+                );
+                let n = fixed.embedding.len();
+                assert_eq!(
+                    &fixed.host_optimizer.first_moments()[..n],
+                    &reference.host_optimizer.first_moments()[..n]
+                );
+                assert!(
+                    fixed.host_optimizer.parameter_updates()[n..fixed.host_parameters()]
+                        .iter()
+                        .all(|&count| count == 0)
+                );
+            }
+        }
+        Ok(())
+    }
 }

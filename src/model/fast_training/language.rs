@@ -100,6 +100,31 @@ impl TokenModel {
         weight: u32,
         temperature: f32,
     ) -> TokenResult<SequenceReport> {
+        self.train_paired_impl(rule, sequences, target_position, weight, temperature, false)
+    }
+
+    /// Same objective and Fast gradient as [Self::train_activity_language_paired],
+    /// holding the output matrix and bias fixed during the optimizer step.
+    pub fn train_activity_language_paired_fixed_output(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        target_position: usize,
+        weight: u32,
+        temperature: f32,
+    ) -> TokenResult<SequenceReport> {
+        self.train_paired_impl(rule, sequences, target_position, weight, temperature, true)
+    }
+
+    fn train_paired_impl(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        target_position: usize,
+        weight: u32,
+        temperature: f32,
+        freeze_output: bool,
+    ) -> TokenResult<SequenceReport> {
         self.train_activity_language_impl(
             rule,
             sequences,
@@ -109,7 +134,10 @@ impl TokenModel {
                 weight,
                 temperature,
             }),
-            Plasticity::default(),
+            Plasticity {
+                freeze_output,
+                ..Plasticity::default()
+            },
         )
         .map(|(report, _)| report)
     }
