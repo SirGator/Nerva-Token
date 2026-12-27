@@ -116,9 +116,23 @@ fn first_update(
     batch: &[Vec<usize>],
     stories: &[Vec<usize>],
     fit: (Vec<f32>, Vec<f32>),
+    fixed_input: bool,
 ) -> TokenResult<()> {
     let before = validation_rows(&mut pilot.model, pilot.rule, stories)?;
-    pilot.model.train_activity_language(pilot.rule, batch)?;
+    if fixed_input {
+        let drives = (0..pilot.model.vocab_size())
+            .map(|token| pilot.model.token_drive(token))
+            .collect::<TokenResult<Vec<_>>>()?;
+        let report = pilot
+            .model
+            .train_activity_language_fixed_input(pilot.rule, batch)?;
+        assert_eq!(report.tokens, BATCH * (corpus::LEN - 1));
+        for (token, expected) in drives.iter().enumerate() {
+            assert_eq!(&pilot.model.token_drive(token)?, expected);
+        }
+    } else {
+        pilot.model.train_activity_language(pilot.rule, batch)?;
+    }
     let after = validation_rows(&mut pilot.model, pilot.rule, stories)?;
     let frozen = pilot
         .model
@@ -206,12 +220,14 @@ impl Pilot {
 
 fn main() -> TokenResult<()> {
     let mut arguments: Vec<_> = std::env::args().skip(1).collect();
-    let diagnose = arguments.last().is_some_and(|arg| arg == "--first-update");
+    let flag = arguments.last().map(String::as_str);
+    let fixed_input = flag == Some("--first-update-fixed-input");
+    let diagnose = fixed_input || flag == Some("--first-update");
     if diagnose {
         arguments.pop();
     }
     let [seed, arm, heads] = arguments.as_slice() else {
-        return Err("expected SEED random|raw|all|all-slow HEAD_DIRECTORY [--first-update]".into());
+        return Err("expected SEED random|raw|all|all-slow HEAD_DIRECTORY [--first-update|--first-update-fixed-input]".into());
     };
     let init = Arm::parse(arm)?;
     let data = corpus::build(STORIES, 64, 64);
@@ -300,7 +316,7 @@ fn main() -> TokenResult<()> {
             .collect();
         if diagnose {
             let fitted = fitted.ok_or("first-update diagnosis requires a fitted start")?;
-            return first_update(&mut pilot, &batch, &data.validation, fitted);
+            return first_update(&mut pilot, &batch, &data.validation, fitted, fixed_input);
         }
         pilot.train(update + 1, &batch)?;
         if INTERIM.contains(&(update + 1)) || update + 1 == updates {
