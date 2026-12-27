@@ -250,12 +250,20 @@ fn main() -> TokenResult<()> {
         return Ok(());
     }
     if let [mode, dir] = args.as_slice()
-        && mode == "--calibration-frequencies"
+        && matches!(
+            mode.as_str(),
+            "--calibration-frequencies" | "--book-frequencies"
+        )
     {
+        let start = if mode == "--book-frequencies" {
+            832
+        } else {
+            320
+        };
         println!("train_rows\t{}", reference::HEADER);
         for volume in [256, 1024, 2048] {
-            let mut data = prose::with_counts(dir.as_ref(), volume, 64, 832)?;
-            data.test.drain(..320);
+            let mut data = prose::with_counts(dir.as_ref(), volume, 64, start + 512)?;
+            data.test.drain(..start);
             reference::frequencies(&data, &format!("{volume}\tbooks"));
         }
         return Ok(());
@@ -292,6 +300,11 @@ fn main() -> TokenResult<()> {
         return Err("unsupported training volume".into());
     }
     let data = match (corpus.as_str(), rest) {
+        ("books", [dir]) if split == "book-test" => {
+            let mut data = prose::with_counts(dir.as_ref(), volume, 64, 1344)?;
+            data.test.drain(..832);
+            data
+        }
         ("stories", []) if split == "fresh" => heldout::stories(volume),
         ("books", [dir]) if split == "fresh" => heldout::books(dir.as_ref(), volume)?,
         ("stories", []) => corpus::build(volume, 64, 64),
@@ -310,7 +323,10 @@ fn main() -> TokenResult<()> {
         ..Default::default()
     };
     let gain: f32 = gain.parse()?;
-    if !matches!(split.as_str(), "test" | "validation" | "fresh")
+    if !matches!(
+        split.as_str(),
+        "test" | "validation" | "fresh" | "book-test"
+    ) || (split == "book-test" && corpus != "books")
         || !matches!(bias.as_str(), "shared" | "cell")
         || !gain.is_finite()
         || gain <= 0.

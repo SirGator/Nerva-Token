@@ -35,7 +35,7 @@ def audit(results, free, configs, split):
     trials, logs = defaultdict(list), defaultdict(list)
     for row in read(results):
         trials["-".join(key(row, split))].append(row)
-    for item in read(free):
+    for item in read(free) if free is not None else ():
         logs[item["run"]].append(item)
     if set(trials) != expected or set(logs) != {k for k in expected if k.startswith("stories-")}:
         raise ValueError("unexpected runs or incomplete grid")
@@ -43,17 +43,19 @@ def audit(results, free, configs, split):
     out = []
     for name, run in trials.items():
         stages = [("validation", n) for n in (0, 256, 512, 1024)]
-        if split == "fresh":
+        if split in ("fresh", "book-test"):
             stages.extend([("test", 1024), ("no-write", 1024)])
         if [(r["stage"], int(r["updates"])) for r in run] != stages:
             raise ValueError("incomplete trial")
         for r in run:
             n = 64 if r["stage"] == "validation" else (128 if r["data"] == "stories" else 256)
+            if split == "book-test" and r["stage"] != "validation":
+                n = 512
             if (not math.isfinite(float(r["nll"])) or int(r["scored"]) != n * 22
                     or int(r["train_targets"]) != int(r["updates"]) * 88):
                 raise ValueError("invalid trial loss or budget")
         row = dict(run[3 if split == "validation" else 4])
-        if split == "fresh":
+        if split in ("fresh", "book-test"):
             row.update(ablated_pairs=run[5]["pairs"], ablated_nll=run[5]["nll"])
         if row["data"] == "stories":
             detail = logs[name]

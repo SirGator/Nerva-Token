@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-from direct_data import fresh, volumes
+from direct_data import audit, fresh, volumes
 
 BOOKS = {
     11: "01b38ea4c710a84bc18d0bd41271a5a1a92b94e97b2812f4dece97d4a694725e",
@@ -97,6 +97,16 @@ def prose_search():
                    ["0.001", "0.002", "0.004", "0.008"], ["cell"], ["validation"], ["broad"], ["2048"])
 
 
+def prose_confirm(path):
+    final = audit(path, None, prose_search(), "validation")
+    winner = min(final, key=lambda row: float(row["nll"]))
+    chosen = tuple(winner[k] for k in ("gain", "temperature", "lr"))
+    print("Selected", chosen, winner["nll"], flush=True)
+    for arm in dict.fromkeys([("3", "0.02", "0.004"), chosen]):
+        for seed in range(13802, 13805):
+            yield ("books", str(seed), *arm, "cell", "book-test", "broad", "2048")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
@@ -104,6 +114,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--fresh", nargs=2, type=Path, metavar=("VALIDATION", "FREE"),
                        help="select by validation and compare volumes on new inputs")
+    group.add_argument("--prose-confirm", type=Path, help="compare selected prose configuration against baseline")
     group.add_argument("--prose-search", action="store_true", help="compare training signal parameters on prose")
     group.add_argument("--calibrate", action="store_true", help="fit temperature on validation logits only")
     group.add_argument("--timescales", action="store_true", help="compare individual cell memory factors")
@@ -128,7 +139,9 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        if opt.prose_search:
+        if opt.prose_confirm:
+            queue = list(prose_confirm(opt.prose_confirm))
+        elif opt.prose_search:
             queue = prose_search()
         elif opt.calibrate:
             queue = (("books", str(seed), "3", "0.02", "0.004", "cell", "validation", "broad", n)
