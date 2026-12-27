@@ -38,3 +38,22 @@ repliziert, wenn derselbe Korpus in allen drei Seeds mindestens
 wir separat. Freie Vervollständigung und eine Auswertung bei
 abgeschalteter Kurzzeitschreibung dienen als zusätzliche
 Diagnosen. Der Versuch hat je Korpus einen festen Testausschnitt.
+
+## Explorative Ergänzung nach dem Hauptlauf
+
+Im Hauptlauf verbessert die Ruhewert-Regel die NLL der Geschichten.
+Die kontextabhängigen Verben werden weiterhin verfehlt. Wir
+ergänzen deshalb `focus-0` und `focus-16` auf genau demselben
+Geschichtenkorpus. Nur während des Trainings wiegt die
+kontextabhängige Verbposition 64-fach. Alle anderen Positionen
+wiegen einfach. Das Modell sieht dieselben Eingaben und trifft im
+Test seine normale Tokenentscheidung über das volle Vokabular.
+Die beiden neuen Läufe verändern den Verlustschwerpunkt bei
+unverändertem Daten- und Tickbudget.
+
+Wir verlangen als ersten Hinweis auf tatsächliche Kontextnutzung
+mindestens acht zusätzliche Tierverbtreffer in der Summe über drei
+Seeds und mindestens vier vollständig korrekte Paare. Dabei muss
+der Modellzustand innerhalb eines Eingabepaars anhand des
+früheren Tiers unterschiedliche Verben vorhersagen. NLL und freie
+Vervollständigung werden weiterhin berichtet.
