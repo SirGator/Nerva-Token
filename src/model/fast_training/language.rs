@@ -316,18 +316,37 @@ impl TokenModel {
                 let outputs = &tape.outputs[(index + 1) * K];
                 let step = readout.project(outputs, K as u32, 0)?;
                 let weight = weights.map_or(1, |w| w[example][index]) as f32;
-                let mut delta = readout.accumulate_weighted_head_gradients(
-                    &mut batch,
-                    &mut report,
-                    &step,
-                    target,
-                    (K, rows),
-                    weight,
-                );
+                let mut delta = if readout.is_direct() {
+                    // Same softmax derivative and phase accounting as the
+                    // native head, without any trainable host parameters.
+                    readout.accumulate_weighted_head_bias_gradient(
+                        &mut batch,
+                        &mut report,
+                        &step.logits,
+                        target,
+                        (K, step.spikes, rows),
+                        weight,
+                    )
+                } else {
+                    readout.accumulate_weighted_head_gradients(
+                        &mut batch,
+                        &mut report,
+                        &step,
+                        target,
+                        (K, rows),
+                        weight,
+                    )
+                };
                 if let Some(pair) = &pair_adjoints {
                     pair.add_to(example, index + 1, &mut delta);
                 }
-                let features = readout.head_feature_seed(&delta);
+                // Direct logits are normalized by one shared temperature.
+                // backward_readout_rows applies its derivative exactly once.
+                let features = if readout.is_direct() {
+                    delta
+                } else {
+                    readout.head_feature_seed(&delta)
+                };
                 let raw = if readout.normalization.tensor().is_some() {
                     readout.gather_readout(std::iter::once(outputs.as_slice()))
                 } else {
@@ -457,7 +476,7 @@ fn observe_local_activity(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ModelSize, SynapticWriteGate};
+    use crate::{ModelSize, NeuralTokenConfig, NeuralTokenModel, SynapticWriteGate};
     use nerva::training::{TransitionConfig, TransitionReason};
 
     fn language_setup() -> TokenResult<(TokenModel, ActivityTrace)> {
@@ -484,6 +503,180 @@ mod tests {
     }
 
     #[test]
+    fn direct_losses_match_explicit_output_adjoints_without_host_parameters() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let options = NeuralTokenConfig {
+            temperature: 0.31,
+            ..NeuralTokenConfig::default()
+        };
+        let sequences = [vec![0, 3, 7, 2, 4], vec![0, 5, 7, 2, 6]];
+        let prefixes = sequences.each_ref().map(|s| s[..4].to_vec());
+        let weighted = [vec![0, 1, 1, 2], vec![0, 2, 2, 0]];
+        let uniform = [vec![1; 4], vec![1; 4]];
+        let pair_temperature = 0.25;
+        for (weights, paired) in [(&uniform, false), (&weighted, false), (&uniform, true)] {
+            let (graph, inputs, mut outputs) =
+                NeuralTokenModel::seed_graph(64, 8, 7, options.seed)?;
+            // Exercise contiguous readout as well as a nontrivial port order.
+            if paired {
+                outputs.reverse();
+            }
+            let mut model = NeuralTokenModel::from_network(graph, inputs, outputs, options)?;
+            let mut reference = NeuralTokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+            let mut logits = Vec::new();
+            model.evaluate_activity_language_observed(rule, &sequences, |_, _, step| {
+                logits.push(step.logits.clone())
+            })?;
+            let mut loss = 0.;
+            let mut slope = 0.;
+            if paired {
+                let margin = [3, 7]
+                    .into_iter()
+                    .zip([(4, 6), (6, 4)])
+                    .map(|(i, (a, b))| f64::from(logits[i][a]) - f64::from(logits[i][b]))
+                    .sum::<f64>()
+                    / f64::from(pair_temperature);
+                loss = 8. * (-margin).exp().ln_1p();
+                slope = (-8. / (1. + margin.exp()) / f64::from(pair_temperature)) as f32;
+            }
+            // Both denominators are powers of two, so we can shift the
+            // averaging before the backward pass for a bitwise comparison.
+            let denominator = if paired { 16. } else { 8. };
+            let mut seeds = vec![vec![vec![0.; 64]; 4]; 2];
+            for (i, row) in logits.iter().enumerate() {
+                let (s, t) = (i / 4, i % 4);
+                let label = sequences[s][t + 1];
+                let weight = weights[s][t] as f32;
+                loss += f64::from(weight * cross_entropy(row, label));
+                let mut gradient = softmax(row);
+                gradient[label] -= 1.;
+                for x in &mut gradient {
+                    *x *= weight;
+                }
+                if paired && t == 3 {
+                    gradient[label] += slope;
+                    gradient[sequences[1 - s][4]] -= slope;
+                }
+                for (&j, g) in reference.inner.readout_rows.iter().zip(gradient) {
+                    seeds[s][t][j] = g / options.temperature / denominator;
+                }
+            }
+            reference
+                .inner
+                .train_activity_batch(rule, &prefixes, &seeds)?;
+            let report = if paired {
+                model.train_activity_language_paired(rule, &sequences, 4, 8, pair_temperature)?
+            } else if weights == &uniform {
+                model.train_activity_language(rule, &sequences)?
+            } else {
+                model.train_activity_language_weighted(rule, &sequences, weights)?
+            };
+            assert_eq!(report.tokens, 8);
+            assert!((f64::from(report.loss) - loss / f64::from(denominator)).abs() < 1e-6);
+            assert_eq!(model.inner.host_parameters(), 0);
+            assert_eq!(model.inner.host_optimizer.steps(), 0);
+            assert!(model.inner.host_optimizer.first_moments().is_empty());
+            assert_eq!(
+                model.inner.graph_optimizer.first_moments(),
+                reference.inner.graph_optimizer.first_moments()
+            );
+            assert_eq!(
+                model.execution().edges().amplitudes(),
+                reference.execution().edges().amplitudes()
+            );
+            assert_eq!(
+                model.execution().continuous_params(),
+                reference.execution().continuous_params()
+            );
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn direct_cuda_updates_track_cpu_on_a_fixed_graph() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let mut cpu = NeuralTokenModel::from_size(1024, 135, 16, NeuralTokenConfig::default())?;
+        let mut hybrid = NeuralTokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+        let sequences = [vec![0, 51, 79, 7, 83], vec![0, 4, 65, 127, 50]];
+        hybrid.use_cuda_with_compact_synapse_aggregation(0)?;
+        assert!(hybrid.train_activity_language(rule, &sequences).is_err());
+        assert_eq!(hybrid.inner.graph_optimizer.steps(), 0);
+        hybrid.use_cuda(0)?;
+        let mut max_error = 0.0_f32;
+        for paired in [false, true] {
+            let run = |model: &mut NeuralTokenModel| -> TokenResult<Vec<f32>> {
+                let report = if paired {
+                    model.train_activity_language_paired(rule, &sequences, 4, 8, 0.25)?
+                } else {
+                    model.train_activity_language(rule, &sequences)?
+                };
+                let params = model.execution().continuous_params().unwrap();
+                let mut values = vec![report.loss, params.bias, params.memory];
+                values.extend(model.execution().edges().amplitudes());
+                values.extend(model.inner.graph_optimizer.first_moments());
+                model.evaluate_activity_language_observed(
+                    rule,
+                    &[vec![0, 46, 134, 48, 81]],
+                    |_, _, step| values.extend(&step.logits),
+                )?;
+                Ok(values)
+            };
+            let (a, b) = (run(&mut cpu)?, run(&mut hybrid)?);
+            assert_eq!(a.len(), b.len());
+            for (x, y) in a.into_iter().zip(b) {
+                let error = (x - y).abs();
+                assert!(error <= 2e-5, "absolute error {error}");
+                max_error = max_error.max(error);
+            }
+            assert!(hybrid.inner.cuda.is_some());
+            assert_eq!(hybrid.inner.host_optimizer.steps(), 0);
+        }
+        println!("max absolute error {max_error}");
+        Ok(())
+    }
+
+    #[test]
+    fn direct_growth_accounts_for_all_ticks_and_keeps_ports_after_restore() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let mut model = NeuralTokenModel::from_size(64, 8, 7, NeuralTokenConfig::default())?;
+        let ports = (model.input_ids().to_vec(), model.output_ids().to_vec());
+        model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig::default())?);
+        let sequences = [vec![1, 0, 2, 4]];
+        let growth = Some(GradientGrowth {
+            minimum_descent: 0.,
+            max_neurons: 65,
+            initial_weight: Weight::new(0.01)?,
+        });
+        let (report, plan) =
+            model.train_activity_language_with_structure(rule, &sequences, growth, None, None)?;
+        assert_eq!(plan.neurons.len(), 1);
+        let transition = model
+            .observe_training_quality(
+                -report.loss,
+                PhaseBudgets {
+                    updates: 3 * 4 * 64,
+                    ..PhaseBudgets::default()
+                },
+            )?
+            .unwrap();
+        assert_eq!(transition.reason, TransitionReason::BudgetReached);
+        let mut restored = NeuralTokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        assert_eq!(restored.input_ids(), ports.0);
+        assert_eq!(restored.output_ids(), ports.1);
+        assert_eq!(
+            model.train_activity_language(rule, &sequences)?,
+            restored.train_activity_language(rule, &sequences)?
+        );
+        assert_eq!(
+            restored.execution().edges().amplitudes(),
+            model.execution().edges().amplitudes()
+        );
+        Ok(())
+    }
+
+    #[test]
     fn initialized_inputs_keep_calibration_and_reject_invalid_values_atomically() -> TokenResult<()>
     {
         let (mut model, rule) = language_setup()?;
@@ -497,13 +690,14 @@ mod tests {
             assert!(model.initialize_token_inputs(&values).is_err());
             assert_eq!(model.host_values(), initial);
         }
-        values[width] = -0.5;
+        // Frozen inputs may exceed the optimizer's embedding clamp.
+        values[width] = -1.5;
         values[2 * width - 1] = 0.125;
         model.initialize_token_inputs(&values)?;
         assert_eq!(model.embedding_scale(), 2.);
         assert_eq!(model.embedding, values);
         let drive = model.token_drive(1)?;
-        assert_eq!(drive[0], (model.input_ids()[0], -1.));
+        assert_eq!(drive[0], (model.input_ids()[0], -3.));
         assert_eq!(drive[width - 1], (model.input_ids()[width - 1], 0.25));
         assert!(model.token_drive(0)?.iter().all(|&(_, value)| value == 0.));
         model.train_activity_language_fixed_input(rule, &[vec![1, 0, 2]])?;

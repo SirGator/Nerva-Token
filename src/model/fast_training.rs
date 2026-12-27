@@ -368,9 +368,11 @@ impl FastTape {
                 dx[j] = released.value(t - 1, j) + memory * dy[j];
                 gates[j] = logistic(0.5 * x[j]);
             }
-            let base = tokens[(t - 1) / K] * model.input_rows.len();
-            for (p, &j) in model.input_rows.iter().enumerate() {
-                batch.host.edge_weights_mut()[base + p] += model.embedding_scale * dy[j];
+            if !model.is_direct() {
+                let base = tokens[(t - 1) / K] * model.input_rows.len();
+                for (p, &j) in model.input_rows.iter().enumerate() {
+                    batch.host.edge_weights_mut()[base + p] += model.embedding_scale * dy[j];
+                }
             }
             // Each delivered amplitude is w_signed * (1+s) * gate(x) * x.
             let dw = batch.graph.edge_weights_mut();

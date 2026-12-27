@@ -61,22 +61,35 @@ impl PairObjective {
             let b = pair[1][self.position];
             let first = collect_features(model, rule, &pair[0][..self.position])?;
             let second = collect_features(model, rule, &pair[1][..self.position])?;
-            let row = |id| &model.head[id * width..(id + 1) * width];
-            let mut margin = 0.0;
-            for (((&x, &y), &wa), &wb) in first.iter().zip(&second).zip(row(a)).zip(row(b)) {
-                margin += (f64::from(x) - f64::from(y)) * (f64::from(wa) - f64::from(wb));
-            }
+            let margin = if model.is_direct() {
+                // Raw output cells use the same temperature as the CE logits.
+                // The pair temperature below is a separate loss parameter.
+                let difference = |id: usize| {
+                    f64::from(first[id] / model.readout_scale)
+                        - f64::from(second[id] / model.readout_scale)
+                };
+                difference(a) - difference(b)
+            } else {
+                let row = |id| &model.head[id * width..(id + 1) * width];
+                let mut margin = 0.0;
+                for (((&x, &y), &wa), &wb) in first.iter().zip(&second).zip(row(a)).zip(row(b)) {
+                    margin += (f64::from(x) - f64::from(y)) * (f64::from(wa) - f64::from(wb));
+                }
+                margin
+            };
             // The input-independent bias cancels in a swapped assignment.
             // Accumulate the feature difference directly to avoid subtracting
             // nearly identical gradient contributions in the optimizer batch.
             let (value, derivative) = loss_and_slope(margin / temperature);
             let slope = derivative * weight / temperature;
             loss += weight * value;
-            let gradients = batch.host.edge_weights_mut();
-            for (j, (&x, &y)) in first.iter().zip(&second).enumerate() {
-                let amount = (slope * (f64::from(x) - f64::from(y))) as f32;
-                gradients[head_start + a * width + j] += amount;
-                gradients[head_start + b * width + j] -= amount;
+            if !model.is_direct() {
+                let gradients = batch.host.edge_weights_mut();
+                for (j, (&x, &y)) in first.iter().zip(&second).enumerate() {
+                    let amount = (slope * (f64::from(x) - f64::from(y))) as f32;
+                    gradients[head_start + a * width + j] += amount;
+                    gradients[head_start + b * width + j] -= amount;
+                }
             }
             rows.push(AssignmentAdjoint {
                 target: a,
