@@ -92,6 +92,11 @@ def timescales():
         yield ("books", str(seed), "3", "0.02", "0.004", "cell", "validation", "broad", "2048", profile)
 
 
+def prose_search():
+    return product(["books"], ["13801"], ["2", "3", "4"], ["0.01", "0.02", "0.04"],
+                   ["0.001", "0.002", "0.004", "0.008"], ["cell"], ["validation"], ["broad"], ["2048"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
@@ -99,6 +104,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--fresh", nargs=2, type=Path, metavar=("VALIDATION", "FREE"),
                        help="select by validation and compare volumes on new inputs")
+    group.add_argument("--prose-search", action="store_true", help="compare training signal parameters on prose")
     group.add_argument("--calibrate", action="store_true", help="fit temperature on validation logits only")
     group.add_argument("--timescales", action="store_true", help="compare individual cell memory factors")
     group.add_argument("--volumes", action="store_true", help="compare distinct training set sizes")
@@ -119,7 +125,9 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        if opt.calibrate:
+        if opt.prose_search:
+            queue = prose_search()
+        elif opt.calibrate:
             queue = (("books", str(seed), "3", "0.02", "0.004", "cell", "validation", "broad", n)
                      for n, seed in product(["256", "1024", "2048"], range(13601, 13604)))
         elif opt.timescales:
