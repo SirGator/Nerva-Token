@@ -3,6 +3,8 @@
 mod calibration;
 #[path = "fast_language/corpus.rs"]
 mod corpus;
+#[path = "neural_signal/density.rs"]
+mod density;
 #[path = "neural_signal/development.rs"]
 mod development;
 #[path = "neural_signal/duration.rs"]
@@ -312,10 +314,18 @@ fn main() -> TokenResult<()> {
         _ => args,
     };
     if let [mode, dir] = args.as_slice()
-        && mode == "--duration-frequencies"
+        && matches!(
+            mode.as_str(),
+            "--duration-frequencies" | "--density-frequencies"
+        )
     {
         println!("{}", reference::HEADER);
-        reference::frequencies(&duration::books(dir.as_ref(), true)?, "books");
+        let data = if mode == "--density-frequencies" {
+            density::books(dir.as_ref())?
+        } else {
+            duration::books(dir.as_ref(), true)?
+        };
+        reference::frequencies(&data, "books");
         return Ok(());
     }
     if let [mode, dir] = args.as_slice()
@@ -364,6 +374,12 @@ fn main() -> TokenResult<()> {
         ),
         _ => (None, rest),
     };
+    let (density, rest) = match rest {
+        [flag, n, k, tail @ ..] if flag == "--density" && corpus == "books" => {
+            (Some(density::Density::new(n.parse()?, k.parse()?)?), tail)
+        }
+        _ => (None, rest),
+    };
     let (layout, audit, rest) = match rest {
         [flag, layout, path, tail @ ..] if flag == "--regions" => {
             (layout.as_str(), Some(path), tail)
@@ -395,7 +411,10 @@ fn main() -> TokenResult<()> {
             if flag == "--duration"
                 && volume == 2048
                 && corpus == "books"
-                && matches!(split.as_str(), "validation" | "duration-test")
+                && matches!(
+                    split.as_str(),
+                    "validation" | "duration-test" | "density-test"
+                )
                 && structural.is_none()
                 && audit.is_none() =>
         {
@@ -435,6 +454,7 @@ fn main() -> TokenResult<()> {
         return Err("unsupported training volume".into());
     }
     let data = match (corpus.as_str(), rest) {
+        ("books", [dir]) if split == "density-test" => density::books(dir.as_ref())?,
         ("books", [dir]) if schedule.is_some() => {
             duration::books(dir.as_ref(), split == "duration-test")?
         }
@@ -475,7 +495,7 @@ fn main() -> TokenResult<()> {
     let gain: f32 = gain.parse()?;
     if !matches!(
         split.as_str(),
-        "test" | "validation" | "fresh" | "book-test" | "duration-test"
+        "test" | "validation" | "fresh" | "book-test" | "duration-test" | "density-test"
     ) || (split == "duration-test" && schedule.is_none())
         || (split == "book-test" && corpus != "books")
         || !matches!(bias.as_str(), "shared" | "cell")
@@ -484,7 +504,21 @@ fn main() -> TokenResult<()> {
     {
         return Err("invalid split, bias or gain".into());
     }
-    let (mut graph, inputs, outputs) = regions::build(layout, options.seed)?;
+    let (mut graph, inputs, outputs) = if let Some(spec) = density {
+        if schedule.is_none()
+            || layout != "seed"
+            || !matches!(split.as_str(), "validation" | "density-test")
+            || gain != spec.gain()
+        {
+            return Err("expected normalized gain and the density training schedule".into());
+        }
+        spec.build(options.seed)?
+    } else {
+        if split == "density-test" {
+            return Err("density test needs --density".into());
+        }
+        regions::build(layout, options.seed)?
+    };
     for syn in graph.synapses_mut() {
         syn.set_weight(Weight::new(syn.weight().get() * gain)?)?;
     }
@@ -506,13 +540,16 @@ fn main() -> TokenResult<()> {
     if device.is_some() && structural.is_some() {
         return Err("resident training only supports fixed topology".into());
     }
+    let details = density
+        .map(|_| density::columns(&model))
+        .unwrap_or_default();
     let mut trial = Trial {
         model,
         #[cfg(feature = "cuda")]
         device,
         trace: trace()?,
         stories: corpus == "stories",
-        label: format!("{corpus}\t{seed}\t{gain}\t{temp}\t{lr}\t{bias}"),
+        label: format!("{corpus}\t{seed}\t{gain}\t{temp}\t{lr}\t{bias}{details}"),
         profile,
         structural,
         updates: 0,
@@ -520,7 +557,12 @@ fn main() -> TokenResult<()> {
         seconds: 0.,
     };
     println!(
-        "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}{}",
+        "data\tseed\tgain\ttemperature\tlr\tbias{}\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}{}",
+        if density.is_some() {
+            density::HEADER
+        } else {
+            ""
+        },
         if trial.profile.is_some() {
             timescales::HEADER
         } else {
