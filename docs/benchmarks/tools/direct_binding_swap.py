@@ -69,6 +69,10 @@ def audit(path, training):
     results = grouped(path, (*tag, "change"))
     if set(results) != {k + (c,) for k in baseline for c in CHANGES}:
         raise ValueError("unexpected set of interventions")
+    replay = training.with_name(training.name + "-replay") / "results.tsv"
+    expected = grouped(replay, tag, "validation") if replay.is_file() else None
+    if expected is not None and set(expected) != set(baseline):
+        raise ValueError("unexpected set of frozen graphs")
     summary = []
     elapsed, rss = 0, 0
     for key, prev in baseline.items():
@@ -94,6 +98,8 @@ def audit(path, training):
         sha, seconds, storage = metadata.pop()
         if len(bytes.fromhex(sha)) != 32 or not 0 < float(seconds) < math.inf or int(storage) <= 0:
             raise ValueError("missing resource or archive information")
+        if expected is not None and (len(expected[key]) != 1 or expected[key][0]["sha256"] != sha):
+            raise ValueError("different graph from the frozen replay")
         elapsed += float(seconds)
         rss = max(rss, int(storage))
         print("strong transfer", key, strong)
