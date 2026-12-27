@@ -40,3 +40,5 @@ zum jeweils abgefragten oder zum anderen Tier gehören. Das hilft,
 eine vertauschte Zuordnung von einer verlorenen Tierinformation zu
 unterscheiden. Die Entwicklung wird separat nach Eingabe- und
 Abfragereihenfolge ausgewertet.
+
+[Messungen und Auswertung](direct-binding-cross.md)
