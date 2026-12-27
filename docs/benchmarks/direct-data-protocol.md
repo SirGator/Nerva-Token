@@ -81,3 +81,24 @@ feste Auswahl mit Seed 13600 sieht keine Modellausgaben. Alle
 Generierung läuft nach dem letzten Eingabetoken ohne Vorgabe bis zum
 Satzende oder maximal zwölf weitere Tokens. Die zusätzliche Messung
 ohne synaptisches Schreiben betrifft nur die vorgegebenen Folgen.
+
+## Ergebnis der festgelegten Auswahl
+
+In den [48 Validierungsläufen](direct-data-validation.tsv) erreicht
+die gewählte Geschichtenkonfiguration mit 256 und mit 2.048 Beispielen
+je 32 gültige freie Paare. Die geringere NLL bei 2.048 Beispielen
+entscheidet den Gleichstand. Die Zahl verschiedener gültiger
+Zwischensätze fällt dabei von zehn auf drei. Wir prüfen diese
+Einschränkung der Vielfalt auch in der Bestätigung.
+
+| Korpus | Graph | Faktor | Temperatur | Lernrate | Bias | Trainingsfolgen am Minimum der Auswahlregel | NLL |
+|---|---|---:|---:|---:|---|---:|---:|
+| Geschichten | broad | 2 | 0,08 | 0,008 | einzeln | 2.048 | 0,6900 |
+| Prosa | broad | 3 | 0,02 | 0,004 | einzeln | 2.048 | 3,8205 |
+
+[Alle freien Ausgaben der Validierung](direct-data-validation-free.tsv) ·
+[Häufigkeitskontrollen für die neuen Tests](direct-data-frequencies.tsv)
+
+Die Summe der reinen Trainingszeiten beträgt 4.287,62 Sekunden
+bei zehn parallelen CPU-Prozessen, der größte Einzelwert für den
+Speicher 28.596 KiB RSS. Die Summe ist keine verstrichene Wandzeit.
