@@ -71,7 +71,8 @@ def measure(command, path, archive):
                     samples=len(samples), sampled_peak_mib=max(samples, default="NA"),
                     model_bytes=archive.stat().st_size, sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
     stage = "test" if any(r["stage"] == "test" for r in rows) else "validation"
-    loss = mean(float(r["nll"]) for r in rows if r["updates"] == "4096" and r["stage"] == stage)
+    last = max(int(r["updates"]) for r in rows)
+    loss = mean(float(r["nll"]) for r in rows if int(r["updates"]) == last and r["stage"] == stage)
     print(path.stem, f"{loss:.6f}", f"{elapsed:.2f} s", flush=True)
     return [dict(**r, **metadata) for r in rows]
 

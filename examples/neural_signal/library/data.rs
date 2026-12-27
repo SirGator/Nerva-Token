@@ -8,8 +8,9 @@ use std::path::Path;
 pub const TRAIN: [u32; 8] = [11, 16, 1342, 1661, 514, 74, 84, 2600];
 pub const VALID: [u32; 3] = [12, 45, 36];
 pub const TEST: [u32; 4] = [46, 76, 345, 98];
+pub const PASSES_TEST: [u32; 4] = [174, 2701, 1400, 1184];
 const PER_BOOK: usize = 2048;
-const ROWS: usize = TRAIN.len() * PER_BOOK;
+pub const ROWS: usize = TRAIN.len() * PER_BOOK;
 const SHORT: usize = PER_BOOK / TRAIN.len();
 
 type Rows = Vec<Vec<usize>>;
@@ -24,6 +25,10 @@ pub struct Library {
 
 impl Library {
     pub fn load(dir: &Path, test: bool) -> TokenResult<Self> {
+        Self::with_held_books(dir, if test { &TEST } else { &[] })
+    }
+
+    pub fn with_held_books(dir: &Path, books: &[u32]) -> TokenResult<Self> {
         let (first, tokenizer) = prose::training_source(dir)?;
         let mut seen = BTreeSet::new();
         let mut read = |id, count, training| -> TokenResult<Rows> {
@@ -63,10 +68,8 @@ impl Library {
             valid.push((id, read(id, 256, false)?));
         }
         let mut held = vec![];
-        if test {
-            for id in TEST {
-                held.push((id, read(id, 512, false)?));
-            }
+        for &id in books {
+            held.push((id, read(id, 512, false)?));
         }
         Ok(Self {
             tokenizer,
@@ -107,7 +110,11 @@ impl Arm {
     }
 
     pub fn order(self) -> Vec<usize> {
-        let mut rng = SplitMix64::new(94100);
+        self.order_with_seed(94100)
+    }
+
+    pub fn order_with_seed(self, seed: u64) -> Vec<usize> {
+        let mut rng = SplitMix64::new(seed);
         let mut shuffle = |v: &mut [usize]| {
             for i in (1..v.len()).rev() {
                 let j = (rng.next_u64() % (i as u64 + 1)) as usize;
@@ -183,6 +190,23 @@ mod tests {
                     .filter(|&&x| x / PER_BOOK == i)
                     .eq(section)
             );
+        }
+    }
+
+    #[test]
+    fn repeated_passes_change_the_permutation_but_keep_the_entire_pool() {
+        let arm = Arm::Interleaved;
+        assert_eq!(arm.order_with_seed(94100), arm.order());
+        let pool = arm.unique();
+        for epoch in 1..12 {
+            let mut ids = arm.order_with_seed(94100 + epoch);
+            assert_ne!(ids, arm.order_with_seed(94099 + epoch));
+            for group in ids.chunks_exact(TRAIN.len()) {
+                let sources = group.iter().map(|i| i / PER_BOOK).collect::<BTreeSet<_>>();
+                assert_eq!(sources.len(), TRAIN.len());
+            }
+            ids.sort_unstable();
+            assert_eq!(ids, pool);
         }
     }
 

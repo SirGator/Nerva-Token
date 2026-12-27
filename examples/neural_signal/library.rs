@@ -16,7 +16,60 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
 
-fn score(trial: &mut Trial, books: &Books, stage: &str) -> TokenResult<f64> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Schedule {
+    passes: usize,
+    batch: usize,
+    repeated_study: bool,
+}
+
+impl Schedule {
+    fn parse(args: &[String]) -> TokenResult<(Self, &[String])> {
+        if let [flag, passes, batch, rest @ ..] = args
+            && flag == "--passes"
+        {
+            let plan = Self {
+                passes: passes.parse()?,
+                batch: batch.parse()?,
+                repeated_study: true,
+            };
+            if !matches!(plan.passes, 1 | 4 | 12) || !matches!(plan.batch, 4 | 16) {
+                return Err("expected 1/4/12 passes and 4/16 blocks per batch".into());
+            }
+            return Ok((plan, rest));
+        }
+        Ok((
+            Self {
+                passes: 1,
+                batch: BATCH,
+                repeated_study: false,
+            },
+            args,
+        ))
+    }
+
+    fn updates(self) -> usize {
+        self.passes * data::ROWS / self.batch
+    }
+
+    fn transitions(self, step: usize) -> bool {
+        step == self.updates() / 4 || step == self.updates() / 2
+    }
+
+    fn measures(self, step: usize) -> bool {
+        self.transitions(step) || step.is_multiple_of(data::ROWS / self.batch)
+    }
+
+    fn load(self, dir: &Path, test: bool) -> TokenResult<Library> {
+        if self.repeated_study && test {
+            Library::with_held_books(dir, &data::PASSES_TEST)
+        } else {
+            Library::load(dir, test)
+        }
+    }
+}
+
+fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> TokenResult<f64> {
     let rule = if stage == "no-write" {
         ActivityTrace {
             scale: 0.,
@@ -29,12 +82,24 @@ fn score(trial: &mut Trial, books: &Books, stage: &str) -> TokenResult<f64> {
     let mut n = 0;
     for (id, rows) in books {
         let mut hits = 0usize;
-        let r =
-            trial
+        let observe = |_: usize, target: usize, step: &nerva_token::TokenStep| {
+            hits += usize::from(top(&step.logits) == target);
+        };
+        let r = match plan.repeated_study {
+            #[cfg(feature = "cuda")]
+            true if trial.device.is_some() => {
+                trial.model.evaluate_activity_language_cuda_observed(
+                    trial.device.as_ref().unwrap(),
+                    rule,
+                    rows,
+                    256,
+                    observe,
+                )?
+            }
+            _ => trial
                 .model
-                .evaluate_activity_language_observed(rule, rows, |_, target, step| {
-                    hits += usize::from(top(&step.logits) == target);
-                })?;
+                .evaluate_activity_language_observed(rule, rows, observe)?,
+        };
         assert_eq!(r.tokens, rows.len() * (LEN - 1));
         assert!(r.loss.is_finite());
         n += r.tokens;
@@ -61,6 +126,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     {
         return replay::compare(index.parse()?, Path::new(dir), Path::new(file));
     }
+    let (plan, args) = Schedule::parse(args)?;
     if let [flag, name, split, dir] = args
         && flag == "--frequencies"
     {
@@ -68,7 +134,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         if !matches!(split.as_str(), "test" | "validation") {
             return Err("invalid control split".into());
         }
-        let data = Library::load(Path::new(dir), split == "test")?;
+        let data = plan.load(Path::new(dir), split == "test")?;
         let books = if split == "test" {
             &data.test
         } else {
@@ -98,16 +164,19 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         _ => (None, args),
     };
     let [seed, n, k, profile, name, split, dir, file] = args else {
-        return Err("expected --library [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
+        return Err("expected --library [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
     };
     let seed: u64 = seed.parse()?;
     let density = Density::new(n.parse()?, k.parse()?)?;
     let factors = density.factors(profile)?;
     let strategy = Arm::parse(name)?;
+    if plan.repeated_study && strategy != Arm::Interleaved {
+        return Err("the repeated trial uses interleaved books".into());
+    }
     if !matches!(split.as_str(), "test" | "validation") || Path::new(file).try_exists()? {
         return Err("invalid library split or existing model".into());
     }
-    let data = Library::load(Path::new(dir), split == "test")?;
+    let data = plan.load(Path::new(dir), split == "test")?;
     let (mut graph, inputs, outputs) = density.build(seed)?;
     for syn in graph.synapses_mut() {
         let factor = factors.multiplier(syn.pre(), syn.post());
@@ -152,28 +221,38 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     println!(
         "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds"
     );
-    score(&mut trial, &data.valid, "validation")?;
-    for batch in strategy.order().chunks_exact(BATCH) {
-        let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
-        let start = Instant::now();
-        let r = trial.train_batch(&rows)?;
-        trial.seconds += start.elapsed().as_secs_f64();
-        assert!(r.loss.is_finite() && r.tokens == BATCH * (LEN - 1));
-        trial.updates += 1;
-        trial.targets += r.tokens;
-        if matches!(trial.updates, 1024 | 2048 | 4096) {
-            let loss = score(&mut trial, &data.valid, "validation")?;
-            if trial.updates < 4096 {
-                assert!(
-                    trial
-                        .model
-                        .observe_training_quality(-loss as f32, PhaseBudgets::default())?
-                        .is_some()
-                );
+    score(&mut trial, &data.valid, "validation", plan)?;
+    for pass in 0..plan.passes {
+        let order = if pass == 0 {
+            strategy.order()
+        } else {
+            strategy.order_with_seed(94100 + pass as u64)
+        };
+        for batch in order.chunks_exact(plan.batch) {
+            let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
+            let start = Instant::now();
+            let r = trial.train_batch(&rows)?;
+            trial.seconds += start.elapsed().as_secs_f64();
+            assert!(r.loss.is_finite() && r.tokens == plan.batch * (LEN - 1));
+            trial.updates += 1;
+            trial.targets += r.tokens;
+            if plan.measures(trial.updates) {
+                let loss = score(&mut trial, &data.valid, "validation", plan)?;
+                if plan.transitions(trial.updates) {
+                    assert!(
+                        trial
+                            .model
+                            .observe_training_quality(-loss as f32, PhaseBudgets::default())?
+                            .is_some()
+                    );
+                }
             }
         }
     }
-    assert_eq!((trial.updates, trial.targets), (4096, 360448));
+    assert_eq!(
+        (trial.updates, trial.targets),
+        (plan.updates(), data::ROWS * plan.passes * (LEN - 1))
+    );
     assert_eq!(
         trial.model.phase_scheduler().unwrap().phase(),
         TrainingPhase::FineTuning
@@ -196,8 +275,37 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         BufWriter::new(std::fs::File::create_new(file)?),
     )?;
     if !data.test.is_empty() {
-        score(&mut trial, &data.test, "test")?;
-        score(&mut trial, &data.test, "no-write")?;
+        score(&mut trial, &data.test, "test", plan)?;
+        score(&mut trial, &data.test, "no-write", plan)?;
     }
     Ok(())
+}
+
+#[test]
+fn phase_boundaries_do_not_depend_on_the_number_of_reports() {
+    for passes in [1, 4, 12] {
+        for batch in [4, 16] {
+            let arguments = [
+                "--passes".to_string(),
+                passes.to_string(),
+                batch.to_string(),
+                "other".to_string(),
+            ];
+            let (plan, extra) = Schedule::parse(&arguments).unwrap();
+            assert_eq!(extra, ["other"]);
+            let steps = plan.updates();
+            assert_eq!(steps * batch * 22, passes * 360448);
+            let observations: Vec<_> = (0..=steps).filter(|&i| plan.measures(i)).collect();
+            let switches: Vec<_> = observations
+                .iter()
+                .copied()
+                .filter(|&i| plan.transitions(i))
+                .collect();
+            assert_eq!(switches, [steps / 4, steps / 2]);
+            assert_eq!(observations.len(), if passes == 1 { 4 } else { passes + 1 });
+        }
+    }
+    for (p, b) in [(0, 4), (2, 4), (1, 0), (12, 8)] {
+        assert!(Schedule::parse(&["--passes".to_string(), p.to_string(), b.to_string()]).is_err());
+    }
 }
