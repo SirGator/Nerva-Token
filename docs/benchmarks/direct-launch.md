@@ -102,3 +102,17 @@ Die Beschriftung nennt Threads pro Block und Threads pro Neuron. Beim Stream mit
 cargo run --release --example neural_signal --locked --features cuda,checkpoint -- --activity-launch --gather 0 14 > /tmp/rotation.tsv
 python3 -B docs/benchmarks/tools/direct_launch.py /tmp/rotation.tsv
 ~~~
+
+## Gesamtlauf mit wiederverwendeter Kantenstruktur
+
+Beim identischen Buchtraining mit 128 Threads pro Block und 16 pro Neuron können die statischen Nachbarschaftslisten einschließlich der Vorzeichen auf der GPU bleiben. Einmaliger Upload, 4.095 weitere Verwendungen und 644.216 Bytes Nutzlast wurden im Prozess geprüft. Die 32.000 individuellen Gewichte und alle dynamischen Zustände folgen weiterhin der Trainingsregel. Das Verfahren hält keine Eingabegeschichte vor.
+
+Der [vollständige Lauf](direct-index-reuse.tsv) mit Start 14801 ergibt wieder exakt dasselbe Modell samt Tokenizer und alle zwölf gleichen Trefferzahlen und Verluste. Die Trainingszeit sank gegenüber dem ursprünglichen Lauf von 304,32 auf 72,65 s. Einschließlich der CPU-Auswertung dauerte der Prozess 129,12 s bei 288.828 KiB Spitzen-RSS und 138 MiB beobachteter GPU-Belegung. Es lief kein weiterer GPU-Trainingsjob, die Desktop-Sitzung und andere CPU-Versuche blieben aktiv. Die Messung erfasst **Gruppenberechnung und Indexwiederverwendung gemeinsam**. Die schnellere Einzelmessung lässt sich keinem dieser Eingriffe allein zuschreiben.
+
+~~~bash
+cargo build --release --example neural_signal --locked --features cuda,checkpoint
+python3 -B docs/benchmarks/tools/direct_indices.py
+python3 -B docs/benchmarks/tools/direct_indices.py --report docs/benchmarks/direct-index-reuse.tsv
+~~~
+
+Die Befehle zum Dateivergleich erwarten die gespeicherten Referenzdateien aus dem [Buchversuch](direct-library.md). Der erste Befehl für die Auswertung erzeugt ein neues temporäres Verzeichnis.
