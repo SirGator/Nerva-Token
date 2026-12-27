@@ -125,3 +125,69 @@ fn file_versions_preserve_cell_memory_and_next_training_step() -> TokenResult<()
     assert!(NeuralTokenCheckpoint::read(encoded.as_slice()).is_err());
     Ok(())
 }
+
+#[test]
+#[cfg(feature = "checkpoint")]
+fn compact_template_matches_original_graph_bytes_across_growth_and_restore() -> TokenResult<()> {
+    fn archive(model: &NeuralTokenModel) -> TokenResult<Vec<u8>> {
+        let mut bytes = vec![];
+        model.training_checkpoint()?.write(&mut bytes)?;
+        Ok(bytes)
+    }
+    let initial = || -> TokenResult<NeuralTokenModel> {
+        let mut m = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        m.set_trainable_cell_memory(|_| 0.6)?;
+        m.enable_trainable_cell_biases()?;
+        m.use_phase_scheduler(PhaseScheduler::new(
+            nerva::training::TransitionConfig::default(),
+        )?);
+        Ok(m)
+    };
+    let mut compact = initial()?;
+    let mut original = initial()?;
+    let mut expected = original.execution().network().clone();
+    original.inner.template = RebuildTemplate::Complete(expected.clone());
+    let growth = GradientGrowth {
+        minimum_descent: 0.,
+        max_neurons: 65,
+        initial_weight: Weight::new(0.02)?,
+    };
+    let seq = [vec![0, 1, 5, 7, 0, 6], vec![1, 6, 2, 1, 7, 5]];
+    for step in 0..8 {
+        let update = |model: &mut NeuralTokenModel| {
+            model.train_activity_language_with_structure(
+                rule()?,
+                &seq,
+                (step == 3).then_some(growth),
+                None,
+                None,
+            )
+        };
+        let (loss, plan) = update(&mut compact)?;
+        assert_eq!(loss, update(&mut original)?.0);
+        if step == 3 {
+            assert_eq!(plan.neurons.len(), 1);
+            expected = original.execution().network().clone();
+            original.inner.template = RebuildTemplate::Complete(expected.clone());
+        } else {
+            assert!(plan.is_empty());
+            assert_ne!(compact.execution().network(), &expected);
+        }
+        let RebuildTemplate::Direct(weights) = &compact.inner.template else {
+            panic!("direct graphs must only store a pristine weight per edge");
+        };
+        assert_eq!(weights.len(), expected.synapse_count());
+        assert_eq!(std::mem::size_of::<Weight>(), 4);
+        assert_eq!(compact.training_checkpoint()?.0.topology, expected);
+        let bytes = archive(&compact)?;
+        assert!(bytes == archive(&original)?, "different bytes at {step}");
+        if matches!(step, 1 | 5) {
+            compact =
+                NeuralTokenModel::from_checkpoint(&NeuralTokenCheckpoint::read(bytes.as_slice())?)?;
+            assert!(bytes == archive(&compact)?);
+        }
+        assert_eq!(compact.input_ids(), original.input_ids());
+        assert_eq!(compact.output_ids(), original.output_ids());
+    }
+    Ok(())
+}

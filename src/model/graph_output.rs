@@ -149,7 +149,7 @@ impl TokenModel {
             )?);
         }
         for edge in added {
-            self.template.add_synapse(edge.clone())?;
+            self.template.complete_mut()?.add_synapse(edge.clone())?;
             self.execution.network_mut().add_synapse(edge)?;
         }
         self.identity_maxima.1 = SynapseId(last);
@@ -233,7 +233,7 @@ impl TokenModel {
         // Both the live graph and the optimizer's rebuild template need the
         // mask. A fixed zero magnitude also suppresses trace-modulated signals.
         let zero = Weight::new(0.)?;
-        for graph in [self.execution.network_mut(), &mut self.template] {
+        for graph in [self.execution.network_mut(), self.template.complete_mut()?] {
             for &id in blocked {
                 let edge = graph
                     .synapse_mut(id)

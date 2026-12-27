@@ -15,6 +15,8 @@ pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, Generation
 mod memory_training;
 mod neural_token;
 pub use neural_token::{NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenSession, OutputHomeostasis, RegionalContacts};
+mod rebuild;
+use rebuild::RebuildTemplate;
 mod recall_probe;
 pub use recall_probe::{RecallCondition, RecallProbe, RecallScores};
 mod replay_head;
@@ -422,9 +424,8 @@ pub struct TokenModel {
     weight_budget: f32,
     /// What the calibration measured for the built backbone.
     measurement: Measurement,
-    /// Pristine graph: every rebuild starts from it, so an update never carries
-    /// the previous sequence's membrane potentials into the next one.
-    template: Network,
+    /// Rebuild without carrying state from the previous training sequence.
+    template: RebuildTemplate,
     identity_maxima: (NeuronId, SynapseId),
     graph_optimizer: AdamW,
     host_optimizer: AdamW,
@@ -823,7 +824,7 @@ impl TokenModel {
                     drop(probe);
                     let weight_budget = incoming_weight_sums(execution.network(), execution.edges())?;
                     Calibrated {
-                        network: execution.network().clone(),
+                        network: RebuildTemplate::capture(execution.network(), true),
                         execution,
                         embedding_scale: external_amplitude,
                         readout_scale: config.readout_scale,
@@ -1145,7 +1146,7 @@ impl TokenModel {
                 &parameters,
                 training.then_some(&self.graph_optimizer),
             ),
-            topology: self.template.clone(),
+            topology: self.template.materialize(&self.execution)?,
             input_ids: self.input_ids.clone(),
             readout_ids: self.readout_ids.clone(),
             identity_maxima: self.identity_maxima,
@@ -1347,7 +1348,7 @@ impl TokenModel {
             readout_normalization: checkpoint.readout_normalization,
             weight_budget: checkpoint.weight_budget,
             measurement,
-            template: checkpoint.topology.clone(),
+            template: RebuildTemplate::capture(&checkpoint.topology, direct),
             identity_maxima: checkpoint.identity_maxima,
             graph_optimizer,
             host_optimizer,
@@ -2467,7 +2468,7 @@ impl TokenModel {
         #[cfg(feature = "cuda")]
         let cuda = self.cuda.clone();
         let network = if workers.is_some() && self.execution.continuous_params().is_none() {
-            let mut template = self.template.clone();
+            let mut template = self.template.materialize(&self.execution)?;
             for synapse in self.execution.network().synapses() {
                 template.synapse_mut(synapse.id())
                     .ok_or("training template lost a synapse")?
@@ -2818,8 +2819,9 @@ impl TokenModel {
             self.graph_optimizer = graph_optimizer;
             return Ok(());
         }
-        let mut network = self.template.clone();
+        let mut network;
         if backbone_rate > 0.0 || batch.local.is_some() {
+            network = self.template.materialize(&self.execution)?;
             let lower = Weight::new(self.config.min_weight)?;
             let upper = Weight::new(self.config.max_weight)?;
             parameters.write_back_plastic(&mut network, edges, &mut routing, lower, upper)?;
@@ -2901,7 +2903,9 @@ impl TokenModel {
                 group.neurons.retain(|id| execution.edges().row_of(*id).is_some());
             }
             slow_retention_groups.retain(|group| !group.neurons.is_empty());
-            topology = Some((execution.network().clone(), input_rows, readout_rows));
+            topology = Some((
+                RebuildTemplate::capture(execution.network(), self.is_direct()), input_rows, readout_rows,
+            ));
         }
 
         // The framework optimizer also serves the host parameters: they are
@@ -4188,7 +4192,7 @@ impl Batch {
 
 /// A calibrated backbone: the graph it runs on and what was measured.
 struct Calibrated {
-    network: Network,
+    network: RebuildTemplate,
     execution: IterativeExecution,
     embedding_scale: f32,
     readout_scale: f32,
@@ -4295,7 +4299,7 @@ impl Calibration<'_> {
         execution.set_noise_stream_state(noise_stream);
         let weight_budget = incoming_weight_sums(execution.network(), execution.edges())?;
         Ok(Calibrated {
-            network: execution.network().clone(), execution, embedding_scale, readout_scale,
+            network: RebuildTemplate::Complete(execution.network().clone()), execution, embedding_scale, readout_scale,
             weight_budget, measurement,
         })
     }
@@ -4429,7 +4433,7 @@ fn calibrate(
     let weight_budget = config.stability_factor * incoming_weight_sums(&network, execution.edges())?;
 
     Ok(Calibrated {
-        network,
+        network: RebuildTemplate::Complete(network),
         execution,
         embedding_scale,
         readout_scale,

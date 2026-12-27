@@ -484,8 +484,9 @@ impl NeuralTokenModel {
             &inner.routing,
         )?);
 
-        inner.execution.replace_network(network.clone())?;
-        inner.template = network;
+        let template = RebuildTemplate::capture(&network, true);
+        inner.execution.replace_network(network)?;
+        inner.template = template;
         inner.graph_optimizer = optimizer;
         inner.weight_budget = inner.weight_budget.max(required);
         inner.identity_maxima.1 = last.id();

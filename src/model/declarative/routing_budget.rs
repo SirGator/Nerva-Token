@@ -136,7 +136,7 @@ impl TokenModel {
             let mut model = Self::from_checkpoint(&checkpoint)?;
             plan.apply(&mut model.execution)?;
             model.use_training_routing_budget(None)?;
-            model.template = model.execution.network().clone();
+            model.template = crate::model::RebuildTemplate::Complete(model.execution.network().clone());
             let parameters = ParameterBuffers::from_execution(
                 model.execution.network(), model.execution.edges(), &model.routing,
             )?;
