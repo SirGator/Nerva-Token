@@ -156,3 +156,70 @@ fn resident_cuda_period_matches_training_gradients_and_stream_clock() -> TokenRe
     eprintln!("maximum error across periods {worst}");
     Ok(())
 }
+
+/// Runtime witness for DirectPorts.Wiring.early_distribution. Replay a
+/// nonempty prefix so both recurrent activity and traces may already differ
+/// from the rest state when the new drive arrives.
+#[test]
+fn changing_the_latest_token_respects_synaptic_path_delay() -> TokenResult<()> {
+    for shortcut in [false, true] {
+        let (mut network, inputs, outputs) = NeuralTokenModel::regional_graph(
+            64,
+            8,
+            RegionalContacts {
+                input_to_core: 8 * 48,
+                core_to_core: 96,
+                core_to_output: 48 * 8,
+                output_to_core: 32,
+            },
+            91,
+        )?;
+        if shortcut {
+            network.add_synapse(Synapse::new(
+                SynapseId(10_000),
+                inputs[0],
+                outputs[0],
+                Weight::new(0.35)?,
+                1,
+                true,
+            )?)?;
+        }
+        let mut m =
+            NeuralTokenModel::from_network(network, inputs, outputs, NeuralTokenConfig::default())?;
+        let rows = [vec![0, 3, 5, 0, 1], vec![0, 4, 5, 1, 0]];
+        for _ in 0..2 {
+            m.train_activity_language(rule()?, &rows)?;
+        }
+        for trace in [
+            rule()?,
+            ActivityTrace {
+                scale: 0.,
+                ..rule()?
+            },
+        ] {
+            let mut s = m.activity_stream(&[1.; 4], trace)?;
+            let mut responses = vec![];
+            for last in 0..8 {
+                s.reset_sequence()?;
+                for id in [5, 3, 0, 6, 2] {
+                    s.tick(Some(id))?;
+                    for _ in 1..4 {
+                        s.tick(None)?;
+                    }
+                }
+                let mut logits = vec![];
+                for step in 0..3 {
+                    s.tick((step == 0).then_some(last))?;
+                    logits.push(s.observe()?.logits);
+                }
+                responses.push(logits);
+            }
+            for other in &responses[1..] {
+                assert_eq!(responses[0][0], other[0]);
+                assert_eq!(responses[0][1] == other[1], !shortcut);
+                assert_ne!(responses[0][2], other[2]);
+            }
+        }
+    }
+    Ok(())
+}

@@ -34,3 +34,5 @@ Spuren bleiben sekundär. Es gilt dieselbe Replikationsgrenze von
 
 Der Versuch prüft feste Zeitabstände. Er entscheidet noch nicht über
 den Vorteil einer adaptiven Verarbeitungstiefe nach H106.
+
+[Ergebnisse und Verzögerungsbeweis](direct-binding-period.md)
