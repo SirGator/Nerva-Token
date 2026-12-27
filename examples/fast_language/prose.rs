@@ -6,7 +6,7 @@ use std::path::Path;
 
 const ALPHABET: &str = " abcdefghijklmnopqrstuvwxyz.,!?:;'-";
 const OFFSET: usize = 8192;
-const FIT: usize = 8192;
+pub(crate) const FIT: usize = 8192;
 const VOCAB: usize = 135;
 
 fn normalize(raw: &str) -> TokenResult<String> {
@@ -32,7 +32,7 @@ fn normalize(raw: &str) -> TokenResult<String> {
     Ok(text)
 }
 
-fn source(dir: &Path, id: u32) -> TokenResult<String> {
+pub(crate) fn source(dir: &Path, id: u32) -> TokenResult<String> {
     let text = normalize(&std::fs::read_to_string(dir.join(format!("pg{id}.raw")))?)?;
     text.get(OFFSET..)
         .filter(|body| body.len() >= 32768)

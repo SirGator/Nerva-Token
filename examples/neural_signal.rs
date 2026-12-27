@@ -19,6 +19,9 @@ mod generate;
 mod heldout;
 #[path = "neural_signal/intervention.rs"]
 mod intervention;
+#[cfg(feature = "checkpoint")]
+#[path = "neural_signal/library.rs"]
+mod library;
 #[path = "fast_language/pair_order.rs"]
 mod pair_order;
 #[path = "fast_language/prose.rs"]
@@ -298,6 +301,7 @@ fn main() -> TokenResult<()> {
     let (backend, cli) = generate::Backend::from_args(&args)?;
     #[cfg(feature = "checkpoint")]
     let args = match cli {
+        [cmd, rest @ ..] if cmd == "--library" => return library::run(rest),
         [cmd, rest @ ..] if cmd == "--binding" => return binding::run(rest),
         [cmd, file, prompt, rest @ ..] if cmd == "--complete" => {
             return words::complete(&backend, file.as_ref(), prompt, rest);
