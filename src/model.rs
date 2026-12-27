@@ -2845,6 +2845,7 @@ impl TokenModel {
             host_optimizer.learning_rate = head_rate;
             if let Some(frozen) = batch.frozen_table {
                 // Zero gradients alone would still apply Adam momentum and decay.
+                // Only the opposite table trains. With Both, every entry stays masked.
                 let mut mask = vec![frozen == FrozenTable::Input; host.edges()];
                 mask[..self.embedding.len()].fill(frozen == FrozenTable::Output);
                 host_optimizer.step_masked(&mut host, &batch.host, &mask)?;
@@ -3937,6 +3938,7 @@ impl SequenceModel<'_> {
 enum FrozenTable {
     Input,
     Output,
+    Both,
 }
 
 /// Gradients accumulated over one sequence.

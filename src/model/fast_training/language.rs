@@ -50,17 +50,7 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
-        self.train_activity_language_impl(
-            rule,
-            sequences,
-            None,
-            None,
-            Plasticity {
-                frozen_table: Some(FrozenTable::Input),
-                ..Plasticity::default()
-            },
-        )
-        .map(|(report, _)| report)
+        self.train_fixed_tables(rule, sequences, FrozenTable::Input)
     }
 
     /// Train on every adjacent token pair with the current output projection
@@ -72,13 +62,33 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
+        self.train_fixed_tables(rule, sequences, FrozenTable::Output)
+    }
+
+    /// Train plastic graph weights and shared cells through fixed input and
+    /// output tables. The decoder still supplies the Fast feature gradients.
+    /// Both tables and the output bias retain their Adam moments and counts.
+    pub fn train_activity_language_fixed_interfaces(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+    ) -> TokenResult<SequenceReport> {
+        self.train_fixed_tables(rule, sequences, FrozenTable::Both)
+    }
+
+    fn train_fixed_tables(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        table: FrozenTable,
+    ) -> TokenResult<SequenceReport> {
         self.train_activity_language_impl(
             rule,
             sequences,
             None,
             None,
             Plasticity {
-                frozen_table: Some(FrozenTable::Output),
+                frozen_table: Some(table),
                 ..Plasticity::default()
             },
         )
@@ -572,6 +582,65 @@ mod tests {
                     .all(|&count| count == before.steps() + 1)
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn fixed_interfaces_pass_full_gradients_to_graph_and_cells() -> TokenResult<()> {
+        let (mut model, rule) = language_setup()?;
+        model.configure_graph_output(
+            crate::GraphOutput::Distributed {
+                width: 6,
+                seed: 99100,
+            },
+            true,
+        )?;
+        let sequences = [vec![0, 1, 3, 4], vec![0, 2, 3, 5]];
+        let initial = model.host_values();
+        let weights = model.execution.edges().amplitudes().to_vec();
+        let cells = model.execution.continuous_params();
+        let mut reference = TokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        model.host_optimizer.weight_decay = 0.1;
+        assert_eq!(
+            model.train_activity_language_fixed_interfaces(rule, &sequences)?,
+            reference.train_activity_language(rule, &sequences)?
+        );
+        assert_eq!(model.host_values(), initial);
+        assert_ne!(reference.host_values(), initial);
+        let n = model.host_parameters();
+        assert!(
+            model.host_optimizer.parameter_updates()[..n]
+                .iter()
+                .all(|&x| x == 0)
+        );
+        assert!(
+            model.host_optimizer.first_moments()[..n]
+                .iter()
+                .all(|&x| x == 0.)
+        );
+        assert!(
+            model.host_optimizer.second_moments()[..n]
+                .iter()
+                .all(|&x| x == 0.)
+        );
+        assert_ne!(model.execution.edges().amplitudes(), weights);
+        assert_ne!(model.execution.continuous_params(), cells);
+        assert_eq!(
+            model.execution.edges().amplitudes(),
+            reference.execution.edges().amplitudes()
+        );
+        assert_eq!(
+            model.execution.continuous_params(),
+            reference.execution.continuous_params()
+        );
+        assert_eq!(
+            model.graph_optimizer.first_moments(),
+            reference.graph_optimizer.first_moments()
+        );
+        assert_eq!(
+            model.graph_optimizer.second_moments(),
+            reference.graph_optimizer.second_moments()
+        );
         Ok(())
     }
 
