@@ -43,6 +43,10 @@ def analyze(records, previous, change):
         rest = ((aa-ba)+(ab-bb))/2
         if not math.isclose(trace+rest, aa-bb, rel_tol=1e-12, abs_tol=1e-12):
             raise ValueError("inconsistent effects")
+        # For margin m the two donor advantages are -ab and ba.
+        # This equality checks both signs independently of the winners.
+        if not math.isclose(trace-rest-abs(ab+ba), 2*min(-ab, ba), rel_tol=1e-12, abs_tol=1e-12):
+            raise ValueError("crossed donor margin mismatch")
         effects.append((aa-bb, trace, rest, abs(aa-ab-ba+bb)))
         counts["changed"] += sum(u != v for u, v in zip(natural, swapped))
         counts["correct"] += natural == target
@@ -106,7 +110,11 @@ def main():
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
     if args.report:
-        return audit(args.report, args.training)
+        summary = audit(args.report, args.training)
+        actual = [{k: str(v) for k, v in r.items()} for r in summary]
+        if read(args.report.with_name("summary.tsv")) != actual:
+            raise ValueError("summary does not match interventions")
+        return
     directory = Path(tempfile.mkdtemp(prefix="nerva-swap-"))
     print(directory, flush=True)
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
