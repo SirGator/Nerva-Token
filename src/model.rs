@@ -934,6 +934,26 @@ impl TokenModel {
         self.embedding_scale
     }
 
+    /// Install a row-major FP32 input table before the first optimizer step.
+    /// Each row follows [Self::input_ids]. External drive still multiplies the
+    /// entries by [Self::embedding_scale]. Calibration measurements describe
+    /// the original table. Use [Self::train_activity_language_fixed_input] to
+    /// keep the table fixed on each Fast update.
+    pub fn initialize_token_inputs(&mut self, values: &[f32]) -> TokenResult<()> {
+        if self.inference || self.quantized.is_some()
+            || self.graph_optimizer.steps() != 0 || self.host_optimizer.steps() != 0
+        {
+            return Err("input initialization requires an untrained FP32 model".into());
+        }
+        if values.len() != self.embedding.len()
+            || !values.iter().all(|&x| (x * self.embedding_scale).is_finite())
+        {
+            return Err("expected one finite input row per token with finite scaled drive".into());
+        }
+        self.embedding.copy_from_slice(values);
+        Ok(())
+    }
+
     /// Overrides the embedding amplitude for subsequent tokens. Callers
     /// should reset the sequence to compare a different drive level.
     /// The stored calibration measurement describes the earlier calibration.
@@ -2823,10 +2843,10 @@ impl TokenModel {
         }
         if head_rate > 0.0 {
             host_optimizer.learning_rate = head_rate;
-            if batch.freeze_head {
+            if let Some(frozen) = batch.frozen_table {
                 // Zero gradients alone would still apply Adam momentum and decay.
-                let mut mask = vec![false; host.edges()];
-                mask[..self.embedding.len()].fill(true);
+                let mut mask = vec![frozen == FrozenTable::Input; host.edges()];
+                mask[..self.embedding.len()].fill(frozen == FrozenTable::Output);
                 host_optimizer.step_masked(&mut host, &batch.host, &mask)?;
             } else {
                 host_optimizer.step(&mut host, &batch.host)?;
@@ -3913,12 +3933,18 @@ impl SequenceModel<'_> {
 
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrozenTable {
+    Input,
+    Output,
+}
+
 /// Gradients accumulated over one sequence.
 struct Batch {
     graph: Gradients,
     local: Option<LocalUpdates>,
     host: Gradients,
-    freeze_head: bool,
+    frozen_table: Option<FrozenTable>,
     attention_scales: Option<crate::attention::AttentionScales>,
     attention_relative_bias: Vec<f32>,
     updates: u64,
@@ -4013,7 +4039,7 @@ impl Batch {
             graph: Gradients::zeros(edges),
             local: None,
             host: Gradients::zeros(host_parameters),
-            freeze_head: false,
+            frozen_table: None,
             attention_scales: None,
             attention_relative_bias: Vec::new(),
             updates: 0,

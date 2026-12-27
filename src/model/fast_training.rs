@@ -36,7 +36,7 @@ impl TokenModel {
     ) -> TokenResult<()> {
         let mut batch = self.activity_gradients(rule, inputs, suffix_seeds)?;
         let plastic = self.prepare_optimizer_batch(&mut batch, 1, false)?;
-        batch.freeze_head = true;
+        batch.frozen_table = Some(FrozenTable::Output);
         self.apply_fixed_graph_batch(&batch, 1.0, false, &plastic, 0.0)
     }
 

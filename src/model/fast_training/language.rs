@@ -10,7 +10,7 @@ struct Plasticity {
     growth: Option<GradientGrowth>,
     pruning: Option<GradientPruning>,
     local: Option<LocalOja>,
-    freeze_output: bool,
+    frozen_table: Option<FrozenTable>,
 }
 
 // A contiguous readout needs no explicit zero padding on either side of
@@ -42,6 +42,27 @@ impl TokenModel {
             .map(|(report, _)| report)
     }
 
+    /// Train the graph and full output head, preserving the input table and
+    /// its optimizer moments and update counts. This choice applies only to
+    /// the current update, even after loading a training checkpoint.
+    pub fn train_activity_language_fixed_input(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+    ) -> TokenResult<SequenceReport> {
+        self.train_activity_language_impl(
+            rule,
+            sequences,
+            None,
+            None,
+            Plasticity {
+                frozen_table: Some(FrozenTable::Input),
+                ..Plasticity::default()
+            },
+        )
+        .map(|(report, _)| report)
+    }
+
     /// Train on every adjacent token pair with the current output projection
     /// and bias frozen. Their optimizer moments and update counts are held
     /// fixed. Gradients still pass through the decoder and the complete Fast
@@ -57,7 +78,7 @@ impl TokenModel {
             None,
             None,
             Plasticity {
-                freeze_output: true,
+                frozen_table: Some(FrozenTable::Output),
                 ..Plasticity::default()
             },
         )
@@ -100,7 +121,7 @@ impl TokenModel {
         weight: u32,
         temperature: f32,
     ) -> TokenResult<SequenceReport> {
-        self.train_paired_impl(rule, sequences, target_position, weight, temperature, false)
+        self.train_paired_impl(rule, sequences, target_position, weight, temperature, None)
     }
 
     /// Same objective and Fast gradient as [Self::train_activity_language_paired],
@@ -113,7 +134,34 @@ impl TokenModel {
         weight: u32,
         temperature: f32,
     ) -> TokenResult<SequenceReport> {
-        self.train_paired_impl(rule, sequences, target_position, weight, temperature, true)
+        self.train_paired_impl(
+            rule,
+            sequences,
+            target_position,
+            weight,
+            temperature,
+            Some(FrozenTable::Output),
+        )
+    }
+
+    /// Paired assignment training with the input table and its Adam state
+    /// held fixed, as in [Self::train_activity_language_fixed_input].
+    pub fn train_activity_language_paired_fixed_input(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        target_position: usize,
+        weight: u32,
+        temperature: f32,
+    ) -> TokenResult<SequenceReport> {
+        self.train_paired_impl(
+            rule,
+            sequences,
+            target_position,
+            weight,
+            temperature,
+            Some(FrozenTable::Input),
+        )
     }
 
     fn train_paired_impl(
@@ -123,7 +171,7 @@ impl TokenModel {
         target_position: usize,
         weight: u32,
         temperature: f32,
-        freeze_output: bool,
+        frozen_table: Option<FrozenTable>,
     ) -> TokenResult<SequenceReport> {
         self.train_activity_language_impl(
             rule,
@@ -135,7 +183,7 @@ impl TokenModel {
                 temperature,
             }),
             Plasticity {
-                freeze_output,
+                frozen_table,
                 ..Plasticity::default()
             },
         )
@@ -164,7 +212,7 @@ impl TokenModel {
                 growth,
                 pruning,
                 local,
-                freeze_output: false,
+                frozen_table: None,
             },
         )
     }
@@ -229,7 +277,7 @@ impl TokenModel {
 
         let rows = self.execution.edges().rows();
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), rows);
-        batch.freeze_head = plasticity.freeze_output;
+        batch.frozen_table = plasticity.frozen_table;
         batch.local = local
             .map(|rule| LocalUpdates::new(rule, &self.execution))
             .transpose()?;
@@ -402,9 +450,7 @@ mod tests {
     use crate::{ModelSize, SynapticWriteGate};
     use nerva::training::{TransitionConfig, TransitionReason};
 
-    #[test]
-    fn paired_language_adds_the_assignment_loss_and_preserves_the_zero_weight_update()
-    -> TokenResult<()> {
+    fn language_setup() -> TokenResult<(TokenModel, ActivityTrace)> {
         let size = ModelSize {
             neurons: 24,
             layers: 4,
@@ -421,7 +467,118 @@ mod tests {
             delayed: false,
             threshold: 1e-5,
         };
-        let mut model = TokenModel::from_size_with_seed(size, 12201)?.into_model();
+        Ok((
+            TokenModel::from_size_with_seed(size, 12201)?.into_model(),
+            rule,
+        ))
+    }
+
+    #[test]
+    fn initialized_inputs_keep_calibration_and_reject_invalid_values_atomically() -> TokenResult<()>
+    {
+        let (mut model, rule) = language_setup()?;
+        let initial = model.host_values();
+        let mut values = vec![0.; model.embedding.len()];
+        assert!(model.initialize_token_inputs(&values[1..]).is_err());
+        let width = model.config.embedding_dim;
+        model.use_embedding_scale(2.)?;
+        for invalid in [f32::NAN, f32::INFINITY, f32::MAX] {
+            values[width] = invalid;
+            assert!(model.initialize_token_inputs(&values).is_err());
+            assert_eq!(model.host_values(), initial);
+        }
+        values[width] = -0.5;
+        values[2 * width - 1] = 0.125;
+        model.initialize_token_inputs(&values)?;
+        assert_eq!(model.embedding_scale(), 2.);
+        assert_eq!(model.embedding, values);
+        let drive = model.token_drive(1)?;
+        assert_eq!(drive[0], (model.input_ids()[0], -1.));
+        assert_eq!(drive[width - 1], (model.input_ids()[width - 1], 0.25));
+        assert!(model.token_drive(0)?.iter().all(|&(_, value)| value == 0.));
+        model.train_activity_language_fixed_input(rule, &[vec![1, 0, 2]])?;
+        let mut restored = TokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        assert_eq!(restored.embedding, values);
+        assert!(
+            restored
+                .initialize_token_inputs(&initial[..values.len()])
+                .is_err()
+        );
+        restored.train_activity_language(rule, &[vec![1, 0, 2]])?;
+        assert_ne!(restored.embedding, values);
+        Ok(())
+    }
+
+    #[test]
+    fn fixed_input_masks_adam_including_decay_while_head_and_graph_follow_full_training()
+    -> TokenResult<()> {
+        let sequences = [vec![0, 1, 3, 4], vec![0, 2, 3, 5]];
+        for paired in [false, true] {
+            let (mut fixed, rule) = language_setup()?;
+            // Exercise the first update as well as a nonzero Adam history.
+            if paired {
+                fixed.train_activity_language(rule, &sequences)?;
+            }
+            let mut reference = TokenModel::from_checkpoint(&fixed.training_checkpoint()?)?;
+            let n = fixed.embedding.len();
+            let embedding = fixed.embedding.clone();
+            let head = fixed.head.clone();
+            let before = fixed.host_optimizer.clone();
+            fixed.host_optimizer.weight_decay = 0.1;
+            reference.host_optimizer.weight_decay = 0.1;
+            let (observed, expected) = if paired {
+                (
+                    fixed
+                        .train_activity_language_paired_fixed_input(rule, &sequences, 3, 8, 0.1)?,
+                    reference.train_activity_language_paired(rule, &sequences, 3, 8, 0.1)?,
+                )
+            } else {
+                (
+                    fixed.train_activity_language_fixed_input(rule, &sequences)?,
+                    reference.train_activity_language(rule, &sequences)?,
+                )
+            };
+            assert_eq!(observed, expected);
+            assert_eq!(fixed.embedding, embedding);
+            assert_ne!(reference.embedding, embedding);
+            assert_ne!(fixed.head, head);
+            assert_eq!(fixed.head, reference.head);
+            assert_eq!(fixed.head_bias, reference.head_bias);
+            assert_eq!(
+                fixed.execution.continuous_params(),
+                reference.execution.continuous_params()
+            );
+            assert_eq!(
+                fixed.execution.edges().amplitudes(),
+                reference.execution.edges().amplitudes()
+            );
+            let after = &fixed.host_optimizer;
+            if paired {
+                assert!(before.first_moments()[..n].iter().any(|&v| v != 0.));
+                assert_eq!(&after.first_moments()[..n], &before.first_moments()[..n]);
+                assert_eq!(&after.second_moments()[..n], &before.second_moments()[..n]);
+            } else {
+                assert!(after.first_moments()[..n].iter().all(|&v| v == 0.));
+                assert!(after.second_moments()[..n].iter().all(|&v| v == 0.));
+            }
+            assert!(
+                after.parameter_updates()[..n]
+                    .iter()
+                    .all(|&count| count == before.steps())
+            );
+            assert!(
+                after.parameter_updates()[n..fixed.host_parameters()]
+                    .iter()
+                    .all(|&count| count == before.steps() + 1)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn paired_language_adds_the_assignment_loss_and_preserves_the_zero_weight_update()
+    -> TokenResult<()> {
+        let (mut model, rule) = language_setup()?;
         let sequences = [vec![0, 1, 3, 4], vec![0, 2, 3, 5]];
         let checkpoint = model.training_checkpoint()?;
         let mut standard = TokenModel::from_checkpoint(&checkpoint)?;
