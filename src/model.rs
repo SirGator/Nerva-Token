@@ -33,6 +33,10 @@ use nerva::{
     config::NeuronConfig,
     core::{Network, NeuronId, Polarity, SimTime, Synapse, SynapseId, continuous::ContinuousParams},
     framework::{ConnectionPlan, LayeredPlan, LayerSpec, select_targets},
+    ports::{
+        indexed_neuron_drive, read_neuron_activities, resolve_neuron_port_rows as rows_of,
+        validate_indexed_neuron_ports,
+    },
     primitives::Weight,
     runtime::iterative::{
         EdgeTable, HaltingConfig, HaltingMode, IterativeConfig, IterativeExecution, OutputReadout, SignalChannel,
@@ -1211,11 +1215,10 @@ impl TokenModel {
             || !checkpoint.host_values.iter().all(|value| value.is_finite())
             || checkpoint.input_ids.len() != config.embedding_dim
             || checkpoint.readout_ids.len() != config.readout_width
-            || checkpoint.input_ids.iter().chain(&checkpoint.readout_ids)
-                .collect::<BTreeSet<_>>().len() != config.embedding_dim + config.readout_width
         {
             return Err("invalid checkpoint host parameter or neuron layout".into());
         }
+        validate_indexed_neuron_ports(topology, &checkpoint.input_ids, &checkpoint.readout_ids)?;
         let measurement = checkpoint.measurement;
         if ![
             measurement.drive, measurement.input_deviation, measurement.feature_rms,
@@ -3844,7 +3847,7 @@ impl SequenceModel<'_> {
             return Err(format!("token {token} is outside the vocabulary").into());
         }
         if self.is_direct() {
-            return Ok(vec![(self.input_ids[token], self.embedding_scale)]);
+            return Ok(vec![self.direct_token_drive(token)?]);
         }
         let expanded;
         let row = if let Some(weights) = self.quantized {
@@ -3858,6 +3861,14 @@ impl SequenceModel<'_> {
             .collect())
     }
 
+    fn direct_token_drive(&self, token: usize) -> TokenResult<(NeuronId, f32)> {
+        Ok(indexed_neuron_drive(
+            self.input_ids,
+            token,
+            self.embedding_scale,
+        )?)
+    }
+
     fn project(&self, outputs: &[f32], steps: u32, spikes: usize) -> TokenResult<TokenStep> {
         self.project_readout(outputs, steps, spikes, #[cfg(feature = "cuda")] None)
     }
@@ -3869,10 +3880,17 @@ impl SequenceModel<'_> {
         spikes: usize,
         #[cfg(feature = "cuda")] projection: Option<&mut CudaProjection>,
     ) -> TokenResult<TokenStep> {
-        let raw = self.gather_readout(std::iter::once(outputs));
-        let features = self.normalize_readout_rows(&raw)?;
+        let features = self.readout_features(outputs)?;
         let logits = self.project_logits(&features, #[cfg(feature = "cuda")] projection)?;
         Ok(TokenStep { logits, features, spikes, steps })
+    }
+
+    fn readout_features(&self, outputs: &[f32]) -> TokenResult<Vec<f32>> {
+        if self.is_direct() {
+            return Ok(read_neuron_activities(outputs, self.readout_rows)?);
+        }
+        let raw = self.gather_readout(std::iter::once(outputs));
+        self.normalize_readout_rows(&raw)
     }
 
     fn project_logits(
@@ -4523,16 +4541,6 @@ fn iterative_config(config: &TokenConfig, routing: RoutingConfig) -> IterativeCo
 
 fn optimizer(learning_rate: f32) -> TokenResult<AdamW> {
     Ok(AdamW::new(learning_rate, 0.9, 0.999, 1e-8, 0.0)?)
-}
-
-fn rows_of(all: &[NeuronId], wanted: &[NeuronId]) -> TokenResult<Vec<usize>> {
-    wanted
-        .iter()
-        .map(|id| {
-            all.binary_search(id)
-                .map_err(|_| format!("neuron {id:?} is missing from the edge table").into())
-        })
-        .collect()
 }
 
 /// Numerically stable softmax.

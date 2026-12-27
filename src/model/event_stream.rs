@@ -1,11 +1,12 @@
 //! Persistent inference driven by a finite impulse response and a local clock.
-use super::{IterativeExecution, NeuronId, SequenceModel, TokenModel, TokenResult, TokenStep};
+use super::{IterativeExecution, SequenceModel, TokenModel, TokenResult, TokenStep};
 use crate::SynapticWriteGate;
 mod activity;
 mod forecast;
 pub use activity::ActivityTrace;
 use activity::LocalWrites;
 pub use forecast::ForecastMode;
+use nerva::ports::{NeuronDrive, SparseNeuronPulse};
 
 /// Local plasticity on an independent clock. A period of one writes on every
 /// transition, including silent ticks. Retention and damping apply per write.
@@ -18,59 +19,13 @@ pub struct EventTrace {
     pub scale: f32,
 }
 
-type Drive = (NeuronId, f32);
-
 enum Pending {
-    Dense(Vec<Vec<Drive>>),
-    // At most one new direct pulse per tick. The history and scratch row
-    // are both bounded by the kernel length, independent of vocabulary.
-    Direct {
-        history: Vec<Option<Drive>>,
-        row: Vec<Drive>,
+    Dense {
+        rows: Vec<Vec<NeuronDrive>>,
+        kernel: Vec<f32>,
+        slot: usize,
     },
-}
-
-fn direct_pulse(
-    history: &mut [Option<Drive>],
-    row: &mut Vec<Drive>,
-    slot: usize,
-    kernel: &[f32],
-    input: Option<Drive>,
-) -> TokenResult<()> {
-    let len = kernel.len();
-    let at = |age| (slot + len - age) % len;
-    // Only the new event's destination can overflow. Check the entire
-    // remaining pulse, oldest contribution first, before committing it.
-    if let Some((id, amplitude)) = input {
-        for (lag, &gain) in kernel.iter().enumerate() {
-            let mut sum = 0.;
-            for age in (1..len - lag).rev() {
-                if let Some((source, prior)) = history[at(age)]
-                    && source == id
-                {
-                    sum += kernel[lag + age] * prior;
-                }
-            }
-            if !(sum + gain * amplitude).is_finite() {
-                return Err("event would overflow the pending drive".into());
-            }
-        }
-    }
-    history[slot] = input;
-    row.clear();
-    for age in (0..len).rev() {
-        if let Some((id, amplitude)) = history[at(age)] {
-            let value = kernel[age] * amplitude;
-            if value != 0. {
-                if let Some(existing) = row.iter_mut().find(|e| e.0 == id) {
-                    existing.1 += value;
-                } else {
-                    row.push((id, value));
-                }
-            }
-        }
-    }
-    Ok(())
+    Direct(SparseNeuronPulse),
 }
 
 /// One uninterrupted trajectory. Keep this object alive across input batches.
@@ -81,10 +36,8 @@ pub struct EventStream<'a> {
     lane: &'a mut IterativeExecution,
     trace: Option<EventTrace>,
     local: Option<LocalWrites>,
-    kernel: Vec<f32>,
     // Scheduled amplitudes, never token IDs. Slots are reused after delivery.
     pending: Pending,
-    slot: usize,
     origin: Vec<f32>,
     phase: u32,
     ticks: u64,
@@ -105,9 +58,6 @@ impl TokenModel {
         if lane.continuous_params().is_none() || !lane.config().persistent_state {
             return Err("event streams require persistent continuous cells".into());
         }
-        if kernel.is_empty() || kernel.iter().any(|v| !v.is_finite() || *v < 0.0) {
-            return Err("expected a finite nonnegative impulse response".into());
-        }
         if let Some(t) = trace
             && (t.period == 0
                 || !(0.0..=1.0).contains(&t.retention)
@@ -116,13 +66,17 @@ impl TokenModel {
             return Err("invalid event trace cadence, retention or scale".into());
         }
         let pending = if model.is_direct() {
-            Pending::Direct {
-                history: vec![None; kernel.len()],
-                row: Vec::with_capacity(kernel.len()),
-            }
+            Pending::Direct(SparseNeuronPulse::new(kernel)?)
         } else {
+            if kernel.is_empty() || kernel.iter().any(|v| !v.is_finite() || *v < 0.0) {
+                return Err("expected a finite nonnegative impulse response".into());
+            }
             let row = model.input_ids.iter().map(|&id| (id, 0.0)).collect();
-            Pending::Dense(vec![row; kernel.len()])
+            Pending::Dense {
+                rows: vec![row; kernel.len()],
+                kernel: kernel.to_vec(),
+                slot: 0,
+            }
         };
         let origin = if trace.is_some() {
             lane.outputs().to_vec()
@@ -138,9 +92,7 @@ impl TokenModel {
             lane,
             trace,
             local: None,
-            kernel: kernel.to_vec(),
             pending,
-            slot: 0,
             origin,
             phase: 0,
             ticks: 0,
@@ -195,13 +147,13 @@ impl TokenModel {
         rule: ActivityTrace,
         mode: Option<ForecastMode>,
     ) -> TokenResult<EventStream<'_>> {
-        rule.validate()?;
+        let release = rule.validate()?;
         if !self.execution.write_depression().is_empty() {
             return Err("local timing cannot inherit active write depression".into());
         }
         let mut stream = self.event_stream(kernel, None)?;
         stream.origin = stream.lane.outputs().to_vec();
-        stream.local = Some(LocalWrites::new(rule, stream.origin.len(), mode));
+        stream.local = Some(LocalWrites::new(rule, release, stream.origin.len(), mode));
         stream.lane.set_synaptic_trace_read(true);
         Ok(stream)
     }
@@ -236,19 +188,23 @@ impl EventStream<'_> {
         token: Option<usize>,
         observe: impl FnMut(usize, f32, f32, f32),
     ) -> TokenResult<()> {
-        let len = self.kernel.len();
         match &mut self.pending {
-            Pending::Direct { history, row } => {
-                let input = token.map(|t| self.model.token_input(t)).transpose()?;
-                direct_pulse(history, row, self.slot, &self.kernel, input.map(|v| v[0]))?;
-                self.lane.tick_inference(row)?;
+            Pending::Direct(pulse) => {
+                let input = token
+                    .map(|t| self.model.direct_token_drive(t))
+                    .transpose()?;
+                pulse.try_tick(input, |row| -> TokenResult<()> {
+                    self.lane.tick_inference(row)?;
+                    Ok(())
+                })?;
             }
-            Pending::Dense(pending) => {
+            Pending::Dense { rows, kernel, slot } => {
+                let len = kernel.len();
                 if let Some(token) = token {
                     let input = self.model.token_input(token)?;
                     // Reject invalid events before adding any part of their pulse.
-                    for (lag, &gain) in self.kernel.iter().enumerate() {
-                        let row = &pending[(self.slot + lag) % len];
+                    for (lag, &gain) in kernel.iter().enumerate() {
+                        let row = &rows[(*slot + lag) % len];
                         if row
                             .iter()
                             .zip(&input)
@@ -257,21 +213,21 @@ impl EventStream<'_> {
                             return Err("event would overflow the pending drive".into());
                         }
                     }
-                    for (lag, &gain) in self.kernel.iter().enumerate() {
-                        let row = &mut pending[(self.slot + lag) % len];
+                    for (lag, &gain) in kernel.iter().enumerate() {
+                        let row = &mut rows[(*slot + lag) % len];
                         for (out, x) in row.iter_mut().zip(&input) {
                             out.1 += gain * x.1;
                         }
                     }
                 }
-                let row = &mut pending[self.slot];
+                let row = &mut rows[*slot];
                 self.lane.tick_inference(row)?;
                 for (_, amplitude) in row {
                     *amplitude = 0.0;
                 }
+                *slot = (*slot + 1) % len;
             }
         }
-        self.slot = (self.slot + 1) % len;
         self.ticks += 1;
         if let Some(local) = &mut self.local {
             local.advance(self.lane, &mut self.origin, observe)?;
@@ -300,10 +256,7 @@ impl EventStream<'_> {
     /// Return the normalized readout features of the current state without
     /// computing vocabulary logits. As with [Self::observe], time stands still.
     pub fn observe_features(&self) -> TokenResult<Vec<f32>> {
-        let raw = self
-            .model
-            .gather_readout(std::iter::once(self.lane.outputs()));
-        self.model.normalize_readout_rows(&raw)
+        self.model.readout_features(self.lane.outputs())
     }
 
     /// Number of ticks since attaching, independent of the run controller.
@@ -321,16 +274,16 @@ impl EventStream<'_> {
     pub fn buffer_bytes(&self) -> usize {
         use std::mem::size_of_val;
         size_of_val(self.origin.as_slice())
-            + size_of_val(self.kernel.as_slice())
             + self.local.as_ref().map_or(0, LocalWrites::buffer_bytes)
             + match &self.pending {
-                Pending::Dense(pending) => pending
-                    .iter()
-                    .map(|row| size_of_val(row.as_slice()))
-                    .sum::<usize>(),
-                Pending::Direct { history, row } => {
-                    size_of_val(history.as_slice()) + row.capacity() * std::mem::size_of::<Drive>()
+                Pending::Dense { rows, kernel, .. } => {
+                    size_of_val(kernel.as_slice())
+                        + rows
+                            .iter()
+                            .map(|row| size_of_val(row.as_slice()))
+                            .sum::<usize>()
                 }
+                Pending::Direct(pulse) => pulse.buffer_bytes(),
             }
     }
 }
@@ -366,8 +319,8 @@ mod tests {
             None,
         ];
         let mut stream = model.inner.event_stream(&kernel, None)?;
-        let bytes =
-            kernel.len() * (size_of::<f32>() + size_of::<Option<Drive>>() + size_of::<Drive>());
+        let bytes = kernel.len()
+            * (size_of::<f32>() + size_of::<Option<NeuronDrive>>() + size_of::<NeuronDrive>());
         for (t, &event) in events.iter().enumerate() {
             let mut dense: Vec<_> = reference.input_ids().iter().map(|&id| (id, 0.)).collect();
             for lag in (0..=t.min(kernel.len() - 1)).rev() {

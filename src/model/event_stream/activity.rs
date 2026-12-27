@@ -2,6 +2,7 @@
 use super::forecast::{Forecast, ForecastMode};
 use super::{IterativeExecution, SynapticWriteGate, TokenResult};
 use crate::WriteDamping;
+use nerva::learning::{ActivityReleaseConfig, ActivityReleaseDetector};
 
 /// Shared parameters for independent source detectors. Dynamics are evaluated
 /// after each tick, even when no new input has arrived. Damping must be off.
@@ -23,58 +24,38 @@ pub struct ActivityTrace {
 }
 
 impl ActivityTrace {
-    pub(super) fn validate(self) -> TokenResult<()> {
-        if self.gate.damping() != WriteDamping::Off
-            || !(0.0..=1.0).contains(&self.scale)
-            || !(self.peak_retention > 0. && self.peak_retention <= 1.)
-            || !self.threshold.is_finite()
-            || self.threshold <= 0.
-            || !(self.release_fraction > 0. && self.release_fraction < 1.)
-        {
+    pub(super) fn validate(self) -> TokenResult<ActivityReleaseConfig> {
+        if self.gate.damping() != WriteDamping::Off || !(0.0..=1.0).contains(&self.scale) {
             return Err("invalid source-local activity trace configuration".into());
         }
-        Ok(())
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-struct Detector {
-    peak: f32,
-    armed: bool,
-    pending: bool,
-}
-
-impl Detector {
-    fn sample(&mut self, movement: f32, rule: &ActivityTrace) -> (bool, bool) {
-        self.peak = movement.max(self.peak * rule.peak_retention);
-        let release = self.armed && movement <= rule.release_fraction * self.peak;
-        let maximum = !release && movement > rule.threshold && movement == self.peak;
-        if release {
-            self.armed = false;
-        } else if maximum {
-            self.armed = true;
-        }
-        let selected = if rule.delayed {
-            std::mem::replace(&mut self.pending, release)
-        } else {
-            release
-        };
-        (selected, maximum)
+        Ok(ActivityReleaseConfig::new(
+            self.peak_retention,
+            self.threshold,
+            self.release_fraction,
+            self.delayed,
+        )?)
     }
 }
 
 pub(super) struct LocalWrites {
     rule: ActivityTrace,
-    detectors: Vec<Detector>,
+    release: ActivityReleaseConfig,
+    detectors: Vec<ActivityReleaseDetector>,
     selected: Vec<bool>,
     forecast: Option<Forecast>,
 }
 
 impl LocalWrites {
-    pub(super) fn new(rule: ActivityTrace, rows: usize, mode: Option<ForecastMode>) -> Self {
+    pub(super) fn new(
+        rule: ActivityTrace,
+        release: ActivityReleaseConfig,
+        rows: usize,
+        mode: Option<ForecastMode>,
+    ) -> Self {
         Self {
             rule,
-            detectors: vec![Detector::default(); rows],
+            release,
+            detectors: vec![ActivityReleaseDetector::default(); rows],
             selected: vec![false; rows],
             forecast: mode.map(|m| Forecast::new(m, rows)),
         }
@@ -101,10 +82,10 @@ impl LocalWrites {
         let current = lane.outputs();
         for (i, d) in self.detectors.iter_mut().enumerate() {
             let movement = current[i] - previous[i];
-            let (selected, maximum) = d.sample(movement.abs(), &self.rule);
-            self.selected[i] = selected;
+            let sample = d.sample(movement.abs(), self.release);
+            self.selected[i] = sample.released;
             if let Some(f) = &mut self.forecast {
-                f.sample(i, movement, maximum, self.rule.scale);
+                f.sample(i, movement, sample.at_peak, self.rule.scale);
             }
         }
         if self.selected.contains(&true) {
@@ -132,44 +113,5 @@ impl LocalWrites {
             }
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rule(delayed: bool) -> ActivityTrace {
-        ActivityTrace {
-            gate: SynapticWriteGate::new([-0.5, 12., 9., 8.]).unwrap(),
-            peak_retention: 0.875,
-            threshold: 0.001,
-            release_fraction: 0.5,
-            scale: 0.5,
-            delayed,
-        }
-    }
-
-    #[test]
-    fn quiet_is_not_a_clock_and_sustained_movement_does_not_repeat_writes() {
-        for delayed in [false, true] {
-            let rule = rule(delayed);
-            let mut d = Detector::default();
-            for x in [0., 0., 0.001, 0., 0.9, 0.9, 0.8] {
-                assert!(!d.sample(x, &rule).0);
-            }
-            assert_eq!(d.sample(0., &rule).0, !delayed);
-            assert_eq!(d.sample(0., &rule).0, delayed);
-            for _ in 0..100 {
-                assert!(!d.sample(0., &rule).0);
-            }
-        }
-    }
-
-    #[test]
-    fn peak_can_prevent_rearming_on_a_small_fluctuation() {
-        let mut d = Detector::default();
-        let hits = [1., 0.25, 0.05, 0., 1., 0.].map(|x| d.sample(x, &rule(false)).0);
-        assert_eq!(hits, [false, true, false, false, false, true]);
     }
 }

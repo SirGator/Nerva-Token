@@ -68,12 +68,7 @@ impl NeuralTokenModel {
         {
             return Err("invalid direct ports, temperature or input amplitude".into());
         }
-        let ports = input_ids.iter().chain(&output_ids);
-        if ports.clone().collect::<BTreeSet<_>>().len() != 2 * vocab
-            || ports.clone().any(|id| network.neuron(*id).is_none())
-        {
-            return Err("direct token ports must be separate, distinct and live".into());
-        }
+        validate_indexed_neuron_ports(&network, &input_ids, &output_ids)?;
         network.validate_indices()?;
         let config = TokenConfig {
             embedding_dim: vocab,

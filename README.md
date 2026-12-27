@@ -22,7 +22,11 @@ müssen sich mit dem Trainingsalphabet kodieren lassen.
 [H101](docs/benchmarks/h101.md) dokumentiert Trainingsvergleiche,
 Skalierung und Formalisierung. [H102](docs/benchmarks/h102.md)
 misst Signalwege, Pfadwachstum und den Einfluss der Vorgeschichte
-auf die direkte Ausgabe. Die bisherige Matrixarchitektur
+auf die direkte Ausgabe. Für die direkten Neuronenzuordnungen
+und die lokale Freigabe nutzt Token gemeinsame Mechanismen.
+[Framework-Dokumentation](https://github.com/SirGator/NERVA/blob/main/docs/research/shared-foundation.md)
+
+Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 
 Mit `TokenModel::use_continuous_backbone` lässt sich der differenzierbare
