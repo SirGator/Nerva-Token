@@ -408,10 +408,13 @@ fn main() -> TokenResult<()> {
     };
     #[cfg(feature = "checkpoint")]
     let (export, rest) = match rest {
-        [flag, path, tail @ ..] if flag == "--word-archive" && corpus == "stories" => {
+        [flag, path, tail @ ..]
+            if (flag == "--word-archive" && corpus == "stories")
+                || (flag == "--book-archive" && corpus == "books") =>
+        {
             let path = std::path::Path::new(path);
             if path.try_exists()? {
-                return Err("story archive already exists".into());
+                return Err("inference archive already exists".into());
             }
             (Some(path), tail)
         }
@@ -440,6 +443,18 @@ fn main() -> TokenResult<()> {
         _ => return Err("invalid corpus or directory".into()),
     };
     assert_eq!(data.vocab.len(), VOCAB);
+    #[cfg(feature = "checkpoint")]
+    let tokenizer = if corpus == "books" && export.is_some() {
+        let (_, tokenizer) = prose::training_source(rest[0].as_ref())?;
+        for (port, name) in data.vocab.iter().enumerate() {
+            if tokenizer.decode(&[port])? != *name {
+                return Err("training and export tokenizers differ".into());
+            }
+        }
+        Some(tokenizer)
+    } else {
+        None
+    };
     let options = NeuralTokenConfig {
         temperature: temp.parse()?,
         learning_rate: lr.parse()?,
@@ -513,7 +528,14 @@ fn main() -> TokenResult<()> {
     )?;
     #[cfg(feature = "checkpoint")]
     if let Some(path) = export {
-        words::save(path, &trial.model, &data.vocab)?;
+        if let Some(tokenizer) = tokenizer {
+            trial.model.inference_checkpoint()?.write_with_tokenizer(
+                &tokenizer,
+                std::io::BufWriter::new(std::fs::File::create_new(path)?),
+            )?;
+        } else {
+            words::save(path, &trial.model, &data.vocab)?;
+        }
     }
     if let Some(path) = calibrate {
         calibration::evaluate(

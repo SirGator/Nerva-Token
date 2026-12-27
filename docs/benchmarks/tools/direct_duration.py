@@ -83,12 +83,14 @@ def report(path, test, configs):
         print("selected", select(runs))
 
 
-def trial(binary, books, test, config):
+def trial(binary, books, test, config, export_dir):
     seed, lr, phase, total = config
     path = binary.parent / ("-".join(map(str, config)) + ".tsv")
     command = [binary, "books", str(seed), "3", "0.02", lr, "cell",
                "duration-test" if test else "validation", "--layout", "broad",
                "--rows", "2048", "--duration", str(phase), str(total), books]
+    if export_dir:
+        command[-1:-1] = ["--book-archive", export_dir / f"prose-{path.stem}.nvt"]
     return measure(command, path, dict(development=phase, stop=total))
 
 
@@ -97,6 +99,7 @@ def main():
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
     parser.add_argument("--confirm", type=Path, help="select on this validation archive and score new passages")
     parser.add_argument("--report", type=Path, help="audit existing results without retraining")
+    parser.add_argument("--export-dir", type=Path, help="save frozen direct models with training-only BPE in a new directory")
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--archive", type=Path, help="require reproduction except timing and memory")
     args = parser.parse_args()
@@ -108,13 +111,16 @@ def main():
     for book, digest in BOOKS.items():
         if hashlib.sha256((args.books / f"pg{book}.raw").read_bytes()).hexdigest() != digest:
             parser.error(f"unexpected contents for pg{book}")
-    subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal"], check=True)
+    flags = ["--features", "checkpoint"] if args.export_dir else []
+    subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal", *flags], check=True)
+    if args.export_dir:
+        args.export_dir.mkdir()
     directory = Path(tempfile.mkdtemp(prefix="nerva-duration-"))
     print(directory, flush=True)
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(args.jobs) as pool:
-        groups = pool.map(lambda k: trial(binary, args.books, test, k), configs)
+        groups = pool.map(lambda k: trial(binary, args.books, test, k, args.export_dir), configs)
         rows = [r for group in groups for r in group]
     output = directory / "results.tsv"
     with output.open("x") as dest:

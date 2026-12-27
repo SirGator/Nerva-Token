@@ -44,6 +44,16 @@ pub fn books(dir: &Path) -> TokenResult<Corpus> {
     with_counts(dir, 256, 64, 64)
 }
 
+/// Return the normalized training book and the tokenizer fit only on its prefix.
+pub fn training_source(dir: &Path) -> TokenResult<(String, Tokenizer)> {
+    let train = source(dir, 11)?;
+    let tok = Tokenizer::train_bpe(ALPHABET, &[&train[..FIT]], VOCAB - ALPHABET.len())?;
+    if tok.vocab_size() != VOCAB {
+        return Err("wrong BPE vocabulary size".into());
+    }
+    Ok((train, tok))
+}
+
 /// Longer prefixes keep the same training-only BPE vocabulary. The first
 /// 32 KiB of each source reproduce the original H101 encoding boundary.
 pub fn with_counts(
@@ -52,11 +62,7 @@ pub fn with_counts(
     valid_rows: usize,
     test_rows: usize,
 ) -> TokenResult<Corpus> {
-    let train = source(dir, 11)?;
-    let tok = Tokenizer::train_bpe(ALPHABET, &[&train[..FIT]], VOCAB - ALPHABET.len())?;
-    if tok.vocab_size() != VOCAB {
-        return Err("wrong BPE vocabulary size".into());
-    }
+    let (train, tok) = training_source(dir)?;
     let mut seen = BTreeSet::new();
     let mut rows = |source: &str, count: usize, training: bool| -> TokenResult<Vec<Vec<usize>>> {
         let n = count
