@@ -51,3 +51,24 @@ Zellen und dann die Reihenfolge der Tabelle. Für eine Bestätigung
 muss der ausgewählte Graph die Referenz auf der Validierung um
 mindestens 0,02 Nats schlagen. Bleibt dies aus, reservieren wir die
 nächsten unberührten Testpassagen für einen weiteren Ansatz.
+
+## Bestätigung der Auswahl
+
+Der Vergleich verwendet nach der Auswahl durch obige Kriterien die
+neuen Starts 14614, 14615 und 14616 auf der CPU. Neben dem gewählten
+Graphen trainieren wir die Referenz und den vorab auf gleicher
+Validierung [ausgewählten Dichtegraphen](direct-density.md) mit
+1.730 Zellen und 32.000 Synapsen. Die Reihenfolge der 2.048
+Trainingsblöcke und der gesamte Lernplan bleiben gleich. Test sind
+die nächsten 512 Blöcke von pg55 ab Block 2.368 (nullbasiert).
+Bei der Vorhersage jedes Blocks beginnt ein neuer Zustand. Ein
+geglättetes Bigramm sieht die gleichen Trainingsübergänge und wird
+auf den gleichen 11.264 Zielen bewertet.
+
+Für jeden Vergleich separat sollen alle drei Starts eine niedrigere
+NLL erreichen und die Differenz im Mittel mindestens 0,02 Nats
+betragen. Wir berichten daneben die Zahl richtiger Vorhersagen,
+den Verlust mit deaktivierten Schreibvorgängen, die Trainingsdauer
+und den maximalen RSS. Für die spätere freie Ausgabe speichern wir
+alle neun Modelle mit der aus pg11 gelernten Tokenisierung. Die
+Entscheidung über die Auswahl verwendet keine Testwerte.
