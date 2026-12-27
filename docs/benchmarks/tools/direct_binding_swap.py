@@ -18,6 +18,24 @@ ROOT = Path(__file__).resolve().parents[1]
 CHANGES = {"animals": (1, [5, 11]), "places": (5, [2, 8]), "order": (4, [2, 5, 8, 11])}
 
 
+def decompose(r):
+    a, b = r["first"], r["other"]
+    natural, swapped = (r["aa"], r["bb"]), (r["ab"], r["ba"])
+    aa, ab, ba, bb = [float(r[f"d_{cell}"]) for cell in ("aa", "ab", "ba", "bb")]
+    for token, d in zip(natural + swapped, (aa, bb, ab, ba), strict=True):
+        if not math.isfinite(d) or (token == a and d < 0) or (token == b and d > 0):
+            raise ValueError("invalid logit margin")
+    trace = ((aa-ab)+(ba-bb))/2
+    rest = ((aa-ba)+(ab-bb))/2
+    if not math.isclose(trace+rest, aa-bb, rel_tol=1e-12, abs_tol=1e-12):
+        raise ValueError("inconsistent effects")
+    # For margin m the two donor advantages are -ab and ba.
+    # This equality checks both signs independently of the winners.
+    if not math.isclose(trace-rest-abs(ab+ba), 2*min(-ab, ba), rel_tol=1e-12, abs_tol=1e-12):
+        raise ValueError("crossed donor margin mismatch")
+    return aa-bb, trace, rest, abs(aa-ab-ba+bb)
+
+
 def analyze(records, previous, change):
     mask, positions = CHANGES[change]
     if [(int(r["i"]), int(r["j"])) for r in records] != [(i, i^mask) for i in range(96) if i < (i^mask)]:
@@ -35,19 +53,7 @@ def analyze(records, previous, change):
                 or natural != tuple(p["continuation"].split()[0] for p in (x, y))
                 or target != tuple(p["target"].split()[0] for p in (x, y))):
             raise ValueError("unmatched control or intervention")
-        aa, ab, ba, bb = [float(r[f"d_{cell}"]) for cell in ("aa", "ab", "ba", "bb")]
-        for token, d in zip(natural + swapped, (aa, bb, ab, ba), strict=True):
-            if not math.isfinite(d) or (token == a and d < 0) or (token == b and d > 0):
-                raise ValueError("invalid logit margin")
-        trace = ((aa-ab)+(ba-bb))/2
-        rest = ((aa-ba)+(ab-bb))/2
-        if not math.isclose(trace+rest, aa-bb, rel_tol=1e-12, abs_tol=1e-12):
-            raise ValueError("inconsistent effects")
-        # For margin m the two donor advantages are -ab and ba.
-        # This equality checks both signs independently of the winners.
-        if not math.isclose(trace-rest-abs(ab+ba), 2*min(-ab, ba), rel_tol=1e-12, abs_tol=1e-12):
-            raise ValueError("crossed donor margin mismatch")
-        effects.append((aa-bb, trace, rest, abs(aa-ab-ba+bb)))
+        effects.append(decompose(r))
         counts["changed"] += sum(u != v for u, v in zip(natural, swapped))
         counts["correct"] += natural == target
         counts["keep"] += swapped == target

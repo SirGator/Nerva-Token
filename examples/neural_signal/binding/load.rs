@@ -121,6 +121,11 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         return windows::run(Path::new(model));
     }
     if let [flag, model] = args
+        && flag == "--exchange-second"
+    {
+        return swap::second(Path::new(model));
+    }
+    if let [flag, model] = args
         && flag == "--exchange"
     {
         return swap::run(Path::new(model));

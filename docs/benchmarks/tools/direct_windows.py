@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BITS = (1, 2, 4, 8)
 
 
-def run(directory, reference, models, jobs):
+def run(directory, reference, models, jobs, flag="--windows"):
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "checkpoint"], check=True)
     binary = directory / "neural_signal"
@@ -30,7 +30,7 @@ def run(directory, reference, models, jobs):
         if digest != row["sha256"]:
             raise ValueError("the model differs from its frozen replay")
         out = directory / f"{arm}.tsv"
-        seconds, peak = measure(binary, ["--binding-load", "--windows", model], out)
+        seconds, peak = measure(binary, ["--binding-load", flag, model], out)
         print(arm, f"{seconds:.2f} s", flush=True)
         meta = dict(arm=arm, seed=seed, sha256=digest, elapsed_seconds=f"{seconds:.6f}", peak_rss_kib=peak)
         return meta, [dict(arm=arm, seed=seed, **r) for r in read(out)]
