@@ -10,7 +10,7 @@ mod horizon;
 mod language;
 
 const K: usize = 4;
-const NO_WRITE: usize = usize::MAX;
+const NO_WRITE: u32 = u32::MAX;
 
 impl TokenModel {
     /// Train the graph magnitudes, shared cell memory and bias, and embeddings
@@ -120,22 +120,32 @@ struct FastTape {
     outputs: Vec<Vec<f32>>,
     checkpoints: Vec<Vec<f32>>,
     stride: usize,
-    origin: Vec<Vec<usize>>,
+    origin: Vec<Vec<u32>>,
 }
 
 impl FastTape {
     fn record(model: &mut TokenModel, rule: ActivityTrace, tokens: &[usize]) -> TokenResult<Self> {
-        // Minimize the number of stored edge rows, about T/stride + stride.
-        let stride = (tokens.len() * K).isqrt().max(1);
-        Self::record_strided(model, rule, tokens, stride)
+        Self::record_strided(model, rule, tokens, None)
+    }
+
+    // Tick zero is the initial state. Reserve u32::MAX for rows without a
+    // release, and reject overflow before resetting the persistent lane.
+    fn checked_ticks(tokens: usize) -> TokenResult<usize> {
+        tokens
+            .checked_mul(K)
+            .filter(|&ticks| ticks < NO_WRITE as usize)
+            .ok_or_else(|| "activity sequence exceeds the Fast release index range".into())
     }
 
     fn record_strided(
         model: &mut TokenModel,
         rule: ActivityTrace,
         tokens: &[usize],
-        stride: usize,
+        stride: Option<usize>,
     ) -> TokenResult<Self> {
+        let ticks = Self::checked_ticks(tokens.len())?;
+        // Minimize the number of stored edge rows, about T/stride + stride.
+        let stride = stride.unwrap_or_else(|| ticks.isqrt().max(1));
         model.reset_state()?;
         model.clear_synaptic_trace();
         let mut stream = model.activity_stream(&[1.; K], rule)?;
@@ -157,13 +167,13 @@ impl FastTape {
                 })?;
                 for (i, &from) in origin.iter().enumerate() {
                     if from != NO_WRITE {
-                        last[i] = tape.outputs.len();
+                        last[i] = tape.outputs.len() as u32;
                     }
                 }
                 let lane = stream.execution();
                 tape.outputs.push(lane.outputs().to_vec());
                 let t = tape.outputs.len() - 1;
-                if t.is_multiple_of(stride) || t == tokens.len() * K {
+                if t.is_multiple_of(stride) || t == ticks {
                     let mut trace = lane.synaptic_trace().to_vec();
                     trace.resize(sources.len(), 0.);
                     tape.checkpoints.push(trace);
@@ -199,7 +209,7 @@ impl FastTape {
                 if from != NO_WRITE {
                     // Tanh already bounds pre and post. Keep the runtime's
                     // f32 multiplication order even for the 0.225 factor.
-                    let pre = self.outputs[from][i];
+                    let pre = self.outputs[from as usize][i];
                     let post = self.outputs[t][dst[k] as usize];
                     let s = previous[k];
                     let z = s / (0.001 + s.abs());
@@ -275,10 +285,10 @@ impl FastTape {
                     continue;
                 }
                 let j = dst[k] as usize;
-                let pre = self.outputs[from][i];
+                let pre = self.outputs[from as usize][i];
                 let (de, prior) = write_partials(rule, sign[k] * pre * y[j], s[k], next[k]);
                 let pair = ds[k] * de * sign[k];
-                past[from][i] += pair * y[j];
+                past[from as usize][i] += pair * y[j];
                 dy[j] += pair * pre;
                 ds[k] *= prior;
             }
@@ -448,6 +458,15 @@ mod tests {
     }
 
     #[test]
+    fn release_indices_keep_the_sentinel_outside_the_tick_range() -> TokenResult<()> {
+        let limit = (u32::MAX as usize - 1) / K;
+        assert_eq!(FastTape::checked_ticks(limit)?, limit * K);
+        assert!(FastTape::checked_ticks(limit + 1).is_err());
+        assert!(FastTape::checked_ticks(usize::MAX).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn replay_matches_all_runtime_traces_and_gradients_including_saturation() -> TokenResult<()> {
         let (mut model, mut rule) = setup()?;
         let tokens: Vec<_> = (0..127).map(|i| (i + i / 3) % 8).collect();
@@ -455,7 +474,7 @@ mod tests {
         for scale in [0.0, 0.65, 1.0] {
             rule.scale = scale;
             // Stride one records the original runtime result after every tick.
-            let dense = FastTape::record_strided(&mut model, rule, &tokens, 1)?;
+            let dense = FastTape::record_strided(&mut model, rule, &tokens, Some(1))?;
             let tape = FastTape::record(&mut model, rule, &tokens)?;
             assert_eq!(dense.origin, tape.origin);
             assert!(!(tokens.len() * K).is_multiple_of(tape.stride));
@@ -505,7 +524,7 @@ mod tests {
             for dense in [rep % 2 == 0, rep % 2 == 1] {
                 let start = Instant::now();
                 let tape = if dense {
-                    FastTape::record_strided(&mut model, rule, &tokens, 1)?
+                    FastTape::record_strided(&mut model, rule, &tokens, Some(1))?
                 } else {
                     FastTape::record(&mut model, rule, &tokens)?
                 };
@@ -522,10 +541,15 @@ mod tests {
                 let edges = model.execution.edges();
                 let (n, e) = (edges.rows(), edges.len());
                 let traces = (tape.checkpoints.len() + tape.stride - 1) * e * size_of::<f32>();
-                let state = tape.outputs.len() * n * (size_of::<usize>() + 2 * size_of::<f32>());
+                let indices = tape
+                    .origin
+                    .iter()
+                    .map(|row| size_of_val(row.as_slice()))
+                    .sum::<usize>();
+                let state = indices + tape.outputs.len() * n * 2 * size_of::<f32>();
                 let bytes = traces + state + (n + e) * size_of::<f32>();
                 println!(
-                    "rep={rep} dense={dense} n={n} e={e} traces={traces} bytes={bytes} forward={forward:?} total={elapsed:?}"
+                    "rep={rep} dense={dense} n={n} e={e} indices={indices} traces={traces} bytes={bytes} forward={forward:?} total={elapsed:?}"
                 );
             }
         }
