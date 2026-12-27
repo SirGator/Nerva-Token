@@ -1,4 +1,7 @@
 //! Direct output signal and conditional decisions at constant graph budget.
+#[cfg(feature = "checkpoint")]
+#[path = "neural_signal/binding.rs"]
+mod binding;
 #[path = "neural_signal/calibration.rs"]
 mod calibration;
 #[path = "fast_language/corpus.rs"]
@@ -295,6 +298,7 @@ fn main() -> TokenResult<()> {
     let (backend, cli) = generate::Backend::from_args(&args)?;
     #[cfg(feature = "checkpoint")]
     let args = match cli {
+        [cmd, rest @ ..] if cmd == "--binding" => return binding::run(rest),
         [cmd, file, prompt, rest @ ..] if cmd == "--complete" => {
             return words::complete(&backend, file.as_ref(), prompt, rest);
         }

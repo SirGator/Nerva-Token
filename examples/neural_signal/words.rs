@@ -51,7 +51,7 @@ fn encode(vocab: &[String], prompt: &str) -> TokenResult<Vec<usize>> {
     Ok(ids)
 }
 
-fn text(vocab: &[String], ids: &[usize]) -> String {
+pub(super) fn text(vocab: &[String], ids: &[usize]) -> String {
     ids.iter()
         .map(|&id| vocab[id].as_str())
         .collect::<Vec<_>>()
