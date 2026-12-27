@@ -127,7 +127,7 @@ fn probe<const N: usize>(
     at: usize,
     orders: [usize; N],
     mode: &str,
-    mut predict: impl FnMut(&[usize]) -> TokenResult<[Logits; N]>,
+    mut predict: impl FnMut(usize, &[usize]) -> TokenResult<[Logits; N]>,
 ) -> TokenResult<()> {
     let mut scores: [Score; N] = std::array::from_fn(|_| Score::default());
     assert_eq!(rows.len(), SIDE * GROUPS);
@@ -138,7 +138,7 @@ fn probe<const N: usize>(
             let mut context = row(i)[..at].to_vec();
             for j in 0..SIDE {
                 context[at - 1] = row(j)[at - 1];
-                for (matrix, z) in tables.iter_mut().zip(predict(&context)?) {
+                for (matrix, z) in tables.iter_mut().zip(predict(j, &context)?) {
                     matrix.push(center(z));
                 }
             }
@@ -154,7 +154,7 @@ fn probe<const N: usize>(
     Ok(())
 }
 
-pub(super) fn run(dir: &Path, file: &str, mode: &str) -> TokenResult<()> {
+pub(super) fn run(dir: &Path, file: &str, mode: &str, flag: &str) -> TokenResult<()> {
     let data = Library::load(dir, false)?;
     println!(
         "book\tat\torder\tmode\tscored\tnll\thits\tadditive_nll\tadditive_hits\tchanged\tkl\tvariation\tresidual\tmax_error"
@@ -163,7 +163,7 @@ pub(super) fn run(dir: &Path, file: &str, mode: &str) -> TokenResult<()> {
         let model = Control::train(data.train.iter().map(Vec::as_slice));
         for (book, rows) in &data.valid {
             for at in [12, 17, 22] {
-                probe(*book, rows, at, [1, 2, 3, 4], mode, |context| {
+                probe(*book, rows, at, [1, 2, 3, 4], mode, |_, context| {
                     Ok(model.scores(context).map(|p| p.map(f64::ln)))
                 })?;
             }
@@ -186,15 +186,46 @@ pub(super) fn run(dir: &Path, file: &str, mode: &str) -> TokenResult<()> {
     let mut model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
     let period = u64::from(model.ticks_per_token());
     let mut session = model.session(rule)?;
+    let mut independent = (flag == "--interaction-check")
+        .then(|| NeuralTokenInference::from_checkpoint(&checkpoint))
+        .transpose()?;
+    let mut reference = independent.as_mut().map(|m| m.session(rule)).transpose()?;
     for (book, rows) in &data.valid {
         for at in [12, 17, 22] {
-            probe(*book, rows, at, [0], mode, |context| {
-                session.reset_sequence()?;
-                for &id in context {
-                    session.advance_token(id)?;
+            // Each table row differs only in the last stimulus. Drop the
+            // previous point before taking a new one. There is never a
+            // collection of time-indexed states or a change to generation.
+            let mut start = None;
+            probe(*book, rows, at, [0], mode, |column, context| {
+                let (&last, prefix) = context.split_last().unwrap();
+                if column == 0 || flag == "--interaction-full" {
+                    drop(start.take());
+                    session.reset_sequence()?;
+                    for &id in prefix {
+                        session.advance_token(id)?;
+                    }
+                    if flag != "--interaction-full" {
+                        start = Some(session.point()?);
+                    }
+                } else {
+                    session.restore_point(start.as_ref().unwrap())?;
                 }
+                session.advance_token(last)?;
                 assert_eq!(session.ticks(), period * at as u64);
                 let logits = session.observe()?.logits;
+                if let Some(full) = &mut reference {
+                    full.reset_sequence()?;
+                    for &id in context {
+                        full.advance_token(id)?;
+                    }
+                    let expected = full.observe()?.logits;
+                    assert!(
+                        logits
+                            .iter()
+                            .map(|x| x.to_bits())
+                            .eq(expected.iter().map(|x| x.to_bits()))
+                    );
+                }
                 assert_eq!(logits.len(), VOCAB);
                 Ok([std::array::from_fn(|i| f64::from(logits[i]))])
             })?;

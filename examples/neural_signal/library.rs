@@ -177,9 +177,12 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
 
 pub fn run(args: &[String]) -> TokenResult<()> {
     if let [flag, dir, file, mode] = args
-        && flag == "--interaction"
+        && matches!(
+            flag.as_str(),
+            "--interaction" | "--interaction-full" | "--interaction-check"
+        )
     {
-        return interaction::run(Path::new(dir), file, mode);
+        return interaction::run(Path::new(dir), file, mode, flag);
     }
     if let [flag, dir, file] = args
         && flag == "--history"
