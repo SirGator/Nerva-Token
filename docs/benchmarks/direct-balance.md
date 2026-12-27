@@ -54,3 +54,32 @@ bestimmen die Auswahl für die [Mehrbuchstudie](direct-library-protocol.md).
 ~~~bash
 python3 -B docs/benchmarks/tools/direct_balance.py --report docs/benchmarks/direct-balance-validation.tsv
 ~~~
+
+## Bestätigung auf neuen Passagen aus pg55
+
+**3,46193 Nats pro Token** mit dem durch die Validierung gewählten Graphen. Alle drei neuen Initialisierungen unterschreiten die Verluste beider neuralen Referenzen und des geglätteten Bigramms. Auch der festgelegte mittlere Mindestgewinn von 0,02 Nats ist für jeden Vergleich erreicht. Dies gilt für 512 neue Blöcke 2.368 bis einschließlich 2.879 mit 11.264 Vorhersagen. Die Präfixe sind vorgegeben, jeder Block beginnt mit einem frischen Zustand.
+
+| Variante | NLL Start 14614 | 14615 | 14616 | Mittel | Top-1 | NLL ohne Schreiben |
+|---|---:|---:|---:|---:|---:|---:|
+| 1.000 Zellen, 16.000 Synapsen | 3,66531 | 3,66336 | 3,67636 | 3,66834 | 15,12 % | 3,66815 |
+| 1.730 Zellen, 32.000 Synapsen | 3,59223 | 3,61617 | 3,58292 | 3,59711 | 14,66 % | 3,59574 |
+| 526 Zellen, 32.000 Synapsen, Rückkopplung angepasst | 3,45881 | 3,47710 | 3,44987 | **3,46193** | **16,68 %** | 3,46200 |
+| Bigramm, eine deterministische Schätzung | — | — | — | 3,58948 | 12,64 % | — |
+
+Die neun Graphen lernen jeweils acht Durchläufe über 45.056 Zielübergänge. Das Bigramm zählt diese Daten einmal. Die drei Trainingsstarts nutzen dieselben Teststellen. 5.637 richtige Entscheidungen unter 33.792 Vorhersagen des kleineren Graphen sind also Wiederholungen über dieselben 11.264 Stellen. Das Bigramm erzielt 1.424 Treffer.
+
+Beim Abschalten neuer Spuren ändert sich die mittlere NLL des ausgewählten Graphen nur um etwa 0,00007. Der Vergleich liefert hier kaum Evidenz für einen Vorteil neuer Kurzzeitspuren. Die wiederkehrende Zellaktivität bleibt bei diesem Eingriff erhalten. Die drei Graphen unterscheiden sich auch in Größe und Kontaktzahl. Aus dem Bestätigungstest lässt sich kein isolierter Vorteil einer bestimmten Neuronenzahl ableiten.
+
+| Zellen | Mittlere Trainingszeit auf einem CPU-Kern | Maximaler RSS pro Prozess |
+|---:|---:|---:|
+| 1.000 | 433,50 s | 23.852 KiB |
+| 1.730 | 825,85 s | 35.336 KiB |
+| 526 | 708,16 s | 34.240 KiB |
+
+Die Läufe teilten sich die Maschine mit weiteren Messungen. Die neun eingefrorenen Graphen einschließlich BPE-Vokabular werden separat erzeugt. [Messwerte](direct-balance-test.tsv) · [Unigramm und Bigramm](direct-balance-frequencies.tsv) · [Auswahl und Prüfung](tools/direct_balance.py)
+
+~~~bash
+d=docs/benchmarks
+python3 -B "$d/tools/direct_balance.py" --jobs 5 --confirm "$d/direct-balance-validation.tsv" --export-dir /tmp/new-balance
+python3 -B "$d/tools/direct_balance.py" --report "$d/direct-balance-test.tsv" --confirm "$d/direct-balance-validation.tsv" --frequencies "$d/direct-balance-frequencies.tsv"
+~~~
