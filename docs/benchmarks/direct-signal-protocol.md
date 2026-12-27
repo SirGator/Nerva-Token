@@ -42,3 +42,38 @@ Vor dem Test wird festgelegt, welche Konfigurationen weiterlaufen.
 Wir legen die 64 Testfolgen je Korpus für diesen Vergleich zurück.
 Die Aufgaben und die Werte früherer Modelle sind bereits bekannt.
 Eine neue unabhängige Bestätigung erfordert weitere Textausschnitte.
+
+## Bestätigung nach Sichtung der ersten Validierungen
+
+Die Kombination aus Einzelbias, Lernrate 0,004, Startfaktor 1 und
+Temperatur 0,125 trifft 31 der 32 Validierungspaare im ersten Seed.
+Deshalb nehmen wir neben dem vorab definierten Minimum des mittleren
+Validierungsverlustes eine zweite, explorativ nach Kontexttreffern
+ausgewählte Einstellung in den Test auf. Diese Auswahl ist jetzt
+festgelegt. Das Validierungsergebnis desselben Seeds zählt nicht als
+unabhängige Replikation.
+
+Als Kontrollen laufen alle vier Kombinationen aus Einzelbias und
+geteiltem Bias sowie Lernrate 0,001 und 0,004 bei Startfaktor 1 und
+Temperatur 0,125. Die Variante mit 31 Validierungspaaren ist darin
+enthalten. Für alle Einstellungen messen wir Regressionen in den Seeds
+13501, 13502 und 13503 an beiden Korpora mit den gleichen Zielzahlen,
+Phasen und Gewichtsgrenzen wie bei der Auswahl. Weitere Testmessungen
+mit abgeschalteten Kurzzeitschreibungen verwenden die bereits
+trainierten Parameter. Zur freien Fortsetzung geben wir nur die ersten
+elf Tokens einschließlich des Tiers vor. Danach fließen bis zu zwölf
+eigene Ausgaben in den Strom zurück. Das erste Ende beendet die
+Auswertung. Für die freien Verbpaare zählt die ursprüngliche Wortposition.
+Ein korrekter Text mit anderer Wortstellung kann hier Punkte verlieren.
+
+* Den ersten Kontextbefund betrachten wir als stabil über die drei
+  Starts, falls jeder Start mindestens 16 von 32 Testpaaren mit beiden
+  Verben richtig löst. Bei der primären Paarmessung ist das Präfix bis
+  zum Verb vorgegeben.
+* Einen NLL-Gewinn zählen wir je Korpus, wenn das gewählte Minimum
+  in jedem Seed mindestens 0,02 Nats unter dem Ausgangswert mit
+  geteiltem Bias und Lernrate 0,001 liegt. Der Vergleich zur
+  Matrixreferenz und zum Bigramm bleibt separat sichtbar.
+* Es gibt keine Gewichtung besonderer Positionen und keinen Hinweis
+  auf die Rolle eines Tokens. Die Trainingspaare bleiben wie in H101
+  im selben Mini-Batch.

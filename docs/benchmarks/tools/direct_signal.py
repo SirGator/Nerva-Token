@@ -38,6 +38,29 @@ def run_job(binary, books, args):
     return rows
 
 
+def selection(path):
+    with path.open() as handle:
+        final = [row for row in csv.DictReader(handle, delimiter="\t")
+                 if row["stage"] == "validation" and row["updates"] == "1024"]
+    losses = {}
+    for row in final:
+        key = tuple(row[k] for k in ("gain", "temperature", "lr", "bias"))
+        losses.setdefault(key, {})[row["data"]] = float(row["nll"])
+    if len(final) != 32 or len(losses) != 16 or any(len(v) != 2 for v in losses.values()):
+        raise ValueError("incomplete validation grid")
+    return min(losses, key=lambda k: sum(losses[k].values()))
+
+
+def confirmation(path):
+    best = selection(path)
+    print("Selected by validation NLL", best)
+    arms = list(product(["1"], ["0.125"], ["0.001", "0.004"], ["shared", "cell"]))
+    if best not in arms:
+        arms.append(best)
+    return ((corpus, str(seed), *arm, "test")
+            for arm, corpus, seed in product(arms, ["stories", "books"], range(13501, 13504)))
+
+
 def jobs():
     return product(["stories", "books"], ["13501"], ["1", "3"], ["0.125", "0.02"],
                    ["0.001", "0.004"], ["shared", "cell"], ["validation"])
@@ -47,6 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
     parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--confirm", type=Path, help="use this validation grid to select the NLL arm")
     parser.add_argument("--archive", type=Path)
     opt = parser.parse_args()
     for book, digest in BOOKS.items():
@@ -59,7 +83,8 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        results = pool.map(lambda args: run_job(binary, opt.books, args), jobs())
+        queue = confirmation(opt.confirm) if opt.confirm else jobs()
+        results = pool.map(lambda args: run_job(binary, opt.books, args), queue)
         rows = [row for group in results for row in group]
     output = directory / "results.tsv"
     with output.open("x") as dest:
