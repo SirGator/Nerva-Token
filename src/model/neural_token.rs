@@ -137,15 +137,14 @@ impl NeuralTokenModel {
         ticks_per_token: u32,
     ) -> TokenResult<Self> {
         let vocab = input_ids.len();
-        if vocab == 0
-            || output_ids.len() != vocab
-            || !options.input_amplitude.is_finite()
+        if !options.input_amplitude.is_finite()
             || options.input_amplitude <= 0.0
             || !valid_temperature(options.temperature)
         {
             return Err("invalid direct ports, temperature or input amplitude".into());
         }
-        validate_indexed_neuron_ports(&network, &input_ids, &output_ids)?;
+        let ports = nerva::ports::TokenPorts::new(&network, input_ids, output_ids)?;
+        let (input_ids, output_ids) = ports.into_lists();
         network.validate_indices()?;
         let config = TokenConfig {
             embedding_dim: vocab,
