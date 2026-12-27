@@ -6,7 +6,7 @@ use nerva::training::UnrolledStep;
 mod paired;
 #[cfg(feature = "cuda")]
 mod resident;
-use paired::PairObjective;
+use paired::{PairMode, PairObjective};
 
 #[derive(Default)]
 struct LanguageUpdate<'a> {
@@ -97,7 +97,35 @@ impl NeuralTokenModel {
                 position: target_position,
                 weight,
                 temperature,
-                skip_equal: true,
+                mode: PairMode::SkipEqual,
+            }),
+        )
+    }
+
+    /// Couple two reversed target assignments at one prediction position.
+    /// Groups of four independent examples must have labels a, b, b, a in
+    /// that order. Their margin J sums the four correct-minus-swapped logit
+    /// gaps. Add weight * softplus(-J / temperature) to the usual language
+    /// loss and count the weight once per group. Equal labels skip this term.
+    /// The batch layout and extra objective are confined to training.
+    pub fn train_activity_language_square(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        target_position: usize,
+        weight: u32,
+        temperature: f32,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        self.train_direct_batch(
+            rule,
+            sequences,
+            config,
+            Some(PairObjective {
+                position: target_position,
+                weight,
+                temperature,
+                mode: PairMode::Square,
             }),
         )
     }
@@ -326,7 +354,7 @@ impl TokenModel {
             None,
             Some(PairObjective {
                 position: target_position,
-                skip_equal: false,
+                mode: PairMode::Distinct,
                 weight,
                 temperature,
             }),
@@ -903,6 +931,79 @@ mod tests {
         assert!(b.1.is_empty());
         assert_eq!(paired.inner.graph_optimizer, ordinary.inner.graph_optimizer);
         assert_eq!(paired.execution().network(), ordinary.execution().network());
+        Ok(())
+    }
+
+    #[test]
+    fn four_decisions_match_direct_backpropagation_including_an_equal_group() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let options = NeuralTokenConfig {
+            temperature: 0.31,
+            ..Default::default()
+        };
+        let (graph, inputs, mut outputs) = NeuralTokenModel::seed_graph(64, 8, 7, options.seed)?;
+        outputs.rotate_left(2);
+        let mut m = NeuralTokenModel::from_network(graph, inputs, outputs, options)?;
+        m.enable_trainable_cell_biases()?;
+        let mut reference = NeuralTokenModel::from_checkpoint(&m.training_checkpoint()?)?;
+        let mut seq = vec![
+            vec![0, 3, 7, 2, 4],
+            vec![0, 3, 1, 2, 6],
+            vec![0, 5, 7, 2, 6],
+            vec![0, 5, 1, 2, 4],
+        ];
+        for (len, pos, t) in [(2, 4, 0.5), (4, 1, 0.), (4, 2, 0.5), (4, 5, 1.)] {
+            assert!(
+                m.train_activity_language_square(rule, &seq[..len], Default::default(), pos, 32, t)
+                    .is_err()
+            );
+            assert_eq!(m.inner.graph_optimizer.steps(), 0);
+        }
+        let mut equal = seq.clone();
+        for row in &mut equal {
+            row[4] = 1;
+        }
+        seq.extend(equal);
+        let mut logits = Vec::new();
+        m.evaluate_activity_language_observed(rule, &seq, |_, _, step| {
+            logits.push(step.logits.clone())
+        })?;
+        let margin = [3, 7, 11, 15]
+            .into_iter()
+            .enumerate()
+            .map(|(i, j)| f64::from(logits[j][seq[i][4]]) - f64::from(logits[j][seq[i ^ 1][4]]))
+            .sum::<f64>();
+        let mut loss = 32. * (-margin / 0.125).exp().ln_1p();
+        let slope = (-32. / (1. + (margin / 0.125).exp()) / 0.125) as f32;
+        // Eight sequences with four transitions plus one active square of
+        // weight 32. The second square has equal targets and no contrast.
+        let mut seeds = vec![vec![vec![0.; 64]; 4]; 8];
+        for (j, row) in logits.iter().enumerate() {
+            let (i, t) = (j / 4, j % 4);
+            let target = seq[i][t + 1];
+            loss += f64::from(cross_entropy(row, target));
+            let mut grad = softmax(row);
+            grad[target] -= 1.;
+            if i < 4 && t == 3 {
+                grad[target] += slope;
+                grad[seq[i ^ 1][4]] -= slope;
+            }
+            for (&k, g) in reference.inner.readout_rows.iter().zip(grad) {
+                seeds[i][t][k] = g / options.temperature / 64.;
+            }
+        }
+        let prefixes: Vec<_> = seq.iter().map(|x| x[..4].to_vec()).collect();
+        reference
+            .inner
+            .train_activity_batch(rule, &prefixes, &seeds)?;
+        let (report, plan) =
+            m.train_activity_language_square(rule, &seq, Default::default(), 4, 32, 0.125)?;
+        assert!(plan.is_empty());
+        assert_eq!(report.tokens, 32);
+        assert!((f64::from(report.loss) - loss / 64.).abs() < 1e-6);
+        assert_eq!(reference.inner.graph_optimizer, m.inner.graph_optimizer);
+        assert_eq!(reference.execution().network(), m.execution().network());
+        assert_eq!(m.inner.host_parameters(), 0);
         Ok(())
     }
 

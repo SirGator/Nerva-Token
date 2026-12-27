@@ -1,12 +1,19 @@
 //! Auxiliary swapped-assignment loss on paired native readout features.
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PairMode {
+    Distinct,
+    SkipEqual,
+    Square,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct PairObjective {
     pub(super) position: usize,
     pub(super) weight: u32,
     pub(super) temperature: f32,
-    pub(super) skip_equal: bool,
+    pub(super) mode: PairMode,
 }
 
 struct AssignmentAdjoint {
@@ -22,27 +29,35 @@ pub(super) struct PairedAdjoints {
 }
 
 impl PairObjective {
+    fn group_size(self) -> usize {
+        if self.mode == PairMode::Square { 4 } else { 2 }
+    }
+
     pub(super) fn validate(self, sequences: &[Vec<usize>]) -> TokenResult<()> {
-        if self.position == 0
+        let p = self.position;
+        if p == 0
             || self.temperature <= 0.0
             || !self.temperature.is_finite()
-            || !sequences.len().is_multiple_of(2)
-            || sequences.chunks_exact(2).any(|pair| {
-                pair.iter().any(|sequence| sequence.len() <= self.position)
-                    || (!self.skip_equal && pair[0][self.position] == pair[1][self.position])
-            })
+            || !sequences.len().is_multiple_of(self.group_size())
+            || sequences.iter().any(|seq| seq.len() <= p)
         {
-            return Err(
-                "paired supervision needs adjacent examples with different targets and a positive finite temperature"
-                    .into(),
-            );
+            return Err("assignment supervision needs complete groups, a valid target position and a positive finite temperature".into());
+        }
+        for group in sequences.chunks_exact(self.group_size()) {
+            let (a, b) = (group[0][p], group[1][p]);
+            if self.mode == PairMode::Distinct && a == b {
+                return Err("expected two distinct target labels".into());
+            }
+            if self.mode == PairMode::Square && (group[2][p] != b || group[3][p] != a) {
+                return Err("crossed assignment targets must follow a,b,b,a".into());
+            }
         }
         Ok(())
     }
 
     pub(super) fn normalization(self, sequences: &[Vec<usize>]) -> TokenResult<usize> {
         sequences
-            .chunks_exact(2)
+            .chunks_exact(self.group_size())
             .filter(|p| p[0][self.position] != p[1][self.position])
             .count()
             .checked_mul(self.weight as usize)
@@ -64,11 +79,18 @@ impl PairObjective {
         let mut rows = Vec::with_capacity(sequences.len());
         let temperature = f64::from(self.temperature);
         let weight = f64::from(self.weight);
+        // The second pair of a square already reverses its target labels.
+        // Its correct-minus-rival margin therefore adds to the first one.
+        let mut pending = 0.;
+        let square = self.mode == PairMode::Square;
+        if square && !model.is_direct() {
+            return Err("crossed supervision requires direct output cells".into());
+        }
         for (index, pair) in sequences.chunks_exact(2).enumerate() {
             let a = pair[0][self.position];
             let b = pair[1][self.position];
             if a == b {
-                debug_assert!(self.skip_equal);
+                debug_assert!(self.mode != PairMode::Distinct);
                 rows.extend((0..2).map(|_| AssignmentAdjoint {
                     target: a,
                     swapped: b,
@@ -112,7 +134,11 @@ impl PairObjective {
             // The input-independent bias cancels in a swapped assignment.
             // Accumulate the feature difference directly to avoid subtracting
             // nearly identical gradient contributions in the optimizer batch.
-            let (value, derivative) = loss_and_slope(margin / temperature);
+            if square && index % 2 == 0 {
+                pending = margin;
+                continue;
+            }
+            let (value, derivative) = loss_and_slope((pending + margin) / temperature);
             let slope = derivative * weight / temperature;
             loss += weight * value;
             if !model.is_direct() {
@@ -122,6 +148,18 @@ impl PairObjective {
                     gradients[head_start + a * width + j] += amount;
                     gradients[head_start + b * width + j] -= amount;
                 }
+            }
+            if square {
+                rows.push(AssignmentAdjoint {
+                    target: b,
+                    swapped: a,
+                    slope: slope as f32,
+                });
+                rows.push(AssignmentAdjoint {
+                    target: a,
+                    swapped: b,
+                    slope: slope as f32,
+                });
             }
             rows.push(AssignmentAdjoint {
                 target: a,
@@ -134,6 +172,7 @@ impl PairObjective {
                 slope: slope as f32,
             });
         }
+        debug_assert_eq!(rows.len(), sequences.len());
         let replay_updates = replays
             .saturating_mul(self.position as u64)
             .saturating_mul(model.fast_drive().period as u64)

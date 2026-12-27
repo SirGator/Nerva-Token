@@ -124,6 +124,79 @@ mod tests {
 
     #[test]
     #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn square_crossed_gradients_agree_on_device_and_cpu() -> TokenResult<()> {
+        let device = CudaCompute::new(0)?;
+        let rule = ActivityTrace {
+            gate: crate::SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        let (graph, inputs, mut outputs) = NeuralTokenModel::seed_graph(64, 8, 7, 31)?;
+        outputs.reverse();
+        let mut cpu = NeuralTokenModel::from_network_with_period(
+            graph,
+            inputs,
+            outputs,
+            Default::default(),
+            3,
+        )?;
+        cpu.enable_trainable_cell_biases()?;
+        let mut gpu = NeuralTokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+        let seq = [
+            vec![0, 3, 7, 2, 4],
+            vec![0, 3, 1, 2, 6],
+            vec![0, 5, 7, 2, 6],
+            vec![0, 5, 1, 2, 4],
+        ];
+        let weights = [
+            vec![1, 2, 3, 8],
+            vec![0, 1, 0, 8],
+            vec![2, 1, 1, 8],
+            vec![1, 2, 3, 8],
+        ];
+        let mut worst = 0f32;
+        for (w, t) in [(32, 1.), (32, 0.1), (320, 0.1), (0, 0.5)] {
+            let train = |m: &mut NeuralTokenModel, d| {
+                m.train_activity_language_square(
+                    rule,
+                    &seq,
+                    NeuralBatchConfig {
+                        device: d,
+                        weights: Some(&weights),
+                        ..Default::default()
+                    },
+                    4,
+                    w,
+                    t,
+                )
+            };
+            let a = train(&mut cpu, None)?.0;
+            let b = train(&mut gpu, Some(&device))?.0;
+            assert_eq!(a.tokens, 16);
+            assert_eq!(a.tokens, b.tokens);
+            let state = |m: &NeuralTokenModel, loss: f32| {
+                let mut v = vec![loss, m.execution().continuous_params().unwrap().memory];
+                v.extend(m.execution().edges().amplitudes());
+                v.extend(m.execution().continuous_bias_offsets().values());
+                v.extend(m.inner.graph_optimizer.first_moments());
+                v.extend(m.inner.graph_optimizer.second_moments());
+                v
+            };
+            for (x, y) in state(&cpu, a.loss).into_iter().zip(state(&gpu, b.loss)) {
+                assert!(x.is_finite() && y.is_finite());
+                worst = worst.max((x - y).abs());
+            }
+        }
+        eprintln!("maximum CPU/CUDA crossed difference {worst}");
+        assert!(worst < 2e-5, "{worst}");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
     fn resident_cuda_weighted_assignment_uses_observations_in_port_order() -> TokenResult<()> {
         let device = CudaCompute::new(0)?;
         let rule = ActivityTrace {
