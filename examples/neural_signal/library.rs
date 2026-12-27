@@ -1,4 +1,7 @@
 //! Direct training on different presentations of the same prose pool.
+#[path = "library/cells.rs"]
+mod cells;
+use cells::Cells;
 #[path = "library/data.rs"]
 mod data;
 #[path = "library/history.rs"]
@@ -61,10 +64,12 @@ struct Schedule {
     batch: usize,
     repeated_study: bool,
     drive: Option<Drive>,
+    cells: Option<Cells>,
 }
 
 impl Schedule {
     fn parse(args: &[String]) -> TokenResult<(Self, &[String])> {
+        let (cells, args) = Cells::parse(args)?;
         let (drive, args) = Drive::parse(args)?;
         if let [flag, passes, batch, rest @ ..] = args
             && flag == "--passes"
@@ -74,6 +79,7 @@ impl Schedule {
                 batch: batch.parse()?,
                 repeated_study: true,
                 drive,
+                cells,
             };
             if !matches!(plan.passes, 1 | 4 | 12) || !matches!(plan.batch, 4 | 16) {
                 return Err("expected 1/4/12 passes and 4/16 blocks per batch".into());
@@ -86,6 +92,7 @@ impl Schedule {
                 batch: BATCH,
                 repeated_study: false,
                 drive,
+                cells,
             },
             args,
         ))
@@ -147,7 +154,7 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
         assert!(r.loss.is_finite());
         n += r.tokens;
         total += f64::from(r.loss) * r.tokens as f64;
-        let diagnostics = if let Some(d) = plan.drive {
+        let mut diagnostics = if let Some(d) = plan.drive {
             let model = &trial.model;
             let memory = model.execution().continuous_params().unwrap().memory;
             format!(
@@ -160,6 +167,9 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
         } else {
             String::new()
         };
+        if let Some(cells) = plan.cells {
+            diagnostics += &cells.describe(&trial.model);
+        }
         println!(
             "{}\t{stage}\t{id}\t{:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{:.6}{diagnostics}",
             trial.label,
@@ -233,7 +243,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         _ => (None, args),
     };
     let [seed, n, k, profile, name, split, dir, file] = args else {
-        return Err("expected --library [--drive TICKS TEMP INPUT_GAIN] [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
+        return Err("expected --library [--cells BIAS MEMORY] [--drive TICKS TEMP INPUT_GAIN] [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
     };
     let seed: u64 = seed.parse()?;
     let density = Density::new(n.parse()?, k.parse()?)?;
@@ -268,6 +278,9 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         drive.ticks,
     )?;
     model.enable_trainable_cell_biases()?;
+    if let Some(cells) = plan.cells {
+        cells.apply(&mut model)?;
+    }
     model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
         stability_windows: u32::MAX,
         yield_windows: u32::MAX,
@@ -297,8 +310,9 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     } else {
         ""
     };
+    let cell_fields = plan.cells.map(|_| Cells::header()).unwrap_or_default();
     println!(
-        "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}"
+        "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}{cell_fields}"
     );
     score(&mut trial, &data.valid, "validation", plan)?;
     for pass in 0..plan.passes {

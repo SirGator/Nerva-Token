@@ -35,6 +35,12 @@ def name(seed, drive):
 
 
 def run(directory, books, export, jobs, winner):
+    arms = [(seed, name(seed, d), ["--drive", *map(str, d)]) for seed, d in product(*plan(winner))]
+    train(directory, books, export, jobs, arms)
+
+
+def train(directory, books, export, jobs, arms):
+    """Run comparisons on a common CPU graph and four-block updates."""
     lib.verify_files(books, False)
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "checkpoint"], check=True)
@@ -43,10 +49,10 @@ def run(directory, books, export, jobs, winner):
     shutil.copy("target/release/examples/neural_signal", binary)
 
     def trial(key):
-        seed, drive = key
-        path = directory / (name(*key)+".tsv")
-        archive = export / (name(*key)+".nvt")
-        cmd = [binary, "--library", "--drive", *map(str, drive), "--passes", "1", "4", str(seed),
+        seed, stem, flags = key
+        path = directory / (stem + ".tsv")
+        archive = export / (stem + ".nvt")
+        cmd = [binary, "--library", *flags, "--passes", "1", "4", str(seed),
                "526", "2", "loop", "interleaved", "validation", books, archive]
         records = measure(cmd, path, dict(backend="cpu"))
         metadata = dict(sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
@@ -56,8 +62,26 @@ def run(directory, books, export, jobs, winner):
         return rows
 
     with ThreadPoolExecutor(jobs) as pool:
-        rows = [r for result in pool.map(trial, product(*plan(winner))) for r in result]
+        rows = [r for result in pool.map(trial, arms) for r in result]
     write(directory / "results.tsv", rows)
+
+
+def validate(key, rows):
+    if [(int(r["updates"]), int(r["book"])) for r in rows] != list(product(lib.STEPS, lib.VALID)):
+        raise ValueError("missing or duplicate book scores")
+    for field in ("sha256", "model_bytes", "peak_rss_kib", "elapsed_seconds", "weight_budget"):
+        if len({r[field] for r in rows}) != 1:
+            raise ValueError("inconsistent run metadata")
+    for i, r in enumerate(rows):
+        if (r["backend"] != "cpu" or r["phase"] != PHASES[i//3] or r["stage"] != "validation"
+                or r["scale"] != "loop" or r["strategy"] != "interleaved"
+                or (int(r["cells"]), int(r["k"]), int(r["unique"])) != (526, 2, 16384)
+                or int(r["train_targets"]) != int(r["updates"]) * 88 or int(r["scored"]) != 5632
+                or not 0 <= int(r["hits"]) <= 5632 or not 0 <= float(r["nll"]) < math.inf
+                or not 0 <= float(r["train_seconds"]) <= float(r["elapsed_seconds"]) < math.inf
+                or not math.isfinite(float(r["memory"])) or not 0 < float(r["weight_budget"]) < math.inf
+                or int(r["peak_rss_kib"]) <= 0 or int(r["model_bytes"]) <= 0):
+            raise ValueError(f"unmatched trial {key}")
 
 
 def assess(losses, hits, winner=None):
@@ -79,21 +103,7 @@ def audit(directory, winner=None):
     elapsed, peak = 0, 0
     for key in product(seeds, drives):
         rows = groups[key]
-        if [(int(r["updates"]), int(r["book"])) for r in rows] != list(product(lib.STEPS, lib.VALID)):
-            raise ValueError("missing or duplicate book scores")
-        for field in ("sha256", "model_bytes", "peak_rss_kib", "elapsed_seconds", "weight_budget"):
-            if len({r[field] for r in rows}) != 1:
-                raise ValueError("inconsistent run metadata")
-        for i, r in enumerate(rows):
-            if (r["backend"] != "cpu" or r["phase"] != PHASES[i//3] or r["stage"] != "validation"
-                    or r["scale"] != "loop" or r["strategy"] != "interleaved"
-                    or (int(r["cells"]), int(r["k"]), int(r["unique"])) != (526, 2, 16384)
-                    or int(r["train_targets"]) != int(r["updates"]) * 88 or int(r["scored"]) != 5632
-                    or not 0 <= int(r["hits"]) <= 5632 or not 0 <= float(r["nll"]) < math.inf
-                    or not 0 <= float(r["train_seconds"]) <= float(r["elapsed_seconds"]) < math.inf
-                    or not math.isfinite(float(r["memory"])) or not 0 < float(r["weight_budget"]) < math.inf
-                    or int(r["peak_rss_kib"]) <= 0 or int(r["model_bytes"]) <= 0):
-                raise ValueError(f"unmatched trial {key}")
+        validate(key, rows)
         final = rows[-3:]
         digest = final[0]["sha256"]
         if len(bytes.fromhex(digest)) != 32 or digest in hashes:
