@@ -26,3 +26,53 @@ Die Trainingszeit der 15 Läufe summiert sich auf 4.656,22 Sekunden. Die Prozess
 python3 -B docs/benchmarks/tools/direct_library.py --report docs/benchmarks/direct-library-validation
 python3 -B docs/benchmarks/tools/direct_library.py --export-dir /tmp/new-library-validation
 ~~~
+
+## Bestätigung auf vier weiteren Büchern
+
+Das gemischte Training auf acht Büchern senkt die mittlere NLL pro Token
+um **0,2023 Nats** gegenüber acht Durchgängen durch dieselben 2.048
+Blöcke eines Buches. Auf den drei neuen Starts 14804, 14805 und 14806
+beträgt der Vorteil jeweils 0,2094, 0,2024 und 0,1950. Der Unterschied
+übersteigt die vorab gewählte Schwelle von 0,02. Der Einzelvergleich
+verändert sowohl die Zahl der Quellen als auch die Zahl verschiedener
+Lernblöcke und ihre Anordnung.
+
+| Training | pg46 | pg76 | pg345 | pg98 | Mittlere NLL | Top-1 |
+|---|---:|---:|---:|---:|---:|---:|
+| single | 3,4745 | 3,3368 | 3,4410 | 3,4871 | 3,4349 | 17,21 % |
+| interleaved | 3,2519 | 3,1998 | 3,2189 | 3,2597 | **3,2326** | **18,54 %** |
+
+Pro Start und Bedingung sind es viermal 11.264 Vorhersagen. Die
+Wiederholungen verwenden dieselben Bücher. Die Modelle mit bis zu
+zwei, drei und vier aufeinanderfolgenden Tokens erhalten jeweils
+genau dieselben 16.384 verschiedenen Lernblöcke wie interleaved.
+
+| Vergleich | NLL | Top-1 | NLL des Vergleichs abzüglich NLL des Netzes |
+|---|---:|---:|---:|
+| Bigramm | 3,3398 | 14,44 % | +0,1073 |
+| Trigramm | 2,8236 | 26,51 % | −0,4090 |
+| Viergramm | 2,7167 | 31,86 % | −0,5159 |
+
+Das direkte Netz übertrifft das Bigramm bei allen drei Starts.
+Die beiden längeren Häufigkeitsmodelle führen weiterhin deutlich.
+Beim Abschalten neuer synaptischer Spuren für die Prüfung ändert sich
+der mittlere Verlust von 3,232583 auf 3,232588. Die Messung liefert
+wenig Evidenz dafür, dass diese Spuren die Vorhersage in den kurzen
+Blöcken unterstützen. Eine Aussage über lange freie Generierung wäre
+damit nicht begründet.
+
+Die sechs Prozesse benötigten zusammen 1.229,65 s, davon 423,42 s
+für die Updates. Die Messung lief mit der [optimierten CUDA-Aufteilung](direct-launch.md)
+und wiederverwendeten Graphindizes, die Auswertung weiterhin auf der CPU.
+Maximaler RSS pro Prozess 290.812 KiB, beobachtete GPU-Belegung pro
+Prozess bis zu 138 MiB. Alle sechs gespeicherten Graphen samt
+Tokenizer stimmen mit den archivierten SHA-256-Prüfsummen überein.
+
+[Einzelmessungen](direct-library-test/results.tsv) ·
+[Kontrollen](direct-library-test/frequencies.tsv) ·
+[Folgeversuch mit mehreren Durchgängen](direct-passes-protocol.md)
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_library.py --confirm docs/benchmarks/direct-library-validation --report docs/benchmarks/direct-library-test
+python3 -B docs/benchmarks/tools/direct_library.py --cuda-reuse --confirm docs/benchmarks/direct-library-validation --export-dir /tmp/new-library-test
+~~~
