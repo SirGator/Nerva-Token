@@ -5,6 +5,8 @@ mod corpus;
 mod pair_order;
 #[path = "fast_language/prose.rs"]
 mod prose;
+#[path = "neural_signal/regions.rs"]
+mod regions;
 
 use corpus::{Corpus, LEN};
 use nerva::primitives::Weight;
@@ -229,6 +231,12 @@ fn main() -> TokenResult<()> {
                 .into(),
         );
     };
+    let (layout, audit, rest) = match rest {
+        [flag, layout, path, tail @ ..] if flag == "--regions" => {
+            (layout.as_str(), Some(path), tail)
+        }
+        _ => ("seed", None, rest),
+    };
     let data = match (corpus.as_str(), rest) {
         ("stories", []) => corpus::build(256, 64, 64),
         ("books", [dir]) => prose::books(dir.as_ref())?,
@@ -249,7 +257,7 @@ fn main() -> TokenResult<()> {
     {
         return Err("invalid split, bias or gain".into());
     }
-    let (mut graph, inputs, outputs) = NeuralTokenModel::seed_graph(1000, VOCAB, 16, options.seed)?;
+    let (mut graph, inputs, outputs) = regions::build(layout, options.seed)?;
     for syn in graph.synapses_mut() {
         syn.set_weight(Weight::new(syn.weight().get() * gain)?)?;
     }
@@ -276,7 +284,14 @@ fn main() -> TokenResult<()> {
     println!(
         "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds"
     );
-    trial.run(&data, split == "test")
+    trial.run(&data, split == "test")?;
+    if let Some(path) = audit
+        && trial.stories
+        && split == "test"
+    {
+        regions::audit(&mut trial, &data, layout, options.seed, path.as_ref())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

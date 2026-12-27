@@ -20,7 +20,9 @@ BOOKS = {
 
 def run_job(binary, books, args):
     path = binary.parent / ("-".join(args) + ".tsv")
-    command = [binary, *args]
+    command = [binary, *args[:7]]
+    if len(args) > 7:
+        command.extend(["--regions", args[7], path.with_suffix(".free")])
     if args[0] == "books":
         command.append(books)
     start = time.monotonic()
@@ -33,8 +35,10 @@ def run_job(binary, books, args):
     with path.open() as result:
         rows = list(csv.DictReader(result, delimiter="\t"))
     for row in rows:
+        if len(args) > 7:
+            row["layout"] = args[7]
         row.update(elapsed_seconds=f"{elapsed:.6f}", peak_rss_kib=usage.ru_maxrss)
-    print(path.stem, rows[-1]["nll"], flush=True)
+    print(path.stem, next(r["nll"] for r in reversed(rows) if r["stage"] != "no-write"), flush=True)
     return rows
 
 
@@ -66,11 +70,18 @@ def jobs():
                    ["0.001", "0.004"], ["shared", "cell"], ["validation"])
 
 
+def regions():
+    return product(["stories", "books"], ["13501", "13502", "13503"], ["1"], ["0.125"],
+                   ["0.004"], ["cell"], ["test"], ["seed", "balanced", "input", "output", "broad"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
     parser.add_argument("--jobs", type=int, default=6)
-    parser.add_argument("--confirm", type=Path, help="use this validation grid to select the NLL arm")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--regions", action="store_true", help="repeat H103, including free completions")
+    group.add_argument("--confirm", type=Path, help="use this validation grid to select the NLL arm")
     parser.add_argument("--archive", type=Path)
     opt = parser.parse_args()
     for book, digest in BOOKS.items():
@@ -83,7 +94,7 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        queue = confirmation(opt.confirm) if opt.confirm else jobs()
+        queue = regions() if opt.regions else confirmation(opt.confirm) if opt.confirm else jobs()
         results = pool.map(lambda args: run_job(binary, opt.books, args), queue)
         rows = [row for group in results for row in group]
     output = directory / "results.tsv"
@@ -92,6 +103,13 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     print(output)
+    if opt.regions:
+        with (directory / "free.tsv").open("x") as dest:
+            for index, file in enumerate(sorted(directory.glob("*.free"))):
+                with file.open() as handle:
+                    if index:
+                        next(handle)
+                    shutil.copyfileobj(handle, dest)
     if opt.archive:
         def content(path):
             with path.open() as handle:

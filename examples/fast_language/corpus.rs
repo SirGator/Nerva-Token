@@ -23,7 +23,7 @@ const CUE: [&str; 4] = [
     "Daneben steht ein TIER .",
     "Draußen ruht ein TIER .",
 ];
-const MIDDLE: [&str; 16] = [
+pub(crate) const MIDDLE: [&str; 16] = [
     "Auf dem Weg raschelt Laub .",
     "Über dem Tal liegt Nebel .",
     "Die Sonne scheint durch Wolken .",
@@ -41,7 +41,7 @@ const MIDDLE: [&str; 16] = [
     "Ein Zweig knackt im Gebüsch .",
     "Von draußen dringt Musik herein .",
 ];
-const LAST: [&str; 4] = ["Plötzlich", "Jetzt", "Dann", "Sofort"];
+pub(crate) const LAST: [&str; 4] = ["Plötzlich", "Jetzt", "Dann", "Sofort"];
 const ANIMALS: [(&str, &str); 8] = [
     ("Hund", "bellt"),
     ("Kater", "miaut"),
