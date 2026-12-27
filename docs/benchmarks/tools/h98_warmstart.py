@@ -79,9 +79,9 @@ def validate(key, rows):
         raise ValueError(f"{key}: different total target budget")
 
 
-def archive(source, destination):
-    runs = models()
-    for seed, arm in runs:
+def archive(source, destination, model_keys):
+    runs = {}
+    for seed, arm in model_keys:
         records = list(read(source / f"{seed}-{arm}.tsv", HEADER))
         if any((row["seed"], row["arm"]) != (seed, arm) for row in records):
             raise ValueError(f"invalid metadata for {seed} {arm}")
@@ -132,6 +132,8 @@ def audit(path, references):
                 for present, prior in (("verbs", "hits"), ("paired", "paired"), ("verb_nll", "verb_nll")):
                     if not isclose(float(r[present]), float(match[prior]), abs_tol=5e-6):
                         raise ValueError(f"warm-start metrics differ from H97 in {r}")
+    if random_cells != 3093:
+        raise ValueError(f"incomplete H97 reference, {random_cells} matched rows")
     print(f"H97 random baseline, {random_cells} exactly matched rows")
     return runs
 
@@ -186,13 +188,62 @@ def report(runs):
               lost, f"{diff:+.6f}", lost <= 2 and diff <= -.05, sep="\t")
 
 
+def report_regularized(path, source, runs, references):
+    keys = [(str(seed), "all") for seed in SEEDS]
+    cells = {key: [] for key in keys}
+    if source:
+        archive(source, path, cells)
+    for row in read(path, HEADER):
+        cells[row["seed"], row["arm"]].append(row)
+    for key, rows in cells.items():
+        validate(key, rows)
+    starts = {
+        row["seed"]: row for row in read(references / "h98-regularization.tsv")
+        if row["penalty"] == "1e-6"
+    }
+    for seed, arm in keys:
+        initial, _, _, after = cells[seed, arm][:4]
+        reference = starts[seed]
+        if (
+            initial["paired"] != reference["paired"]
+            or not isclose(float(initial["nll"]), float(reference["initial_nll"]), abs_tol=5e-6)
+            or not isclose(float(after["nll"]), float(reference["joint_update_nll"]), abs_tol=5e-6)
+        ):
+            raise ValueError(f"{seed}: regularized training starts from the wrong fit")
+
+    print("seed\tregularized_start_pairs\tend_pairs\tpair_gain_vs_random\tend_nll\tnll_difference_vs_random")
+    for seed, arm in keys:
+        rows = cells[seed, arm]
+        initial, end = rows[1], rows[-2]
+        cold = runs[seed, "random"][-2]
+        gain = int(end["paired"]) - int(cold["paired"])
+        change = float(end["nll"]) - float(cold["nll"])
+        print(seed, initial["paired"], end["paired"], gain, end["nll"], f"{change:+.6f}", sep="\t")
+    print("phase\tupdate\tnll\tverb_nll\tnonverb_nll\tverbs\tpaired\tassigned\tswitched")
+    for index, row in enumerate(cells[keys[0]]):
+        if row["phase"] == "train":
+            continue
+        group = [rows[index] for rows in cells.values()]
+        avg = [f"{mean(float(c[k]) for c in group):.6f}" for k in ("nll", "verb_nll", "nonverb_nll")]
+        sums = [sum(int(c[k]) for c in group) for k in ("verbs", "paired", "assigned", "switched")]
+        print(row["phase"], row["update"], *avg, *sums, sep="\t")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--cost", type=Path, default=Path("docs/benchmarks/h98-fit.tsv"))
+    parser.add_argument("--regularized", type=Path, help="optional archive for the exploratory 1e-6 run")
+    parser.add_argument("--regularized-source", type=Path, help="directory with the three 1e-6 logs")
     args = parser.parse_args()
     if args.archive:
-        archive(args.archive, args.data)
+        archive(args.archive, args.data, models())
+    if args.regularized_source and not args.regularized:
+        parser.error("--regularized-source requires --regularized")
     check_fit_cost(args.cost)
-    report(audit(args.data, Path(__file__).resolve().parents[1]))
+    references = Path(__file__).resolve().parents[1]
+    runs = audit(args.data, references)
+    report(runs)
+    if args.regularized:
+        report_regularized(args.regularized, args.regularized_source, runs, references)
