@@ -59,3 +59,5 @@ bash docs/benchmarks/tools/h101_scale_reproduce.sh --cuda
 
 Die Reproduktion vergleicht alle diskreten Werte und Verluste.
 Zeit und Prozessspitze werden neu gemessen.
+Der kombinierte Millionentest wurde vollständig ausgeführt
+und bei einem zweiten Lauf in diesen Feldern reproduziert.

@@ -50,13 +50,13 @@ fn main() -> TokenResult<()> {
         threshold: 1e-5,
     };
     let emit = |model: &NeuralTokenModel,
-                    phase: &str,
-                    scored: usize,
-                    nll: String,
-                    born: usize,
-                    formed: usize,
-                    pruned: usize,
-                    elapsed: f64|
+                phase: &str,
+                scored: usize,
+                nll: String,
+                born: usize,
+                formed: usize,
+                pruned: usize,
+                elapsed: f64|
      -> TokenResult<()> {
         let network = model.execution().network();
         println!(

@@ -1,16 +1,34 @@
 # NERVA Token
 
-Ein kleines, trainierbares autoregressives Sprachmodell auf Basis des
-bestehenden NERVA-Frameworks. Es ist ein Forschungsprototyp: er zeigt, dass die
-iterative, zyklische Ausführung des Frameworks ein Sprachmodell trägt, und
-misst, was dabei herauskommt. Er ist kein fertiges Sprachmodell.
+NERVA Token verwendet für neues Sprachtraining
+[`NeuralTokenModel`](src/model/neural_token.rs). Jedes Token
+besitzt eine Eingabe- und eine Ausgabezelle. Ein Reiz erreicht
+eine feste Eingabe-ID. Die Aktivität der festen Ausgabe-ID
+liefert den Logit über eine gemeinsame Temperatur.
+Der Framework-Graph und seine kurzzeitigen Synapsenspuren tragen
+den Kontext. Eine offene Sitzung verarbeitet neue und selbst
+erzeugte Tokens auf derselben Trajektorie.
+
+~~~bash
+cargo run --release --features checkpoint --example train_neural -- train train.txt validation.txt model.bin 1000 16 1024 64
+cargo run --release --features checkpoint --example train_neural -- generate model.bin 'der hund' 32
+~~~
+
+Der Texttrainer durchläuft Entwicklung, Stabilisierung und
+Fine-Tuning. Das Modellarchiv enthält die BPE-Regeln, den
+Graphen und den Trainingszustand an einer Sequenzgrenze.
+Die Eingabedateien verwenden UTF-8. Validierung und Prompt
+müssen sich mit dem Trainingsalphabet kodieren lassen.
+[H101](docs/benchmarks/h101.md) dokumentiert Trainingsvergleiche,
+Skalierung und Formalisierung. Die bisherige Matrixarchitektur
+dient als Referenz für die folgenden Messreihen.
 
 Mit `TokenModel::use_continuous_backbone` lässt sich der differenzierbare
 kontinuierliche Backbone für Experimente auswählen. Er nutzt denselben Graphen.
 Der Trainingspfad berechnet BPTT über die internen Schritte eines Tokens und
 optimiert den gemeinsamen Zustandsfaktor sowie den Bias. Der Zustand wird im
-Vorwärtslauf zwischen Tokens weitergegeben. Der Standard-Backbone bleibt
-das biologische Modell.
+Vorwärtslauf zwischen Tokens weitergegeben. Die Matrixreferenz kann auch den
+biologischen Backbone ausführen.
 
 Mit [`TokenModel::event_stream`](src/model/event_stream.rs) lassen sich
 Eingabe, interne Schritte, lokale Plastizität und Auslese unabhängig
