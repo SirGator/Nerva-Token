@@ -75,3 +75,19 @@ Lernrate 0,001 und unveränderter Topologie. Gemessen werden Verlust,
 Antwortstärke und Erhalt der Kontextantworten. Das ist Lernen an
 denselben acht Zuordnungen. Transfer auf unbekannte Zuordnungen oder
 natürliche Sprache wird hier nicht geprüft.
+
+## Explorative Ergänzung nach dem Hauptlauf
+
+Die gewählten Kanten bei Gewicht 0,1 treffen die Endpunkte. Die
+schwächste Antwort bleibt jedoch unter 0,005. Nach 64 Updates steigt
+die mittlere Antwortstärke, während weniger Reize den richtigen
+Gewinner haben. Das primäre Urteil bleibt unverändert.
+
+Wir wiederholen die vier Bedingungen mit Anfangsgewicht 0,4 für neue
+Kontakte. Das ist die Mitte des Gewichtsintervalls der vorhandenen
+Kanten. Zusätzlich zählen wir für beide Gewichte, wie oft der richtige
+Ausgang nach Abzug der jeweiligen Ruheaktivität an allen 16 Ausgängen
+strikt gewinnt. Wir erfassen die Spannweite der Ruheaktivitäten der
+acht Kontext-Ausgänge und die Zahl der Reizantworten ab 0,005.
+Die Subtraktion dient nur der Diagnose nach der Messung. Die native
+Ausgabe und das Training bleiben unverändert.
