@@ -115,6 +115,16 @@ vollständig gelösten Fragepaaren in einer Validierung. Die
 [Experimente zur Strukturbildung](docs/benchmarks/h108-selection.md)
 zeigen auch Fälle, in denen neue Verbindungen das Ergebnis verschlechtern.
 
+Bei [acht gemischten Trainingsbüchern](docs/benchmarks/direct-library.md)
+erreicht dasselbe direkte Modell auf vier anderen Büchern 3,233 Nats
+gegenüber 3,340 beim Bigramm und 2,717 beim Viergramm. Ein
+[Präfixtausch auf den Validierungsbüchern](docs/benchmarks/direct-history.md)
+verändert den mittleren Verlust nur um 0,0067 Nats, wenn die letzten
+drei Tokens erhalten bleiben. Die [Studie zu Ortsblöcken](docs/benchmarks/direct-binding-blocks.md)
+und der [Spurentausch](docs/benchmarks/direct-binding-swap.md)
+prüfen gezielt, wovon längere Zuordnungen in den synthetischen
+Geschichten abhängen.
+
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 
