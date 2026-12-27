@@ -20,7 +20,7 @@ BOOKS = {
 }
 
 
-def run_job(binary, books, args, *, calibrate=False):
+def run_job(binary, books, args, *, calibrate=False, endpoints=False):
     path = binary.parent / ("-".join(args) + ".tsv")
     command = [binary, *args[:7]]
     if len(args) > 7:
@@ -30,7 +30,7 @@ def run_job(binary, books, args, *, calibrate=False):
     if len(args) > 9:
         command.extend(["--memory", args[9]])
     if len(args) > 10:
-        command.extend(["--development", args[10]])
+        command.extend(["--endpoint-control" if endpoints else "--development", args[10]])
     if calibrate:
         command.extend(["--calibrate", path.with_suffix(".temperature")])
     if args[0] == "books":
@@ -115,6 +115,13 @@ def development():
             yield (corpus, str(seed), gain, temp, "0.008", "cell", "validation", "broad", "2048", "shared", arm)
 
 
+def endpoints():
+    arms = ["oja", "random", "random-source", "random-target", "formation", "within"]
+    for seed, arm in product(range(14201, 14206), arms):
+        for corpus, gain, temp in [("stories", "2", "0.08"), ("books", "3", "0.02")]:
+            yield (corpus, str(seed), gain, temp, "0.008", "cell", "validation", "broad", "2048", "shared", arm)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
@@ -125,6 +132,7 @@ def main():
     group.add_argument("--prose-confirm", type=Path, help="compare selected prose configuration against baseline")
     group.add_argument("--prose-search", action="store_true", help="compare training signal parameters on prose")
     group.add_argument("--calibrate", action="store_true", help="fit temperature on validation logits only")
+    group.add_argument("--endpoints", action="store_true", help="compare H108 contact selection at equal budgets")
     group.add_argument("--development", action="store_true", help="compare H108 structural development arms")
     group.add_argument("--timescales", action="store_true", help="compare individual cell memory factors")
     group.add_argument("--volumes", action="store_true", help="compare distinct training set sizes")
@@ -136,7 +144,7 @@ def main():
     opt = parser.parse_args()
     if opt.temperature_archive and not opt.calibrate:
         parser.error("--temperature-archive requires --calibrate")
-    if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh or opt.timescales or opt.development):
+    if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh or opt.timescales or opt.development or opt.endpoints):
         parser.error("--free-archive requires a trial with free generation")
     for book, digest in BOOKS.items():
         raw = (opt.books / f"pg{book}.raw").read_bytes()
@@ -148,7 +156,9 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        if opt.development:
+        if opt.endpoints:
+            queue = endpoints()
+        elif opt.development:
             queue = development()
         elif opt.prose_confirm:
             queue = list(prose_confirm(opt.prose_confirm))
@@ -169,7 +179,8 @@ def main():
             queue = confirmation(opt.confirm)
         else:
             queue = jobs()
-        results = pool.map(lambda args: run_job(binary, opt.books, args, calibrate=opt.calibrate), queue)
+        results = pool.map(lambda args: run_job(binary, opt.books, args, calibrate=opt.calibrate,
+                                                endpoints=opt.endpoints), queue)
         rows = [row for group in results for row in group]
     output = directory / "results.tsv"
     with output.open("x") as dest:
@@ -177,7 +188,7 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     print(output)
-    if opt.regions or opt.volumes or opt.fresh or opt.timescales or opt.development:
+    if opt.regions or opt.volumes or opt.fresh or opt.timescales or opt.development or opt.endpoints:
         with (directory / "free.tsv").open("x") as dest:
             for index, file in enumerate(sorted(directory.glob("*.free"))):
                 with file.open() as handle:

@@ -336,8 +336,12 @@ fn main() -> TokenResult<()> {
         _ => (None, rest),
     };
     let (structural, rest) = match rest {
-        [flag, mode, tail @ ..] if flag == "--development" => (
-            Some(development::Development::new(mode, seed.parse()?)?),
+        [flag, mode, tail @ ..] if flag == "--development" || flag == "--endpoint-control" => (
+            Some(development::Development::new(
+                mode,
+                seed.parse()?,
+                flag == "--endpoint-control",
+            )?),
             tail,
         ),
         _ => (None, rest),
@@ -434,11 +438,11 @@ fn main() -> TokenResult<()> {
         } else {
             ""
         },
-        if trial.structural.is_some() {
-            development::HEADER
-        } else {
-            ""
-        }
+        trial
+            .structural
+            .as_ref()
+            .map(|d| d.header())
+            .unwrap_or_default()
     );
     trial.run(&data, split != "validation")?;
     #[cfg(feature = "checkpoint")]

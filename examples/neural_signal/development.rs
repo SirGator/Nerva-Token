@@ -1,18 +1,19 @@
 //! H108. Matched direct training with selectively enabled structural plasticity.
 use super::{ActivityTrace, NeuralTokenModel, TokenResult, TrainingPhase, VOCAB};
 use nerva::core::SynapseId;
-use nerva::development::{ActivityFormation, ActivityFormationConfig};
+use nerva::development::{ActivityFormation, ActivityFormationConfig, FormationSelection};
 use nerva::framework::contacts::{Balance, sample_contacts};
 use nerva::primitives::Weight;
 use nerva::training::{GradientGrowth, GradientPruning, LocalOja};
 use nerva_token::SequenceReport;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const HEADER: &str = "\tdevelopment\tcells\tedges\tbirths\tremoved_cells\trelay_edges\tremoved\tformed\tsurviving\twindows\tobservations\tforward_contacts";
 
 #[derive(Default)]
 pub struct Development {
     mode: String,
+    pub endpoints: bool,
     seed: u64,
     births: usize,
     removed_cells: usize,
@@ -25,15 +26,32 @@ pub struct Development {
 }
 
 impl Development {
-    pub fn new(mode: &str, seed: u64) -> TokenResult<Self> {
-        if !matches!(mode, "fixed" | "oja" | "growth" | "formation" | "full") {
+    pub fn new(mode: &str, seed: u64, endpoints: bool) -> TokenResult<Self> {
+        let supported = if endpoints {
+            matches!(
+                mode,
+                "oja" | "random" | "random-target" | "random-source" | "formation" | "within"
+            )
+        } else {
+            matches!(mode, "fixed" | "oja" | "growth" | "formation" | "full")
+        };
+        if !supported {
             return Err("unsupported development mode".into());
         }
         Ok(Self {
             mode: mode.into(),
+            endpoints,
             seed,
             ..Default::default()
         })
+    }
+
+    pub fn header(&self) -> String {
+        if self.endpoints {
+            format!("{HEADER}\treceivers\tmax_received")
+        } else {
+            HEADER.to_owned()
+        }
     }
 
     fn window(&self, model: &NeuralTokenModel, update: usize) -> TokenResult<ActivityFormation> {
@@ -46,7 +64,7 @@ impl Development {
             Balance::Incoming,
             self.seed ^ ((update as u64) << 32),
         )?;
-        Ok(ActivityFormation::from_candidates(
+        let window = ActivityFormation::from_candidates(
             lane,
             ids,
             ActivityFormationConfig {
@@ -58,7 +76,16 @@ impl Development {
                 initial_weight: Weight::new(0.02)?,
                 delay_us: 1,
             },
-        )?)
+        )?;
+        let seed = self.seed ^ ((update as u64) << 32) ^ 0x71a1_c32d_19d5_1ce3;
+        let selection = match self.mode.as_str() {
+            "within" => return Ok(window.centered_per_recording()),
+            "random" => FormationSelection::Random { seed },
+            "random-source" => FormationSelection::RandomSource { seed },
+            "random-target" => FormationSelection::RandomTarget { seed },
+            _ => FormationSelection::Covariance,
+        };
+        Ok(window.with_selection(selection))
     }
 
     pub fn train(
@@ -72,7 +99,7 @@ impl Development {
         let development = phase == TrainingPhase::Development;
         let editing = phase != TrainingPhase::FineTuning;
         let relay = matches!(self.mode.as_str(), "growth" | "full");
-        let monitor = matches!(self.mode.as_str(), "formation" | "full")
+        let monitor = !matches!(self.mode.as_str(), "fixed" | "oja" | "growth")
             && editing
             && update.is_multiple_of(16);
         let edges = model.execution().edges().len();
@@ -156,13 +183,24 @@ impl Development {
                 .enumerate()
                 .all(|(i, id)| id.get() == i as u64)
         );
-        let surviving = self
-            .formed
-            .iter()
-            .filter(|&&id| lane.network().synapse(id).is_some())
-            .count();
+        let mut receivers = BTreeMap::new();
+        for &id in &self.formed {
+            if let Some(s) = lane.network().synapse(id) {
+                *receivers.entry(s.post()).or_insert(0usize) += 1;
+            }
+        }
+        let surviving: usize = receivers.values().sum();
+        let endpoints = if self.endpoints {
+            format!(
+                "\t{}\t{}",
+                receivers.len(),
+                receivers.values().max().copied().unwrap_or(0)
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "\t{}\t{cells}\t{edges}\t{}\t{}\t{}\t{}\t{}\t{surviving}\t{}\t{}\t{}",
+            "\t{}\t{cells}\t{edges}\t{}\t{}\t{}\t{}\t{}\t{surviving}\t{}\t{}\t{}{endpoints}",
             self.mode,
             self.births,
             self.removed_cells,
