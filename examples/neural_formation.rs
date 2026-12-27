@@ -1,4 +1,5 @@
 //! H104. Form genuinely absent contacts using the native Fast token stream.
+//! H107. Compare resting-output penalties via --homeostasis.
 use nerva::{
     core::{Network, Neuron, NeuronId, Polarity, SimTime, Synapse, SynapseId},
     development::{ActivityFormation, ActivityFormationConfig},
@@ -6,7 +7,8 @@ use nerva::{
     primitives::Weight,
 };
 use nerva_token::{
-    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult,
+    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, OutputHomeostasis, SplitMix64,
+    SynapticWriteGate, TokenResult,
 };
 
 const N: usize = 8;
@@ -255,7 +257,13 @@ fn wins(row: &[f32], j: usize) -> bool {
     row.iter().enumerate().all(|(k, &h)| k == j || h < row[j])
 }
 
-fn report(m: &mut NeuralTokenModel, s: &Schedule, label: &str, stage: &str) -> TokenResult<()> {
+fn report(
+    m: &mut NeuralTokenModel,
+    s: &Schedule,
+    label: &str,
+    stage: &str,
+    extended: bool,
+) -> TokenResult<()> {
     let graph = m.execution().network();
     assert_eq!(graph.neuron_count(), CELLS);
     let added = graph.synapse_count() - EDGES;
@@ -277,6 +285,7 @@ fn report(m: &mut NeuralTokenModel, s: &Schedule, label: &str, stage: &str) -> T
     let min = quiet[N..].iter().copied().fold(f32::INFINITY, f32::min);
     let max = quiet[N..].iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let span = f64::from(max) - f64::from(min);
+    let (mut raw, mut tied) = (0, 0);
     let (mut centered, mut strong) = (0, 0);
     let (mut hits, mut alternate, mut contexts) = (0, 0, 0);
     let (mut sum, mut minimum, mut loss) = (0., f64::INFINITY, 0.);
@@ -293,6 +302,16 @@ fn report(m: &mut NeuralTokenModel, s: &Schedule, label: &str, stage: &str) -> T
                 .all(|(j, (&h, &q))| j == expected || f64::from(h) - f64::from(q) < delta),
         );
         minimum = minimum.min(delta);
+        if extended {
+            // Match NeuralTokenSession::greedy_next, including its tie rule.
+            let (winner, _) = row
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .unwrap();
+            raw += usize::from(winner == expected);
+            tied += usize::from(!wins(&row, winner));
+        }
         hits += usize::from(wins(&row, expected));
         alternate += usize::from(wins(&row, N + s.alternative[i]));
         contexts += usize::from(wins(&probe(m, Some(N + i))?, N + i));
@@ -304,8 +323,13 @@ fn report(m: &mut NeuralTokenModel, s: &Schedule, label: &str, stage: &str) -> T
             .sum::<f64>()
             .ln();
     }
+    let extra = if extended {
+        format!("\t{raw}\t{tied}")
+    } else {
+        String::new()
+    };
     println!(
-        "{label}\t{stage}\t{added}\t{}\t{}\t{}\t{hits}\t{alternate}\t{contexts}\t{minimum:.9}\t{:.9}\t{:.9}\t{centered}\t{strong}\t{span:.9}",
+        "{label}\t{stage}\t{added}\t{}\t{}\t{}\t{hits}\t{alternate}\t{contexts}\t{minimum:.9}\t{:.9}\t{:.9}\t{centered}\t{strong}\t{span:.9}{extra}",
         counts.0,
         counts.1,
         counts.2,
@@ -315,14 +339,23 @@ fn report(m: &mut NeuralTokenModel, s: &Schedule, label: &str, stage: &str) -> T
     Ok(())
 }
 
-fn run(seed: u64, rotation: usize, arm: Arm, weight: f32) -> TokenResult<()> {
+fn run(
+    seed: u64,
+    rotation: usize,
+    arm: Arm,
+    weight: f32,
+    strength: Option<f32>,
+) -> TokenResult<()> {
     let s = Schedule::new(seed, rotation);
     let mut m = model(seed)?;
     let original = m.execution().network().clone();
     let (mut selector, audit) = observe(&mut m, &s, arm, weight)?;
     let (weakest, strongest) = audit.ranges(&s.target);
-    let label = format!("{seed}\t{rotation}\t{arm:?}\t{weakest:.9}\t{strongest:.9}");
-    report(&mut m, &s, &label, "Before")?;
+    let prefix = strength
+        .map(|v| format!("{weight}\t{v}\t"))
+        .unwrap_or_default();
+    let label = format!("{prefix}{seed}\t{rotation}\t{arm:?}\t{weakest:.9}\t{strongest:.9}");
+    report(&mut m, &s, &label, "Before", strength.is_some())?;
     if arm != Arm::Fixed {
         let added = m.form_activity_synapses(&mut selector)?;
         assert_eq!(m.execution().network().synapse_count(), EDGES + added);
@@ -339,7 +372,7 @@ fn run(seed: u64, rotation: usize, arm: Arm, weight: f32) -> TokenResult<()> {
         assert!(added.is_enabled() && added.is_plastic());
         assert_eq!(added.weight().get(), weight);
     }
-    report(&mut m, &s, &label, "After")?;
+    report(&mut m, &s, &label, "After", strength.is_some())?;
     let batch = s
         .target
         .iter()
@@ -347,28 +380,54 @@ fn run(seed: u64, rotation: usize, arm: Arm, weight: f32) -> TokenResult<()> {
         .map(|(i, j)| vec![i, N + j])
         .collect::<Vec<_>>();
     for _ in 0..64 {
-        let r = m.train_activity_language(rule()?, &batch)?;
+        let r = if let Some(strength) = strength {
+            m.train_activity_language_homeostatic(
+                rule()?,
+                &batch,
+                OutputHomeostasis { strength, ticks: 4 },
+            )?
+        } else {
+            m.train_activity_language(rule()?, &batch)?
+        };
         assert_eq!(r.tokens, N);
         assert!(r.loss.is_finite());
     }
-    report(&mut m, &s, &label, "Trained")
+    report(&mut m, &s, &label, "Trained", strength.is_some())
 }
 
 const ARMS: [Arm; 4] = [Arm::Fixed, Arm::Paired, Arm::Shift, Arm::Balanced];
 
 fn main() -> TokenResult<()> {
-    let weight = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
-        [] => 0.1,
-        [flag] if flag == "--strong" => 0.4,
-        _ => return Err("expected no arguments or --strong".into()),
-    };
-    println!(
-        "seed\trotation\tarm\tmin_expected_cov\tmax_other_cov\tstage\tformed\tcorrect_edges\tshift_edges\tpaths\thits\tshift_hits\tcontexts\tmin_delta\tmean_delta\tnll\tcentered_hits\tstrong\tquiet_span"
-    );
-    for seed in 13501..=13503 {
-        for rotation in 0..N {
-            for arm in ARMS {
-                run(seed, rotation, arm, weight)?;
+    const HEADER: &str = "seed\trotation\tarm\tmin_expected_cov\tmax_other_cov\tstage\tformed\tcorrect_edges\tshift_edges\tpaths\thits\tshift_hits\tcontexts\tmin_delta\tmean_delta\tnll\tcentered_hits\tstrong\tquiet_span";
+    let (weights, strengths, arms): (&[f32], &[Option<f32>], &[Arm]) =
+        match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+            [] => (&[0.1], &[None], &ARMS),
+            [flag] if flag == "--strong" => (&[0.4], &[None], &ARMS),
+            [flag] if flag == "--homeostasis" => {
+                (&[0.1, 0.4], &[Some(0.), Some(2.), Some(16.)], &ARMS)
+            }
+            [flag] if flag == "--homeostasis-extra" => {
+                (&[0.1, 0.4], &[Some(4.), Some(8.)], &[Arm::Paired])
+            }
+            _ => {
+                return Err(
+                    "expected no arguments, --strong, --homeostasis or --homeostasis-extra".into(),
+                );
+            }
+        };
+    if strengths[0].is_some() {
+        println!("weight\tstrength\t{HEADER}\traw_hits\ttied");
+    } else {
+        println!("{HEADER}");
+    }
+    for &weight in weights {
+        for &strength in strengths {
+            for seed in 13501..=13503 {
+                for rotation in 0..N {
+                    for &arm in arms {
+                        run(seed, rotation, arm, weight, strength)?;
+                    }
+                }
             }
         }
     }
