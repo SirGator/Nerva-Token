@@ -1,6 +1,9 @@
 //! Two simultaneous location/animal dependencies followed by free generation.
 #[path = "binding/data.rs"]
 mod data;
+#[path = "binding/schedule.rs"]
+mod schedule;
+use schedule::Schedule;
 
 use super::{corpus::EOS, generate::generate, trace, words};
 use data::{LEN, Split, VERBS};
@@ -16,7 +19,7 @@ use std::path::Path;
 use std::time::Instant;
 
 const BATCH: usize = 4;
-const TARGETS: usize = LEN - 1;
+const UPDATES: usize = 384;
 const EPOCHS: usize = 4;
 
 fn model(width: usize, seed: u64) -> TokenResult<NeuralTokenModel> {
@@ -56,19 +59,13 @@ fn model(width: usize, seed: u64) -> TokenResult<NeuralTokenModel> {
     Ok(m)
 }
 
-fn order(rng: &mut SplitMix64, n: usize, quartet: bool) -> Vec<usize> {
-    let size = if quartet { BATCH } else { 1 };
-    let mut groups: Vec<_> = (0..n / size).collect();
-    data::shuffle(rng, &mut groups);
-    groups
-        .into_iter()
-        .flat_map(|i| (i * size)..((i + 1) * size))
-        .collect()
+fn verb_indices(len: usize) -> [usize; 2] {
+    VERBS.map(|at| at - (LEN - len))
 }
 
-fn weights(importance: u32) -> Vec<Vec<u32>> {
-    let mut row = vec![1; TARGETS];
-    for at in VERBS {
+fn weights(importance: u32, len: usize) -> Vec<Vec<u32>> {
+    let mut row = vec![1; len - 1];
+    for at in verb_indices(len) {
         row[at - 1] = importance;
     }
     vec![row; BATCH]
@@ -79,6 +76,7 @@ struct Trial {
     vocab: Vec<String>,
     label: String,
     steps: usize,
+    targets: usize,
     seconds: f64,
     detail: BufWriter<File>,
 }
@@ -92,13 +90,14 @@ impl Trial {
         free: bool,
     ) -> TokenResult<f32> {
         let n = examples.len();
+        let sites = verb_indices(examples[0].len());
         let mut teacher = [0; 2];
         let mut verb_loss = 0f64;
         let result = self.model.evaluate_activity_language_observed(
             rule,
             examples,
             |at, target, step| {
-                if let Some(i) = VERBS.iter().position(|&v| v == at) {
+                if let Some(i) = sites.iter().position(|&v| v == at) {
                     let (best, &peak) = step
                         .logits
                         .iter()
@@ -121,10 +120,10 @@ impl Trial {
             let mut verbs = [0; 2];
             let mut exact = Vec::with_capacity(n);
             for (i, row) in examples.iter().enumerate() {
-                let (prefix, target) = row.split_at(VERBS[0]);
+                let (prefix, target) = row.split_at(sites[0]);
                 let out = generate(&mut session, prefix, target.len(), None, Some(EOS))?;
-                for (j, at) in VERBS.into_iter().enumerate() {
-                    verbs[j] += usize::from(out.get(at - VERBS[0]) == Some(&row[at]));
+                for (j, at) in sites.into_iter().enumerate() {
+                    verbs[j] += usize::from(out.get(at - sites[0]) == Some(&row[at]));
                 }
                 exact.push(out == target);
                 writeln!(
@@ -152,7 +151,7 @@ impl Trial {
             self.label,
             self.vocab.len(),
             self.steps,
-            self.steps * BATCH * TARGETS,
+            self.targets,
             result.loss,
             verb_loss / (2 * n) as f64,
             teacher[0],
@@ -174,15 +173,14 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         _ => (None, args),
     };
     let [seed, mix, emphasis, split, details, archive] = args else {
-        return Err("expected --binding [--cuda-batch N] SEED random|quartet 1|8 validation|test DETAILS MODEL".into());
+        return Err(
+            "expected --binding [--cuda-batch N] SEED ORDER 1|8 validation|test DETAILS MODEL"
+                .into(),
+        );
     };
     let seed: u64 = seed.parse()?;
     let importance: u32 = emphasis.parse()?;
-    let quartet = match mix.as_str() {
-        "random" => false,
-        "quartet" => true,
-        _ => return Err("unknown batch order".into()),
-    };
+    let schedule = Schedule::parse(mix)?;
     if !matches!(importance, 1 | 8)
         || !matches!(split.as_str(), "test" | "validation")
         || details == archive
@@ -191,16 +189,17 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         return Err("invalid emphasis, split or archive target".into());
     }
     let vocab = data::vocabulary();
-    let train = data::rows(&vocab, Split::Train, false);
+    let (train, batches) = schedule.build(&vocab);
     let valid = data::rows(&vocab, Split::Validation, false);
     let rule = trace()?;
-    let mut rng = SplitMix64::new(14700);
+
     let mut trial = Trial {
         model: model(vocab.len(), seed)?,
         vocab,
         detail: BufWriter::new(File::create_new(details)?),
         label: format!("{seed}\t{mix}\t{importance}"),
         steps: 0,
+        targets: 0,
         seconds: 0.,
     };
     writeln!(trial.detail, "stage\trow\tprompt\ttarget\tcontinuation")?;
@@ -208,9 +207,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         "seed\torder\temphasis\tvocab\tstage\tphase\tupdates\ttrain_targets\trows\tnll\tverb_nll\tteacher1\tteacher2\tfree1\tfree2\texact\tboth_queries\tall_orders\ttrain_seconds"
     );
     trial.score("validation", &valid, rule, false)?;
-    let weights = weights(importance);
-    for epoch in 1..=EPOCHS {
-        for batch in order(&mut rng, train.len(), quartet).chunks_exact(BATCH) {
+    let weights = weights(importance, train[0].len());
+    for (i, section) in batches.chunks_exact(UPDATES).enumerate() {
+        let epoch = i + 1;
+        for batch in section {
             let seq: Vec<_> = batch.iter().map(|&i| train[i].clone()).collect();
             let before = Instant::now();
             let (r, plan) = trial.model.train_activity_language_batch(
@@ -225,7 +225,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             )?;
             trial.seconds += before.elapsed().as_secs_f64();
             trial.steps += 1;
-            assert!(plan.is_empty() && r.loss.is_finite() && r.tokens == BATCH * TARGETS);
+            trial.targets += r.tokens;
+            assert!(
+                plan.is_empty() && r.loss.is_finite() && r.tokens == BATCH * (train[0].len() - 1)
+            );
         }
         let loss = trial.score("validation", &valid, rule, epoch == EPOCHS)?;
         if epoch <= 2 {
@@ -261,21 +264,38 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         true,
     )?;
     trial.score("no-write", &held, ActivityTrace { scale: 0., ..rule }, true)?;
+    if schedule == Schedule::Short {
+        let mut brief = held;
+        schedule::shorten(&mut brief);
+        trial.score("short", &brief, rule, true)?;
+    }
     Ok(())
 }
 
 #[test]
 fn targets_and_groups_match_the_observation_times() {
     for emphasis in [1, 8] {
-        let rows = weights(emphasis);
+        let rows = weights(emphasis, LEN);
         assert!(
             rows.iter()
-                .all(|r| r.len() == TARGETS && r.iter().sum::<u32>() == 29 + 2 * emphasis)
+                .all(|r| r.len() == LEN - 1 && r.iter().sum::<u32>() == 29 + 2 * emphasis)
         );
         assert!(rows.iter().all(|r| r[21] == emphasis && r[27] == emphasis));
     }
+    let shorter = weights(8, LEN - 6);
+    assert!(
+        shorter
+            .iter()
+            .all(|r| r.len() == 25 && r[15] == 8 && r[21] == 8 && r.iter().sum::<u32>() == 39)
+    );
     for grouped in [false, true] {
-        let mut ids = order(&mut SplitMix64::new(14700), 1536, grouped);
+        let scheme = if grouped {
+            Schedule::Quartet
+        } else {
+            Schedule::Random
+        };
+        let (_, batches) = scheme.build(&data::vocabulary());
+        let mut ids = batches[..UPDATES].as_flattened().to_vec();
         assert_eq!(
             ids.chunks_exact(4)
                 .all(|b| b.iter().all(|i| i / 4 == b[0] / 4)),

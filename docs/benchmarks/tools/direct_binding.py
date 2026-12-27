@@ -30,13 +30,13 @@ def check_sentences(details, summary, prompts):
         target = row["target"].split()
         out = row["continuation"].split()
         key = ("validation" if stage == "no-write" else stage, i)
-        if (int(row["row"]) != i or len(prompt) != 22 or len(target) != 10
+        if (int(row["row"]) != i or len(prompt) != (16 if stage == "short" else 22) or len(target) != 10
                 or len(out) > 10 or not out or (len(out) < 10 and out[-1] != "</s>")
                 or "</s>" in out[:-1] or prompt[0] != "<s>"
                 or prompts.setdefault(key, prompt) != prompt):
             raise ValueError(f"unmatched prompt or truncated output at {stage}, {i}")
         animals = {prompt[k-3]: prompt[k] for k in (5, 11)}
-        a = prompt[20]
+        a = prompt[-2]
         b = "Tor" if a == "Bach" else "Bach"
         if set(animals) != {"Tor", "Bach"} or a not in animals:
             raise ValueError("invalid input sites")

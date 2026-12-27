@@ -105,6 +105,14 @@ fn story(
 /// Within each 16-row unit, XOR the row index with 1 or 2 to vary a
 /// single animal, 4 to reverse the query, 8 to reverse the input order.
 pub fn rows(vocab: &[String], part: Split, familiar: bool) -> Vec<Vec<usize>> {
+    table(vocab, part, familiar, false)
+}
+
+pub fn crossed(vocab: &[String]) -> Vec<Vec<usize>> {
+    table(vocab, Split::Train, false, true)
+}
+
+fn table(vocab: &[String], part: Split, familiar: bool, all_frames: bool) -> Vec<Vec<usize>> {
     let mut groups = if familiar {
         assert!(part != Split::Train);
         // Same number of distinct pairs and same animal marginals as held out.
@@ -119,6 +127,7 @@ pub fn rows(vocab: &[String], part: Split, familiar: bool) -> Vec<Vec<usize>> {
     let mut result = Vec::new();
     for (rank, (a, b)) in groups.into_iter().enumerate() {
         let (first, count, offset) = match part {
+            Split::Train if all_frames => (0, 16, 0),
             Split::Train => (4 * (rank % 4), 4, 0),
             Split::Validation => (0, 2, 1),
             Split::Test => (2, 4, 2),
