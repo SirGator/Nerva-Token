@@ -113,6 +113,13 @@ vorkonditionierter Fit desselben Kopftyps bei festem Netz erreicht
 28 Paare. Die Fast-Rückwärtsrechnung benötigt im 512-Token-Profil
 26,8 % weniger Pufferspeicher.
 
+[H98](docs/benchmarks/h98.md) trainiert nach der vorkonditionierten
+Anpassung des Sprachkopfs alle Modellparameter gemeinsam. Von
+anfangs 28 vollständig gelösten Testpaaren bleiben sieben mit
+der bisherigen Lernrate und 26 mit einem Zehntel der Lernrate.
+Der erste Update zeigt die Empfindlichkeit des angepassten Kopfs
+gegenüber veränderten Netzwerkmerkmalen.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt

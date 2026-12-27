@@ -56,7 +56,7 @@ impl Arm {
     }
 }
 
-fn load_head(path: &Path, vocabulary: usize, model: &mut TokenModel) -> TokenResult<()> {
+fn load_head(path: &Path, vocabulary: usize) -> TokenResult<(Vec<f32>, Vec<f32>)> {
     let rows = std::fs::read_to_string(path)?;
     let mut weights = Vec::with_capacity(WIDTH * vocabulary);
     let mut bias = Vec::with_capacity(vocabulary);
@@ -68,7 +68,80 @@ fn load_head(path: &Path, vocabulary: usize, model: &mut TokenModel) -> TokenRes
         weights.extend_from_slice(&row[..WIDTH]);
         bias.push(row[WIDTH]);
     }
-    model.initialize_fitted_head(&weights, &bias)
+    if bias.len() != vocabulary {
+        return Err("wrong vocabulary size in fitted head".into());
+    }
+    Ok((weights, bias))
+}
+
+struct Rows {
+    features: Vec<f32>,
+    logits: Vec<f32>,
+    labels: Vec<usize>,
+}
+
+fn validation_rows(
+    model: &mut TokenModel,
+    rule: ActivityTrace,
+    stories: &[Vec<usize>],
+) -> TokenResult<Rows> {
+    let mut rows = Rows {
+        features: Vec::new(),
+        logits: Vec::new(),
+        labels: Vec::new(),
+    };
+    model.evaluate_activity_language_observed(rule, stories, |_, target, step| {
+        rows.features.extend_from_slice(&step.features);
+        rows.logits.extend_from_slice(&step.logits);
+        rows.labels.push(target);
+    })?;
+    Ok(rows)
+}
+
+fn native_nll(logits: &[f32], targets: &[usize], width: usize) -> f64 {
+    logits
+        .chunks_exact(width)
+        .zip(targets)
+        .map(|(row, &target)| {
+            let max = f64::from(row.iter().copied().fold(f32::NEG_INFINITY, f32::max));
+            let sum = row.iter().map(|&v| (f64::from(v) - max).exp()).sum::<f64>();
+            max - f64::from(row[target]) + sum.ln()
+        })
+        .sum::<f64>()
+        / targets.len() as f64
+}
+
+fn first_update(
+    pilot: &mut Pilot,
+    batch: &[Vec<usize>],
+    stories: &[Vec<usize>],
+    fit: (Vec<f32>, Vec<f32>),
+) -> TokenResult<()> {
+    let before = validation_rows(&mut pilot.model, pilot.rule, stories)?;
+    pilot.model.train_activity_language(pilot.rule, batch)?;
+    let after = validation_rows(&mut pilot.model, pilot.rule, stories)?;
+    let frozen = pilot
+        .model
+        .project_fitted_head(&after.features, &fit.0, &fit.1)?;
+    let rms = (before
+        .features
+        .iter()
+        .zip(&after.features)
+        .map(|(&a, &b)| (f64::from(a) - f64::from(b)).powi(2))
+        .sum::<f64>()
+        / before.features.len() as f64)
+        .sqrt();
+    let vocab = fit.1.len();
+    assert_eq!(before.labels, after.labels);
+    let initial = native_nll(&before.logits, &before.labels, vocab);
+    let changed_features = native_nll(&frozen, &after.labels, vocab);
+    let joint = native_nll(&after.logits, &after.labels, vocab);
+    println!("seed\tarm\tinitial_nll\tupdated_features_nll\tjoint_update_nll\tfeature_rms");
+    println!(
+        "{}\t{initial:.9}\t{changed_features:.9}\t{joint:.9}\t{rms:.9}",
+        pilot.prefix,
+    );
+    Ok(())
 }
 
 struct Pilot {
@@ -132,9 +205,13 @@ impl Pilot {
 }
 
 fn main() -> TokenResult<()> {
-    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    let mut arguments: Vec<_> = std::env::args().skip(1).collect();
+    let diagnose = arguments.last().is_some_and(|arg| arg == "--first-update");
+    if diagnose {
+        arguments.pop();
+    }
     let [seed, arm, heads] = arguments.as_slice() else {
-        return Err("expected SEED random|raw|all|all-slow HEAD_DIRECTORY".into());
+        return Err("expected SEED random|raw|all|all-slow HEAD_DIRECTORY [--first-update]".into());
     };
     let init = Arm::parse(arm)?;
     let data = corpus::build(STORIES, 64, 64);
@@ -154,14 +231,19 @@ fn main() -> TokenResult<()> {
         NonZeroUsize::new(64).unwrap(),
     )?
     .into_model();
-    let fit_targets = if let Some(fit) = init.fit() {
+    let fitted = if let Some(fit) = init.fit() {
         let path = Path::new(heads).join(format!("{seed}-{fit}.tsv"));
-        load_head(&path, data.vocab.len(), &mut model)?;
-        STORIES * (corpus::LEN - 1)
+        let (weights, bias) = load_head(&path, data.vocab.len())?;
+        model.initialize_fitted_head(&weights, &bias)?;
+        Some((weights, bias))
     } else {
-        0
+        None
     };
-    let updates = if fit_targets == 0 { 1024 } else { 960 };
+    let (fit_targets, updates) = if fitted.is_some() {
+        (STORIES * (corpus::LEN - 1), 960)
+    } else {
+        (0, 1024)
+    };
     let mut verbs: Vec<_> = data.train.iter().map(|seq| seq[VERB]).collect();
     verbs.sort_unstable();
     verbs.dedup();
@@ -192,11 +274,13 @@ fn main() -> TokenResult<()> {
         fit_targets,
         joint_targets: 0,
     };
-    println!(
-        "seed\tarm\tphase\tupdate\tfit_targets\tjoint_targets\tscored_targets\tnll\tverb_nll\tnonverb_nll\tverbs\trestricted\tpaired\tpreferred\tassigned\tswitched\tseconds"
-    );
-    pilot.score("validation", 0, &data.validation, rule)?;
-    pilot.score("test", 0, &data.test, rule)?;
+    if !diagnose {
+        println!(
+            "seed\tarm\tphase\tupdate\tfit_targets\tjoint_targets\tscored_targets\tnll\tverb_nll\tnonverb_nll\tverbs\trestricted\tpaired\tpreferred\tassigned\tswitched\tseconds"
+        );
+        pilot.score("validation", 0, &data.validation, rule)?;
+        pilot.score("test", 0, &data.test, rule)?;
+    }
 
     let mut indices: Vec<_> = (0..STORIES).collect();
     let mut rng = SplitMix64::new(94100);
@@ -214,6 +298,10 @@ fn main() -> TokenResult<()> {
             .iter()
             .map(|&i| data.train[i].clone())
             .collect();
+        if diagnose {
+            let fitted = fitted.ok_or("first-update diagnosis requires a fitted start")?;
+            return first_update(&mut pilot, &batch, &data.validation, fitted);
+        }
         pilot.train(update + 1, &batch)?;
         if INTERIM.contains(&(update + 1)) || update + 1 == updates {
             pilot.score("validation", update + 1, &data.validation, rule)?;
