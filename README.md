@@ -106,6 +106,13 @@ Synapsen und beendet den Lauf mit fester Topologie. Ein separater
 Vergleich bei gleichem Datenbudget misst Fast und einen kleinen
 kausalen Transformer auf denselben Tierverb-Paaren.
 
+[H97](docs/benchmarks/h97.md) trainiert den nativen Fast-Kopf mit
+gepaarten Kontextwechseln. Bei 1.000 Neuronen steigt die Zahl korrekt
+gelöster Testpaare von 0 auf 10 von 96. Ein separater
+vorkonditionierter Fit desselben Kopftyps bei festem Netz erreicht
+28 Paare. Die Fast-Rückwärtsrechnung benötigt im 512-Token-Profil
+26,8 % weniger Pufferspeicher.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
