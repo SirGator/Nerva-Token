@@ -84,3 +84,21 @@ cargo run --release --example neural_signal --locked --features cuda,checkpoint 
   --library --replay 0 ../../Messungen/token-text/gutenberg-expanded \
   ../../Messungen/NERVA-Token-Library-14801/interleaved-14801.nvt
 ~~~
+
+## Wiederholung ohne gleichzeitiges GPU-Training
+
+Nach allen 15 Läufen der Buchauswahl blieb die RTX 3060 für den Versuch und die laufende Desktop-Sitzung verfügbar. Die [392 Einzelmessungen](direct-gather-solo.tsv) umfassen je 14 Rotationen von sieben Anordnungen auf vier Graphen. Der Kontrolllauf vor der Zeitmessung vergleicht alle zurückgegebenen Bits. Die Tabellenwerte sind Mediane in Millisekunden. Für den Stream werden 88 Eingaben nacheinander verarbeitet und beobachtet. Im Batch laufen vier Folgen mit je 22 Zielen mit Ableitungen.
+
+| Zellen | Kanten | Batch 1.024 mit 1 | Batch 128 | Gruppengröße | Stream 1.024 mit 1 | Stream 128 | Gruppengröße |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 526 | 32.000 | 71,008 | 13,847 | 16 | 34,701 | 10,845 | 16 |
+| 1.000 | 16.000 | 19,437 | 7,165 | 8 | 18,908 | 7,170 | 16 |
+| 1.730 | 32.000 | 35,199 | 15,225 | 8 | 32,626 | 9,171 | 16 |
+| 10.000 | 160.000 | 116,947 | 50,859 | 8 | 32,161 | 23,984 | 8 |
+
+Die Beschriftung nennt Threads pro Block und Threads pro Neuron. Beim Stream mit 10.000 Zellen lagen vier Threads pro Neuron mit 22,375 ms etwas vorn. Die Daten stützen einen begrenzten Wechsel der Voreinstellung. Für erheblich größere Graphen und andere GPUs sind eigene Messungen erforderlich.
+
+~~~bash
+cargo run --release --example neural_signal --locked --features cuda,checkpoint -- --activity-launch --gather 0 14 > /tmp/rotation.tsv
+python3 -B docs/benchmarks/tools/direct_launch.py /tmp/rotation.tsv
+~~~
