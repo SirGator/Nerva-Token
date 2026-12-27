@@ -68,7 +68,11 @@ def report(directory):
             check_sentences(rows, r, prompts[size, mode], query=2, length=16 if short else 22)
             if stage == ("validation" if size == 12 else "fit"):
                 scores[key] = int(r["both_queries"]), int(r["exact"]), -float(r["verb_nll"])
-        print(size, mode, order, "fit", group[4]["both_queries"], "primary", scores[key])
+                first = [x["continuation"].split()[0] for x in rows]
+                plausible = sum(v in x["target"].split()[::6] for x, v in zip(rows, first))
+                changed = sum(first[j] != first[j ^ 2] for j in range(n) if j & 2 == 0)
+        print(size, mode, order, "fit", group[4]["both_queries"], "primary", scores[key],
+              "candidate", plausible, "change", changed)
     if outputs:
         raise ValueError("extraneous output")
     winner = max((k for k in GRID if k[0] == 12), key=scores.get)
