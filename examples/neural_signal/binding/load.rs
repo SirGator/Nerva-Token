@@ -63,7 +63,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     };
     let [seed, size, mode, detail, archive] = args else {
         return Err(
-            "expected --binding-load [--batches ORDER | --order ARM half|all|practice] SEED ANIMALS short|long DETAILS MODEL"
+            "expected --binding-load [--batches ORDER | --order ARM half|all|practice|interval] SEED ANIMALS short|long DETAILS MODEL"
                 .into(),
         );
     };
@@ -83,10 +83,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         if composition.is_some() || frame.is_some() {
             return Err("the order comparison uses short shuffled examples".into());
         }
-        if duration == "practice" {
-            batches::practice(&train, size, arm)?
-        } else {
-            batches::constrained(&train, size, arm, duration)?
+        match duration.as_str() {
+            "practice" => batches::practice(&train, size, arm)?,
+            "interval" => batches::interval(&train, size, arm)?,
+            _ => batches::constrained(&train, size, arm, duration)?,
         }
     } else if let Some(mode) = composition {
         batches::schedule(&train, size, mode)?
@@ -96,7 +96,9 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             .map(Vec::from)
             .collect()
     };
-    let (columns, extra) = if order.is_some_and(|(_, duration)| duration == "practice") {
+    let (columns, extra) = if order
+        .is_some_and(|(_, duration)| matches!(duration.as_str(), "practice" | "interval"))
+    {
         let count = batches
             .iter()
             .flatten()

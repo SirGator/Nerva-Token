@@ -284,3 +284,69 @@ fn practice_does_not_change_the_answers_or_final_training_order() -> TokenResult
     }
     Ok(())
 }
+
+pub(super) fn interval(
+    rows: &[Vec<usize>],
+    size: usize,
+    arm: &str,
+) -> TokenResult<Vec<Vec<usize>>> {
+    if size != 12 || rows.len() != 336 {
+        return Err("interval study requires twelve animals".into());
+    }
+    let mut batches = schedule_steps(rows, size, "random", STEPS * 8)?;
+    if arm == "mixed" {
+        return Ok(batches);
+    }
+    let (first, length) = if let Some(width) = arm.strip_prefix("gate") {
+        (0, width)
+    } else if let Some(width) = arm.strip_prefix("brook") {
+        (1, width)
+    } else {
+        return Err("unknown interval program".into());
+    };
+    let width: usize = length.parse()?;
+    if !matches!(width, 27 | 54 | 108) {
+        return Err("unknown interval length".into());
+    }
+    let steps = width * rows.len() / size;
+    for (i, section) in batches[..STEPS * 4].chunks_exact_mut(steps).enumerate() {
+        let brook = first ^ (i % 2);
+        for row in section.iter_mut().flatten() {
+            *row = (*row & !4) | (brook << 2);
+        }
+    }
+    Ok(batches)
+}
+
+#[test]
+fn interval_variations_only_change_the_order_of_context() -> TokenResult<()> {
+    let v = data::vocabulary();
+    let rows = super::scenes(&v, 12, super::Split::Train, None);
+    let baseline = interval(&rows, 12, "mixed")?;
+    let old = practice(&rows, 12, "blocks")?;
+    assert_eq!(baseline.len(), 12096);
+    for width in [27, 54, 108] {
+        let gate = interval(&rows, 12, &format!("gate{width}"))?;
+        let brook = interval(&rows, 12, &format!("brook{width}"))?;
+        if width == 54 {
+            assert_eq!(gate[..3024], old[..3024]);
+        }
+        for program in [&gate, &brook] {
+            let mut exposures = vec![0; rows.len()];
+            for (&i, &j) in program.iter().flatten().zip(baseline.iter().flatten()) {
+                exposures[i] += 1;
+                assert_eq!(i & !4, j & !4);
+                assert_eq!(&rows[i][12..], &rows[j][12..]);
+            }
+            assert!(exposures.iter().all(|&n| n == 432));
+            assert_eq!(program[6048..], baseline[6048..]);
+        }
+        for (i, (a, b)) in gate[..6048].iter().zip(&brook).enumerate() {
+            for (&j, &k) in a.iter().zip(b) {
+                assert_eq!(j ^ k, 4);
+                assert_eq!(v[rows[j][2]] == "Tor", i / (width * 28) % 2 == 0);
+            }
+        }
+    }
+    Ok(())
+}
