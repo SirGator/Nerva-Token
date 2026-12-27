@@ -14,11 +14,18 @@ pub(super) struct Predictions {
     pub cases: Vec<(usize, usize)>,
 }
 
+struct Responses {
+    outputs: Vec<f32>,
+    native: Vec<f32>,
+}
+
 fn collect(
     model: &mut TokenModel,
     rule: ActivityTrace,
     sequences: &[Vec<usize>],
-) -> TokenResult<Vec<Vec<f32>>> {
+    native_rows: &[usize],
+    normalize_native: bool,
+) -> TokenResult<Vec<Responses>> {
     sequences
         .iter()
         .map(|tokens| {
@@ -31,7 +38,13 @@ fn collect(
                     stream.tick(None)?;
                 }
             }
-            Ok(stream.execution().outputs().to_vec())
+            let outputs = stream.execution().outputs().to_vec();
+            let native = if normalize_native {
+                stream.observe()?.features
+            } else {
+                native_rows.iter().map(|&i| outputs[i]).collect()
+            };
+            Ok(Responses { outputs, native })
         })
         .collect()
 }
@@ -41,6 +54,7 @@ pub(super) fn fit_and_predict(
     rule: ActivityTrace,
     training: &[Vec<usize>],
     evaluation: &[Vec<usize>],
+    normalize_native: bool,
 ) -> TokenResult<[Predictions; 2]> {
     let mut verbs: Vec<_> = training.iter().map(|seq| seq[VERB_POSITION]).collect();
     verbs.sort_unstable();
@@ -58,11 +72,15 @@ pub(super) fn fit_and_predict(
         .iter()
         .map(|id| ids.binary_search(id).unwrap())
         .collect();
-    let training = collect(model, rule, training)?;
-    let test = collect(model, rule, evaluation)?;
-    let select = |row: &Vec<f32>| native.iter().map(|&i| row[i]).collect::<Vec<_>>();
-    let native_train: Vec<_> = training.iter().map(select).collect();
-    let native_test: Vec<_> = test.iter().map(select).collect();
+    let responses = |rows: Vec<Responses>| -> (Vec<Vec<f32>>, Vec<Vec<f32>>) {
+        rows.into_iter()
+            .map(|row| (row.native, row.outputs))
+            .unzip()
+    };
+    let (native_train, training) =
+        responses(collect(model, rule, training, &native, normalize_native)?);
+    let (native_test, test) =
+        responses(collect(model, rule, evaluation, &native, normalize_native)?);
 
     let fit = |train: &[Vec<f32>], test_features: &[Vec<f32>]| -> TokenResult<Predictions> {
         let head = readout::Head::fit(train, &labels)?;

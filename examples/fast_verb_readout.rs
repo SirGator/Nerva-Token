@@ -9,8 +9,10 @@ use nerva_token::{ActivityTrace, ModelSize, SynapticWriteGate, TokenModel, Token
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [seed] = args.as_slice() else {
-        return Err("expected SEED".into());
+    let (seed, normalize_native) = match args.as_slice() {
+        [seed] => (seed, false),
+        [seed, flag] if flag == "--native-normalized" => (seed, true),
+        _ => return Err("expected SEED [--native-normalized]".into()),
     };
     let seed = seed.parse()?;
     let data = corpus::build(256, 64, 64);
@@ -33,7 +35,13 @@ fn main() -> TokenResult<()> {
             delayed: false,
             threshold: 1e-5,
         };
-        for profile in verb_probe::fit_and_predict(&mut model, rule, &data.train, &data.test)? {
+        for profile in verb_probe::fit_and_predict(
+            &mut model,
+            rule,
+            &data.train,
+            &data.test,
+            normalize_native,
+        )? {
             for (i, (expected, predicted)) in profile.cases.into_iter().enumerate() {
                 println!(
                     "{seed}\t{mode}\t{}\t{i}\t{}\t{}",

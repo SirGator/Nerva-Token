@@ -25,7 +25,7 @@ struct Run {
     test_count: usize,
     test_start: usize,
     verb_weight: Option<u32>,
-    ridge: bool,
+    ridge_normalized: Option<bool>,
 }
 
 impl Run {
@@ -33,17 +33,19 @@ impl Run {
         let args: Vec<_> = std::env::args().skip(1).collect();
         let [neurons, seed, mode, updates, batch, test_count, tail @ ..] = args.as_slice() else {
             return Err(
-                "expected NEURONS SEED fast|no-write UPDATES BATCH TEST_STORIES [TEST_START [VERB_WEIGHT [--ridge]]]"
+                "expected NEURONS SEED fast|no-write UPDATES BATCH TEST_STORIES [TEST_START [VERB_WEIGHT [--ridge|--ridge-normalized]]]"
                     .into(),
             );
         };
-        let (test_start, verb_weight, ridge) = match tail {
-            [] => (0, None, false),
-            [start] => (start.parse()?, None, false),
-            [start, weight] => (start.parse()?, Some(weight.parse()?), false),
-            [start, weight, flag] if flag == "--ridge" => {
-                (start.parse()?, Some(weight.parse()?), true)
-            }
+        let (test_start, verb_weight, ridge_normalized) = match tail {
+            [] => (0, None, None),
+            [start] => (start.parse()?, None, None),
+            [start, weight] => (start.parse()?, Some(weight.parse()?), None),
+            [start, weight, flag] if matches!(flag.as_str(), "--ridge" | "--ridge-normalized") => (
+                start.parse()?,
+                Some(weight.parse()?),
+                Some(flag == "--ridge-normalized"),
+            ),
             _ => return Err("invalid test start, verb weight or readout probe flag".into()),
         };
         let run = Self {
@@ -55,7 +57,7 @@ impl Run {
             test_count: test_count.parse()?,
             test_start,
             verb_weight,
-            ridge,
+            ridge_normalized,
         };
         if run.neurons < 32
             || !run.neurons.is_multiple_of(4)
@@ -78,7 +80,7 @@ impl Run {
                 "the weight must be positive and the test slice must contain complete pairs".into(),
             );
         }
-        if run.ridge && run.neurons != 1000 {
+        if run.ridge_normalized.is_some() && run.neurons != 1000 {
             return Err("the fitted readout comparison uses 1000 neurons".into());
         }
         Ok(run)
@@ -411,9 +413,10 @@ fn main() -> TokenResult<()> {
         let generated = sample(&mut pilot.model, trace, &test[0], &data.vocab)?;
         eprintln!("{} sample {generated}", run.prefix());
     }
-    if run.ridge {
+    if let Some(normalized) = run.ridge_normalized {
         let weight = run.verb_weight.unwrap();
-        let profiles = verb_probe::fit_and_predict(&mut pilot.model, trace, &data.train, test)?;
+        let profiles =
+            verb_probe::fit_and_predict(&mut pilot.model, trace, &data.train, test, normalized)?;
         for profile in profiles {
             for (i, (target, predicted)) in profile.cases.into_iter().enumerate() {
                 eprintln!(

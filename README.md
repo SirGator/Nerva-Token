@@ -92,6 +92,13 @@ separater Kapazitätstest variiert gleichzeitig relevante Hinweise
 und zeitlichen Abstand. Der Fast-Rückwärtslauf rekonstruiert
 Synapsenspuren innerhalb von Blöcken und spart so Speicher.
 
+[H95](docs/benchmarks/h95.md) prüft den nativen Kopf und eine gezielte
+Auslese auf denselben trainierten Fast-Zuständen. Unter acht Verben
+trifft der native Kopf 24 von 192, die gezielte Auslese auf denselben
+transformierten Eingängen 178 von 192. Das stärkere Verbgewicht
+verbessert diese native Trefferquote nicht. Der Bericht misst auch
+Gradienten über den Kontext und prüft einen hybriden CUDA-Vorwärtslauf.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt

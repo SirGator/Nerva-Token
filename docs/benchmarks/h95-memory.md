@@ -25,8 +25,9 @@ Die blockweise Variante spart weitere 21,2 % der Nutzlast. Auf 64-Bit-
 Systemen beträgt die Ersparnis für N Zellen und T Ticks genau
 `4 × N × (T + 1)` Bytes. Bei einer Million Zellen und 88 Ticks ergibt
 das rechnerisch 356.000.000 Bytes. Die Prozessgröße wurde dafür nicht
-gemessen. Die frühere [CUDA-Diagnose](h95-cuda.md) lief mit den alten
-Indexbreiten.
+gemessen. Die archivierten Zeitmessungen der [CUDA-Diagnose](h95-cuda.md)
+verwenden die frühere Indexbreite. Der Paritätstest auf der RTX 3060
+bestand auch nach der Umstellung.
 
 Der Test vergleicht die rekonstruierten Spuren und Gradienten bitgenau
 mit der vollständigen Aufzeichnung. Ein weiterer Test prüft die Grenze

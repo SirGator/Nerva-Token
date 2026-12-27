@@ -55,7 +55,7 @@ Präfixpaare, bei denen beide korrekten Verben gewählt werden. Eine
 weitere Paarmetrik verlangt in beiden Fällen eine höhere Bewertung
 des korrekten Verbs als des Verbs der Gegenprobe. Die Paarbeobachtungen
 teilen sich Modelle und Testtexte. Der Gesamtverlust im Test bleibt
-ungewichtet und dient als Maß für Kosten bei den anderen Zielen.
+ungewichtet und misst die Vorhersagequalität über alle Ziele.
 Die Bigrammreferenz nutzt dieselben gesehenen Folgen mit Einheitsgewicht.
 
 ## Gezielte Auslese auf exakt derselben Aufgabe
@@ -78,3 +78,13 @@ wie im Startzustand an. Damit lässt sich prüfen, welche Information
 nach dem Sprachtraining in den Zuständen weiterhin auslesbar ist.
 Die Werte der wiederholten nativen Trainingsläufe werden gegen das
 Hauptarchiv geprüft.
+
+Der native Kopf zentriert und skaliert seine 250 Eingänge. Eine
+Kontrolle am Startzustand passt Ridge zusätzlich auf genau diese
+bereits transformierten Eingänge an. Damit lässt sich prüfen, ob
+der Unterschied schon durch das Zentrieren der Zustände entsteht.
+Die drei 1.000er-Fast-Läufe mit Gewicht 1 werden auch für die
+zentrierte Auslese nach dem Training wiederholt. Dadurch können
+beide Köpfe am trainierten Zustand dieselben transformierten
+Eingänge sehen. Die Ridge-Auslese verwendet zusätzlich eine aus
+ihren Trainingsdaten angepasste Standardisierung je Merkmal.
