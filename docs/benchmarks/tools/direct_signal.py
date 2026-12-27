@@ -27,6 +27,8 @@ def run_job(binary, books, args):
         command.extend(["--regions", args[7], path.with_suffix(".free")])
     if len(args) > 8:
         command.extend(["--rows", args[8]])
+    if len(args) > 9:
+        command.extend(["--memory", args[9]])
     if args[0] == "books":
         command.append(books)
     start = time.monotonic()
@@ -81,6 +83,13 @@ def regions():
                    ["0.004"], ["cell"], ["test"], ["seed", "balanced", "input", "output", "broad"])
 
 
+def timescales():
+    for seed, profile in product(range(13701, 13704),
+                                 ["shared", "local", "mid", "mixed", "fast-ports", "slow-ports"]):
+        yield ("stories", str(seed), "2", "0.08", "0.008", "cell", "validation", "broad", "2048", profile)
+        yield ("books", str(seed), "3", "0.02", "0.004", "cell", "validation", "broad", "2048", profile)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
@@ -88,14 +97,15 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--fresh", nargs=2, type=Path, metavar=("VALIDATION", "FREE"),
                        help="select by validation and compare volumes on new inputs")
+    group.add_argument("--timescales", action="store_true", help="compare individual cell memory factors")
     group.add_argument("--volumes", action="store_true", help="compare distinct training set sizes")
     group.add_argument("--regions", action="store_true", help="repeat H103, including free completions")
     group.add_argument("--confirm", type=Path, help="use this validation grid to select the NLL arm")
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--free-archive", type=Path)
     opt = parser.parse_args()
-    if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh):
-        parser.error("--free-archive needs --regions, --volumes or --fresh")
+    if opt.free_archive and not (opt.regions or opt.volumes or opt.fresh or opt.timescales):
+        parser.error("--free-archive requires a trial with free generation")
     for book, digest in BOOKS.items():
         raw = (opt.books / f"pg{book}.raw").read_bytes()
         if hashlib.sha256(raw).hexdigest() != digest:
@@ -106,7 +116,9 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        if opt.fresh:
+        if opt.timescales:
+            queue = timescales()
+        elif opt.fresh:
             queue = list(fresh(*opt.fresh))
         elif opt.volumes:
             queue = volumes()
@@ -124,7 +136,7 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     print(output)
-    if opt.regions or opt.volumes or opt.fresh:
+    if opt.regions or opt.volumes or opt.fresh or opt.timescales:
         with (directory / "free.tsv").open("x") as dest:
             for index, file in enumerate(sorted(directory.glob("*.free"))):
                 with file.open() as handle:

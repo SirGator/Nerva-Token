@@ -26,7 +26,8 @@ def read(path):
 
 
 def key(row, split):
-    return (*[row[k] for k in KEY], split, row["layout"], row["train_rows"])
+    parts = (*[row[k] for k in KEY], split, row["layout"], row["train_rows"])
+    return (*parts, row["profile"]) if "profile" in row else parts
 
 
 def audit(results, free, configs, split):

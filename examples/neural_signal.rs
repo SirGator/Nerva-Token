@@ -11,6 +11,8 @@ mod prose;
 mod reference;
 #[path = "neural_signal/regions.rs"]
 mod regions;
+#[path = "neural_signal/timescales.rs"]
+mod timescales;
 
 use corpus::{Corpus, LEN};
 use nerva::primitives::Weight;
@@ -89,6 +91,7 @@ struct Trial {
     trace: ActivityTrace,
     stories: bool,
     label: String,
+    profile: Option<String>,
     updates: usize,
     targets: usize,
     seconds: f64,
@@ -137,7 +140,7 @@ impl Trial {
             "NA\tNA\tNA".into()
         };
         println!(
-            "{}\t{stage}\t{phase:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{types}\t{mode_count}\t{}\t{test}\t{:.9}\t{:.9}\t{:.6}",
+            "{}\t{stage}\t{phase:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{types}\t{mode_count}\t{}\t{test}\t{:.9}\t{:.9}\t{:.6}{}",
             self.label,
             self.updates,
             self.targets,
@@ -146,7 +149,8 @@ impl Trial {
             verbs.columns(pairs),
             params.memory,
             params.bias,
-            self.seconds
+            self.seconds,
+            timescales::summary(&self.model, self.profile.as_deref())
         );
         std::io::stdout().flush()?;
         Ok(report.loss)
@@ -245,7 +249,7 @@ fn main() -> TokenResult<()> {
     }
     let [corpus, seed, gain, temp, lr, bias, split, rest @ ..] = args.as_slice() else {
         return Err(
-            "expected stories|books SEED GAIN TEMP LR shared|cell validation|test|fresh [--regions LAYOUT AUDIT] [--rows N] [BOOK_DIR]"
+            "expected stories|books SEED GAIN TEMP LR shared|cell validation|test|fresh [--regions LAYOUT AUDIT] [--rows N] [--memory PROFILE] [BOOK_DIR]"
                 .into(),
         );
     };
@@ -258,6 +262,10 @@ fn main() -> TokenResult<()> {
     let (volume, rest) = match rest {
         [flag, n, tail @ ..] if flag == "--rows" => (n.parse::<usize>()?, tail),
         _ => (256, rest),
+    };
+    let (profile, rest) = match rest {
+        [flag, profile, tail @ ..] if flag == "--memory" => (Some(profile.clone()), tail),
+        _ => (None, rest),
     };
     if !matches!(volume, 256 | 1024 | 2048) {
         return Err("unsupported training volume".into());
@@ -293,6 +301,9 @@ fn main() -> TokenResult<()> {
     if bias == "cell" {
         model.enable_trainable_cell_biases()?;
     }
+    if let Some(name) = &profile {
+        timescales::prepare(&mut model, name, options.seed)?;
+    }
     model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
         stability_windows: u32::MAX,
         yield_windows: u32::MAX,
@@ -305,12 +316,18 @@ fn main() -> TokenResult<()> {
         trace: trace()?,
         stories: corpus == "stories",
         label: format!("{corpus}\t{seed}\t{gain}\t{temp}\t{lr}\t{bias}"),
+        profile,
         updates: 0,
         targets: 0,
         seconds: 0.,
     };
     println!(
-        "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds"
+        "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}",
+        if trial.profile.is_some() {
+            timescales::HEADER
+        } else {
+            ""
+        }
     );
     trial.run(&data, split != "validation")?;
     if let Some(path) = audit
