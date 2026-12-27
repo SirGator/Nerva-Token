@@ -20,7 +20,7 @@ BOOKS = {
 }
 
 
-def run_job(binary, books, args):
+def run_job(binary, books, args, *, calibrate=False):
     path = binary.parent / ("-".join(args) + ".tsv")
     command = [binary, *args[:7]]
     if len(args) > 7:
@@ -29,6 +29,8 @@ def run_job(binary, books, args):
         command.extend(["--rows", args[8]])
     if len(args) > 9:
         command.extend(["--memory", args[9]])
+    if calibrate:
+        command.extend(["--calibrate", path.with_suffix(".temperature")])
     if args[0] == "books":
         command.append(books)
     start = time.monotonic()
@@ -97,6 +99,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--fresh", nargs=2, type=Path, metavar=("VALIDATION", "FREE"),
                        help="select by validation and compare volumes on new inputs")
+    group.add_argument("--calibrate", action="store_true", help="fit temperature on validation logits only")
     group.add_argument("--timescales", action="store_true", help="compare individual cell memory factors")
     group.add_argument("--volumes", action="store_true", help="compare distinct training set sizes")
     group.add_argument("--regions", action="store_true", help="repeat H103, including free completions")
@@ -116,7 +119,10 @@ def main():
     binary = directory / "run"
     shutil.copy("target/release/examples/neural_signal", binary)
     with ThreadPoolExecutor(opt.jobs) as pool:
-        if opt.timescales:
+        if opt.calibrate:
+            queue = (("books", str(seed), "3", "0.02", "0.004", "cell", "validation", "broad", n)
+                     for n, seed in product(["256", "1024", "2048"], range(13601, 13604)))
+        elif opt.timescales:
             queue = timescales()
         elif opt.fresh:
             queue = list(fresh(*opt.fresh))
@@ -128,7 +134,7 @@ def main():
             queue = confirmation(opt.confirm)
         else:
             queue = jobs()
-        results = pool.map(lambda args: run_job(binary, opt.books, args), queue)
+        results = pool.map(lambda args: run_job(binary, opt.books, args, calibrate=opt.calibrate), queue)
         rows = [row for group in results for row in group]
     output = directory / "results.tsv"
     with output.open("x") as dest:
@@ -147,6 +153,16 @@ def main():
                         dest.write((file.stem + "\t" if not opt.regions else "") + line)
         if opt.free_archive and (directory / "free.tsv").read_bytes() != opt.free_archive.read_bytes():
             raise SystemExit("different free generations")
+    if opt.calibrate:
+        with (directory / "temperature.tsv").open("x") as dest:
+            for index, file in enumerate(sorted(directory.glob("*.temperature"))):
+                with file.open() as handle:
+                    header = next(handle)
+                    if not index:
+                        dest.write("seed\ttrain_rows\t" + header)
+                    seed, n = file.stem.split("-")[1], file.stem.split("-")[-1]
+                    for line in handle:
+                        dest.write(f"{seed}\t{n}\t{line}")
     if opt.archive:
         def content(path):
             with path.open() as handle:

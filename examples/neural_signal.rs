@@ -1,4 +1,6 @@
 //! Direct output signal and conditional decisions at constant graph budget.
+#[path = "neural_signal/calibration.rs"]
+mod calibration;
 #[path = "fast_language/corpus.rs"]
 mod corpus;
 #[path = "neural_signal/heldout.rs"]
@@ -247,6 +249,17 @@ fn main() -> TokenResult<()> {
         }
         return Ok(());
     }
+    if let [mode, dir] = args.as_slice()
+        && mode == "--calibration-frequencies"
+    {
+        println!("train_rows\t{}", reference::HEADER);
+        for volume in [256, 1024, 2048] {
+            let mut data = prose::with_counts(dir.as_ref(), volume, 64, 832)?;
+            data.test.drain(..320);
+            reference::frequencies(&data, &format!("{volume}\tbooks"));
+        }
+        return Ok(());
+    }
     let [corpus, seed, gain, temp, lr, bias, split, rest @ ..] = args.as_slice() else {
         return Err(
             "expected stories|books SEED GAIN TEMP LR shared|cell validation|test|fresh [--regions LAYOUT AUDIT] [--rows N] [--memory PROFILE] [BOOK_DIR]"
@@ -267,6 +280,14 @@ fn main() -> TokenResult<()> {
         [flag, profile, tail @ ..] if flag == "--memory" => (Some(profile.clone()), tail),
         _ => (None, rest),
     };
+    let (calibrate, rest) = match rest {
+        [flag, path, tail @ ..]
+            if flag == "--calibrate" && split == "validation" && corpus == "books" =>
+        {
+            (Some(path), tail)
+        }
+        _ => (None, rest),
+    };
     if !matches!(volume, 256 | 1024 | 2048) {
         return Err("unsupported training volume".into());
     }
@@ -274,6 +295,9 @@ fn main() -> TokenResult<()> {
         ("stories", []) if split == "fresh" => heldout::stories(volume),
         ("books", [dir]) if split == "fresh" => heldout::books(dir.as_ref(), volume)?,
         ("stories", []) => corpus::build(volume, 64, 64),
+        ("books", [dir]) if calibrate.is_some() => {
+            prose::with_counts(dir.as_ref(), volume, 64, 832)?
+        }
         ("books", [dir]) if volume == 256 => prose::books(dir.as_ref())?,
         ("books", [dir]) => prose::with_counts(dir.as_ref(), volume, 64, 64)?,
         _ => return Err("invalid corpus or directory".into()),
@@ -330,6 +354,15 @@ fn main() -> TokenResult<()> {
         }
     );
     trial.run(&data, split != "validation")?;
+    if let Some(path) = calibrate {
+        calibration::evaluate(
+            path.as_ref(),
+            &mut trial.model,
+            trial.trace,
+            &data.validation,
+            &data.test,
+        )?;
+    }
     if let Some(path) = audit
         && trial.stories
     {
