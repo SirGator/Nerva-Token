@@ -16,12 +16,12 @@ struct Counts {
 /// Count contexts ending in this block, stopping at its beginning. Tokens
 /// in position zero are context only, as in the direct training objective.
 #[derive(Default)]
-struct Control<'a> {
+pub(super) struct Control<'a> {
     histories: HashMap<&'a [usize], Counts>,
 }
 
 impl<'a> Control<'a> {
-    fn train(rows: impl IntoIterator<Item = &'a [usize]>) -> Self {
+    pub(super) fn train(rows: impl IntoIterator<Item = &'a [usize]>) -> Self {
         let mut model = Self::default();
         for row in rows {
             for at in 1..row.len() {
@@ -35,7 +35,7 @@ impl<'a> Control<'a> {
         model
     }
 
-    fn scores(&self, prefix: &[usize]) -> [[f64; VOCAB]; ORDERS] {
+    pub(super) fn scores(&self, prefix: &[usize]) -> [[f64; VOCAB]; ORDERS] {
         let mut output = [[0.; VOCAB]; ORDERS];
         let mut p = [1.; VOCAB];
         for (len, level) in output.iter_mut().enumerate() {

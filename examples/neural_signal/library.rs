@@ -1,6 +1,8 @@
 //! Direct training on different presentations of the same prose pool.
 #[path = "library/data.rs"]
 mod data;
+#[path = "library/history.rs"]
+mod history;
 #[path = "library/ngram.rs"]
 mod ngram;
 #[cfg(feature = "cuda")]
@@ -120,6 +122,11 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [flag, dir, file] = args
+        && flag == "--history"
+    {
+        return history::run(Path::new(dir), file);
+    }
     #[cfg(feature = "cuda")]
     if let [flag, index, dir, file] = args
         && flag == "--replay"
