@@ -9,7 +9,9 @@ pub use inference::NeuralTokenInference;
 #[cfg(test)]
 mod memory_tests;
 mod regions;
+mod session;
 pub use regions::RegionalContacts;
+pub use session::NeuralTokenSession;
 
 const TICKS: usize = 4;
 
@@ -298,12 +300,6 @@ impl NeuralTokenModel {
         self.inner.activity_stream(pulse, rule)
     }
 
-    pub fn session(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>> {
-        Ok(NeuralTokenSession {
-            stream: self.activity_stream(&[1.; TICKS], rule)?,
-        })
-    }
-
     pub fn evaluate_activity_language(
         &mut self,
         rule: ActivityTrace,
@@ -515,60 +511,6 @@ impl NeuralTokenModel {
         Ok(Self {
             inner: TokenModel::restore_snapshot(&checkpoint.0, None, true)?,
         })
-    }
-}
-
-/// Persistent token session. Observation draws no ticks and writing the
-/// selected token back reuses the same stream and local release history.
-pub struct NeuralTokenSession<'a> {
-    stream: EventStream<'a>,
-}
-
-impl NeuralTokenSession<'_> {
-    fn advance_token(&mut self, token: usize) -> TokenResult<()> {
-        for phase in 0..TICKS {
-            self.stream.tick((phase == 0).then_some(token))?;
-        }
-        Ok(())
-    }
-
-    pub fn push_token(&mut self, token: usize) -> TokenResult<TokenStep> {
-        self.advance_token(token)?;
-        let mut step = self.observe()?;
-        step.steps = TICKS as u32;
-        Ok(step)
-    }
-
-    pub fn tick_without_input(&mut self) -> TokenResult<()> {
-        self.stream.tick(None)
-    }
-    pub fn ticks(&self) -> u64 {
-        self.stream.ticks()
-    }
-    pub fn observe(&self) -> TokenResult<TokenStep> {
-        self.stream.observe()
-    }
-
-    pub fn probabilities(&self) -> TokenResult<Vec<f32>> {
-        let (mut probabilities, _, sum) = softmax_exponentials(&self.observe()?.logits);
-        for probability in &mut probabilities {
-            *probability /= sum;
-        }
-        Ok(probabilities)
-    }
-
-    /// Choose a token and apply it as the next input on the same trajectory.
-    pub fn greedy_next(&mut self) -> TokenResult<usize> {
-        let observed = self.observe()?;
-        let token = observed
-            .logits
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(index, _)| index)
-            .ok_or("missing output cells")?;
-        self.advance_token(token)?;
-        Ok(token)
     }
 }
 

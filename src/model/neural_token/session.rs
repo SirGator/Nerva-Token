@@ -1,0 +1,284 @@
+//! One direct input pulse per token and an uninterrupted local write clock.
+use super::*;
+#[cfg(feature = "cuda")]
+use nerva::compute::cuda::{CudaActivityStream, CudaActivityStreamConfig};
+
+enum DirectStream<'a> {
+    Iterative(EventStream<'a>),
+    #[cfg(feature = "cuda")]
+    Resident {
+        inputs: &'a [NeuronId],
+        temperature: f32,
+        state: CudaActivityStream<'a>,
+    },
+}
+
+/// Persistent token session. Observation draws no ticks and writing the
+/// selected token back reuses the same stream and local release history.
+pub struct NeuralTokenSession<'a> {
+    stream: DirectStream<'a>,
+}
+
+impl NeuralTokenModel {
+    /// Attach to the current graph and keep this session for the entire prompt
+    /// and continuation. The graph retains its state on drop.
+    pub fn session(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>> {
+        Ok(NeuralTokenSession {
+            stream: DirectStream::Iterative(self.activity_stream(&[1.; TICKS], rule)?),
+        })
+    }
+
+    /// Start an independent sequence from rest on the GPU. The host supplies
+    /// only the graph, ports and long-term parameters. Live state belongs to
+    /// the device session and is discarded on drop.
+    #[cfg(feature = "cuda")]
+    pub fn cuda_session<'a>(
+        &'a self,
+        device: &'a CudaCompute,
+        rule: ActivityTrace,
+    ) -> TokenResult<NeuralTokenSession<'a>> {
+        let state = device.activity_stream(
+            self.execution(),
+            CudaActivityStreamConfig {
+                amplitude: self.input_amplitude(),
+                observe: self.output_ids(),
+                release: rule.validate()?,
+                gate: rule.gate,
+                write_scale: rule.scale,
+            },
+        )?;
+        Ok(NeuralTokenSession {
+            stream: DirectStream::Resident {
+                inputs: self.input_ids(),
+                temperature: self.temperature(),
+                state,
+            },
+        })
+    }
+}
+
+impl NeuralTokenSession<'_> {
+    /// Deliver the entire pulse without downloading any logits. Use this
+    /// for processing a prompt whose intermediate predictions are unused.
+    pub fn advance_token(&mut self, token: usize) -> TokenResult<()> {
+        match &mut self.stream {
+            DirectStream::Iterative(stream) => {
+                for phase in 0..TICKS {
+                    stream.tick((phase == 0).then_some(token))?;
+                }
+            }
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { inputs, state, .. } => {
+                let &id = inputs
+                    .get(token)
+                    .ok_or(nerva::ports::NeuronPortError::InvalidInputIndex(token))?;
+                // This stream consumes one physical drive row per tick. The
+                // iterative pulse kernel above spans the same four rows.
+                for _ in 0..TICKS {
+                    state.tick(Some(id))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn push_token(&mut self, token: usize) -> TokenResult<TokenStep> {
+        self.advance_token(token)?;
+        let mut step = self.observe()?;
+        step.steps = TICKS as u32;
+        Ok(step)
+    }
+
+    pub fn tick_without_input(&mut self) -> TokenResult<()> {
+        match &mut self.stream {
+            DirectStream::Iterative(stream) => stream.tick(None),
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { state, .. } => Ok(state.tick(None)?),
+        }
+    }
+
+    /// Start an independent prompt, preserving the uploaded graph.
+    pub fn reset_sequence(&mut self) -> TokenResult<()> {
+        match &mut self.stream {
+            DirectStream::Iterative(stream) => stream.reset_sequence(),
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { state, .. } => Ok(state.reset()?),
+        }
+    }
+
+    /// Fixed payload of the resident CUDA graph and transient buffers,
+    /// excluding driver allocations and host memory.
+    pub fn device_bytes(&self) -> Option<usize> {
+        match &self.stream {
+            DirectStream::Iterative(_) => None,
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { state, .. } => Some(state.device_bytes()),
+        }
+    }
+
+    pub fn ticks(&self) -> u64 {
+        match &self.stream {
+            DirectStream::Iterative(stream) => stream.ticks(),
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { state, .. } => state.ticks(),
+        }
+    }
+
+    pub fn observe(&self) -> TokenResult<TokenStep> {
+        match &self.stream {
+            DirectStream::Iterative(stream) => stream.observe(),
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident {
+                state, temperature, ..
+            } => {
+                let features = state.observe()?;
+                Ok(TokenStep {
+                    logits: features.iter().map(|x| x / *temperature).collect(),
+                    features,
+                    steps: 0,
+                    spikes: 0,
+                })
+            }
+        }
+    }
+
+    pub fn probabilities(&self) -> TokenResult<Vec<f32>> {
+        let (mut probabilities, _, sum) = softmax_exponentials(&self.observe()?.logits);
+        for probability in &mut probabilities {
+            *probability /= sum;
+        }
+        Ok(probabilities)
+    }
+
+    /// Choose a token and apply it as the next input on the same trajectory.
+    pub fn greedy_next(&mut self) -> TokenResult<usize> {
+        let observed = self.observe()?;
+        let token = observed
+            .logits
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(index, _)| index)
+            .ok_or("missing output cells")?;
+        self.advance_token(token)?;
+        Ok(token)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::super::tests::rule;
+    use super::*;
+
+    fn trained() -> TokenResult<NeuralTokenModel> {
+        let mut model = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        model.enable_trainable_cell_biases()?;
+        model.set_trainable_cell_memory(|id| 0.45 + (id.get() % 3) as f32 * 0.2)?;
+        for _ in 0..4 {
+            model.train_activity_language(rule()?, &[vec![0, 4, 1, 3, 5], vec![5, 6, 4, 2, 0]])?;
+        }
+        model.reset_state()?;
+        model.clear_synaptic_trace();
+        Ok(model)
+    }
+
+    #[test]
+    fn reset_replays_a_prompt_after_silence_and_generation() -> TokenResult<()> {
+        let mut model = trained()?;
+        let mut session = model.session(rule()?)?;
+        assert_eq!(session.device_bytes(), None);
+        let mut previous = vec![];
+        for _ in 0..3 {
+            assert_eq!(session.ticks(), 0);
+            let mut rng = SplitMix64::new(700);
+            let mut steps = vec![];
+            for id in [5, 6, 4, 2, 7] {
+                session.advance_token(id)?;
+                steps.push(session.observe()?);
+            }
+            session.tick_without_input()?;
+            for _ in 0..4 {
+                session.sample_next(1., 0.9, &mut rng)?;
+                steps.push(session.observe()?);
+            }
+            assert_eq!(session.ticks(), 37);
+            if !previous.is_empty() {
+                assert_eq!(previous, steps);
+            }
+            previous = steps;
+            session.reset_sequence()?;
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn resident_cuda_direct_output_matches_host_and_training_recording() -> TokenResult<()> {
+        use nerva::compute::cuda::CudaActivityInput;
+        let device = CudaCompute::new(0)?;
+        let mut model = trained()?;
+        let frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+        let before = frozen.execution().outputs().to_vec();
+        let rule = rule()?;
+        let mut gpu = frozen.cuda_session(&device, rule)?;
+        let amplitude = model.input_amplitude();
+        let mut host = model.session(rule)?;
+        let bytes = gpu.device_bytes().unwrap();
+        let ids: Vec<_> = (0..128).map(|i| (i * 3 + i / 17) % 8).collect();
+        let drives: Vec<_> = ids.iter().map(|&x| Some(frozen.input_ids()[x])).collect();
+        let tape = device.record_activity(
+            frozen.execution(),
+            CudaActivityInput {
+                periods: drives.len(),
+                ticks_per_period: TICKS,
+                drives: &drives,
+                amplitude,
+                observe: frozen.output_ids(),
+                release: rule.validate()?,
+                gate: rule.gate,
+                write_scale: rule.scale,
+            },
+        )?;
+        let mut max_error = 0f32;
+        for (&id, observed) in ids.iter().zip(tape.observations().chunks_exact(8)) {
+            let prediction = gpu.push_token(id)?;
+            assert_eq!(prediction.features, observed);
+            assert_eq!(prediction.steps, TICKS as u32);
+            let expected = host.push_token(id)?;
+            for (&x, y) in prediction.logits.iter().zip(expected.logits) {
+                max_error = max_error.max((x - y).abs());
+            }
+        }
+        assert!(max_error < 2e-5, "{max_error}");
+        eprintln!("128 direct pulses, {bytes} device bytes, max CPU logit error {max_error:.9}");
+        let last = gpu.observe()?;
+        assert!(gpu.advance_token(8).is_err());
+        assert_eq!(gpu.observe()?, last);
+        assert_eq!(gpu.ticks(), 512);
+        assert!((gpu.probabilities()?.iter().sum::<f32>() - 1.).abs() < 1e-6);
+        for _ in 0..5 {
+            host.tick_without_input()?;
+            gpu.tick_without_input()?;
+        }
+        let mut rng = SplitMix64::new(700);
+        let mut replay = rng.clone();
+        assert_eq!(host.greedy_next()?, gpu.greedy_next()?);
+        for _ in 0..8 {
+            assert_eq!(
+                host.sample_next(1., 0.9, &mut rng)?,
+                gpu.sample_next(1., 0.9, &mut replay)?
+            );
+        }
+        assert_eq!(gpu.ticks(), host.ticks());
+        gpu.reset_sequence()?;
+        assert_eq!(gpu.ticks(), 0);
+        assert_eq!(gpu.observe()?.features, vec![0.; 8]);
+        for id in ids {
+            gpu.advance_token(id)?;
+        }
+        assert_eq!(gpu.observe()?, last);
+        assert_eq!(gpu.device_bytes(), Some(bytes));
+        assert_eq!(before, frozen.execution().outputs());
+        Ok(())
+    }
+}

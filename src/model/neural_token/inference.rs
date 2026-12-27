@@ -53,6 +53,17 @@ impl NeuralTokenInference {
         self.0.session(rule)
     }
 
+    /// Start a new independent device stream at rest. The frozen host graph
+    /// and its activity remain unchanged. Keep this stream across tokens.
+    #[cfg(feature = "cuda")]
+    pub fn cuda_session<'a>(
+        &'a self,
+        device: &'a CudaCompute,
+        rule: ActivityTrace,
+    ) -> TokenResult<NeuralTokenSession<'a>> {
+        self.0.cuda_session(device, rule)
+    }
+
     #[cfg(feature = "cuda")]
     pub fn use_cuda(&mut self, ordinal: usize) -> TokenResult<()> {
         self.0.use_cuda(ordinal)

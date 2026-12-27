@@ -160,6 +160,32 @@ impl TokenModel {
 }
 
 impl EventStream<'_> {
+    /// Restart at rest between independent sequences. This clears pending
+    /// drive, local clocks, forecasts, recurrent activity and traces. Periodic
+    /// writes start at phase zero. The physical clock remains monotone.
+    pub fn reset_sequence(&mut self) -> TokenResult<()> {
+        self.lane.reset()?;
+        self.lane.clear_synaptic_trace();
+        match &mut self.pending {
+            Pending::Direct(pulse) => pulse.reset(),
+            Pending::Dense { rows, slot, .. } => {
+                for (_, drive) in rows.iter_mut().flatten() {
+                    *drive = 0.;
+                }
+                *slot = 0;
+            }
+        }
+        if let Some(local) = &mut self.local {
+            local.reset();
+        }
+        if !self.origin.is_empty() {
+            self.origin.copy_from_slice(self.lane.outputs());
+        }
+        self.phase = 0;
+        self.ticks = 0;
+        Ok(())
+    }
+
     /// Clear the transient synaptic trace and any associated write depression,
     /// as in [`TokenModel::clear_synaptic_trace`]. This diagnostic intervention
     /// leaves activity, time, pending inputs, detector and forecast history,

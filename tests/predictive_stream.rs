@@ -265,3 +265,27 @@ fn forecasts_require_immediate_release_and_an_undamped_gate() -> TokenResult<()>
     assert!(!m.execution().synaptic_trace_read());
     Ok(())
 }
+
+#[test]
+fn reset_clears_forecast_and_pending_dense_inputs_at_a_sequence_boundary() -> TokenResult<()> {
+    let (mut a, mut b) = (model()?, model()?);
+    let kernel = [0.7, 0.3, 0.4, 0.6];
+    let mut used = a.predictive_activity_stream(&kernel, fast()?, ForecastMode::Predict)?;
+    let mut fresh = b.predictive_activity_stream(&kernel, fast()?, ForecastMode::Predict)?;
+    for t in 0..50 {
+        tick(&mut used, t)?;
+    }
+    let time = used.execution().state().time();
+    let bytes = used.buffer_bytes();
+    used.reset_sequence()?;
+    assert_eq!(used.ticks(), 0);
+    assert_eq!(used.buffer_bytes(), bytes);
+    assert_eq!(used.execution().state().time(), time);
+    for t in 0..80 {
+        assert_eq!(used.peak_write_gains(), fresh.peak_write_gains());
+        assert_eq!(tick(&mut used, t)?, tick(&mut fresh, t)?);
+        assert_eq!(used.observe()?, fresh.observe()?);
+        same_bits(used.execution().synaptic_trace(), fresh.execution().synaptic_trace());
+    }
+    Ok(())
+}

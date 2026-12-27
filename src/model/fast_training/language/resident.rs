@@ -2,7 +2,6 @@
 //! phase scheduler, parameter bounds and optimizer are the normal language path.
 use super::*;
 use nerva::compute::cuda::CudaActivityInput;
-use nerva::learning::ActivityReleaseConfig;
 
 impl NeuralTokenModel {
     /// Train equal-length independent sequences with resident CUDA trajectories.
@@ -57,12 +56,7 @@ impl TokenModel {
                 drives: &drives,
                 amplitude: self.embedding_scale,
                 observe: &self.readout_ids,
-                release: ActivityReleaseConfig::new(
-                    rule.peak_retention,
-                    rule.threshold,
-                    rule.release_fraction,
-                    rule.delayed,
-                )?,
+                release: rule.validate()?,
                 gate: rule.gate,
                 write_scale: rule.scale,
             },

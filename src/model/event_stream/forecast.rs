@@ -52,6 +52,12 @@ impl Forecast {
         }
     }
 
+    pub(super) fn reset(&mut self) {
+        self.motion.fill(Motion::default());
+        self.gains.fill(0.75);
+        self.scales.fill(0.);
+    }
+
     pub(super) fn buffer_bytes(&self) -> usize {
         size_of_val(self.motion.as_slice())
             + size_of_val(self.gains.as_slice())

@@ -24,7 +24,7 @@ pub struct ActivityTrace {
 }
 
 impl ActivityTrace {
-    pub(super) fn validate(self) -> TokenResult<ActivityReleaseConfig> {
+    pub(in crate::model) fn validate(self) -> TokenResult<ActivityReleaseConfig> {
         if self.gate.damping() != WriteDamping::Off || !(0.0..=1.0).contains(&self.scale) {
             return Err("invalid source-local activity trace configuration".into());
         }
@@ -58,6 +58,14 @@ impl LocalWrites {
             detectors: vec![ActivityReleaseDetector::default(); rows],
             selected: vec![false; rows],
             forecast: mode.map(|m| Forecast::new(m, rows)),
+        }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.detectors.fill(ActivityReleaseDetector::default());
+        self.selected.fill(false);
+        if let Some(forecast) = &mut self.forecast {
+            forecast.reset();
         }
     }
 
