@@ -1,0 +1,5 @@
+arm	duration	seed	sha256	animals	frame	vocab	stage	phase	updates	train_targets	rows	nll	verb_nll	teacher1	teacher2	free1	free2	exact	both_queries	all_orders	train_seconds	elapsed_seconds	peak_rss_kib
+mixed	interval	14702	463708ecdaa27114638d8c0dc9382a8f168f8a4c8f484ca3b4b2435ce2a16f4a	12	short	109	validation	Frozen	0	0	96	0.422784150	0.443640568	66	93	66	64	64	18	3	0.000000	5.351638	25888
+mixed	interval	14702	463708ecdaa27114638d8c0dc9382a8f168f8a4c8f484ca3b4b2435ce2a16f4a	12	short	109	no-write	Frozen	0	0	96	0.461033791	1.071705170	63	58	63	34	33	6	1	0.000000	5.351638	25888
+gate27	interval	14702	352cad23e995c74b1607e3a0908d61f9dbc54ebd965cb3f5ad0477f89cb6ef50	12	short	109	validation	Frozen	0	0	96	0.420476139	0.143713095	87	96	87	87	87	39	16	0.000000	5.182875	25888
+gate27	interval	14702	352cad23e995c74b1607e3a0908d61f9dbc54ebd965cb3f5ad0477f89cb6ef50	12	short	109	no-write	Frozen	0	0	96	0.520370543	1.645642817	83	48	83	37	29	1	0	0.000000	5.182875	25888
