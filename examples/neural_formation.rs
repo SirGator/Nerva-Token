@@ -427,3 +427,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "neural_formation/rest.rs"]
+mod rest;
