@@ -1,12 +1,14 @@
 //! Next-token supervision through the native readout and Fast trajectory.
 use super::*;
+use nerva::development::ActivityFormation;
 use nerva::training::UnrolledStep;
 
 mod paired;
 use paired::PairObjective;
 
 #[derive(Default)]
-struct LanguageUpdate {
+struct LanguageUpdate<'a> {
+    formation: Option<&'a mut ActivityFormation>,
     growth: Option<GradientGrowth>,
     pruning: Option<GradientPruning>,
     local: Option<LocalOja>,
@@ -22,6 +24,43 @@ pub(super) fn readout_start(rows: &[usize]) -> Option<usize> {
         .copied()
         .eq(first..first + rows.len())
         .then_some(first)
+}
+
+impl NeuralTokenModel {
+    /// Train one batch and collect evidence for missing contacts from the
+    /// same forward recordings. Each sequence contributes exactly four
+    /// transitions per prediction, without a transition across resets.
+    /// No evidence is committed on a failed batch. The caller chooses when
+    /// to install contacts via [`Self::form_activity_synapses`].
+    pub fn train_activity_language_observing_formation(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        growth: Option<GradientGrowth>,
+        pruning: Option<GradientPruning>,
+        local: Option<LocalOja>,
+        formation: &mut ActivityFormation,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        if self.phase_scheduler().is_none() {
+            return Err("install a phase scheduler before structural direct token training".into());
+        }
+        let mut pending = formation.clone();
+        let result = self.inner.train_activity_language_impl(
+            rule,
+            sequences,
+            None,
+            None,
+            LanguageUpdate {
+                growth,
+                pruning,
+                local,
+                formation: Some(&mut pending),
+                ..LanguageUpdate::default()
+            },
+        )?;
+        *formation = pending;
+        Ok(result)
+    }
 }
 
 impl TokenModel {
@@ -254,7 +293,7 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
         paired: Option<PairObjective>,
-        options: LanguageUpdate,
+        mut options: LanguageUpdate<'_>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         self.validate_language_sequences(sequences)?;
         if let Some(config) = options.homeostasis
@@ -337,6 +376,9 @@ impl TokenModel {
         for (example, tokens) in sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
             let tape = FastTape::record(self, rule, input)?;
+            if let Some(window) = options.formation.as_deref_mut() {
+                window.observe_recording(&self.execution, &tape.outputs)?;
+            }
             if let Some(local) = &mut batch.local {
                 observe_local_activity(local, &tape, self.execution.edges())?;
             }

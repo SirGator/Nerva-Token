@@ -862,6 +862,89 @@ mod tests {
     }
 
     #[test]
+    fn formation_observes_training_without_altering_updates_or_linking_examples() -> TokenResult<()>
+    {
+        use nerva::development::ActivityFormationConfig;
+        let mut model = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        let candidates = model
+            .output_ids()
+            .iter()
+            .flat_map(|&out| (16..64).map(move |pre| (NeuronId(pre), out)));
+        let mut window = ActivityFormation::from_candidates(
+            model.execution(),
+            candidates,
+            ActivityFormationConfig {
+                radius: 100.,
+                candidates_per_target: 48,
+                min_samples: 8,
+                min_covariance: 1e-12,
+                max_new_synapses: 3,
+                initial_weight: Weight::new(0.04)?,
+                delay_us: 1,
+            },
+        )?;
+        let batch = [vec![0, 3, 5, 6, 1], vec![2, 1, 5]];
+        let activity = rule()?;
+        assert!(
+            model
+                .train_activity_language_observing_formation(
+                    activity,
+                    &batch,
+                    None,
+                    None,
+                    None,
+                    &mut window
+                )
+                .is_err()
+        );
+        assert_eq!(window.samples(), 0);
+        model.use_phase_scheduler(PhaseScheduler::new(
+            nerva::training::TransitionConfig::default(),
+        )?);
+        let mut reference = NeuralTokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        let expected = reference.train_activity_language(activity, &batch)?;
+        let (actual, plan) = model.train_activity_language_observing_formation(
+            activity,
+            &batch,
+            None,
+            None,
+            None,
+            &mut window,
+        )?;
+        assert_eq!(actual, expected);
+        assert!(plan.is_empty());
+        assert_eq!(window.samples(), 6 * TICKS);
+        assert_eq!(
+            model.execution().edges().amplitudes(),
+            reference.execution().edges().amplitudes()
+        );
+        assert_eq!(
+            model.execution().continuous_params(),
+            reference.execution().continuous_params()
+        );
+        assert!(
+            model
+                .train_activity_language_observing_formation(
+                    activity,
+                    &[vec![0, 8]],
+                    None,
+                    None,
+                    None,
+                    &mut window
+                )
+                .is_err()
+        );
+        assert_eq!(window.samples(), 6 * TICKS);
+        let before = model.execution().edges().len();
+        let added = model.form_activity_synapses(&mut window)?;
+        assert!((1..=3).contains(&added));
+        assert_eq!(model.execution().edges().len(), before + added);
+        assert_eq!(window.samples(), 0);
+        model.train_activity_language(activity, &batch)?;
+        Ok(())
+    }
+
+    #[test]
     fn direct_checkpoint_preserves_optimizer_phase_and_next_update() -> TokenResult<()> {
         let mut model = NeuralTokenModel::from_size(64, 8, 4, NeuralTokenConfig::default())?;
         model.enable_trainable_cell_biases()?;
