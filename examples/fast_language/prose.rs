@@ -53,7 +53,7 @@ pub fn books(dir: &Path) -> TokenResult<Corpus> {
             return Err("BPE fit extends beyond the training split".into());
         }
         let mut result = Vec::new();
-        for row in ids.chunks_exact(LEN) {
+        for row in ids.as_chunks::<LEN>().0 {
             if !seen.insert(tok.decode(row)?) {
                 return Err("duplicate prose passage".into());
             }

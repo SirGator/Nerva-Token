@@ -69,9 +69,13 @@ fn build(seed: u64, arm: &str) -> TokenResult<Model> {
             },
             options.input_amplitude,
         )?),
-        "direct" | "fixed" => Model::Direct(NeuralTokenModel::from_network(
-            graph, inputs, outputs, options,
-        )?),
+        "direct" | "fixed" | "bias" => {
+            let mut model = NeuralTokenModel::from_network(graph, inputs, outputs, options)?;
+            if arm == "bias" {
+                model.enable_trainable_cell_biases()?;
+            }
+            Model::Direct(model)
+        }
         _ => return Err("unknown arm".into()),
     };
     let scheduler = PhaseScheduler::new(TransitionConfig {
@@ -96,8 +100,16 @@ fn top(step: &TokenStep) -> usize {
         .0
 }
 
+fn histogram(counts: &[usize; VOCAB]) -> String {
+    let (id, count) = counts.iter().enumerate().max_by_key(|(_, n)| *n).unwrap();
+    let distinct = counts.iter().filter(|&&n| n > 0).count();
+    format!("{distinct}\t{id}\t{count}")
+}
+
 fn pairs(hits: &[bool]) -> usize {
-    hits.chunks_exact(2)
+    hits.as_chunks::<2>()
+        .0
+        .iter()
         .filter(|pair| pair[0] && pair[1])
         .count()
 }
@@ -161,6 +173,7 @@ impl Pilot<'_> {
     fn generate(&mut self) -> TokenResult<String> {
         let mut hits = 0;
         let mut exact = 0;
+        let mut counts = [0; VOCAB];
         let mut verbs = Vec::new();
         for row in &self.data.test {
             using!(&mut self.model, m, m.reset_state())?;
@@ -182,6 +195,7 @@ impl Pilot<'_> {
                     continue;
                 }
                 predicted = top(&stream.observe()?);
+                counts[predicted] += 1;
                 let correct = predicted == row[at];
                 matched += usize::from(correct);
                 if at == VERB {
@@ -200,7 +214,7 @@ impl Pilot<'_> {
         } else {
             "NA".into()
         };
-        Ok(format!("{hits}\t{exact}\t{pairs}"))
+        Ok(format!("{hits}\t{exact}\t{pairs}\t{}", histogram(&counts)))
     }
 
     fn score(&mut self, stage: &str) -> TokenResult<f32> {
@@ -220,8 +234,11 @@ impl Pilot<'_> {
         let mut hits = 0;
         let mut verbs = Vec::new();
         let mut chars = 0;
+        let mut counts = [0; VOCAB];
         let observe = |position, token: usize, step: &TokenStep| {
-            let correct = top(step) == token;
+            let prediction = top(step);
+            counts[prediction] += 1;
+            let correct = prediction == token;
             hits += usize::from(correct);
             if self.stories && position == VERB {
                 verbs.push(correct);
@@ -246,7 +263,7 @@ impl Pilot<'_> {
         let free = if stage == "test" {
             self.generate()?
         } else {
-            "NA\tNA\tNA".into()
+            "NA\tNA\tNA\tNA\tNA\tNA".into()
         };
         let net = using!(&self.model, m, m.execution().network());
         let [born, formed, removed, pruned] = self.changes;
@@ -255,20 +272,23 @@ impl Pilot<'_> {
         assert_eq!(cells, 1000 + born - removed);
         assert_eq!(edges, 16000 + formed - pruned);
         let learned = net.synapses().filter(|s| s.is_plastic()).count()
-            + 2
-            + if matches!(self.model, Model::Matrix(_)) {
-                VOCAB * (2 * VOCAB + 1)
-            } else {
-                0
+            + match &self.model {
+                Model::Matrix(_) => 2 + VOCAB * (2 * VOCAB + 1),
+                Model::Direct(m) if m.trainable_cell_biases() > 0 => {
+                    assert_eq!(m.trainable_cell_biases(), cells);
+                    cells + 1
+                }
+                Model::Direct(_) => 2,
             };
         println!(
-            "{}\t{stage}\t{:?}\t{}\t{}\t{cells}\t{edges}\t{learned}\t{born}\t{formed}\t{removed}\t{pruned}\t{}\t{:.9}\t{hits}\t{metrics}\t{free}\t{:.6}",
+            "{}\t{stage}\t{:?}\t{}\t{}\t{cells}\t{edges}\t{learned}\t{born}\t{formed}\t{removed}\t{pruned}\t{}\t{:.9}\t{hits}\t{metrics}\t{free}\t{}\t{:.6}",
             self.prefix,
             self.phase(),
             self.updates,
             self.updates * BATCH * (LEN - 1),
             report.tokens,
             report.loss,
+            histogram(&counts),
             self.training_seconds
         );
         io::stdout().flush()?;
@@ -276,10 +296,61 @@ impl Pilot<'_> {
     }
 }
 
+/// Descriptive frequency controls. Each within-block training target occurs once.
+fn frequencies(data: &Corpus, label: &str) {
+    let mut before = [0usize; VOCAB];
+    let mut after = [0usize; VOCAB];
+    let mut transitions = vec![[0usize; VOCAB]; VOCAB];
+    for row in &data.train {
+        for p in row.windows(2) {
+            before[p[0]] += 1;
+            after[p[1]] += 1;
+            transitions[p[0]][p[1]] += 1;
+        }
+    }
+    let n = after.iter().sum::<usize>();
+    let unigram = after.map(|c| (c + 1) as f64 / (n + VOCAB) as f64);
+    for arm in ["unigram", "bigram"] {
+        let mut nll = 0.;
+        let mut hits = 0;
+        let mut counts = [0usize; VOCAB];
+        for row in &data.test {
+            for pair in row.windows(2) {
+                let x = pair[0];
+                let p = |y: usize| {
+                    if arm == "unigram" {
+                        unigram[y]
+                    } else {
+                        (transitions[x][y] as f64 + 10. * unigram[y]) / (before[x] as f64 + 10.)
+                    }
+                };
+                let winner = (0..VOCAB).max_by(|&a, &b| p(a).total_cmp(&p(b))).unwrap();
+                counts[winner] += 1;
+                hits += usize::from(winner == pair[1]);
+                nll -= p(pair[1]).ln();
+            }
+        }
+        let scored = counts.iter().sum::<usize>();
+        println!(
+            "{label}\t{arm}\t{n}\t{scored}\t{:.9}\t{hits}\t{}",
+            nll / scored as f64,
+            histogram(&counts)
+        );
+    }
+}
+
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [mode, dir] = args.as_slice()
+        && mode == "--frequencies"
+    {
+        println!("data\tarm\ttrain_targets\tscored\tnll\thits\ttypes\tmode\tcount");
+        frequencies(&corpus::build(256, 64, 64), "stories");
+        frequencies(&prose::books(dir.as_ref())?, "books");
+        return Ok(());
+    }
     let [seed, arm, corpus, rest @ ..] = args.as_slice() else {
-        return Err("expected SEED matrix|direct|fixed stories|books [DIR]".into());
+        return Err("expected SEED matrix|direct|fixed|bias stories|books [DIR]".into());
     };
     let seed: u64 = seed.parse()?;
     let data = match (corpus.as_str(), rest) {
@@ -324,7 +395,7 @@ fn main() -> TokenResult<()> {
         training_seconds: 0.,
     };
     println!(
-        "data\tseed\tarm\tstage\tphase\tupdates\ttrain_targets\tcells\tedges\tlearned\tborn\tformed\tremoved\tpruned\tscored\tnll\thits\tchars\tverbs\tpairs\tfree_hits\tfree_exact\tfree_pairs\ttrain_seconds"
+        "data\tseed\tarm\tstage\tphase\tupdates\ttrain_targets\tcells\tedges\tlearned\tborn\tformed\tremoved\tpruned\tscored\tnll\thits\tchars\tverbs\tpairs\tfree_hits\tfree_exact\tfree_pairs\tfree_types\tfree_mode\tfree_count\ttypes\tmode\tcount\ttrain_seconds"
     );
     pilot.score("validation")?;
     let mut indices: Vec<_> = (0..data.train.len()).collect();
@@ -339,7 +410,7 @@ fn main() -> TokenResult<()> {
         } else {
             indices.clone()
         };
-        for batch in order.chunks_exact(BATCH) {
+        for batch in order.as_chunks::<BATCH>().0 {
             let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
             pilot.train(&rows)?;
         }

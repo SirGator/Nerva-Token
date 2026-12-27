@@ -1,0 +1,5 @@
+data	arm	train_targets	scored	nll	hits	types	mode	count
+stories	unigram	5632	1408	4.196883069	256	1	3	1408
+stories	bigram	5632	1408	1.281130052	878	70	3	258
+books	unigram	5632	1408	4.533127497	44	1	20	1408
+books	bigram	5632	1408	3.872352158	182	55	15	148
