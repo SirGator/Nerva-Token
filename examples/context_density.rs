@@ -109,7 +109,7 @@ fn run(seed: u64, neurons: u64, dense: bool) -> TokenResult<()> {
         for k in (1..train.len()).rev() {
             train.swap(k, (rng.next_u64() % (k as u64 + 1)) as usize);
         }
-        for batch in train.chunks_exact(4) {
+        for batch in train.as_chunks::<4>().0 {
             let step = model.train_activity_language(rule, batch)?;
             assert!(step.loss.is_finite());
             targets += step.tokens;
