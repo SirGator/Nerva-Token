@@ -72,3 +72,5 @@ den Verlust mit deaktivierten Schreibvorgängen, die Trainingsdauer
 und den maximalen RSS. Für die spätere freie Ausgabe speichern wir
 alle neun Modelle mit der aus pg11 gelernten Tokenisierung. Die
 Entscheidung über die Auswahl verwendet keine Testwerte.
+
+[Auswertung der Startgewichte](direct-balance.md)

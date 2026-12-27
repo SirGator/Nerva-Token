@@ -69,3 +69,14 @@ Zum Neumessen vier Archive der Folge kurz vor lang in aufsteigender
 Schrittzahl als Argumente von `--models` übergeben. Die
 [Einzelmessungen](direct-binding-square.tsv) enthalten deren Prüfsummen,
 alle vier Entscheidungen, Logitdifferenzen und Rechenzeiten.
+
+## Mathematische Grenze
+
+Das [allgemeine Modell in Lean](https://github.com/SirGator/NERVA_Math/blob/a157785/src/NERVA/Dynamics/Interaction.lean)
+zeigt, wie additive Einflüsse der beiden Faktoren und beliebige
+gemeinsame Verschiebungen der Ausgabewerte aus J herausfallen.
+Ein gleich großer Vorsprung m bei allen vier Entscheidungen setzt
+J ≥ 4m voraus. Bei J ≤ 0 und positiver Temperatur ist das
+[Produkt der vier richtigen Wahrscheinlichkeiten](https://github.com/SirGator/NERVA_Math/blob/a157785/Token/Stability/AssignmentSquare.lean)
+höchstens 1/16. Die Aussage gilt für die vier Einzelverteilungen.
+Sie erfordert keine statistische Unabhängigkeit der Geschichten.
