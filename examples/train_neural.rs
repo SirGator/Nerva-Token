@@ -5,8 +5,8 @@ use nerva::training::{
     TransitionConfig,
 };
 use nerva_token::{
-    ActivityTrace, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenModel, SplitMix64,
-    SynapticWriteGate, TokenResult, Tokenizer,
+    ActivityTrace, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference,
+    NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult, Tokenizer,
 };
 use std::fs::{File, OpenOptions, read_to_string};
 use std::io::{BufReader, BufWriter};
@@ -156,7 +156,7 @@ fn generate(path: &str, prompt: &str, count: usize) -> TokenResult<()> {
     if prefix.is_empty() {
         return Err("a nonempty prompt is required".into());
     }
-    let mut model = NeuralTokenModel::from_checkpoint(&checkpoint)?;
+    let mut model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
     let mut stream = model.session(rule()?)?;
     for token in prefix {
         stream.push_token(token)?;

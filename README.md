@@ -24,6 +24,17 @@ und schreiben weiterhin das Format der Version 1.
 Im [Vergleich der Zeitskalen](docs/benchmarks/direct-timescales.md)
 erzielt der gemeinsame trainierbare Faktor den niedrigsten Verlust.
 
+Für den Betrieb lädt `NeuralTokenInference::from_checkpoint` den
+Graphen mit festen Langzeitparametern. `inference_checkpoint()`
+exportiert ihn ohne Optimierermomente und Lernplan. Die Ausgabe
+einer Sitzung lässt sich mit `greedy_next()` oder mit
+`sample_next(temperature, top_p, &mut rng)` fortsetzen. Die
+Zufallsquelle steuert allein die Tokenwahl. Nach der Entscheidung
+treibt das gewählte Token direkt seine Eingabezelle an.
+`reset_sequence()` löscht Aktivität und Synapsenspuren zwischen
+unabhängigen Eingaben. Innerhalb einer Eingabe bleibt dieselbe
+Sitzung offen.
+
 Der Texttrainer durchläuft Entwicklung, Stabilisierung und
 Fine-Tuning. Das Modellarchiv enthält die BPE-Regeln, den
 Graphen und den Trainingszustand an einer Sequenzgrenze.

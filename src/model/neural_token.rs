@@ -4,6 +4,8 @@ use nerva::core::Neuron;
 use nerva::development::ActivityFormation;
 use nerva::math::Position3D;
 
+mod inference;
+pub use inference::NeuralTokenInference;
 #[cfg(test)]
 mod memory_tests;
 mod regions;
@@ -507,6 +509,9 @@ impl NeuralTokenModel {
     }
 
     pub fn from_checkpoint(checkpoint: &NeuralTokenCheckpoint) -> TokenResult<Self> {
+        if checkpoint.0.inference {
+            return Err("load the frozen graph through NeuralTokenInference".into());
+        }
         Ok(Self {
             inner: TokenModel::restore_snapshot(&checkpoint.0, None, true)?,
         })

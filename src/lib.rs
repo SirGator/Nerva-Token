@@ -1,21 +1,14 @@
-//! NERVA Token — a small trainable autoregressive language model.
+//! NERVA Token — autoregressive generation with fixed input and output ports.
 //!
-//! The model keeps every language-specific part on this side and reuses the
-//! framework for everything neuronal: the graph comes from
-//! [`nerva::framework::layered`], the dynamics from
-//! [`nerva::runtime::iterative::IterativeExecution`], and the gradients from
-//! [`nerva::training::StraightThroughBackward`].
+//! [`NeuralTokenModel`] uses the NERVA graph for recurrent activity,
+//! short-term synaptic state, structural development and direct output.
+//! Each token stimulates one input neuron; one output neuron per token
+//! supplies the logits up to a shared positive temperature.
+//! [`NeuralTokenInference`] keeps long-term parameters fixed while a
+//! [`NeuralTokenSession`] advances the same trajectory on each token.
 //!
-//! One token is processed as follows:
-//!
-//! 1. The embedding row of the token drives the input layer as external
-//!    amplitude for every internal step.
-//! 2. The cyclic backbone runs a fixed number of steps and keeps its state, so
-//!    the next token starts from the previous token's membrane potentials.
-//! 3. The readout neurons' membrane deviation becomes the feature vector of a
-//!    linear head that predicts the next token.
-//!
-//! Documented limits of this first version are listed in `README.md`.
+//! The earlier [`TokenModel`] embedding and readout experiments remain
+//! available for controlled comparisons.
 
 #[cfg(feature = "checkpoint")]
 mod archive;
@@ -37,7 +30,7 @@ pub use generation::{
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,
     greedy_with_memory, greedy_with_projected_associative_memory, greedy_with_top_k_attention, sample,
 };
-pub use model::{ActivityTrace, EventStream, EventTrace, ForecastMode, GraphOutput, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenModel, NeuralTokenSession, OutputHomeostasis, RegionalContacts};
+pub use model::{ActivityTrace, EventStream, EventTrace, ForecastMode, GraphOutput, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenSession, OutputHomeostasis, RegionalContacts};
 pub use memory::{
     AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection, AssociativeReadout,
     AssociativeTrainingRates, AssociativeWriteGate, AssociativeWriteRule, GatedAssociativeReadout,

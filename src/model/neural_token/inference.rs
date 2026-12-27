@@ -1,0 +1,217 @@
+//! Frozen direct models with live recurrent and short-term synaptic dynamics.
+use super::*;
+
+/// A direct model with only inference operations. The long-term graph,
+/// local cell coefficients and port identities are fixed; sessions may
+/// still update all transient state. No training schedule is exposed.
+pub struct NeuralTokenInference(NeuralTokenModel);
+
+impl NeuralTokenModel {
+    /// Export the graph and its current long-term parameters at a sequence
+    /// boundary. No optimizer moments, phase progress or token history.
+    pub fn inference_checkpoint(&self) -> TokenResult<NeuralTokenCheckpoint> {
+        Ok(NeuralTokenCheckpoint(self.inner.snapshot(false)?))
+    }
+}
+
+impl NeuralTokenInference {
+    /// Start a new independent sequence from a training or inference archive.
+    pub fn from_checkpoint(checkpoint: &NeuralTokenCheckpoint) -> TokenResult<Self> {
+        let mut inner = TokenModel::restore_snapshot(&checkpoint.0, None, true)?;
+        inner.enter_inference();
+        inner.phase = None;
+        inner.graph_optimizer = optimizer(inner.config.backbone_learning_rate)?;
+        Ok(Self(NeuralTokenModel { inner }))
+    }
+
+    /// The immutable graph view also exposes current transient activity.
+    pub fn execution(&self) -> &IterativeExecution {
+        self.0.execution()
+    }
+
+    pub fn input_ids(&self) -> &[NeuronId] {
+        self.0.input_ids()
+    }
+
+    pub fn output_ids(&self) -> &[NeuronId] {
+        self.0.output_ids()
+    }
+
+    pub fn temperature(&self) -> f32 {
+        self.0.temperature()
+    }
+
+    /// Clear both short-term stores between independent prompts.
+    /// Keep a single session for all tokens of one conversation.
+    pub fn reset_sequence(&mut self) -> TokenResult<()> {
+        self.0.reset_state()?;
+        self.0.clear_synaptic_trace();
+        Ok(())
+    }
+
+    pub fn session(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>> {
+        self.0.session(rule)
+    }
+
+    #[cfg(feature = "cuda")]
+    pub fn use_cuda(&mut self, ordinal: usize) -> TokenResult<()> {
+        self.0.use_cuda(ordinal)
+    }
+
+    #[cfg(feature = "cuda")]
+    pub fn use_cpu(&mut self) {
+        self.0.use_cpu()
+    }
+}
+
+impl NeuralTokenSession<'_> {
+    /// Draw from the current direct output and feed the result into the same
+    /// running graph. Temperature 1 with top_p 1 uses the native distribution.
+    /// Randomness belongs to the caller. No history buffer or token rules.
+    pub fn sample_next(
+        &mut self,
+        temperature: f32,
+        top_p: f32,
+        rng: &mut SplitMix64,
+    ) -> TokenResult<usize> {
+        let options = crate::SamplingOptions {
+            temperature,
+            top_p,
+            ..Default::default()
+        };
+        let token = options.draw_from_logits(&self.observe()?.logits, &[], rng)?;
+        self.advance_token(token)?;
+        Ok(token)
+    }
+}
+
+#[cfg(feature = "checkpoint")]
+impl NeuralTokenCheckpoint {
+    const VOCAB_MAGIC: [u8; 8] = *b"NVTWORD1";
+
+    fn validate_vocabulary(&self, tokens: &[String]) -> TokenResult<()> {
+        if tokens.len() != self.0.vocab_size
+            || tokens.iter().any(String::is_empty)
+            || tokens.iter().collect::<BTreeSet<_>>().len() != tokens.len()
+        {
+            return Err("expected one unique nonempty symbol per direct port".into());
+        }
+        Ok(())
+    }
+
+    /// Store ordered token names without specifying a segmentation algorithm.
+    /// Character/BPE archives use `write_with_tokenizer` instead.
+    pub fn write_with_vocabulary(
+        &self,
+        tokens: &[String],
+        writer: impl std::io::Write,
+    ) -> TokenResult<()> {
+        self.validate_vocabulary(tokens)?;
+        self.write_payload(
+            writer,
+            Self::VOCAB_MAGIC,
+            (&self.0, &self.0.bias_offsets, tokens),
+        )
+    }
+
+    pub fn read_with_vocabulary(reader: impl std::io::Read) -> TokenResult<(Self, Vec<String>)> {
+        let ((c, biases, tokens), memory): ((_, _, Vec<String>), _) =
+            Self::read_payload(reader, Self::VOCAB_MAGIC)?;
+        let checkpoint = Self::with_offsets(c, biases, memory)?;
+        checkpoint.validate_vocabulary(&tokens)?;
+        Ok((checkpoint, tokens))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::rule;
+    use super::*;
+
+    #[test]
+    fn frozen_forward_matches_training_and_feedback_replays_exactly() -> TokenResult<()> {
+        let mut model = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        model.enable_trainable_cell_biases()?;
+        model.set_trainable_cell_memory(|id| 0.45 + (id.get() % 3) as f32 * 0.2)?;
+        model.train_activity_language(rule()?, &[vec![0, 4, 1, 3, 5]])?;
+        let trained = model.training_checkpoint()?;
+        let export = model.inference_checkpoint()?;
+        assert!(!trained.0.graph.first_moments.is_empty());
+        assert!(export.0.graph.first_moments.is_empty());
+        assert!(export.0.graph.second_moments.is_empty());
+        assert!(export.0.graph.parameter_updates.is_empty());
+        assert!(NeuralTokenModel::from_checkpoint(&export).is_err());
+        let mut locked = NeuralTokenInference::from_checkpoint(&export)?;
+        let mut control = NeuralTokenInference::from_checkpoint(&trained)?;
+        assert_eq!(locked.input_ids(), model.input_ids());
+        assert_eq!(locked.output_ids(), model.output_ids());
+        let initial = locked.execution().edges().amplitudes().to_vec();
+        let mut rng = SplitMix64::new(14566);
+        let mut other = rng.clone();
+        let mut session = locked.session(rule()?)?;
+        let mut replay = control.session(rule()?)?;
+        let mut live = NeuralTokenModel::from_checkpoint(&trained)?;
+        let mut baseline = live.session(rule()?)?;
+        for token in [1, 0, 4] {
+            let actual = session.push_token(token)?.logits;
+            assert_eq!(actual, replay.push_token(token)?.logits);
+            assert_eq!(actual, baseline.push_token(token)?.logits);
+        }
+        let first = session.observe()?.logits;
+        assert!(session.sample_next(0., 1., &mut rng).is_err());
+        assert_eq!(rng, other);
+        assert_eq!(session.ticks(), 12);
+        for _ in 0..16 {
+            let expected = crate::SamplingOptions::default().draw_from_logits(
+                &replay.observe()?.logits,
+                &[],
+                &mut other,
+            )?;
+            assert_eq!(session.sample_next(1., 1., &mut rng)?, expected);
+            assert_eq!(
+                session.observe()?.logits,
+                replay.push_token(expected)?.logits
+            );
+        }
+        assert_eq!(session.ticks(), 76);
+        drop(session);
+        assert_eq!(locked.execution().edges().amplitudes(), initial);
+        locked.reset_sequence()?;
+        let mut reset = locked.session(rule()?)?;
+        for token in [1, 0, 4] {
+            reset.push_token(token)?;
+        }
+        assert_eq!(reset.observe()?.logits, first);
+        Ok(())
+    }
+
+    #[cfg(feature = "checkpoint")]
+    #[test]
+    fn word_archive_preserves_symbol_order_and_rejects_malformed_tables() -> TokenResult<()> {
+        let mut model = NeuralTokenModel::from_size(64, 4, 4, NeuralTokenConfig::default())?;
+        let words = ["<s>", "Wort", "Äpfel", "</s>"].map(String::from);
+        for local in [false, true] {
+            if local {
+                model.set_trainable_cell_memory(|_| 0.8)?;
+            }
+            let export = model.inference_checkpoint()?;
+            let mut raw = vec![];
+            assert!(export.write_with_vocabulary(&words[..2], &mut raw).is_err());
+            for bad in ["", "Wort"] {
+                let mut invalid = words.clone();
+                invalid[0] = bad.into();
+                assert!(export.write_with_vocabulary(&invalid, &mut raw).is_err());
+            }
+            assert!(raw.is_empty());
+            export.write_with_vocabulary(&words, &mut raw)?;
+            assert!(NeuralTokenCheckpoint::read_with_tokenizer(&raw[..]).is_err());
+            let (copy, names) = NeuralTokenCheckpoint::read_with_vocabulary(&raw[..])?;
+            assert_eq!(words.as_slice(), names);
+            let restored = NeuralTokenInference::from_checkpoint(&copy)?;
+            assert_eq!(restored.output_ids(), model.output_ids());
+            raw.push(0);
+            assert!(NeuralTokenCheckpoint::read_with_vocabulary(&raw[..]).is_err());
+        }
+        Ok(())
+    }
+}
