@@ -1,4 +1,6 @@
 //! More combinations under a fixed sentence form, without modifying token ports.
+#[path = "load/batches.rs"]
+mod batches;
 use super::{
     ActivityTrace, BATCH, BufWriter, Dynamics, File, Instant, Path, PhaseBudgets, Split,
     SplitMix64, TokenResult, Trial, Write, data, model, schedule, trace, weights, words,
@@ -51,8 +53,15 @@ fn schedule_pairs(pairs: usize) -> Vec<[usize; BATCH]> {
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    let (composition, args) = match args {
+        [flag, mode, rest @ ..] if flag == "--batches" => (Some(mode.as_str()), rest),
+        _ => (None, args),
+    };
     let [seed, size, mode, detail, archive] = args else {
-        return Err("expected --binding-load SEED ANIMALS short|long DETAILS MODEL".into());
+        return Err(
+            "expected --binding-load [--batches ORDER] SEED ANIMALS short|long DETAILS MODEL"
+                .into(),
+        );
     };
     let seed = seed.parse()?;
     let size = size.parse()?;
@@ -66,14 +75,23 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     let frame = (mode == "long").then_some(0);
     let vocab = data::vocabulary();
     let train = scenes(&vocab, size, Split::Train, frame);
-    let batches = schedule_pairs(train.len() / 8);
+    let batches = if let Some(mode) = composition {
+        batches::schedule(&train, size, mode)?
+    } else {
+        schedule_pairs(train.len() / 8)
+            .into_iter()
+            .map(Vec::from)
+            .collect()
+    };
+    let total = batches.len();
+    let batch_size = batches[0].len();
     let spec = Dynamics {
         cells: 1000,
         scale: 1,
         memory: "shared",
     };
     let rule = trace()?;
-    let w = weights(8, train[0].len());
+    let w = vec![weights(8, train[0].len()).remove(0); batch_size];
     let mut trial = Trial {
         model: model(vocab.len(), seed, 3, spec)?,
         vocab,
@@ -88,7 +106,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         "seed\tanimals\tframe\tvocab\tstage\tphase\tupdates\ttrain_targets\trows\tnll\tverb_nll\tteacher1\tteacher2\tfree1\tfree2\texact\tboth_queries\tall_orders\ttrain_seconds"
     );
     trial.score_grouped("fit", &train, rule, false, 2)?;
-    for section in batches.chunks_exact(384) {
+    for section in batches.chunks_exact(total / 4) {
         for indices in section {
             let input: Vec<_> = indices.iter().map(|&i| train[i].clone()).collect();
             let start = Instant::now();
@@ -96,12 +114,12 @@ pub fn run(args: &[String]) -> TokenResult<()> {
                 .model
                 .train_activity_language_weighted(rule, &input, &w)?;
             trial.seconds += start.elapsed().as_secs_f64();
-            assert!(r.loss.is_finite() && r.tokens == BATCH * (train[0].len() - 1));
+            assert!(r.loss.is_finite() && r.tokens == batch_size * (train[0].len() - 1));
             trial.targets += r.tokens;
             trial.steps += 1;
         }
-        let loss = trial.score_grouped("fit", &train, rule, trial.steps == 1536, 2)?;
-        if matches!(trial.steps, 768 | 1152) {
+        let loss = trial.score_grouped("fit", &train, rule, trial.steps == total, 2)?;
+        if trial.steps == total / 2 || trial.steps == 3 * total / 4 {
             assert!(
                 trial
                     .model
