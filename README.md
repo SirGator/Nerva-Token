@@ -46,6 +46,11 @@ trifft die direkte Architektur beide richtigen Verben in 91 von 96
 synthetischen Satzpaaren. Bei natürlicher Prosa bleibt der Gewinn klein.
 [H103](docs/benchmarks/h103.md) vergleicht die Kontaktverteilung
 zwischen den Regionen und prüft die vollständige freie Fortsetzung.
+Im [Vergleich der Datenmengen](docs/benchmarks/direct-data.md) entstehen
+mit 1.024 Trainingsgeschichten in drei Starts je 64 von 64 gültige
+Satzpaare bei geringer Vielfalt. Bei englischen Buchausschnitten
+bleibt der Verlust mit 2.048 Trainingsbeispielen über der
+Bigramm-Referenz (3,914 gegenüber 3,603).
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
