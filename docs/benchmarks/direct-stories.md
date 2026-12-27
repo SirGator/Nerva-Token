@@ -83,3 +83,37 @@ Ausgaben und dann das kleinere p. Falls alle die Hürde verfehlen,
 entscheidet die Zahl gültiger Ausgaben vor der Vielfalt. Wir prüfen
 die Auswahl mit acht weiteren Ziehungen pro Testeingabe auf den
 bereits bekannten 128 Präfixen. Die Modellgewichte bleiben identisch.
+
+## Engere Stichprobenauswahl
+
+| Top-p | Gültig / 768 | Passendes Verb / 768 | Gültige Paare / 384 | Mittlere Zahl verschiedener Zwischensätze |
+|---|---:|---:|---:|---:|
+| 0,20 | 767 | 768 | 383 | 4,50 |
+| 0,35 | 763 | 765 | 379 | 6,58 |
+| 0,50 | 742 | 760 | 359 | 10,17 |
+| 0,60 | 708 | 743 | 328 | 11,58 |
+| 0,70 | 670 | 719 | 293 | 12,17 |
+
+Die Auswahlregel ergibt **Top-p 0,50**. In der anschließenden
+Prüfung sind 2.954 von 3.072 Folgen gültig (96,16 %). In 3.020
+stimmt das Tierverb (98,31 %). Für 1.420 von 1.536 Paaren stimmen
+beide kompletten Fortsetzungen. Die Zahl verschiedener gültiger
+Zwischensätze liegt in den 24 Durchgängen zwischen zehn und 13,
+im Mittel bei 11,83. Wiederholte Ziehungen auf denselben Eingaben
+sind keine unabhängigen neuen Generalisierungsfälle. Die Summe
+der 84 Prozesslaufzeiten ist 70,39 Sekunden bei einem höchsten
+Speicherwert von 26.344 KiB RSS.
+
+[Alle Durchgänge](direct-diversity.tsv) · [Auswahl und Prüfung](tools/direct_diversity.py)
+
+```bash
+target/release/examples/neural_signal --complete geschichten.nvt \
+  "Ida sitzt auf der Mauer. Draußen ruht ein Hund" 12 1 0.5 16002
+python3 -B docs/benchmarks/tools/direct_diversity.py neue-demo \
+  --archive docs/benchmarks/direct-diversity.tsv
+```
+
+Dieser Beispiel-Seed ergibt mit Start 13601 die Fortsetzung
+„Es riecht nach frischem Heu. Sofort bellt er.“ Für höchste
+Zuverlässigkeit in dieser Testwelt bleibt die größte Aktivität
+die bessere Wahl.

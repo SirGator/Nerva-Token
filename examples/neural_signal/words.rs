@@ -113,27 +113,41 @@ pub fn vocabulary(path: &Path) -> TokenResult<()> {
     Ok(())
 }
 
-pub fn score(path: &Path) -> TokenResult<()> {
+pub fn score(path: &Path, sample: Option<(&str, f32, u64)>) -> TokenResult<()> {
     let mut demo = Demo::open(path)?;
     let data = heldout::stories(1024);
     if demo.vocab != data.vocab {
         return Err("unexpected story port order".into());
     }
     println!("mode\trow\tprompt\tcontinuation\tverb\tvalid");
-    for (mode, sampling) in [
+    let defaults = [
         ("greedy", None),
         ("native", Some((1., 1.))),
         ("p95", Some((1., 0.95))),
         ("p90", Some((1., 0.90))),
         ("p80", Some((1., 0.80))),
         ("cold", Some((0.7, 1.))),
-    ] {
-        for (i, row) in data.test.iter().enumerate() {
+    ];
+    let custom;
+    let (modes, rows, start) = match sample {
+        Some((split, p, start)) => {
+            let rows = match split {
+                "validation" => &data.validation,
+                "test" => &data.test,
+                _ => return Err("unknown story split".into()),
+            };
+            custom = [("draw", Some((1., p)))];
+            (&custom[..], rows, start)
+        }
+        None => (&defaults[..], &data.test, 13900),
+    };
+    for &(mode, sampling) in modes {
+        for (i, row) in rows.iter().enumerate() {
             let prompt = &row[..=ANIMAL];
             let out = demo.generate(
                 prompt,
                 LEN - ANIMAL - 1,
-                sampling.map(|(t, p)| (t, p, 13900 + i as u64)),
+                sampling.map(|(t, p)| (t, p, start.wrapping_add(i as u64))),
             )?;
             let verb = out.get(VERB - ANIMAL - 1) == Some(&row[VERB]);
             let valid = regions::valid(&out, row, &demo.vocab);

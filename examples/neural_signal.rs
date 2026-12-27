@@ -245,7 +245,10 @@ fn main() -> TokenResult<()> {
             return words::complete(file.as_ref(), prompt, rest);
         }
         [cmd, file] if cmd == "--vocabulary" => return words::vocabulary(file.as_ref()),
-        [cmd, file] if cmd == "--score-stories" => return words::score(file.as_ref()),
+        [cmd, file] if cmd == "--score-stories" => return words::score(file.as_ref(), None),
+        [cmd, file, split, p, seed] if cmd == "--draw-stories" => {
+            return words::score(file.as_ref(), Some((split, p.parse()?, seed.parse()?)));
+        }
         [cmd, file, seed @ ..] if cmd == "--train-stories" && seed.len() < 2 => {
             let init = seed.first().map_or("13601", String::as_str);
             [
