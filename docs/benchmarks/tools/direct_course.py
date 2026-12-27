@@ -45,8 +45,22 @@ def query_effect(rows):
     return changed, correct
 
 
-def report(directory, periods=False, dynamics=False):
-    grid = tuple(DYNAMICS) if dynamics else tuple(PERIODS) if periods else GRID
+SQUARES = {
+    f"{arm}-{period}": (period, arm)
+    for period in (3, 6)
+    for arm in ("four", "four-pairs", "four-joint", "four-sharp", "four-strong")
+}
+
+
+def report(directory, periods=False, dynamics=False, squares=False):
+    if squares:
+        grid = tuple(SQUARES)
+    elif dynamics:
+        grid = tuple(DYNAMICS)
+    elif periods:
+        grid = tuple(PERIODS)
+    else:
+        grid = GRID
     groups, replies = defaultdict(list), defaultdict(list)
     for row in read(directory / "results.tsv"):
         groups[row["order"]].append(row)
@@ -70,11 +84,17 @@ def report(directory, periods=False, dynamics=False):
         replies3 = [r for r in read(old / "free.tsv") if r["order"] == "short-long-3"
                     and r["stage"] == "validation"]
         print("short-long-3 changed, correct", query_effect(replies3))
+    if squares:
+        reference = {int(r["order"].rsplit("-", 1)[-1]): (r["nll"], r["verb_nll"])
+                     for r in read(base.parent.parent / "direct-binding-period/results.tsv")
+                     if r["updates"] == "0"}
     for arm in grid:
         rows = groups[arm]
         if [r["stage"] for r in rows] != ["validation"] * 5 + ["familiar", "no-write", "short"]:
             raise ValueError("invalid stages")
         starts.add((rows[0]["nll"], rows[0]["verb_nll"]))
+        if squares and (rows[0]["nll"], rows[0]["verb_nll"]) != reference[SQUARES[arm][0]]:
+            raise ValueError(f"{arm} did not start at the expected graph")
         if periods:
             print(arm, "training ticks", PERIODS[arm] * int(rows[-1]["train_targets"]))
         budget = BUDGET.get(arm, (100, 100, 124, 124))
@@ -95,11 +115,11 @@ def report(directory, periods=False, dynamics=False):
                         full = prompts["validation", k]
                         if s["prompt"].split() != full[:13] + full[19:]:
                             raise ValueError("changed short prompt")
-                if dynamics and r["stage"] == "validation":
+                if (dynamics or squares) and r["stage"] == "validation":
                     print(arm, "changed, correct", query_effect(sample))
                 print(arm, r["stage"], r["nll"], r["verb_nll"], confusion(sample))
         scores[arm] = -int(rows[4]["both_queries"]), -int(rows[4]["exact"]), float(rows[4]["verb_nll"])
-    if replies or (not periods and not dynamics and len(starts) != 1):
+    if replies or (grid == GRID and len(starts) != 1):
         raise ValueError("extraneous answers or changed initial graph")
     best = min(grid, key=scores.get)
     print("best", best, "replicate", -scores[best][0] >= 68)
@@ -113,23 +133,27 @@ def main():
     parser.add_argument("--report", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dynamics", action="store_true", help="compare time constants and path counts")
+    mode.add_argument("--squares", action="store_true", help="compare crossed losses in identical batches")
     mode.add_argument("--periods", action="store_true", help="run the 2, 3 and 6 step follow-up")
     opt = parser.parse_args()
     if opt.report:
-        report(opt.report, opt.periods, opt.dynamics)
+        report(opt.report, opt.periods, opt.dynamics, opt.squares)
         return
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "checkpoint"], check=True)
     directory = Path(tempfile.mkdtemp(prefix="nerva-course-"))
     print(directory, flush=True)
     shutil.copy("target/release/examples/neural_signal", directory / "run")
-    if opt.dynamics:
+    if opt.squares:
+        run(directory, opt.jobs, tuple(SQUARES), {k: v[0] for k, v in SQUARES.items()},
+            courses={k: v[1] for k, v in SQUARES.items()})
+    elif opt.dynamics:
         run(directory, opt.jobs, tuple(DYNAMICS), dict.fromkeys(DYNAMICS, 3), DYNAMICS)
     elif opt.periods:
         run(directory, opt.jobs, tuple(PERIODS), PERIODS)
     else:
         run(directory, opt.jobs, GRID)
-    report(directory, opt.periods, opt.dynamics)
+    report(directory, opt.periods, opt.dynamics, opt.squares)
 
 
 if __name__ == "__main__":

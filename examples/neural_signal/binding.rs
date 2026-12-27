@@ -297,20 +297,31 @@ pub fn run(args: &[String]) -> TokenResult<()> {
                 weights: Some(weights),
                 ..Default::default()
             };
-            let (r, plan) = if course == Some(Course::Contrast) {
-                trial.model.train_activity_language_contrast(
-                    rule,
-                    &seq,
-                    options,
-                    verb_indices(seq[0].len())[0],
-                    8,
-                    1.,
-                )?
-            } else {
-                trial
-                    .model
-                    .train_activity_language_batch(rule, &seq, options)?
-            };
+            let position = verb_indices(seq[0].len())[0];
+            let (r, plan) =
+                if let Some((weight, temperature)) = course.and_then(Course::square_loss) {
+                    trial.model.train_activity_language_square(
+                        rule,
+                        &seq,
+                        options,
+                        position,
+                        weight,
+                        temperature,
+                    )?
+                } else if matches!(course, Some(Course::Contrast | Course::FourPairs)) {
+                    let weight = if course == Some(Course::Contrast) {
+                        8
+                    } else {
+                        16
+                    };
+                    trial.model.train_activity_language_contrast(
+                        rule, &seq, options, position, weight, 1.,
+                    )?
+                } else {
+                    trial
+                        .model
+                        .train_activity_language_batch(rule, &seq, options)?
+                };
             trial.seconds += before.elapsed().as_secs_f64();
             trial.steps += 1;
             trial.targets += r.tokens;

@@ -101,7 +101,7 @@ def report(directory, initial):
           "peak KiB", max(int(groups[g][-1]["peak_rss_kib"]) for g in GRID))
 
 
-def run(directory, jobs, grid=GRID, periods=None, dynamics=None):
+def run(directory, jobs, grid=GRID, periods=None, dynamics=None, courses=None):
     def train(mode):
         path = directory / f"14701-{mode}-8.tsv"
         detail = path.with_suffix(".free")
@@ -110,7 +110,8 @@ def run(directory, jobs, grid=GRID, periods=None, dynamics=None):
             command.extend(["--dynamics", *map(str, dynamics[mode])])
         if periods:
             command.extend(["--period", str(periods[mode])])
-        command += ["14701", "short-long" if periods else mode, "8", "validation",
+        course = courses[mode] if courses else "short-long" if periods else mode
+        command += ["14701", course, "8", "validation",
                     detail, path.with_suffix(".nvt")]
         rows = measure(command, path, dict(backend="cpu"))
         return rows, [dict(seed="14701", order=mode, emphasis="8", **r) for r in read(detail)]
