@@ -19,6 +19,9 @@ mod generate;
 mod heldout;
 #[path = "neural_signal/intervention.rs"]
 mod intervention;
+#[cfg(feature = "cuda")]
+#[path = "neural_signal/launch.rs"]
+mod launch;
 #[cfg(feature = "checkpoint")]
 #[path = "neural_signal/library.rs"]
 mod library;
@@ -297,6 +300,12 @@ impl Trial {
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "cuda")]
+    if let [cmd, rest @ ..] = args.as_slice()
+        && cmd == "--activity-launch"
+    {
+        return launch::run(rest);
+    }
     #[cfg(feature = "checkpoint")]
     let (backend, cli) = generate::Backend::from_args(&args)?;
     #[cfg(feature = "checkpoint")]
