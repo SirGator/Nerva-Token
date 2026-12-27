@@ -20,15 +20,52 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Drive {
+    ticks: u32,
+    temperature: f32,
+    gain: f32,
+}
+
+impl Drive {
+    const REFERENCE: Self = Self {
+        ticks: 4,
+        temperature: 0.02,
+        gain: 1.,
+    };
+
+    fn parse(args: &[String]) -> TokenResult<(Option<Self>, &[String])> {
+        if let [flag, ticks, temperature, gain, rest @ ..] = args
+            && flag == "--drive"
+        {
+            let d = Self {
+                ticks: ticks.parse()?,
+                temperature: temperature.parse()?,
+                gain: gain.parse()?,
+            };
+            if !matches!(d.ticks, 3 | 4)
+                || !matches!(d.temperature, 0.02 | 0.08 | 0.16)
+                || !matches!(d.gain, 1. | 4.)
+            {
+                return Err("unsupported pulse, temperature or input gain".into());
+            }
+            return Ok((Some(d), rest));
+        }
+        Ok((None, args))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Schedule {
     passes: usize,
     batch: usize,
     repeated_study: bool,
+    drive: Option<Drive>,
 }
 
 impl Schedule {
     fn parse(args: &[String]) -> TokenResult<(Self, &[String])> {
+        let (drive, args) = Drive::parse(args)?;
         if let [flag, passes, batch, rest @ ..] = args
             && flag == "--passes"
         {
@@ -36,6 +73,7 @@ impl Schedule {
                 passes: passes.parse()?,
                 batch: batch.parse()?,
                 repeated_study: true,
+                drive,
             };
             if !matches!(plan.passes, 1 | 4 | 12) || !matches!(plan.batch, 4 | 16) {
                 return Err("expected 1/4/12 passes and 4/16 blocks per batch".into());
@@ -47,6 +85,7 @@ impl Schedule {
                 passes: 1,
                 batch: BATCH,
                 repeated_study: false,
+                drive,
             },
             args,
         ))
@@ -108,8 +147,21 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
         assert!(r.loss.is_finite());
         n += r.tokens;
         total += f64::from(r.loss) * r.tokens as f64;
+        let diagnostics = if let Some(d) = plan.drive {
+            let model = &trial.model;
+            let memory = model.execution().continuous_params().unwrap().memory;
+            format!(
+                "\t{}\t{}\t{}\t{}\t{memory}",
+                model.ticks_per_token(),
+                model.temperature(),
+                d.gain,
+                model.weight_budget()
+            )
+        } else {
+            String::new()
+        };
         println!(
-            "{}\t{stage}\t{id}\t{:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{:.6}",
+            "{}\t{stage}\t{id}\t{:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{:.6}{diagnostics}",
             trial.label,
             trial.model.phase_scheduler().unwrap().phase(),
             trial.updates,
@@ -178,7 +230,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         _ => (None, args),
     };
     let [seed, n, k, profile, name, split, dir, file] = args else {
-        return Err("expected --library [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
+        return Err("expected --library [--drive TICKS TEMP INPUT_GAIN] [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
     };
     let seed: u64 = seed.parse()?;
     let density = Density::new(n.parse()?, k.parse()?)?;
@@ -191,21 +243,26 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         return Err("invalid library split or existing model".into());
     }
     let data = plan.load(Path::new(dir), split == "test")?;
+    let drive = plan.drive.unwrap_or(Drive::REFERENCE);
     let (mut graph, inputs, outputs) = density.build(seed)?;
     for syn in graph.synapses_mut() {
-        let factor = factors.multiplier(syn.pre(), syn.post());
+        let mut factor = factors.multiplier(syn.pre(), syn.post());
+        if syn.pre().get() < inputs.len() as u64 {
+            factor *= drive.gain;
+        }
         syn.set_weight(Weight::new(syn.weight().get() * density.gain() * factor)?)?;
     }
-    let mut model = NeuralTokenModel::from_network(
+    let mut model = NeuralTokenModel::from_network_with_period(
         graph,
         inputs,
         outputs,
         NeuralTokenConfig {
-            temperature: 0.02,
+            temperature: drive.temperature,
             learning_rate: 0.008,
             seed,
             ..Default::default()
         },
+        drive.ticks,
     )?;
     model.enable_trainable_cell_biases()?;
     model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
@@ -232,8 +289,13 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             strategy.unique().len()
         ),
     };
+    let extra = if plan.drive.is_some() {
+        "\tticks\ttemperature\tinput_gain\tweight_budget\tmemory"
+    } else {
+        ""
+    };
     println!(
-        "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds"
+        "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}"
     );
     score(&mut trial, &data.valid, "validation", plan)?;
     for pass in 0..plan.passes {
@@ -322,4 +384,21 @@ fn phase_boundaries_do_not_depend_on_the_number_of_reports() {
     for (p, b) in [(0, 4), (2, 4), (1, 0), (12, 8)] {
         assert!(Schedule::parse(&["--passes".to_string(), p.to_string(), b.to_string()]).is_err());
     }
+}
+
+#[test]
+fn drive_controls_are_explicit_and_preserve_the_old_reference() -> TokenResult<()> {
+    let (plan, _) = Schedule::parse(&[])?;
+    assert_eq!(plan.drive, None);
+    let args = ["--drive", "4", "0.02", "1", "--passes", "1", "4", "rest"].map(String::from);
+    let (plan, rest) = Schedule::parse(&args)?;
+    assert_eq!(plan.drive, Some(Drive::REFERENCE));
+    assert_eq!(plan.updates(), 4096);
+    assert_eq!(rest, ["rest"]);
+    for (i, s) in [(1, "2"), (2, "NaN"), (3, "-1")] {
+        let mut bad = args.clone();
+        bad[i] = s.into();
+        assert!(Schedule::parse(&bad).is_err());
+    }
+    Ok(())
 }

@@ -277,6 +277,12 @@ impl NeuralTokenModel {
     pub fn temperature(&self) -> f32 {
         self.inner.readout_scale
     }
+    /// Maximum sum of incoming synaptic magnitudes at a cell, including
+    /// any adjustment of the initial bound after structural changes.
+    pub fn weight_budget(&self) -> f32 {
+        self.inner.weight_budget()
+    }
+
     pub fn input_amplitude(&self) -> f32 {
         self.inner.embedding_scale
     }
