@@ -4,6 +4,9 @@
 use super::*;
 use nerva::{core::continuous::Activation, runtime::iterative::logistic};
 
+#[cfg(all(test, feature = "cuda"))]
+mod cuda_probe;
+mod horizon;
 mod language;
 
 const K: usize = 4;
@@ -217,6 +220,18 @@ impl FastTape {
         seeds: &[Vec<f32>],
         batch: &mut Batch,
     ) {
+        self.backward_observed(model, rule, tokens, seeds, batch, |_, _| {});
+    }
+
+    fn backward_observed(
+        &self,
+        model: &TokenModel,
+        rule: ActivityTrace,
+        tokens: &[usize],
+        seeds: &[Vec<f32>],
+        batch: &mut Batch,
+        mut observe: impl FnMut(usize, horizon::Gradient<'_>),
+    ) {
         let edges = model.execution.edges();
         let (src, dst) = (edges.sources(), edges.targets());
         let (amp, sign) = (edges.amplitudes(), edges.weight_sensitivities());
@@ -249,6 +264,8 @@ impl FastTape {
             let (x, y) = (&self.outputs[t - 1], &self.outputs[t]);
             let (past, now) = dh.split_at_mut(t);
             let dy = &mut now[0];
+            // ds already includes all later reads of this post-write trace.
+            observe(t, horizon::Gradient::Trace(&ds));
             // Reverse the postsynaptic write before the transition that
             // produced y. Unselected edges carry ds back unchanged.
             for k in 0..edges.len() {
@@ -265,6 +282,9 @@ impl FastTape {
                 dy[j] += pair * pre;
                 ds[k] *= prior;
             }
+            // h_t also feeds this tick's writes. Observe its full adjoint
+            // before applying the derivative of tanh.
+            observe(t, horizon::Gradient::Activity(dy));
             let dx = &mut past[t - 1];
             for j in 0..edges.rows() {
                 dy[j] *= 1. - y[j] * y[j];
@@ -368,6 +388,63 @@ mod tests {
         same_bits(a.graph.edge_weights(), b.graph.edge_weights());
         same_bits(a.host.edge_weights(), b.host.edge_weights());
         same_bits(&[a.bias, a.memory], &[b.bias, b.memory]);
+    }
+
+    #[test]
+    fn gradient_observer_preserves_backward_bits_and_native_loss() -> TokenResult<()> {
+        let (mut model, rule) = setup()?;
+        let sequence = vec![0, 1, 2, 1, 3, 5, 6, 7];
+        let tokens = &sequence[..sequence.len() - 1];
+        let tape = FastTape::record(&mut model, rule, tokens)?;
+        let seeds = [vec![0.025; 16]];
+        let expected = backward(&model, &tape, rule, tokens, &seeds);
+        let edges = model.execution.edges();
+        let mut batch = Batch::new(edges.len(), model.host_parameters(), edges.rows());
+        let mut callbacks = 0;
+        tape.backward_observed(&model, rule, tokens, &seeds, &mut batch, |tick, g| {
+            match g {
+                horizon::Gradient::Trace(ds) => {
+                    if tick == tokens.len() * K {
+                        assert!(ds.iter().all(|&x| x == 0.));
+                    }
+                }
+                horizon::Gradient::Activity(dh) => {
+                    if tick == tokens.len() * K {
+                        same_bits(dh, &seeds[0]);
+                    }
+                }
+            }
+            callbacks += 1;
+        });
+        assert_eq!(callbacks, 2 * tokens.len() * K);
+        same_gradients(&expected, &batch);
+
+        let mut loss = None;
+        model.evaluate_activity_language_observed(
+            rule,
+            std::slice::from_ref(&sequence),
+            |i, target, step| {
+                if i == tokens.len() {
+                    loss = Some(cross_entropy(&step.logits, target));
+                }
+            },
+        )?;
+        let before = model.host_values();
+        let mut norms = Vec::new();
+        let isolated = model.observe_final_activity_gradient(rule, &sequence, |i, h, s, e| {
+            assert_eq!(i, norms.len());
+            norms.push((h, s, e));
+        })?;
+        assert_eq!(isolated.tokens, 1);
+        assert_eq!(Some(isolated.loss), loss);
+        assert_eq!(tokens.len(), norms.len());
+        assert_eq!(norms.last().unwrap().1, 0.);
+        assert!(norms[0].2 > 0.);
+        assert_eq!(norms[1].2, norms[3].2);
+        assert_eq!(before, model.host_values());
+        assert_eq!(model.graph_optimizer.steps(), 0);
+        assert_eq!(model.host_optimizer.steps(), 0);
+        Ok(())
     }
 
     #[test]
