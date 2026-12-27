@@ -14,6 +14,21 @@ cargo run --release --features checkpoint --example train_neural -- train train.
 cargo run --release --features checkpoint --example train_neural -- generate model.bin 'der hund' 32
 ~~~
 
+### Trainieren und fortsetzen auf CUDA
+
+~~~bash
+cargo run --release --features cuda,checkpoint --example train_neural -- --device 0 train train.txt validation.txt gpu.bin 1000 16 1024 64 --batch 4 --cell-bias
+cargo run --release --features cuda,checkpoint --example train_neural -- --device 0 generate gpu.bin 'der hund' 32 1 0.9 16002
+~~~
+
+`--batch` legt die Zahl unabhängiger Textabschnitte pro Update fest.
+Standard sind vier, für große Graphen eignet sich zunächst eins.
+Kurze Schlussabschnitte ab zwei Tokens zählen mit ihrer tatsächlichen
+Länge. Die GPU verarbeitet Vorwärtslauf, Rückwärtslauf und lokale
+Oja-Beiträge. Optimierung und strukturelle Änderungen laufen auf der CPU.
+Die Ausgabe meldet das gewählte Backend. [Prüfung mit gemischten
+Textlängen](docs/benchmarks/direct-cuda.md#textdateien-mit-kurzem-schlussabschnitt)
+
 Mit `NeuralTokenModel::set_trainable_cell_memory` kann jede Zelle
 ihre eigene Rückkopplungsstärke auf die Aktivität des vorigen
 Zeitschritts lernen. Dabei bleibt der gemeinsame Wert konstant.
@@ -89,6 +104,16 @@ und starke Wiederholungen.
 [H108](docs/benchmarks/h108.md) vergleicht strukturelles Wachstum
 und festen Graphen. Der Validierungsverlust sinkt leicht, die Zahl
 gültiger freier Satzpaare fällt von 91 auf 86 von 96.
+
+Die [Rückkopplung zwischen Ausgängen und inneren Zellen](docs/benchmarks/direct-balance.md)
+beeinflusst die erreichbare Qualität. Mit 526 Zellen und 32.000 Synapsen
+erreicht die abgestimmte Initialisierung auf einem weiteren Buchabschnitt
+3,462 Nats pro Ziel gegenüber 3,589 für das Bigramm. Bei den
+[zwei Ortsangaben](docs/benchmarks/direct-binding-practice.md) ermöglicht
+eine andere Reihenfolge der gleichen Lernbeispiele 32 statt 4 von 48
+vollständig gelösten Fragepaaren in einer Validierung. Die
+[Experimente zur Strukturbildung](docs/benchmarks/h108-selection.md)
+zeigen auch Fälle, in denen neue Verbindungen das Ergebnis verschlechtern.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

@@ -68,3 +68,16 @@ eingefrorenen Parameter.
 
 Der [Vergleich mit Strukturentwicklung](direct-plastic.md) ergänzt
 lokales Oja-Lernen, Neurogenese, Synapsenbildung und Pruning.
+
+## Textdateien mit kurzem Schlussabschnitt
+
+Der Texttrainer kann Training und Validierung mit `--device 0` auf der GPU ausführen. Beim Batch mit unterschiedlich langen Ausschnitten verwendet er aufeinanderfolgende Gruppen gleicher Länge. Die Reihenfolge bleibt erhalten. Alle Gruppen sehen dieselben Gewichte. Die lokalen Oja-Summen werden nach der Zahl tatsächlich beobachteter Zeitschritte normiert, der Sprachverlust nach dem Gesamtgewicht aller Ziele. Der Optimierer führt ein gemeinsames Update aus. Eine kontrastive Gruppe aus zwei oder vier Beispielen muss innerhalb einer Gruppe gleicher Länge liegen.
+
+Die Regression mit fünf unterschiedlich langen Beispielen, Gewichtung einzelner Ziele bis hin zu null und lokaler Plastizität prüft vier Updates mit gemeinsamer sowie zellspezifischer Dynamik. Die maximale Differenz zu den CPU-Werten über Verluste, Gewichte, interne Parameter und Optimierermomente betrug 2,99 · 10⁻⁸. Die getrennte Auswertungsprüfung über 218 Ziele ergab höchstens 7,46 · 10⁻⁹ Logitabweichung.
+
+Der CLI-Test mit 64 Trainings- und 31 Validierungszeichen verwendet 17 direkte Eingänge und Ausgänge ohne BPE-Merges. Die Abschnitte im Training umfassen 23, 23 und 18 Tokens. Das sind 61 Vorhersagen je Update. Die Graphen beider Backends wuchsen von 100 Zellen und 800 Synapsen auf 103 und 806. Nach der Stabilisierung blieben 103 und 800. Nach zwölf Updates betrug die Validierungs-NLL auf beiden Backends gerundet 2,806683. Nach dem Laden lieferten alle vier Kombinationen aus Trainings- und Ausgabegerät die gleichen 24 frei erzeugten Zeichen. Der kurze Test prüft die technische Verarbeitung.
+
+~~~bash
+cargo test --release --locked --features cuda,checkpoint --lib fast_training::language:: -- --include-ignored --nocapture
+cargo test --release --locked --features cuda,checkpoint --example train_neural -- --include-ignored --nocapture
+~~~

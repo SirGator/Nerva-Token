@@ -7,8 +7,8 @@ use nerva::training::{
     TransitionConfig,
 };
 use nerva_token::{
-    ActivityTrace, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference,
-    NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult, Tokenizer,
+    ActivityTrace, NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig,
+    NeuralTokenInference, NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult, Tokenizer,
 };
 use std::fs::{File, OpenOptions, read_to_string};
 use std::io::{BufReader, BufWriter};
@@ -48,11 +48,64 @@ struct Job<'a> {
     degree: usize,
     updates: usize,
     merges: usize,
+    options: TrainingOptions,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TrainingOptions {
     cell_bias: bool,
+    batch: usize,
+}
+
+impl TrainingOptions {
+    fn parse(mut args: &[String]) -> TokenResult<Self> {
+        let mut cell_bias = false;
+        let mut batch = None;
+        while !args.is_empty() {
+            match args {
+                [flag, rest @ ..] if flag == "--cell-bias" && !cell_bias => {
+                    cell_bias = true;
+                    args = rest;
+                }
+                [flag, size, rest @ ..] if flag == "--batch" && batch.is_none() => {
+                    let count = size.parse::<usize>()?;
+                    if count == 0 || count > u32::MAX as usize / WINDOW {
+                        return Err("invalid batch size".into());
+                    }
+                    batch = Some(count);
+                    args = rest;
+                }
+                _ => return Err("expected optional --cell-bias and --batch COUNT".into()),
+            }
+        }
+        Ok(Self {
+            cell_bias,
+            batch: batch.unwrap_or(BATCH),
+        })
+    }
+}
+
+fn evaluate(
+    model: &mut NeuralTokenModel,
+    trace: ActivityTrace,
+    rows: &[Vec<usize>],
+    backend: &direct::Backend,
+    batch: usize,
+) -> TokenResult<nerva_token::SequenceReport> {
+    match backend {
+        direct::Backend::Cpu => {
+            let _ = batch;
+            model.evaluate_activity_language(trace, rows)
+        }
+        #[cfg(feature = "cuda")]
+        direct::Backend::Cuda(gpu) => {
+            model.evaluate_activity_language_cuda_observed(gpu, trace, rows, batch, |_, _, _| {})
+        }
+    }
 }
 
 impl Job<'_> {
-    fn run(self) -> TokenResult<()> {
+    fn run(self, backend: &direct::Backend) -> TokenResult<()> {
         if self.checkpoint.try_exists()? {
             return Err("the checkpoint path already exists".into());
         }
@@ -71,7 +124,7 @@ impl Job<'_> {
             self.degree,
             options,
         )?;
-        if self.cell_bias {
+        if self.options.cell_bias {
             model.enable_trainable_cell_biases()?;
         }
         model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
@@ -95,15 +148,21 @@ impl Job<'_> {
         let mut cursor = indices.len();
         let mut rng = SplitMix64::new(94100);
         let mut targets = 0;
-        let initial = model.evaluate_activity_language(trace, &validation)?;
+        let batch = self.options.batch;
+        let device_name = match backend {
+            direct::Backend::Cpu => "cpu",
+            #[cfg(feature = "cuda")]
+            direct::Backend::Cuda(_) => "cuda",
+        };
+        let initial = evaluate(&mut model, trace, &validation, backend, batch)?;
         println!(
-            "update=0 validation_nll={:.6} vocabulary={}",
+            "update=0 validation_nll={:.6} vocabulary={} backend={device_name} batch={batch}",
             initial.loss,
             tokenizer.vocab_size()
         );
         for update in 1..=self.updates {
-            let mut rows = Vec::with_capacity(BATCH);
-            for _ in 0..BATCH {
+            let mut rows = Vec::with_capacity(batch);
+            for _ in 0..batch {
                 if cursor == indices.len() {
                     for i in (1..indices.len()).rev() {
                         let j = (rng.next_u64() % (i as u64 + 1)) as usize;
@@ -121,16 +180,24 @@ impl Job<'_> {
                 max_importance: if development { 1e-5 } else { 1e-4 },
                 max_removals: if development { 1 } else { 4 },
             };
-            let (report, _) = model.train_activity_language_with_structure(
+            let (report, _) = model.train_activity_language_batch(
                 trace,
                 &rows,
-                Some(growth),
-                Some(pruning),
-                Some(local),
+                NeuralBatchConfig {
+                    #[cfg(feature = "cuda")]
+                    device: match backend {
+                        direct::Backend::Cpu => None,
+                        direct::Backend::Cuda(gpu) => Some(gpu),
+                    },
+                    growth: Some(growth),
+                    pruning: Some(pruning),
+                    local: Some(local),
+                    ..Default::default()
+                },
             )?;
             targets += report.tokens;
             if [self.updates / 4, self.updates / 2, self.updates].contains(&update) {
-                let score = model.evaluate_activity_language(trace, &validation)?;
+                let score = evaluate(&mut model, trace, &validation, backend, batch)?;
                 println!(
                     "update={update} phase={phase:?} targets={targets} validation_nll={:.6} neurons={} edges={}",
                     score.loss,
@@ -151,7 +218,13 @@ impl Job<'_> {
     }
 }
 
-fn generate(backend: &direct::Backend, path: &str, prompt: &str, count: usize, draw: Option<direct::Draw>) -> TokenResult<()> {
+fn generate(
+    backend: &direct::Backend,
+    path: &str,
+    prompt: &str,
+    count: usize,
+    draw: Option<direct::Draw>,
+) -> TokenResult<()> {
     let (checkpoint, tokenizer) =
         NeuralTokenCheckpoint::read_with_tokenizer(BufReader::new(File::open(path)?))?;
     let prefix = tokenizer.encode(prompt)?;
@@ -170,16 +243,117 @@ fn main() -> TokenResult<()> {
     let (backend, args) = direct::Backend::from_args(&args)?;
     match args {
         [command, train, validation, checkpoint, neurons, degree, updates, merges, rest @ ..]
-            if command == "train" && (rest.is_empty() || rest == ["--cell-bias"]) =>
+            if command == "train" =>
         {
             Job {
                 train, validation, checkpoint: Path::new(checkpoint),
                 neurons: neurons.parse()?, degree: degree.parse()?, updates: updates.parse()?,
-                merges: merges.parse()?, cell_bias: !rest.is_empty(),
-            }.run()
+                merges: merges.parse()?, options: TrainingOptions::parse(rest)?,
+            }.run(&backend)
         }
         [command, checkpoint, prompt, count, rest @ ..] if command == "generate" =>
             generate(&backend, checkpoint, prompt, count.parse()?, direct::sampling(rest)?),
-        _ => Err("expected train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [--cell-bias], or [--device ORDINAL] generate CHECKPOINT PROMPT COUNT [TEMPERATURE TOP_P SEED]".into()),
+        _ => Err("expected [--device ORDINAL] train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [--cell-bias] [--batch COUNT], or [--device ORDINAL] generate CHECKPOINT PROMPT COUNT [TEMPERATURE TOP_P SEED]".into()),
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn training_flags_are_explicit_and_unambiguous() -> TokenResult<()> {
+        let options = |args: &[&str]| {
+            TrainingOptions::parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            options(&[])?,
+            TrainingOptions {
+                batch: 4,
+                cell_bias: false
+            }
+        );
+        assert_eq!(
+            options(&["--batch", "1", "--cell-bias"])?,
+            TrainingOptions {
+                batch: 1,
+                cell_bias: true
+            }
+        );
+        assert_eq!(options(&["--cell-bias", "--batch", "3"])?.batch, 3);
+        for bad in [
+            vec!["--batch"],
+            vec!["--batch", "0"],
+            vec!["--batch", "2", "--batch", "3"],
+            vec!["--cell-bias", "--cell-bias"],
+            vec!["--ignored"],
+        ] {
+            assert!(options(&bad).is_err());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "cuda"))]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC"]
+fn uneven_text_round_trips_through_growth_stabilization_and_fine_tuning() -> TokenResult<()> {
+    let dir = std::env::temp_dir().join(format!(
+        "nerva-direct-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir)?;
+    let train = dir.join("train");
+    let valid = dir.join("valid");
+    std::fs::write(
+        &train,
+        "ein hund ruht. ein kater sitzt. ein hund bellt. ein kater miaut.",
+    )?;
+    std::fs::write(&valid, "ein kater ruht. ein hund sitzt.")?;
+    let (device, _) = direct::Backend::from_args(&["--device".into(), "0".into(), "train".into()])?;
+    assert!(matches!(device, direct::Backend::Cuda(_)));
+    let mut reference = None;
+    for (name, backend) in [("cpu", &direct::Backend::Cpu), ("gpu", &device)] {
+        let checkpoint = dir.join(name);
+        let train_once = || {
+            Job {
+                train: train.to_str().unwrap(),
+                validation: valid.to_str().unwrap(),
+                checkpoint: &checkpoint,
+                neurons: 100,
+                degree: 8,
+                updates: 12,
+                merges: 0,
+                options: TrainingOptions {
+                    cell_bias: true,
+                    batch: 3,
+                },
+            }
+            .run(backend)
+        };
+        train_once()?;
+        let bytes = std::fs::read(&checkpoint)?;
+        assert!(train_once().is_err());
+        assert_eq!(std::fs::read(&checkpoint)?, bytes);
+        let (snapshot, tokenizer) = NeuralTokenCheckpoint::read_with_tokenizer(bytes.as_slice())?;
+        let loaded = NeuralTokenModel::from_checkpoint(&snapshot)?;
+        assert_eq!(
+            loaded.phase_scheduler().unwrap().phase(),
+            TrainingPhase::FineTuning
+        );
+        assert!(loaded.execution().edges().rows() > 100);
+        assert_eq!(loaded.vocab_size(), tokenizer.vocab_size());
+        let mut model = NeuralTokenInference::from_checkpoint(&snapshot)?;
+        let prompt = tokenizer.encode("ein ")?;
+        for executor in [&direct::Backend::Cpu, &device] {
+            let mut session = executor.session(&mut model, rule()?)?;
+            let out = direct::generate(&mut session, &prompt, 24, None, None)?;
+            assert_eq!(out.len(), 24);
+            assert_eq!(&out, reference.get_or_insert_with(|| out.clone()));
+        }
+    }
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
 }

@@ -15,15 +15,20 @@ impl Backend {
             [d, n, command, ..] if d == "--device" => {
                 if !matches!(
                     command.as_str(),
-                    "generate" | "--complete" | "--score-stories" | "--draw-stories"
+                    "train" | "generate" | "--complete" | "--score-stories" | "--draw-stories"
                 ) {
-                    return Err("--device is for direct generation".into());
+                    return Err("--device requires direct training or generation".into());
                 }
                 #[cfg(feature = "cuda")]
-                return Ok((
-                    Self::Cuda(Box::new(nerva::compute::CudaCompute::new(n.parse()?)?)),
-                    &args[2..],
-                ));
+                {
+                    let device = nerva::compute::CudaCompute::new(n.parse()?)?;
+                    let device = if command == "train" {
+                        device.with_activity_index_reuse()
+                    } else {
+                        device
+                    };
+                    return Ok((Self::Cuda(Box::new(device)), &args[2..]));
+                }
                 #[cfg(not(feature = "cuda"))]
                 return Err(format!("device {n} requires the cuda feature").into());
             }
