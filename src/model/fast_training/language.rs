@@ -10,6 +10,7 @@ struct Plasticity {
     growth: Option<GradientGrowth>,
     pruning: Option<GradientPruning>,
     local: Option<LocalOja>,
+    freeze_output: bool,
 }
 
 // A contiguous readout needs no explicit zero padding on either side of
@@ -39,6 +40,28 @@ impl TokenModel {
     ) -> TokenResult<SequenceReport> {
         self.train_activity_language_impl(rule, sequences, None, None, Plasticity::default())
             .map(|(report, _)| report)
+    }
+
+    /// Train on every adjacent token pair with the current output projection
+    /// and bias frozen. Their optimizer moments and update counts are held
+    /// fixed. Gradients still pass through the decoder and the complete Fast
+    /// trajectory to embeddings, plastic graph edges and shared cell parameters.
+    pub fn train_activity_language_fixed_output(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+    ) -> TokenResult<SequenceReport> {
+        self.train_activity_language_impl(
+            rule,
+            sequences,
+            None,
+            None,
+            Plasticity {
+                freeze_output: true,
+                ..Plasticity::default()
+            },
+        )
+        .map(|(report, _)| report)
     }
 
     /// Train with a nonnegative integer loss weight for each target in each
@@ -113,6 +136,7 @@ impl TokenModel {
                 growth,
                 pruning,
                 local,
+                freeze_output: false,
             },
         )
     }
@@ -177,6 +201,7 @@ impl TokenModel {
 
         let rows = self.execution.edges().rows();
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), rows);
+        batch.freeze_head = plasticity.freeze_output;
         batch.local = local
             .map(|rule| LocalUpdates::new(rule, &self.execution))
             .transpose()?;
