@@ -35,6 +35,16 @@ def run_job(binary, books, args, *, calibrate=False, endpoints=False):
         command.extend(["--calibrate", path.with_suffix(".temperature")])
     if args[0] == "books":
         command.append(books)
+    tags = {}
+    if len(args) > 7:
+        tags["layout"] = args[7]
+    if len(args) > 8:
+        tags["train_rows"] = args[8]
+    return measure(command, path, tags)
+
+
+def measure(command, path, tags):
+    """Record elapsed time and per-child Linux peak RSS for a single TSV trial."""
     start = time.monotonic()
     with path.open("x") as output, subprocess.Popen(command, stdout=output) as child:
         _, status, usage = os.wait4(child.pid, 0)
@@ -45,10 +55,7 @@ def run_job(binary, books, args, *, calibrate=False, endpoints=False):
     with path.open() as result:
         rows = list(csv.DictReader(result, delimiter="\t"))
     for row in rows:
-        if len(args) > 7:
-            row["layout"] = args[7]
-        if len(args) > 8:
-            row["train_rows"] = args[8]
+        row.update(tags)
         row.update(elapsed_seconds=f"{elapsed:.6f}", peak_rss_kib=usage.ru_maxrss)
     print(path.stem, next(r["nll"] for r in reversed(rows) if r["stage"] != "no-write"), flush=True)
     return rows

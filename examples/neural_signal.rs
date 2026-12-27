@@ -5,6 +5,8 @@ mod calibration;
 mod corpus;
 #[path = "neural_signal/development.rs"]
 mod development;
+#[path = "neural_signal/duration.rs"]
+mod duration;
 #[path = "neural_signal/heldout.rs"]
 mod heldout;
 #[path = "fast_language/pair_order.rs"]
@@ -197,12 +199,13 @@ impl Trial {
         Ok(format!("{hits}\t{exact}\t{pairs}"))
     }
 
-    fn run(&mut self, data: &Corpus, test: bool) -> TokenResult<()> {
+    fn run(&mut self, data: &Corpus, test: bool, schedule: duration::Schedule) -> TokenResult<()> {
         self.score("validation", &data.validation)?;
         let mut rng = SplitMix64::new(94100);
         let mut indices: Vec<_> = (0..data.train.len()).collect();
-        assert!(4096usize.is_multiple_of(indices.len()) && indices.len().is_multiple_of(BATCH));
-        for _ in 0..4096 / indices.len() {
+        let samples = BATCH * schedule.total;
+        assert!(samples.is_multiple_of(indices.len()) && indices.len().is_multiple_of(BATCH));
+        for _ in 0..samples / indices.len() {
             for i in (1..indices.len()).rev() {
                 let j = (rng.next_u64() % (i as u64 + 1)) as usize;
                 indices.swap(i, j);
@@ -224,9 +227,9 @@ impl Trial {
                 assert!(report.loss.is_finite());
                 self.updates += 1;
                 self.targets += report.tokens;
-                if matches!(self.updates, 256 | 512 | 1024) {
+                if duration::MEASUREMENTS.contains(&self.updates) {
                     let loss = self.score("validation", &data.validation)?;
-                    if self.updates != 1024 {
+                    if schedule.transition(self.updates) {
                         let event = self
                             .model
                             .observe_training_quality(-loss, PhaseBudgets::default())?;
@@ -235,7 +238,10 @@ impl Trial {
                 }
             }
         }
-        assert_eq!((self.updates, self.targets), (1024, 90112));
+        assert_eq!(
+            (self.updates, self.targets),
+            (schedule.total, schedule.total * (LEN - 1) * BATCH)
+        );
         assert_eq!(
             self.model.phase_scheduler().unwrap().phase(),
             TrainingPhase::FineTuning
@@ -282,6 +288,13 @@ fn main() -> TokenResult<()> {
         }
         _ => args,
     };
+    if let [mode, dir] = args.as_slice()
+        && mode == "--duration-frequencies"
+    {
+        println!("{}", reference::HEADER);
+        reference::frequencies(&duration::books(dir.as_ref(), true)?, "books");
+        return Ok(());
+    }
     if let [mode, dir] = args.as_slice()
         && mode == "--fresh-frequencies"
     {
@@ -346,9 +359,28 @@ fn main() -> TokenResult<()> {
         ),
         _ => (None, rest),
     };
+    let (schedule, rest) = match rest {
+        [flag, phase, total, tail @ ..]
+            if flag == "--duration"
+                && volume == 2048
+                && corpus == "books"
+                && matches!(split.as_str(), "validation" | "duration-test")
+                && structural.is_none()
+                && audit.is_none() =>
+        {
+            (
+                Some(duration::Schedule::new(phase.parse()?, total.parse()?)?),
+                tail,
+            )
+        }
+        _ => (None, rest),
+    };
     let (calibrate, rest) = match rest {
         [flag, path, tail @ ..]
-            if flag == "--calibrate" && split == "validation" && corpus == "books" =>
+            if flag == "--calibrate"
+                && split == "validation"
+                && corpus == "books"
+                && schedule.is_none() =>
         {
             (Some(path), tail)
         }
@@ -369,6 +401,9 @@ fn main() -> TokenResult<()> {
         return Err("unsupported training volume".into());
     }
     let data = match (corpus.as_str(), rest) {
+        ("books", [dir]) if schedule.is_some() => {
+            duration::books(dir.as_ref(), split == "duration-test")?
+        }
         ("books", [dir]) if split == "book-test" => {
             let mut data = prose::with_counts(dir.as_ref(), volume, 64, 1344)?;
             data.test.drain(..832);
@@ -394,8 +429,9 @@ fn main() -> TokenResult<()> {
     let gain: f32 = gain.parse()?;
     if !matches!(
         split.as_str(),
-        "test" | "validation" | "fresh" | "book-test"
-    ) || (split == "book-test" && corpus != "books")
+        "test" | "validation" | "fresh" | "book-test" | "duration-test"
+    ) || (split == "duration-test" && schedule.is_none())
+        || (split == "book-test" && corpus != "books")
         || !matches!(bias.as_str(), "shared" | "cell")
         || !gain.is_finite()
         || gain <= 0.
@@ -444,7 +480,11 @@ fn main() -> TokenResult<()> {
             .map(|d| d.header())
             .unwrap_or_default()
     );
-    trial.run(&data, split != "validation")?;
+    trial.run(
+        &data,
+        split != "validation",
+        schedule.unwrap_or(duration::Schedule::ORIGINAL),
+    )?;
     #[cfg(feature = "checkpoint")]
     if let Some(path) = export {
         words::save(path, &trial.model, &data.vocab)?;
