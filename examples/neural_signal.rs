@@ -7,6 +7,9 @@ mod corpus;
 mod development;
 #[path = "neural_signal/duration.rs"]
 mod duration;
+#[cfg(feature = "checkpoint")]
+#[path = "neural_signal/generate.rs"]
+mod generate;
 #[path = "neural_signal/heldout.rs"]
 mod heldout;
 #[path = "fast_language/pair_order.rs"]
@@ -269,14 +272,22 @@ impl Trial {
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     #[cfg(feature = "checkpoint")]
-    let args = match args.as_slice() {
+    let (backend, cli) = generate::Backend::from_args(&args)?;
+    #[cfg(feature = "checkpoint")]
+    let args = match cli {
         [cmd, file, prompt, rest @ ..] if cmd == "--complete" => {
-            return words::complete(file.as_ref(), prompt, rest);
+            return words::complete(&backend, file.as_ref(), prompt, rest);
         }
         [cmd, file] if cmd == "--vocabulary" => return words::vocabulary(file.as_ref()),
-        [cmd, file] if cmd == "--score-stories" => return words::score(file.as_ref(), None),
+        [cmd, file] if cmd == "--score-stories" => {
+            return words::score(&backend, file.as_ref(), None);
+        }
         [cmd, file, split, p, seed] if cmd == "--draw-stories" => {
-            return words::score(file.as_ref(), Some((split, p.parse()?, seed.parse()?)));
+            return words::score(
+                &backend,
+                file.as_ref(),
+                Some((split, p.parse()?, seed.parse()?)),
+            );
         }
         [cmd, file, seed @ ..] if cmd == "--train-stories" && seed.len() < 2 => {
             let init = seed.first().map_or("13601", String::as_str);

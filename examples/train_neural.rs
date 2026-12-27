@@ -1,4 +1,6 @@
 //! Train and generate with direct graph ports on local text.
+#[path = "neural_signal/generate.rs"]
+mod direct;
 use nerva::primitives::Weight;
 use nerva::training::{
     GradientGrowth, GradientPruning, LocalOja, PhaseBudgets, PhaseScheduler, TrainingPhase,
@@ -149,7 +151,7 @@ impl Job<'_> {
     }
 }
 
-fn generate(path: &str, prompt: &str, count: usize) -> TokenResult<()> {
+fn generate(backend: &direct::Backend, path: &str, prompt: &str, count: usize, draw: Option<direct::Draw>) -> TokenResult<()> {
     let (checkpoint, tokenizer) =
         NeuralTokenCheckpoint::read_with_tokenizer(BufReader::new(File::open(path)?))?;
     let prefix = tokenizer.encode(prompt)?;
@@ -157,21 +159,16 @@ fn generate(path: &str, prompt: &str, count: usize) -> TokenResult<()> {
         return Err("a nonempty prompt is required".into());
     }
     let mut model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
-    let mut stream = model.session(rule()?)?;
-    for token in prefix {
-        stream.push_token(token)?;
-    }
-    let mut continuation = Vec::new();
-    for _ in 0..count {
-        continuation.push(stream.greedy_next()?);
-    }
+    let mut stream = backend.session(&mut model, rule()?)?;
+    let continuation = direct::generate(&mut stream, &prefix, count, draw, None)?;
     println!("{}", tokenizer.decode(&continuation)?);
     Ok(())
 }
 
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    match args.as_slice() {
+    let (backend, args) = direct::Backend::from_args(&args)?;
+    match args {
         [command, train, validation, checkpoint, neurons, degree, updates, merges, rest @ ..]
             if command == "train" && (rest.is_empty() || rest == ["--cell-bias"]) =>
         {
@@ -181,7 +178,8 @@ fn main() -> TokenResult<()> {
                 merges: merges.parse()?, cell_bias: !rest.is_empty(),
             }.run()
         }
-        [command, checkpoint, prompt, count] if command == "generate" => generate(checkpoint, prompt, count.parse()?),
-        _ => Err("expected train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [--cell-bias], or generate CHECKPOINT PROMPT COUNT".into()),
+        [command, checkpoint, prompt, count, rest @ ..] if command == "generate" =>
+            generate(&backend, checkpoint, prompt, count.parse()?, direct::sampling(rest)?),
+        _ => Err("expected train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [--cell-bias], or [--device ORDINAL] generate CHECKPOINT PROMPT COUNT [TEMPERATURE TOP_P SEED]".into()),
     }
 }

@@ -35,6 +35,12 @@ treibt das gewählte Token direkt seine Eingabezelle an.
 unabhängigen Eingaben. Innerhalb einer Eingabe bleibt dieselbe
 Sitzung offen.
 
+Bei der [GPU-Ausgabe](docs/benchmarks/direct-replay.md) bleibt
+die Sitzung auf dem Gerät. Der Zusatz `--device 0` vor `generate`
+oder `--complete` setzt die Features `cuda,checkpoint` voraus.
+Der [Vergleich beim Training](docs/benchmarks/direct-cuda.md)
+misst Laufzeit und Qualität auf festen Graphen mit 16.000 Synapsen.
+
 Die [deutsche Wortdemo](docs/benchmarks/direct-stories.md) erzeugt
 kurze Geschichten mit 135 Symbolen. Sie lässt sich ohne externe
 Trainingsdateien ausführen.
