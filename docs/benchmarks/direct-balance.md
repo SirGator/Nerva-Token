@@ -83,3 +83,29 @@ d=docs/benchmarks
 python3 -B "$d/tools/direct_balance.py" --jobs 5 --confirm "$d/direct-balance-validation.tsv" --export-dir /tmp/new-balance
 python3 -B "$d/tools/direct_balance.py" --report "$d/direct-balance-test.tsv" --confirm "$d/direct-balance-validation.tsv" --frequencies "$d/direct-balance-frequencies.tsv"
 ~~~
+
+## 432 freie Fortsetzungen
+
+Die neun eingefrorenen Netze setzen je dieselben 16 englischen Anfänge mit drei Auswahlverfahren fort. Wir bewerten wie bei der [Trainingsdauer](direct-duration.md) die ersten 256 Zeichen. Als bekannt zählen abgegrenzte Wörter aus dem normalisierten pg11, auch außerhalb der Trainingsblöcke. Der Abgleich wird ausschließlich in der Auswertung vorgenommen.
+
+| Zellen | Auswahl | Wiederholte Zeichenvierer | Bekannte Wortvorkommen | Verschiedene bekannte Wörter pro Text |
+|---|---|---:|---:|---:|
+| 1.000 | Größter Wert | 74,73 % | 58,35 % | 7,19 |
+| 1.730 | Größter Wert | 76,84 % | 53,76 % | 6,75 |
+| 526 | Größter Wert | 77,47 % | 68,12 % | 7,19 |
+| 1.000 | Native Verteilung | 5,64 % | 45,40 % | 16,81 |
+| 1.730 | Native Verteilung | 7,03 % | 48,19 % | 17,81 |
+| 526 | Native Verteilung | 6,61 % | 52,74 % | 19,56 |
+| 1.000 | Top-p 0,90 | 6,79 % | 46,94 % | 17,04 |
+| 1.730 | Top-p 0,90 | 8,84 % | 50,40 % | 17,71 |
+| 526 | Top-p 0,90 | 7,91 % | 56,50 % | 20,71 |
+| Buch | Original | 12,13 % | 95,44 % | 37,56 |
+
+Der neue Graph erhöht bei allen drei Auswahlverfahren den Anteil bekannter Wörter. Die freie Ausgabe bleibt stark fehlerhaft. Insbesondere führt die Wahl des jeweils größten Werts trotz vieler bekannter Wörter zu wiederholten Zeichenfolgen. Diese Zählungen prüfen weder Grammatik noch inhaltliche Richtigkeit. Die 432 CPU-Prozesse liefen summiert 134,35 s bei höchstens 34.012 KiB RSS.
+
+[Alle Fortsetzungen und Messwerte](direct-balance-free.tsv)
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_freerun.py --balance --models /tmp/new-balance
+python3 -B docs/benchmarks/tools/direct_freerun.py --balance --report docs/benchmarks/direct-balance-free.tsv
+~~~

@@ -65,11 +65,18 @@ def summary(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
-    parser.add_argument("--models", type=Path, default=Path("../../Messungen/NERVA-Token-Prose-14304"))
+    parser.add_argument("--models", type=Path)
+    parser.add_argument("--balance", action="store_true", help="compare nine matched feedback-study graphs")
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
+    if args.balance:
+        args.models = args.models or Path("../../Messungen/NERVA-Token-Balance-14614")
+        seeds, stages = range(14614, 14617), ("1000-1-raw", "1730-2-raw", "526-2-loop")
+    else:
+        args.models = args.models or Path("../../Messungen/NERVA-Token-Prose-14304")
+        seeds, stages = range(14304, 14307), ("1024", "4096")
     train, valid = body(args.books, 11), body(args.books, 12)
     lexicon = set(re.findall("[a-z]+", train))
     samples = list(cases(train, valid))
@@ -79,12 +86,14 @@ def main():
         for row in rows:
             key = row["stage"], row["seed"], row["mode"], row["index"]
             i = int(row["index"])
+            if i not in range(PROMPTS):
+                raise ValueError("invalid prompt index")
             text = samples[i][1] if row["stage"] == "reference" else row["continuation"]
-            if (key in seen or int(row["index"]) not in range(PROMPTS)
+            if (key in seen
                     or any(int(row[k]) != v for k, v in metrics(text, lexicon).items())):
                 raise ValueError("mismatched or duplicate result")
             seen.add(key)
-        expected = set(product(("1024", "4096"), ("14304", "14305", "14306"), MODES, map(str, range(PROMPTS))))
+        expected = set(product(stages, map(str, seeds), MODES, map(str, range(PROMPTS))))
         expected.update(("reference", "0", "book", str(i)) for i in range(PROMPTS))
         if seen != expected:
             raise ValueError("unexpected set of checkpoints, decoding options or prompts")
@@ -94,6 +103,14 @@ def main():
         subprocess.run(["cargo", "build", "--release", "--example", "train_neural",
                         "--locked", "--features", "checkpoint"], check=True)
         args.binary = Path("target/release/examples/train_neural")
+    def model(s, stage):
+        if args.balance:
+            return args.models / f"balance-{s}-{stage}.nvt"
+        return args.models / f"prose-{s}-0.008-{int(stage)//4}-{stage}.nvt"
+
+    for s, stage in product(seeds, stages):
+        if not model(s, stage).is_file():
+            raise FileNotFoundError(model(s, stage))
     directory = Path(tempfile.mkdtemp(prefix="nerva-freerun-"))
     print(directory, flush=True)
     binary = directory / "run"
@@ -102,20 +119,19 @@ def main():
                  continuation="", seconds=0, peak_kib=0) for i, (_, anchor) in enumerate(samples)]
 
     def generate(job):
-        s, phase, mode, i = job
-        total = phase * 4
-        path = args.models / f"prose-{s}-0.008-{phase}-{total}.nvt"
+        s, stage, mode, i = job
+        path = model(s, stage)
         prompt = samples[i][0]
-        dest = directory / f"{s}-{phase}-{mode}-{i}.txt"
+        dest = directory / f"{s}-{stage}-{mode}-{i}.txt"
         settings = MODES[mode]
         flags = settings + [str(14550+i)] if settings else []
         seconds, rss = measure(binary, ["generate", path, prompt, str(LENGTH), *flags], dest)
         text = dest.read_text().removesuffix("\n")[:LENGTH]
-        return dict(stage=total, seed=s, mode=mode, index=i, **metrics(text, lexicon),
+        return dict(stage=stage, seed=s, mode=mode, index=i, **metrics(text, lexicon),
                     continuation=text, seconds=f"{seconds:.6f}", peak_kib=rss)
 
     with ThreadPoolExecutor(args.jobs) as pool:
-        rows.extend(pool.map(generate, product(range(14304, 14307), (256, 1024), MODES, range(PROMPTS))))
+        rows.extend(pool.map(generate, product(seeds, stages, MODES, range(PROMPTS))))
     output = directory / "results.tsv"
     write(output, rows)
     summary(read(output))
