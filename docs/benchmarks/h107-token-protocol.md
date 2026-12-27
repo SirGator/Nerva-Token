@@ -45,3 +45,12 @@ in Nats ohne Zusatzverlust, den Aktivitätsgewinn über Ruhe und die
 Änderungen gegenüber A. Die Rotationen desselben Graphen sind abhängig.
 Gemessen wird der Erhalt trainierter Zuordnungen. Eine Wirkung auf
 unbekannte Texte oder eine freie Fortsetzung bleibt offen.
+
+## Explorative Ergänzung nach den drei Hauptarmen
+
+Bei λ = 16 erreichen alle 192 Reize in Paired den richtigen direkten
+Ausgang, zugleich steigt die Kreuzentropie gegenüber A. Wir prüfen
+deshalb nachträglich λ = 4 und 8 bei beiden Startgewichten, nur in
+Paired. Wir berichten direkte Treffer und Verlust im Vergleich zu
+λ = 16. Diese Zusatzläufe ändern die vorab festgelegte Entscheidung
+für B und C nicht.
