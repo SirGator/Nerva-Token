@@ -306,7 +306,21 @@ impl NeuralTokenModel {
         homeostasis: OutputHomeostasis,
     ) -> TokenResult<SequenceReport> {
         self.inner
-            .train_activity_language_homeostatic(rule, sequences, homeostasis)
+            .train_activity_language_homeostatic(rule, sequences, None, homeostasis)
+    }
+
+    /// Combine weighted next-token supervision with the silent objective.
+    /// Each sequence has one weight per next-token target. Their sum
+    /// normalizes the language loss. The silent coefficient stays fixed.
+    pub fn train_activity_language_homeostatic_weighted(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        weights: &[Vec<u32>],
+        homeostasis: OutputHomeostasis,
+    ) -> TokenResult<SequenceReport> {
+        self.inner
+            .train_activity_language_homeostatic(rule, sequences, Some(weights), homeostasis)
     }
 
     pub fn train_activity_language_weighted(

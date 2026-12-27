@@ -121,6 +121,7 @@ struct Pilot<'a> {
     stories: bool,
     structure: bool,
     homeostasis: Option<OutputHomeostasis>,
+    focus_verb: bool,
     data: &'a Corpus,
     updates: usize,
     changes: [usize; 4],
@@ -154,10 +155,18 @@ impl Pilot<'_> {
             let Model::Direct(model) = &mut self.model else {
                 return Err("homeostasis requires direct ports".into());
             };
-            (
-                model.train_activity_language_homeostatic(self.trace, rows, config)?,
-                Default::default(),
-            )
+            let report = if self.focus_verb {
+                let mut weights = vec![vec![1; LEN - 1]; rows.len()];
+                for sequence in &mut weights {
+                    sequence[VERB - 1] = 64;
+                }
+                model.train_activity_language_homeostatic_weighted(
+                    self.trace, rows, &weights, config,
+                )?
+            } else {
+                model.train_activity_language_homeostatic(self.trace, rows, config)?
+            };
+            (report, Default::default())
         } else {
             using!(
                 &mut self.model,
@@ -361,13 +370,13 @@ fn main() -> TokenResult<()> {
         return Ok(());
     }
     let [seed, arm, corpus, rest @ ..] = args.as_slice() else {
-        return Err(
-            "expected SEED matrix|direct|fixed|bias|rest-<strength> stories|books [DIR]".into(),
-        );
+        return Err("expected SEED matrix|direct|fixed|bias|rest-<strength>|focus-<strength> stories|books [DIR]".into());
     };
     let seed: u64 = seed.parse()?;
+    let focus_verb = arm.starts_with("focus-");
     let homeostasis = arm
         .strip_prefix("rest-")
+        .or_else(|| arm.strip_prefix("focus-"))
         .map(str::parse::<f32>)
         .transpose()?
         .map(|strength| OutputHomeostasis { strength, ticks: 4 });
@@ -380,6 +389,9 @@ fn main() -> TokenResult<()> {
         return Err("invalid pilot corpus or seed".into());
     }
     let stories = corpus == "stories";
+    if focus_verb && !stories {
+        return Err("verb supervision requires the tagged story corpus".into());
+    }
     if !stories {
         for (split, rows) in [
             ("train", &data.train),
@@ -408,6 +420,7 @@ fn main() -> TokenResult<()> {
         stories,
         structure: arm != "fixed" && homeostasis.is_none(),
         homeostasis,
+        focus_verb,
         data: &data,
         updates: 0,
         changes: [0; 4],

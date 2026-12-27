@@ -47,12 +47,13 @@ impl TokenModel {
         &mut self,
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
+        weights: Option<&[Vec<u32>]>,
         homeostasis: OutputHomeostasis,
     ) -> TokenResult<SequenceReport> {
         self.train_activity_language_impl(
             rule,
             sequences,
-            None,
+            weights,
             None,
             LanguageUpdate {
                 homeostasis: Some(homeostasis),
@@ -644,10 +645,49 @@ mod tests {
             assert_eq!(plain.tokens, matched.tokens);
             assert_eq!(control.execution().network(), model.execution().network());
             assert_eq!(
+                control.execution().continuous_params(),
+                model.execution().continuous_params(),
+            );
+            assert_eq!(
                 control.execution().continuous_bias_offsets(),
                 model.execution().continuous_bias_offsets(),
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn rescaling_target_weights_keeps_the_homeostatic_update_invariant() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let mut model = NeuralTokenModel::from_size(48, 4, 6, NeuralTokenConfig::default())?;
+        let bias = model.output_ids()[0];
+        model
+            .inner
+            .use_trainable_bias_offsets(BTreeMap::from([(bias, 0.1)]))?;
+        let mut scaled = NeuralTokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        let data = [vec![0, 2, 1, 3], vec![3, 0, 2, 1]];
+        let options = OutputHomeostasis {
+            strength: 2.0,
+            ticks: 4,
+        };
+        let a = model.train_activity_language_homeostatic_weighted(
+            rule,
+            &data,
+            &[vec![1, 2, 4], vec![1, 2, 4]],
+            options,
+        )?;
+        let b = scaled.train_activity_language_homeostatic_weighted(
+            rule,
+            &data,
+            &[vec![2, 4, 8], vec![2, 4, 8]],
+            options,
+        )?;
+        assert_eq!(a.loss, b.loss);
+        assert_eq!(model.execution().network(), scaled.execution().network());
+        assert_eq!(
+            model.execution().continuous_bias_offsets(),
+            scaled.execution().continuous_bias_offsets(),
+        );
         Ok(())
     }
 
