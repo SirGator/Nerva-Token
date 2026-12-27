@@ -17,6 +17,7 @@ enum DirectStream<'a> {
 /// selected token back reuses the same stream and local release history.
 pub struct NeuralTokenSession<'a> {
     stream: DirectStream<'a>,
+    period: u32,
 }
 
 impl NeuralTokenModel {
@@ -24,7 +25,8 @@ impl NeuralTokenModel {
     /// and continuation. The graph retains its state on drop.
     pub fn session(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>> {
         Ok(NeuralTokenSession {
-            stream: DirectStream::Iterative(self.activity_stream(&[1.; TICKS], rule)?),
+            period: self.ticks_per_token(),
+            stream: DirectStream::Iterative(self.activity_stream(&[1.], rule)?),
         })
     }
 
@@ -48,6 +50,7 @@ impl NeuralTokenModel {
             },
         )?;
         Ok(NeuralTokenSession {
+            period: self.ticks_per_token(),
             stream: DirectStream::Resident {
                 inputs: self.input_ids(),
                 temperature: self.temperature(),
@@ -63,8 +66,8 @@ impl NeuralTokenSession<'_> {
     pub fn advance_token(&mut self, token: usize) -> TokenResult<()> {
         match &mut self.stream {
             DirectStream::Iterative(stream) => {
-                for phase in 0..TICKS {
-                    stream.tick((phase == 0).then_some(token))?;
+                for _ in 0..self.period {
+                    stream.tick(Some(token))?;
                 }
             }
             #[cfg(feature = "cuda")]
@@ -73,8 +76,8 @@ impl NeuralTokenSession<'_> {
                     .get(token)
                     .ok_or(nerva::ports::NeuronPortError::InvalidInputIndex(token))?;
                 // This stream consumes one physical drive row per tick. The
-                // iterative pulse kernel above spans the same four rows.
-                for _ in 0..TICKS {
+                // iterative pulse kernel above spans the same drive rows.
+                for _ in 0..self.period {
                     state.tick(Some(id))?;
                 }
             }
@@ -85,7 +88,7 @@ impl NeuralTokenSession<'_> {
     pub fn push_token(&mut self, token: usize) -> TokenResult<TokenStep> {
         self.advance_token(token)?;
         let mut step = self.observe()?;
-        step.steps = TICKS as u32;
+        step.steps = self.period;
         Ok(step)
     }
 

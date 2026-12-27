@@ -13,6 +13,38 @@ mod language;
 const K: usize = 4;
 const NO_WRITE: u32 = u32::MAX;
 
+/// Keep the four-step reference stream intact. The direct path repeats a
+/// single indexed drive for the whole interval so pending state is constant.
+#[derive(Clone, Copy)]
+struct Drive {
+    period: usize,
+    direct: bool,
+}
+
+impl Drive {
+    fn kernel(self) -> &'static [f32] {
+        if self.direct { &[1.] } else { &[1.; K] }
+    }
+
+    fn input(self, token: usize, phase: usize) -> Option<usize> {
+        (self.direct || phase == 0).then_some(token)
+    }
+}
+
+impl TokenModel {
+    fn fast_drive(&self) -> Drive {
+        let direct = self.is_direct();
+        Drive {
+            period: if direct {
+                self.config.steps as usize
+            } else {
+                K
+            },
+            direct,
+        }
+    }
+}
+
 impl TokenModel {
     /// Train the graph magnitudes, shared cell memory and bias, and embeddings
     /// on independent four-tick rectangular streams. The internal head is frozen.
@@ -41,7 +73,7 @@ impl TokenModel {
     }
 
     // Both suffix supervision and language training differentiate this exact
-    // fixed four-tick transition and its immediate, undamped writes.
+    // fixed-period transition and its immediate, undamped writes.
     fn validate_activity_training(&mut self, rule: ActivityTrace) -> TokenResult<()> {
         #[cfg(feature = "cuda")]
         if let Some(backend) = &self.cuda {
@@ -56,9 +88,9 @@ impl TokenModel {
             .ok_or("expected continuous cells")?;
         if self.inference
             || self.quantized.is_some()
-            || self.config.steps != K as u32
+            || (!self.is_direct() && self.config.steps != K as u32)
             || self.config.train_routing
-            || lane.config().halting != HaltingConfig::fixed(K as u32)
+            || lane.config().halting != HaltingConfig::fixed(self.config.steps)
             || lane.config().routing != RoutingConfig::soft(0.0, 0.5)
             || lane.config().decay_length.is_some()
             || !lane.channel_overrides().is_empty()
@@ -75,12 +107,12 @@ impl TokenModel {
             || rule.delayed
         {
             return Err(
-                "expected plain four-tick tanh cells, fixed soft routing and immediate writes"
+                "expected plain fixed-period tanh cells, fixed soft routing and immediate writes"
                     .into(),
             );
         }
         // Validate the rule before the first reset, using the stream's checks.
-        drop(self.activity_stream(&[1.; K], rule)?);
+        drop(self.activity_stream(self.fast_drive().kernel(), rule)?);
         Ok(())
     }
 
@@ -133,15 +165,17 @@ struct ReleaseAdjoints<'a> {
     pending: Vec<(u32, f32)>,
     seeds: &'a [Vec<f32>],
     first_tick: usize,
+    period: usize,
     first_row: usize,
 }
 
 impl<'a> ReleaseAdjoints<'a> {
-    fn new(rows: usize, tokens: usize, seeds: &'a [Vec<f32>]) -> Self {
+    fn new(rows: usize, tokens: usize, seeds: &'a [Vec<f32>], period: usize) -> Self {
         Self {
             pending: vec![(NO_WRITE, 0.); rows],
             seeds,
-            first_tick: (tokens + 1 - seeds.len()) * K,
+            first_tick: (tokens + 1 - seeds.len()) * period,
+            period,
             first_row: 0,
         }
     }
@@ -151,6 +185,7 @@ impl<'a> ReleaseAdjoints<'a> {
             pending: vec![(NO_WRITE, 0.); rows],
             seeds: std::slice::from_ref(seed),
             first_tick: tick,
+            period: 1,
             first_row: 0,
         }
     }
@@ -160,10 +195,10 @@ impl<'a> ReleaseAdjoints<'a> {
         if due as usize == tick {
             value
         } else if tick >= self.first_tick
-            && (tick - self.first_tick).is_multiple_of(K)
+            && (tick - self.first_tick).is_multiple_of(self.period)
             && source >= self.first_row
         {
-            self.seeds[(tick - self.first_tick) / K]
+            self.seeds[(tick - self.first_tick) / self.period]
                 .get(source - self.first_row)
                 .copied()
                 .unwrap_or(0.)
@@ -196,9 +231,9 @@ impl FastTape {
 
     // Tick zero is the initial state. Reserve u32::MAX for rows without a
     // release, and reject overflow before resetting the persistent lane.
-    fn checked_ticks(tokens: usize) -> TokenResult<usize> {
+    fn checked_ticks(tokens: usize, period: usize) -> TokenResult<usize> {
         tokens
-            .checked_mul(K)
+            .checked_mul(period)
             .filter(|&ticks| ticks < NO_WRITE as usize)
             .ok_or_else(|| "activity sequence exceeds the Fast release index range".into())
     }
@@ -209,10 +244,11 @@ impl FastTape {
         tokens: &[usize],
         stride: Option<usize>,
     ) -> TokenResult<Self> {
-        let ticks = Self::checked_ticks(tokens.len())?;
+        let drive = model.fast_drive();
+        let ticks = Self::checked_ticks(tokens.len(), drive.period)?;
         let inputs = tokens
             .iter()
-            .flat_map(|&token| (0..K).map(move |phase| (phase == 0).then_some(token)));
+            .flat_map(|&token| (0..drive.period).map(move |phase| drive.input(token, phase)));
         Self::record_ticks(model, rule, ticks, stride, inputs)
     }
 
@@ -235,7 +271,7 @@ impl FastTape {
         let stride = stride.unwrap_or_else(|| ticks.isqrt().max(1));
         model.reset_state()?;
         model.clear_synaptic_trace();
-        let mut stream = model.activity_stream(&[1.; K], rule)?;
+        let mut stream = model.activity_stream(model.fast_drive().kernel(), rule)?;
         let sources = stream.execution().edges().sources().to_vec();
         let n = stream.execution().outputs().len();
         let mut last = vec![0; n];
@@ -327,7 +363,12 @@ impl FastTape {
         batch: &mut Batch,
         observe: impl FnMut(usize, horizon::Gradient<'_>),
     ) {
-        let gradients = ReleaseAdjoints::new(model.execution.edges().rows(), tokens.len(), seeds);
+        let gradients = ReleaseAdjoints::new(
+            model.execution.edges().rows(),
+            tokens.len(),
+            seeds,
+            model.fast_drive().period,
+        );
         self.backward_from(model, rule, tokens, gradients, batch, observe);
     }
 
@@ -535,7 +576,7 @@ mod tests {
         let chains: [&[usize]; 4] = [&[0, 4, 12, 16], &[0, 4, 8, 9, 16], &[0, 4, 16], &[0]];
         for offset in 0..seeds.len() {
             let mut dense = vec![vec![0.; 4]; 4 * K + 1];
-            let mut released = ReleaseAdjoints::new(4, 4, &seeds[offset..]);
+            let mut released = ReleaseAdjoints::new(4, 4, &seeds[offset..], K);
             for i in offset..seeds.len() {
                 dense[(i + 1) * K].copy_from_slice(&seeds[i]);
             }
@@ -608,7 +649,7 @@ mod tests {
                     .collect();
                 for start in [0, 7, tokens.len() - 1] {
                     let expected = backward(&model, &tape, rule, &tokens, &dense[start..]);
-                    let mut released = ReleaseAdjoints::new(16, tokens.len(), &compact[start..]);
+                    let mut released = ReleaseAdjoints::new(16, tokens.len(), &compact[start..], K);
                     released.first_row = first;
                     let mut actual =
                         Batch::new(model.execution.edges().len(), model.host_parameters(), 16);
@@ -726,9 +767,9 @@ mod tests {
     #[test]
     fn release_indices_keep_the_sentinel_outside_the_tick_range() -> TokenResult<()> {
         let limit = (u32::MAX as usize - 1) / K;
-        assert_eq!(FastTape::checked_ticks(limit)?, limit * K);
-        assert!(FastTape::checked_ticks(limit + 1).is_err());
-        assert!(FastTape::checked_ticks(usize::MAX).is_err());
+        assert_eq!(FastTape::checked_ticks(limit, K)?, limit * K);
+        assert!(FastTape::checked_ticks(limit + 1, K).is_err());
+        assert!(FastTape::checked_ticks(usize::MAX, K).is_err());
         Ok(())
     }
 

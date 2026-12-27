@@ -47,9 +47,10 @@ impl TokenModel {
             .flat_map(|seq| &seq[..periods])
             .map(|&token| Some(self.input_ids[token]))
             .collect();
+        let ticks_per_period = self.fast_drive().period;
         let spec = CudaActivityInput {
             periods,
-            ticks_per_period: K,
+            ticks_per_period,
             drives: &drives,
             amplitude: self.embedding_scale,
             observe: &self.readout_ids,
@@ -91,7 +92,7 @@ impl TokenModel {
                 report,
                 &logits,
                 target,
-                (K, 0, rows),
+                (ticks_per_period, 0, rows),
                 weight,
             );
             if let Some(adj) = &contrasts {

@@ -136,7 +136,7 @@ impl PairObjective {
         }
         let replay_updates = replays
             .saturating_mul(self.position as u64)
-            .saturating_mul(K as u64)
+            .saturating_mul(model.fast_drive().period as u64)
             .saturating_mul(model.execution.edges().rows() as u64);
         batch.updates = batch.updates.saturating_add(replay_updates);
 
@@ -165,10 +165,11 @@ fn collect_features(
 ) -> TokenResult<Vec<f32>> {
     model.reset_state()?;
     model.clear_synaptic_trace();
-    let mut stream = model.activity_stream(&[1.; K], rule)?;
+    let drive = model.fast_drive();
+    let mut stream = model.activity_stream(drive.kernel(), rule)?;
     for &token in prefix {
-        for tick in 0..K {
-            stream.tick((tick == 0).then_some(token))?;
+        for tick in 0..drive.period {
+            stream.tick(drive.input(token, tick))?;
         }
     }
     stream.observe_features()

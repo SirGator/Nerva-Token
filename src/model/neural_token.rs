@@ -8,6 +8,8 @@ mod inference;
 pub use inference::NeuralTokenInference;
 #[cfg(test)]
 mod memory_tests;
+#[cfg(test)]
+mod period_tests;
 mod regions;
 mod session;
 pub use regions::RegionalContacts;
@@ -120,6 +122,20 @@ impl NeuralTokenModel {
         output_ids: Vec<NeuronId>,
         options: NeuralTokenConfig,
     ) -> TokenResult<Self> {
+        Self::from_network_with_period(network, input_ids, output_ids, options, TICKS as u32)
+    }
+
+    /// Keep a fixed input neuron active for `ticks_per_token` physical steps.
+    /// The output observes the final step. Recurrent state, traces and local
+    /// release history continue across observations. The period is stored in
+    /// the graph's ordinary execution configuration and in its checkpoints.
+    pub fn from_network_with_period(
+        network: Network,
+        input_ids: Vec<NeuronId>,
+        output_ids: Vec<NeuronId>,
+        options: NeuralTokenConfig,
+        ticks_per_token: u32,
+    ) -> TokenResult<Self> {
         let vocab = input_ids.len();
         if vocab == 0
             || output_ids.len() != vocab
@@ -135,7 +151,7 @@ impl NeuralTokenModel {
             embedding_dim: vocab,
             readout_width: vocab,
             hidden_width: network.neuron_count().saturating_sub(2 * vocab).max(1),
-            steps: 4,
+            steps: ticks_per_token,
             backbone_learning_rate: options.learning_rate,
             calibrate_readout: false,
             readout_scale: options.temperature,
@@ -244,6 +260,10 @@ impl NeuralTokenModel {
     pub fn vocab_size(&self) -> usize {
         self.inner.vocab_size()
     }
+    pub fn ticks_per_token(&self) -> u32 {
+        self.inner.config.steps
+    }
+
     pub fn input_ids(&self) -> &[NeuronId] {
         self.inner.input_ids()
     }
@@ -544,7 +564,7 @@ fn valid_temperature(temperature: f32) -> bool {
 pub(super) fn valid_checkpoint(c: &TokenTrainingCheckpoint) -> bool {
     c.config.embedding_dim == c.vocab_size
         && c.config.readout_width == c.vocab_size
-        && c.config.steps as usize == TICKS
+        && c.config.steps > 0
         && !c.config.calibrate_readout
         && c.continuous.is_some()
         && c.host_optimizer.is_none()

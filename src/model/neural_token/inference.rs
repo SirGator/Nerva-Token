@@ -37,6 +37,10 @@ impl NeuralTokenInference {
         self.0.output_ids()
     }
 
+    pub fn ticks_per_token(&self) -> u32 {
+        self.0.ticks_per_token()
+    }
+
     pub fn temperature(&self) -> f32 {
         self.0.temperature()
     }

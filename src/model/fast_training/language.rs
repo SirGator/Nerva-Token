@@ -32,8 +32,8 @@ pub(super) fn readout_start(rows: &[usize]) -> Option<usize> {
 
 impl NeuralTokenModel {
     /// Train one batch and collect evidence for missing contacts from the
-    /// same forward recordings. Each sequence contributes exactly four
-    /// transitions per prediction, without a transition across resets.
+    /// same forward recordings. Each sequence contributes four
+    /// transitions per prediction by default, without a transition across resets.
     /// No evidence is committed on a failed batch. The caller chooses when
     /// to install contacts via [`Self::form_activity_synapses`].
     pub fn train_activity_language_observing_formation(
@@ -485,6 +485,7 @@ impl TokenModel {
                 .map(|rule| LocalUpdates::new(rule, &self.execution))
                 .transpose()?;
         }
+        let period = self.fast_drive().period;
         let start = readout_start(&self.readout_rows);
         for (example, tokens) in sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
@@ -498,8 +499,8 @@ impl TokenModel {
             let readout = self.sequence_parts().0;
             let mut seeds = Vec::with_capacity(input.len());
             for (index, &target) in tokens[1..].iter().enumerate() {
-                let outputs = &tape.outputs[(index + 1) * K];
-                let step = readout.project(outputs, K as u32, 0)?;
+                let outputs = &tape.outputs[(index + 1) * period];
+                let step = readout.project(outputs, period as u32, 0)?;
                 let weight = weights.map_or(1, |w| w[example][index]) as f32;
                 let mut delta = if readout.is_direct() {
                     // Same softmax derivative and phase accounting as the
@@ -509,7 +510,7 @@ impl TokenModel {
                         &mut report,
                         &step.logits,
                         target,
-                        (K, step.spikes, rows),
+                        (period, step.spikes, rows),
                         weight,
                     )
                 } else {
@@ -518,7 +519,7 @@ impl TokenModel {
                         &mut report,
                         &step,
                         target,
-                        (K, rows),
+                        (period, rows),
                         weight,
                     )
                 };
@@ -544,7 +545,7 @@ impl TokenModel {
                     readout.output_seed(&gradient, rows).rows
                 });
             }
-            let mut released = ReleaseAdjoints::new(rows, input.len(), &seeds);
+            let mut released = ReleaseAdjoints::new(rows, input.len(), &seeds, period);
             released.first_row = start.unwrap_or(0);
             tape.backward_from(self, rule, input, released, &mut batch, |_, _| {});
         }
@@ -565,7 +566,7 @@ impl TokenModel {
         #[cfg(feature = "cuda")]
         let recorded_steps = if options.device.is_some() {
             u64::try_from(report.tokens)?
-                .checked_mul(K as u64)
+                .checked_mul(period as u64)
                 .ok_or("device trajectory step count overflow")?
         } else {
             0
@@ -638,7 +639,8 @@ impl TokenModel {
     ) -> TokenResult<SequenceReport> {
         self.validate_language_sequences(sequences)?;
         // Preflight before resetting any sequence.
-        drop(self.activity_stream(&[1.; K], rule)?);
+        let drive = self.fast_drive();
+        drop(self.activity_stream(drive.kernel(), rule)?);
         let mut report = SequenceReport {
             tokens: 0,
             loss: 0.,
@@ -647,10 +649,10 @@ impl TokenModel {
         for tokens in sequences {
             self.reset_state()?;
             self.clear_synaptic_trace();
-            let mut stream = self.activity_stream(&[1.; K], rule)?;
+            let mut stream = self.activity_stream(drive.kernel(), rule)?;
             for (position, pair) in tokens.windows(2).enumerate() {
-                for tick in 0..K {
-                    stream.tick((tick == 0).then_some(pair[0]))?;
+                for tick in 0..drive.period {
+                    stream.tick(drive.input(pair[0], tick))?;
                 }
                 let step = stream.observe()?;
                 report.loss += cross_entropy(&step.logits, pair[1]);
