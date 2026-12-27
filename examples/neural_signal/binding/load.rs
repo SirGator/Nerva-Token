@@ -1,6 +1,8 @@
 //! More combinations under a fixed sentence form, without modifying token ports.
 #[path = "load/batches.rs"]
 mod batches;
+#[path = "load/swap.rs"]
+mod swap;
 use super::{
     ActivityTrace, BATCH, BufWriter, Dynamics, File, Instant, Path, PhaseBudgets, Split,
     SplitMix64, TokenResult, Trial, Write, data, model, schedule, trace, weights, words,
@@ -104,6 +106,11 @@ fn replay(part: &str, archive: &str, detail: &str) -> TokenResult<()> {
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [flag, model] = args
+        && flag == "--exchange"
+    {
+        return swap::run(Path::new(model));
+    }
     if let [flag, part, archive, detail] = args
         && flag == "--replay"
     {
