@@ -2830,6 +2830,13 @@ impl TokenModel {
         let mut topology = None;
         if !plan.is_empty() {
             plan.apply(&mut execution)?;
+            if self.is_direct() && !self.execution.continuous_bias_offsets().is_empty() {
+                let mut offsets = execution.continuous_bias_offsets().clone();
+                for neuron in &plan.neurons {
+                    offsets.insert(neuron.id(), 0.0);
+                }
+                execution.set_continuous_bias_offsets(offsets)?;
+            }
             let edges = execution.edges().clone();
             clamp_incoming_weights(execution.network_mut(), &edges, self.weight_budget)?;
             execution.refresh_edges()?;

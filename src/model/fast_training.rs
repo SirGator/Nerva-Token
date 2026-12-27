@@ -63,7 +63,7 @@ impl TokenModel {
             || lane.config().decay_length.is_some()
             || !lane.channel_overrides().is_empty()
             || !lane.continuous_memory_offsets().is_empty()
-            || !lane.continuous_bias_offsets().is_empty()
+            || (!self.is_direct() && !lane.continuous_bias_offsets().is_empty())
             || params.activation != Activation::Tanh
             || params.gate.is_some()
             || params.noise.is_some()
@@ -313,6 +313,7 @@ impl FastTape {
         let (src, dst) = (edges.sources(), edges.targets());
         let (amp, sign) = (edges.amplitudes(), edges.weight_sensitivities());
         let memory = model.execution.continuous_params().unwrap().memory;
+        let intrinsic_bias = !model.execution.continuous_bias_offsets().is_empty();
         let mut dy = vec![0.; edges.rows()];
         if let Some(last) = released.seeds.last() {
             dy[released.first_row..][..last.len()].copy_from_slice(last);
@@ -364,6 +365,9 @@ impl FastTape {
             for j in 0..edges.rows() {
                 dy[j] *= 1. - y[j] * y[j];
                 batch.bias += dy[j];
+                if intrinsic_bias {
+                    batch.bias_rows[j] += dy[j];
+                }
                 batch.memory += dy[j] * x[j];
                 dx[j] = released.value(t - 1, j) + memory * dy[j];
                 gates[j] = logistic(0.5 * x[j]);

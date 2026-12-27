@@ -218,6 +218,21 @@ impl NeuralTokenModel {
         self.inner.embedding_scale
     }
 
+    /// Optimize an intrinsic current offset on each cell with the graph
+    /// learning rate. Offsets act before the activation and affect recurrent
+    /// transmission, including on output cells. Existing offsets are kept.
+    pub fn enable_trainable_cell_biases(&mut self) -> TokenResult<()> {
+        let mut offsets = self.execution().continuous_bias_offsets().clone();
+        for &id in self.execution().neuron_ids() {
+            offsets.entry(id).or_insert(0.0);
+        }
+        self.inner.use_trainable_bias_offsets(offsets)
+    }
+
+    pub fn trainable_cell_biases(&self) -> usize {
+        self.execution().continuous_bias_offsets().len()
+    }
+
     /// Stored port identities and their resolved graph rows, excluding the
     /// graph and its runtime. There are no input or output weight matrices.
     pub fn port_bytes(&self) -> usize {
@@ -432,25 +447,81 @@ pub(super) fn valid_checkpoint(c: &TokenTrainingCheckpoint) -> bool {
 #[cfg(feature = "checkpoint")]
 impl NeuralTokenCheckpoint {
     const MAGIC: [u8; 8] = *b"NVTNEUR1";
+    const TOKENIZED_MAGIC: [u8; 8] = *b"NVTPORT1";
 
     /// Write a versioned direct-model checkpoint. The ordered tokenizer
     /// vocabulary belongs to the caller, alongside this graph checkpoint.
     pub fn write(&self, mut writer: impl std::io::Write) -> TokenResult<()> {
         writer.write_all(&Self::MAGIC)?;
-        postcard::to_io(&self.0, &mut writer)?;
+        postcard::to_io(&(&self.0, &self.0.bias_offsets), &mut writer)?;
         writer.flush()?;
         Ok(())
     }
 
-    pub fn read(mut reader: impl std::io::Read) -> TokenResult<Self> {
+    pub fn read(reader: impl std::io::Read) -> TokenResult<Self> {
+        let (checkpoint, offsets) = Self::read_payload(reader, Self::MAGIC)?;
+        Self::with_biases(checkpoint, offsets)
+    }
+
+    /// Store the exact lexical token order along with the port identities.
+    pub fn write_with_tokenizer(
+        &self,
+        tokenizer: &crate::Tokenizer,
+        mut writer: impl std::io::Write,
+    ) -> TokenResult<()> {
+        if tokenizer.vocab_size() != self.0.vocab_size {
+            return Err("tokenizer vocabulary size differs from the direct ports".into());
+        }
+        writer.write_all(&Self::TOKENIZED_MAGIC)?;
+        postcard::to_io(
+            &(
+                &self.0,
+                &self.0.bias_offsets,
+                tokenizer.symbols(),
+                tokenizer.merges(),
+            ),
+            &mut writer,
+        )?;
+        writer.flush()?;
+        Ok(())
+    }
+
+    pub fn read_with_tokenizer(
+        reader: impl std::io::Read,
+    ) -> TokenResult<(Self, crate::Tokenizer)> {
+        let (checkpoint, offsets, symbols, merges) =
+            Self::read_payload(reader, Self::TOKENIZED_MAGIC)?;
+        let checkpoint = Self::with_biases(checkpoint, offsets)?;
+        let tokenizer = crate::Tokenizer::from_symbols(symbols, merges)?;
+        if tokenizer.vocab_size() != checkpoint.0.vocab_size {
+            return Err("checkpoint tokenizer and port counts differ".into());
+        }
+        Ok((checkpoint, tokenizer))
+    }
+
+    fn read_payload<T: serde::de::DeserializeOwned>(
+        mut reader: impl std::io::Read,
+        expected: [u8; 8],
+    ) -> TokenResult<T> {
         let mut magic = [0; 8];
         reader.read_exact(&mut magic)?;
-        if magic != Self::MAGIC {
+        if magic != expected {
             return Err("expected a direct neural token checkpoint".into());
         }
         let mut scratch = [0; 64];
-        let (checkpoint, (mut reader, _)) = postcard::from_io((reader, &mut scratch))?;
-        if reader.read(&mut [0])? != 0 || !valid_checkpoint(&checkpoint) {
+        let (payload, (mut reader, _)) = postcard::from_io((reader, &mut scratch))?;
+        if reader.read(&mut [0])? != 0 {
+            return Err("trailing bytes in direct neural token checkpoint".into());
+        }
+        Ok(payload)
+    }
+
+    fn with_biases(
+        mut checkpoint: TokenTrainingCheckpoint,
+        offsets: BTreeMap<NeuronId, f32>,
+    ) -> TokenResult<Self> {
+        checkpoint.bias_offsets = offsets;
+        if !valid_checkpoint(&checkpoint) {
             return Err("invalid direct neural token checkpoint payload".into());
         }
         Ok(Self(checkpoint))
@@ -515,6 +586,7 @@ mod tests {
     #[test]
     fn direct_checkpoint_preserves_optimizer_phase_and_next_update() -> TokenResult<()> {
         let mut model = NeuralTokenModel::from_size(64, 8, 4, NeuralTokenConfig::default())?;
+        model.enable_trainable_cell_biases()?;
         model.use_phase_scheduler(PhaseScheduler::new(nerva::training::TransitionConfig {
             max_development_evaluations: 1,
             ..Default::default()
@@ -527,15 +599,21 @@ mod tests {
         #[cfg(feature = "checkpoint")]
         let checkpoint = {
             let mut bytes = Vec::new();
-            checkpoint.write(&mut bytes)?;
-            let restored = NeuralTokenCheckpoint::read(bytes.as_slice())?;
+            let tokenizer = crate::Tokenizer::from_text("abcdefgh");
+            checkpoint.write_with_tokenizer(&tokenizer, &mut bytes)?;
+            let (restored, vocab) = NeuralTokenCheckpoint::read_with_tokenizer(bytes.as_slice())?;
+            assert_eq!(vocab, tokenizer);
             bytes.push(0);
-            assert!(NeuralTokenCheckpoint::read(bytes.as_slice()).is_err());
+            assert!(NeuralTokenCheckpoint::read_with_tokenizer(bytes.as_slice()).is_err());
             restored
         };
         let mut restored = NeuralTokenModel::from_checkpoint(&checkpoint)?;
         assert_eq!(model.input_ids(), restored.input_ids());
         assert_eq!(model.output_ids(), restored.output_ids());
+        assert_eq!(
+            model.execution().continuous_bias_offsets(),
+            restored.execution().continuous_bias_offsets()
+        );
         assert_eq!(
             model.phase_scheduler().unwrap().phase(),
             restored.phase_scheduler().unwrap().phase()
@@ -549,6 +627,31 @@ mod tests {
             restored.execution().edges().amplitudes()
         );
         assert_eq!(restored.inner.host_optimizer.steps(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn intrinsic_bias_update_matches_a_perturbation_of_the_graph() -> TokenResult<()> {
+        let options = NeuralTokenConfig::default();
+        let mut model = NeuralTokenModel::from_size(64, 8, 4, options)?;
+        model.enable_trainable_cell_biases()?;
+        let checkpoint = model.training_checkpoint()?;
+        let mut rule = rule()?;
+        rule.scale = 0.;
+        let batch = [vec![0, 1, 5, 7]];
+        let cell = model.output_ids()[5];
+        let epsilon = 0.001;
+        let loss_at = |offset| -> TokenResult<f32> {
+            let mut varied = NeuralTokenModel::from_checkpoint(&checkpoint)?;
+            let mut offsets = varied.execution().continuous_bias_offsets().clone();
+            offsets.insert(cell, offset);
+            varied.inner.use_trainable_bias_offsets(offsets)?;
+            Ok(varied.evaluate_activity_language(rule, &batch)?.loss)
+        };
+        let finite_difference = (loss_at(epsilon)? - loss_at(-epsilon)?) / (2. * epsilon);
+        model.train_activity_language(rule, &batch)?;
+        let measured = -model.execution().continuous_bias_offsets()[&cell] / options.learning_rate;
+        assert!((finite_difference - measured).abs() < 0.002);
         Ok(())
     }
 }
