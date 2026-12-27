@@ -6,6 +6,7 @@ use nerva::{core::continuous::Activation, runtime::iterative::logistic};
 
 #[cfg(all(test, feature = "cuda"))]
 mod cuda_probe;
+mod fitted_head;
 mod horizon;
 mod language;
 
@@ -120,6 +121,44 @@ impl TokenModel {
             return Err("non-finite activity gradient".into());
         }
         Ok(batch)
+    }
+}
+
+// Releases of one source form a chain: every release refers only to the
+// immediately preceding one. Sweeping backwards, at most one earlier tick
+// per source can still be waiting for its write gradient. Several outgoing
+// edges may contribute to that same tick, in their original traversal order.
+struct ReleaseAdjoints<'a> {
+    pending: Vec<(u32, f32)>,
+    seeds: &'a [Vec<f32>],
+    first_token: usize,
+}
+
+impl<'a> ReleaseAdjoints<'a> {
+    fn new(rows: usize, tokens: usize, seeds: &'a [Vec<f32>]) -> Self {
+        Self {
+            pending: vec![(NO_WRITE, 0.); rows],
+            seeds,
+            first_token: tokens + 1 - seeds.len(),
+        }
+    }
+
+    fn value(&self, tick: usize, source: usize) -> f32 {
+        let (due, value) = self.pending[source];
+        if due as usize == tick {
+            value
+        } else if tick.is_multiple_of(K) && tick / K >= self.first_token {
+            self.seeds[tick / K - self.first_token][source]
+        } else {
+            0.
+        }
+    }
+
+    fn add(&mut self, from: u32, source: usize, contribution: f32) {
+        // Start with the target seed *before* adding the first edge, as in
+        // a fully seeded dense tape. Adding that seed later changes f32 ties.
+        let prior = self.value(from as usize, source);
+        self.pending[source] = (from, prior + contribution);
     }
 }
 
@@ -255,12 +294,14 @@ impl FastTape {
         let (src, dst) = (edges.sources(), edges.targets());
         let (amp, sign) = (edges.amplitudes(), edges.weight_sensitivities());
         let memory = model.execution.continuous_params().unwrap().memory;
-        let mut dh = vec![vec![0.; edges.rows()]; self.outputs.len()];
+        let mut released = ReleaseAdjoints::new(edges.rows(), tokens.len(), seeds);
+        let mut dy = seeds
+            .last()
+            .cloned()
+            .unwrap_or_else(|| vec![0.; edges.rows()]);
+        let mut dx = vec![0.; edges.rows()];
         let mut ds = vec![0.; edges.len()];
         let mut gates = vec![0.; edges.rows()];
-        for (k, row) in seeds.iter().rev().enumerate() {
-            dh[(tokens.len() - k) * K].copy_from_slice(row);
-        }
         let last = self.outputs.len() - 1;
         let mut interior = vec![vec![0.; edges.len()]; self.stride - 1];
         for t in (1..=last).rev() {
@@ -281,8 +322,6 @@ impl FastTape {
                 &interior[t - start - 1]
             };
             let (x, y) = (&self.outputs[t - 1], &self.outputs[t]);
-            let (past, now) = dh.split_at_mut(t);
-            let dy = &mut now[0];
             // ds already includes all later reads of this post-write trace.
             observe(t, horizon::Gradient::Trace(&ds));
             // Reverse the postsynaptic write before the transition that
@@ -297,19 +336,18 @@ impl FastTape {
                 let pre = self.outputs[from as usize][i];
                 let (de, prior) = write_partials(rule, sign[k] * pre * y[j], s[k], next[k]);
                 let pair = ds[k] * de * sign[k];
-                past[from as usize][i] += pair * y[j];
+                released.add(from, i, pair * y[j]);
                 dy[j] += pair * pre;
                 ds[k] *= prior;
             }
             // h_t also feeds this tick's writes. Observe its full adjoint
             // before applying the derivative of tanh.
-            observe(t, horizon::Gradient::Activity(dy));
-            let dx = &mut past[t - 1];
+            observe(t, horizon::Gradient::Activity(&dy));
             for j in 0..edges.rows() {
                 dy[j] *= 1. - y[j] * y[j];
                 batch.bias += dy[j];
                 batch.memory += dy[j] * x[j];
-                dx[j] += memory * dy[j];
+                dx[j] = released.value(t - 1, j) + memory * dy[j];
                 gates[j] = logistic(0.5 * x[j]);
             }
             let base = tokens[(t - 1) / K] * model.input_rows.len();
@@ -327,6 +365,7 @@ impl FastTape {
                 ds[k] += d * amp[k] * x[i];
                 dx[i] += d * amp[k] * gain * (1. + 0.5 * x[i] * (1. - gate));
             }
+            std::mem::swap(&mut dy, &mut dx);
         }
     }
 }
@@ -407,6 +446,48 @@ mod tests {
         same_bits(a.graph.edge_weights(), b.graph.edge_weights());
         same_bits(a.host.edge_weights(), b.host.edge_weights());
         same_bits(&[a.bias, a.memory], &[b.bias, b.memory]);
+    }
+
+    #[test]
+    fn release_adjoints_match_dense_seeds_and_tied_edge_additions() {
+        // At 2^24, each +1 is a half-ULP tie. Summing both edges before
+        // applying the seed would incorrectly increase the result by two.
+        let tie = 16_777_216.0_f32;
+        let seeds = [
+            vec![tie, -tie, 0.125, -0.0],
+            vec![2., 4., 8., 16.],
+            vec![1., 3., 5., 7.],
+            vec![0.25, 0.5, 0.75, 1.],
+        ];
+        // Simultaneous releases, different previous releases, adjacent
+        // ticks, and one source which never releases.
+        let chains: [&[usize]; 4] = [&[0, 4, 12, 16], &[0, 4, 8, 9, 16], &[0, 4, 16], &[0]];
+        for offset in 0..seeds.len() {
+            let mut dense = vec![vec![0.; 4]; 4 * K + 1];
+            let mut released = ReleaseAdjoints::new(4, 4, &seeds[offset..]);
+            for i in offset..seeds.len() {
+                dense[(i + 1) * K].copy_from_slice(&seeds[i]);
+            }
+            for t in (1..=4 * K).rev() {
+                for (i, chain) in chains.iter().enumerate() {
+                    if let Some(pair) = chain.windows(2).find(|p| p[1] == t) {
+                        let from = pair[0];
+                        let delta = if i == 1 { -1. } else { 1. };
+                        for _ in 0..2 {
+                            released.add(from as u32, i, delta);
+                            dense[from][i] += delta;
+                        }
+                    }
+                    assert_eq!(
+                        released.value(t - 1, i).to_bits(),
+                        dense[t - 1][i].to_bits()
+                    );
+                }
+            }
+            if offset == 0 {
+                same_bits(&dense[K][..2], &[tie, -tie]);
+            }
+        }
     }
 
     #[test]
@@ -555,10 +636,11 @@ mod tests {
                     .iter()
                     .map(|row| size_of_val(row.as_slice()))
                     .sum::<usize>();
-                let state = indices + tape.outputs.len() * n * 2 * size_of::<f32>();
+                let adjoints = n * (2 * size_of::<f32>() + size_of::<(u32, f32)>());
+                let state = indices + tape.outputs.len() * n * size_of::<f32>() + adjoints;
                 let bytes = traces + state + (n + e) * size_of::<f32>();
                 println!(
-                    "rep={rep} dense={dense} n={n} e={e} indices={indices} traces={traces} bytes={bytes} forward={forward:?} total={elapsed:?}"
+                    "rep={rep} dense={dense} n={n} e={e} indices={indices} traces={traces} adjoints={adjoints} bytes={bytes} forward={forward:?} total={elapsed:?}"
                 );
             }
         }
