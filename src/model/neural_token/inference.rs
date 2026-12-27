@@ -68,6 +68,33 @@ impl NeuralTokenInference {
         self.0.cuda_session(device, rule)
     }
 
+    /// Score independently reset prompts using the ordinary model stream.
+    /// The last prompt leaves its transient state on the host.
+    pub fn evaluate_activity_language_observed(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        observe: impl FnMut(usize, usize, &TokenStep),
+    ) -> TokenResult<SequenceReport> {
+        self.0
+            .evaluate_activity_language_observed(rule, sequences, observe)
+    }
+
+    /// Score equal-length prompts on independent CUDA states. Does not
+    /// alter this frozen graph or its ongoing host activity.
+    #[cfg(feature = "cuda")]
+    pub fn evaluate_activity_language_cuda_observed(
+        &self,
+        device: &CudaCompute,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        max_batch: usize,
+        observe: impl FnMut(usize, usize, &TokenStep),
+    ) -> TokenResult<SequenceReport> {
+        self.0
+            .evaluate_activity_language_cuda_observed(device, rule, sequences, max_batch, observe)
+    }
+
     #[cfg(feature = "cuda")]
     pub fn use_cuda(&mut self, ordinal: usize) -> TokenResult<()> {
         self.0.use_cuda(ordinal)

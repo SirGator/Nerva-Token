@@ -647,8 +647,8 @@ impl TokenModel {
         Ok(())
     }
 
-    /// Score all next-token targets using exactly four ticks of the activity
-    /// stream per input. The model weights remain fixed across the sequences.
+    /// Score next-token targets at the configured period for direct ports
+    /// or four ticks for the reference model. The weights remain fixed.
     pub fn evaluate_activity_language(
         &mut self,
         rule: ActivityTrace,

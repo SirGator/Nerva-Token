@@ -3,6 +3,18 @@ use super::*;
 #[cfg(feature = "cuda")]
 use nerva::compute::cuda::{CudaActivityStream, CudaActivityStreamConfig};
 
+#[cfg(feature = "cuda")]
+impl TokenStep {
+    pub(in crate::model) fn direct_observation(features: Vec<f32>, temperature: f32) -> Self {
+        Self {
+            logits: features.iter().map(|x| x / temperature).collect(),
+            features,
+            steps: 0,
+            spikes: 0,
+        }
+    }
+}
+
 enum DirectStream<'a> {
     Iterative(EventStream<'a>),
     #[cfg(feature = "cuda")]
@@ -154,15 +166,10 @@ impl NeuralTokenSession<'_> {
             #[cfg(feature = "cuda")]
             DirectStream::Resident {
                 state, temperature, ..
-            } => {
-                let features = state.observe()?;
-                Ok(TokenStep {
-                    logits: features.iter().map(|x| x / *temperature).collect(),
-                    features,
-                    steps: 0,
-                    spikes: 0,
-                })
-            }
+            } => Ok(TokenStep::direct_observation(
+                state.observe()?,
+                *temperature,
+            )),
         }
     }
 

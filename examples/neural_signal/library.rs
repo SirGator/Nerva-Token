@@ -3,6 +3,9 @@
 mod data;
 #[path = "library/ngram.rs"]
 mod ngram;
+#[cfg(feature = "cuda")]
+#[path = "library/replay.rs"]
+mod replay;
 
 use super::{
     ActivityTrace, BATCH, LEN, NeuralTokenConfig, NeuralTokenModel, PhaseBudgets, PhaseScheduler,
@@ -52,6 +55,12 @@ fn score(trial: &mut Trial, books: &Books, stage: &str) -> TokenResult<f64> {
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    #[cfg(feature = "cuda")]
+    if let [flag, index, dir, file] = args
+        && flag == "--replay"
+    {
+        return replay::compare(index.parse()?, Path::new(dir), Path::new(file));
+    }
     if let [flag, name, split, dir] = args
         && flag == "--frequencies"
     {
