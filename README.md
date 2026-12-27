@@ -35,6 +35,10 @@ treibt das gewählte Token direkt seine Eingabezelle an.
 unabhängigen Eingaben. Innerhalb einer Eingabe bleibt dieselbe
 Sitzung offen.
 
+Die [deutsche Wortdemo](docs/benchmarks/direct-stories.md) erzeugt
+kurze Geschichten mit 135 Symbolen. Sie lässt sich ohne externe
+Trainingsdateien ausführen.
+
 Der Texttrainer durchläuft Entwicklung, Stabilisierung und
 Fine-Tuning. Das Modellarchiv enthält die BPE-Regeln, den
 Graphen und den Trainingszustand an einer Sequenzgrenze.
@@ -66,6 +70,8 @@ bleibt der Verlust mit 2.048 Trainingsbeispielen über der
 Bigramm-Referenz (3,914 gegenüber 3,603).
 Die [Kalibrierung auf einem weiteren Buchabschnitt](docs/benchmarks/direct-calibration.md)
 behebt den Rückstand bei 2.048 Trainingsfolgen ebenfalls nicht.
+Eine [höhere Lernrate](docs/benchmarks/direct-book.md) senkt die
+NLL auf 512 weiteren Passagen von 3,848 auf 3,728.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
