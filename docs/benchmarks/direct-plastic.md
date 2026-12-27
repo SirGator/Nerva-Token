@@ -55,3 +55,49 @@ python3 -B docs/benchmarks/tools/direct_plastic.py --report docs/benchmarks --co
 ~~~
 
 [Verläufe](direct-plastic.tsv) · [Antworten](direct-plastic-free.tsv)
+
+## Wann treffen CPU und GPU unterschiedliche Entscheidungen?
+
+Eine zweite Ausführung protokolliert die Geburt und Entfernung jeder
+Zelle, das Entfernen jeder Synapse sowie die beiden Endpunkte und die
+Identität jeder neuen Verbindung. Die [Auswertung](tools/direct_edits.py)
+gleicht die strukturellen Änderungen mit den Zell- und Kantenzahlen
+nach Update 256 und 512 ab. Sie prüft auch alle übrigen Kennzahlen
+der ursprünglichen Durchläufe mit Ausnahme der Zeiten und des Speichers.
+Die Messung der Identitäten verändert diese Ergebnisse in keinem der
+zwölf Läufe.
+
+Bei **allen drei Buchläufen** stimmen die aufgezeichneten
+Strukturentscheidungen zwischen CPU und GPU überein. Für die
+Geschichten zeigt die Tabelle jeweils das erste Update mit einer
+Abweichung. Wir vergleichen die Menge der Endpunkte innerhalb eines
+Updates unabhängig von der Vergabe der IDs. Die letzten Spalten
+zählen am Ende die nur in einem der beiden Graphen enthaltenen
+Verbindungen, über beide Richtungen summiert. Startkanten werden über
+ihre gemeinsame ID verglichen, später entstandene Verbindungen über
+ihre Endpunkte mit Vielfachheiten.
+
+| Start | Zuordnung zu IDs | Andere entfernte Kante | Andere lokal gebildete Kante | Unterschied Startkanten | Unterschied neue Kanten |
+|---|---:|---:|---:|---:|---:|
+| 14101 | 80 | 109 | 96 | 48 | 28 |
+| 14102 | 48 | 93 | 96 | 64 | 60 |
+| 14103 | 80 | 92 | 96 | 38 | 32 |
+
+Bei 14102 beispielsweise wechseln die Kontakte 970 → 250 und
+428 → 220 in Schritt 48 die ID-Reihenfolge. Die Startkanten 194 und
+125 werden in den Schritten 93 und 94 in umgekehrter Reihenfolge
+entfernt. In Schritt 96 wählt die CPU 618 → 212 und die GPU
+414 → 163. Die Zeitfolge allein beweist keine ursächliche Wirkung der
+ID-Reihenfolge. Dafür müsste man bei gleichbleibenden numerischen
+Bedingungen die ID-Vergabe gezielt ändern.
+
+Die zusätzlichen Prozesse benötigen zusammen 1.082,90 s Laufzeit bei
+teilweise paralleler Ausführung, das maximale RSS beträgt 284.768 KiB.
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_edits.py
+python3 -B docs/benchmarks/tools/direct_edits.py --report docs/benchmarks
+~~~
+
+[Änderungsprotokoll](direct-edits.tsv) ·
+[Kontrollmessungen](direct-edits-curves.tsv)
