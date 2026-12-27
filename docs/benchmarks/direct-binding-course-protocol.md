@@ -61,3 +61,5 @@ und die mittlere Verb-NLL. Die kürzere Diagnostik, die bekannten
 Paare und das Abschalten der Schreibvorgänge fließen nicht in die
 Auswahl ein. Die Schwelle für eine Replikation bleibt 68 von 96.
 Die Testpaare bleiben bei Verfehlung zurückgehalten.
+
+[Ergebnisse der sechs Lernfolgen](direct-binding-course.md)
