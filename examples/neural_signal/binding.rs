@@ -25,7 +25,7 @@ const BATCH: usize = 4;
 const UPDATES: usize = 384;
 const EPOCHS: usize = 4;
 
-fn model(width: usize, seed: u64) -> TokenResult<NeuralTokenModel> {
+fn model(width: usize, seed: u64, ticks: u32) -> TokenResult<NeuralTokenModel> {
     let (mut graph, inputs, outputs) = NeuralTokenModel::regional_graph(
         1000,
         width,
@@ -40,7 +40,7 @@ fn model(width: usize, seed: u64) -> TokenResult<NeuralTokenModel> {
     for s in graph.synapses_mut() {
         s.set_weight(Weight::new(s.weight().get() * 2.)?)?;
     }
-    let mut m = NeuralTokenModel::from_network(
+    let mut m = NeuralTokenModel::from_network_with_period(
         graph,
         inputs,
         outputs,
@@ -50,6 +50,7 @@ fn model(width: usize, seed: u64) -> TokenResult<NeuralTokenModel> {
             learning_rate: 0.008,
             ..Default::default()
         },
+        ticks,
     )?;
     m.enable_trainable_cell_biases()?;
     m.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
@@ -175,9 +176,13 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         ),
         _ => (None, args),
     };
+    let (ticks, args) = match args {
+        [flag, n, tail @ ..] if flag == "--period" => (n.parse::<u32>()?, tail),
+        _ => (4, args),
+    };
     let [seed, mix, emphasis, split, details, archive] = args else {
         return Err(
-            "expected --binding [--cuda-batch N] SEED ORDER 1|8 validation|test DETAILS MODEL"
+            "expected --binding [--cuda-batch N] [--period T] SEED ORDER 1|8 validation|test DETAILS MODEL"
                 .into(),
         );
     };
@@ -201,10 +206,14 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     let rule = trace()?;
 
     let mut trial = Trial {
-        model: model(vocab.len(), seed)?,
+        model: model(vocab.len(), seed, ticks)?,
         vocab,
         detail: BufWriter::new(File::create_new(details)?),
-        label: format!("{seed}\t{mix}\t{importance}"),
+        label: if ticks == 4 {
+            format!("{seed}\t{mix}\t{importance}")
+        } else {
+            format!("{seed}\t{mix}-{ticks}\t{importance}")
+        },
         steps: 0,
         targets: 0,
         seconds: 0.,

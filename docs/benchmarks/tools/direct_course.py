@@ -19,7 +19,11 @@ BUDGET = {
 }
 
 
-def report(directory):
+PERIODS = {f"short-long-{t}": t for t in (2, 3, 6)}
+
+
+def report(directory, periods=False):
+    grid = tuple(PERIODS) if periods else GRID
     groups, replies = defaultdict(list), defaultdict(list)
     for row in read(directory / "results.tsv"):
         groups[row["order"]].append(row)
@@ -27,18 +31,20 @@ def report(directory):
         if (r["seed"], r["emphasis"]) != ("14701", "8"):
             raise ValueError("unexpected reply label")
         replies[r["order"], r["stage"]].append(r)
-    if set(groups) != set(GRID):
+    if set(groups) != set(grid):
         raise ValueError("unexpected curriculum grid")
     starts, scores, prompts = set(), {}, {}
     base = Path(__file__).resolve().parents[1] / "direct-binding/free.tsv"
     for r in read(base):
         if r["stage"] == "validation":
             prompts["validation", int(r["row"])] = r["prompt"].split()
-    for arm in GRID:
+    for arm in grid:
         rows = groups[arm]
         if [r["stage"] for r in rows] != ["validation"] * 5 + ["familiar", "no-write", "short"]:
             raise ValueError("invalid stages")
         starts.add((rows[0]["nll"], rows[0]["verb_nll"]))
+        if periods:
+            print(arm, "training ticks", PERIODS[arm] * int(rows[-1]["train_targets"]))
         budget = BUDGET.get(arm, (100, 100, 124, 124))
         for i, r in enumerate(rows):
             j = min(4, i)
@@ -59,9 +65,9 @@ def report(directory):
                             raise ValueError("changed short prompt")
                 print(arm, r["stage"], r["nll"], r["verb_nll"], confusion(sample))
         scores[arm] = -int(rows[4]["both_queries"]), -int(rows[4]["exact"]), float(rows[4]["verb_nll"])
-    if replies or len(starts) != 1:
+    if replies or (not periods and len(starts) != 1):
         raise ValueError("extraneous answers or changed initial graph")
-    best = min(GRID, key=scores.get)
+    best = min(grid, key=scores.get)
     print("best", best, "replicate", -scores[best][0] >= 68)
     print("sum seconds", sum(float(g[-1]["elapsed_seconds"]) for g in groups.values()),
           "peak KiB", max(int(g[-1]["peak_rss_kib"]) for g in groups.values()))
@@ -71,17 +77,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--periods", action="store_true", help="run the 2, 3 and 6 step follow-up")
     opt = parser.parse_args()
     if opt.report:
-        report(opt.report)
+        report(opt.report, opt.periods)
         return
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "checkpoint"], check=True)
     directory = Path(tempfile.mkdtemp(prefix="nerva-course-"))
     print(directory, flush=True)
     shutil.copy("target/release/examples/neural_signal", directory / "run")
-    run(directory, opt.jobs, GRID)
-    report(directory)
+    if opt.periods:
+        run(directory, opt.jobs, tuple(PERIODS), PERIODS)
+    else:
+        run(directory, opt.jobs, GRID)
+    report(directory, opt.periods)
 
 
 if __name__ == "__main__":
