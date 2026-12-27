@@ -19,8 +19,12 @@ impl TokenModel {
     /// The last row refers to the last input token. Gradients are summed, so the
     /// caller supplies any desired averaging. Each sequence starts from rest.
     ///
-    /// Supports the deterministic CPU tanh backbone with fixed soft routing
-    /// and immediate local releases. Differentiates the executed branch through
+    /// Supports tanh cells with fixed soft routing and immediate local releases.
+    /// CPU is the default. With the cuda feature, explicitly calling `use_cuda`
+    /// selects experimental CUDA cell transitions. Aggregation, writes, backward
+    /// and optimization stay on the host. Rounding can affect hard decisions
+    /// and accumulate across optimizer updates. Compact aggregation is unsupported.
+    /// Differentiates the executed branch through
     /// reads, writes and previous release times, holding hard decisions fixed.
     /// At a trace clipping boundary the chosen derivative is zero.
     pub fn train_activity_batch(
@@ -39,15 +43,17 @@ impl TokenModel {
     // fixed four-tick transition and its immediate, undamped writes.
     fn validate_activity_training(&mut self, rule: ActivityTrace) -> TokenResult<()> {
         #[cfg(feature = "cuda")]
-        if self.cuda.is_some() {
-            return Err("activity training requires CPU execution".into());
+        if let Some(backend) = &self.cuda {
+            use nerva::compute::ComputeBackend;
+            if backend.supports_compact_continuous_inference() {
+                return Err("Fast training supports use_cuda without compact aggregation".into());
+            }
         }
         let lane = &self.execution;
         let params = lane
             .continuous_params()
             .ok_or("expected continuous cells")?;
         if self.inference
-            || self.phase.is_some()
             || self.quantized.is_some()
             || self.config.steps != K as u32
             || self.config.train_routing
@@ -82,6 +88,9 @@ impl TokenModel {
         inputs: &[Vec<usize>],
         suffix_seeds: &[Vec<Vec<f32>>],
     ) -> TokenResult<Batch> {
+        if self.phase.is_some() {
+            return Err("external activity suffix gradients require no training phase".into());
+        }
         let n = self.execution.edges().rows();
         if inputs.is_empty() || inputs.len() != suffix_seeds.len() {
             return Err("expected one seed suffix per activity sequence".into());
@@ -386,7 +395,7 @@ mod tests {
         batch
     }
 
-    fn same_bits(a: &[f32], b: &[f32]) {
+    pub(super) fn same_bits(a: &[f32], b: &[f32]) {
         assert_eq!(a.len(), b.len());
         for (x, y) in a.iter().zip(b) {
             assert!(x.is_finite());
@@ -752,6 +761,9 @@ mod tests {
                 )
                 .is_err()
         );
+        model.use_phase_scheduler(PhaseScheduler::new(Default::default())?);
+        assert!(model.train_activity_batch(rule, &inputs, &seeds).is_err());
+        model.phase = None;
         model.set_synaptic_read_gate(Some(crate::SynapticReadGate::new([0.; 5])?));
         assert!(model.train_activity_batch(rule, &inputs, &seeds).is_err());
         assert_eq!(model.execution.state(), &state);

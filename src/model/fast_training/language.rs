@@ -1,5 +1,13 @@
 //! Next-token supervision through the native readout and Fast trajectory.
 use super::*;
+use nerva::training::UnrolledStep;
+
+#[derive(Default)]
+struct Plasticity {
+    growth: Option<GradientGrowth>,
+    pruning: Option<GradientPruning>,
+    local: Option<LocalOja>,
+}
 
 impl TokenModel {
     /// Train the native softmax head, embeddings, plastic graph weights and
@@ -9,12 +17,15 @@ impl TokenModel {
     /// Uses the four-tick activity training path. Its hard release decisions
     /// are held fixed in the backward pass, as in [Self::train_activity_batch].
     /// The loss is the mean before this update, in nats per target.
+    /// With an explicitly attached CUDA backend, the fixed-graph mode can
+    /// run the experimental hybrid cell transitions on CUDA.
     pub fn train_activity_language(
         &mut self,
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
-        self.train_activity_language_impl(rule, sequences, None)
+        self.train_activity_language_impl(rule, sequences, None, Plasticity::default())
+            .map(|(report, _)| report)
     }
 
     /// Train with a nonnegative integer loss weight for each target in each
@@ -27,7 +38,33 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         weights: &[Vec<u32>],
     ) -> TokenResult<SequenceReport> {
-        self.train_activity_language_impl(rule, sequences, Some(weights))
+        self.train_activity_language_impl(rule, sequences, Some(weights), Plasticity::default())
+            .map(|(report, _)| report)
+    }
+
+    /// Train through Fast releases and apply optional permanent local learning
+    /// and structural edits after the batch. An installed phase scheduler
+    /// gates these edits and scales the global learning rates. The temporary
+    /// activity traces use the supplied rule in every phase. The returned plan
+    /// describes the edits actually applied.
+    pub fn train_activity_language_with_structure(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        growth: Option<GradientGrowth>,
+        pruning: Option<GradientPruning>,
+        local: Option<LocalOja>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        self.train_activity_language_impl(
+            rule,
+            sequences,
+            None,
+            Plasticity {
+                growth,
+                pruning,
+                local,
+            },
+        )
     }
 
     fn train_activity_language_impl(
@@ -35,7 +72,8 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
-    ) -> TokenResult<SequenceReport> {
+        plasticity: Plasticity,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         self.validate_language_sequences(sequences)?;
         let normalization = if let Some(weights) = weights {
             if weights.len() != sequences.len()
@@ -59,9 +97,35 @@ impl TokenModel {
             sequences.iter().map(|seq| seq.len() - 1).sum()
         };
         self.validate_activity_training(rule)?;
+        let (growth, pruning, local) =
+            self.phase_plasticity(plasticity.growth, plasticity.pruning, plasticity.local);
+        #[cfg(feature = "cuda")]
+        if self.cuda.is_some() && (growth.is_some() || pruning.is_some() || local.is_some()) {
+            return Err(
+                "experimental CUDA Fast training requires a fixed graph without structural edits or local weight updates".into(),
+            );
+        }
+        if growth.is_some_and(|rule| rule.initial_weight.get() > self.config.max_weight) {
+            return Err("growth weight exceeds the backbone weight bound".into());
+        }
+        let factor = self
+            .phase_settings()
+            .map_or(1.0, |settings| settings.learning_rate_factor);
+        if ![
+            self.config.backbone_learning_rate,
+            self.config.head_learning_rate,
+        ]
+        .iter()
+        .all(|rate| (rate * factor).is_finite())
+        {
+            return Err("scaled learning rates must be finite".into());
+        }
 
         let rows = self.execution.edges().rows();
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), rows);
+        batch.local = local
+            .map(|rule| LocalUpdates::new(rule, &self.execution))
+            .transpose()?;
         let mut report = SequenceReport {
             tokens: 0,
             loss: 0.,
@@ -70,6 +134,9 @@ impl TokenModel {
         for (example, tokens) in sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
             let tape = FastTape::record(self, rule, input)?;
+            if let Some(local) = &mut batch.local {
+                observe_local_activity(local, &tape, self.execution.edges())?;
+            }
             let readout = self.sequence_parts().0;
             let mut seeds = Vec::with_capacity(input.len());
             for (index, &target) in tokens[1..].iter().enumerate() {
@@ -100,9 +167,14 @@ impl TokenModel {
             return Err("non-finite activity language loss or gradients".into());
         }
         let plastic = self.prepare_optimizer_batch(&mut batch, normalization, false)?;
-        self.apply_fixed_graph_batch(&batch, 1.0, false, &plastic, 0.0)?;
+        let plan = self.structural_plan(&batch.graph, growth, pruning)?;
+        self.apply(&batch, &plan, factor, false, &plastic, 0.0)?;
+        if let Some(progress) = &mut self.phase {
+            progress.updates = progress.updates.saturating_add(batch.updates);
+            progress.pending_changes = progress.pending_changes.saturating_add(plan.len() as u64);
+        }
         report.loss /= normalization as f32;
-        Ok(report)
+        Ok((report, plan))
     }
 
     /// Score all next-token targets using exactly four ticks of the activity
@@ -164,10 +236,137 @@ impl TokenModel {
     }
 }
 
+// Oja consumes the same fixed soft gates as Fast's backward pass. Feed it
+// one transition at a time so this option does not retain per-edge gates
+// for the entire sequence. The rule uses only the activity rows and gates.
+fn observe_local_activity(
+    local: &mut LocalUpdates,
+    tape: &FastTape,
+    edges: &EdgeTable,
+) -> TokenResult<()> {
+    let mut buffer = Tape::new();
+    let mut source_gates = vec![0.0; edges.rows()];
+    for (tick, pair) in tape.outputs.windows(2).enumerate() {
+        for (gate, &output) in source_gates.iter_mut().zip(&pair[0]) {
+            *gate = logistic(0.5 * output);
+        }
+        buffer.push(UnrolledStep {
+            step: (tick + 1) as u32,
+            time: SimTime::ZERO,
+            outputs_before: pair[0].clone(),
+            outputs_after: pair[1].clone(),
+            gates: edges
+                .sources()
+                .iter()
+                .map(|&source| source_gates[source as usize])
+                .collect(),
+            delivered: Vec::new(),
+        });
+        local.observe(&buffer)?;
+        buffer.clear();
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{ModelSize, SynapticWriteGate};
+    use nerva::training::{TransitionConfig, TransitionReason};
+
+    #[test]
+    fn phased_activity_training_grows_prunes_and_then_fixes_structure() -> TokenResult<()> {
+        let size = ModelSize {
+            neurons: 128,
+            layers: 4,
+            degree: 16,
+            steps: 4,
+            context_length: 128,
+            vocabulary_size: 8,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 12201)?.into_model();
+        let rule = ActivityTrace {
+            gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
+            max_consolidation_evaluations: 1,
+            ..TransitionConfig::default()
+        })?);
+        let inputs = model.input_ids().to_vec();
+        let readouts = model.readout_ids().to_vec();
+        let growth = Some(GradientGrowth {
+            minimum_descent: 0.,
+            max_neurons: 132,
+            initial_weight: Weight::new(0.02)?,
+        });
+        let pruning = Some(GradientPruning {
+            max_weight: Weight::new(0.07)?,
+            max_importance: f32::MAX,
+            max_removals: 4,
+        });
+        let local = Some(LocalOja {
+            learning_rate: 0.0005,
+        });
+        let sequences = [vec![0, 1, 3, 5, 4], vec![0, 6, 2, 1, 2]];
+        let (report, birth) =
+            model.train_activity_language_with_structure(rule, &sequences, growth, None, local)?;
+        assert_eq!((birth.neurons.len(), birth.synapses.len()), (1, 2));
+        let transition = model
+            .observe_training_quality(
+                -report.loss,
+                PhaseBudgets {
+                    updates: report.tokens as u64 * 4 * size.neurons,
+                    ..PhaseBudgets::default()
+                },
+            )?
+            .unwrap();
+        assert_eq!(transition.reason, TransitionReason::BudgetReached);
+        assert_eq!(transition.to, TrainingPhase::Consolidation);
+
+        model = TokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        let (report, trim) = model
+            .train_activity_language_with_structure(rule, &sequences, growth, pruning, local)?;
+        assert!(trim.neurons.is_empty() && trim.synapses.is_empty());
+        assert_eq!(trim.removed_synapses.len(), 2);
+        let transition = model
+            .observe_training_quality(-report.loss, PhaseBudgets::default())?
+            .unwrap();
+        assert_eq!(transition.to, TrainingPhase::FineTuning);
+
+        let mut fixed = TokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        let (_, frozen) = model
+            .train_activity_language_with_structure(rule, &sequences, growth, pruning, local)?;
+        assert!(frozen.is_empty());
+        fixed.train_activity_language(rule, &sequences)?;
+        assert_eq!(model.host_values(), fixed.host_values());
+        assert_eq!(
+            model.execution.edges().amplitudes(),
+            fixed.execution.edges().amplitudes()
+        );
+        assert_eq!(model.input_ids(), inputs);
+        assert_eq!(model.readout_ids(), readouts);
+
+        let weights = model.host_values();
+        let graph = model.execution.network().clone();
+        model.enter_inference();
+        assert!(model.train_activity_language(rule, &sequences).is_err());
+        model.evaluate_activity_language(rule, &sequences)?;
+        assert!(
+            model
+                .execution
+                .synaptic_trace()
+                .iter()
+                .any(|&trace| trace != 0.)
+        );
+        assert_eq!(model.host_values(), weights);
+        assert_eq!(model.execution.network(), &graph);
+        Ok(())
+    }
 
     #[test]
     fn trains_the_same_loss_as_the_inference_stream_and_updates_all_parts() -> TokenResult<()> {

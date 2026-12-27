@@ -2302,23 +2302,13 @@ impl TokenModel {
             .map(|(report, _)| report)
     }
 
-    fn train_batch_profile_impl(
-        &mut self,
-        sequences: &[Vec<usize>],
+    fn phase_plasticity(
+        &self,
         mut growth: Option<GradientGrowth>,
         mut pruning: Option<GradientPruning>,
-        workers: Option<NonZeroUsize>,
-        backpropagation: Backpropagation,
         mut local_rule: Option<LocalOja>,
-        attention: Option<AttentionTraining>,
-        mut profile: Option<&mut CheckpointedTrainingProfile>,
-    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        let mut phase_start = profile.is_some().then(std::time::Instant::now);
-        if self.inference {
-            return Err("enter a training phase before training an inference model".into());
-        }
-        let settings = self.phase_settings();
-        if let Some(settings) = settings {
+    ) -> (Option<GradientGrowth>, Option<GradientPruning>, Option<LocalOja>) {
+        if let Some(settings) = self.phase_settings() {
             match settings.local_plasticity {
                 PlasticityLevel::Off => local_rule = None,
                 PlasticityLevel::Reduced => {
@@ -2348,6 +2338,26 @@ impl TokenModel {
                 pruning.max_removals = pruning.max_removals.div_ceil(2);
             }
         }
+        (growth, pruning, local_rule)
+    }
+
+    fn train_batch_profile_impl(
+        &mut self,
+        sequences: &[Vec<usize>],
+        growth: Option<GradientGrowth>,
+        pruning: Option<GradientPruning>,
+        workers: Option<NonZeroUsize>,
+        backpropagation: Backpropagation,
+        local_rule: Option<LocalOja>,
+        attention: Option<AttentionTraining>,
+        mut profile: Option<&mut CheckpointedTrainingProfile>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        let mut phase_start = profile.is_some().then(std::time::Instant::now);
+        if self.inference {
+            return Err("enter a training phase before training an inference model".into());
+        }
+        let settings = self.phase_settings();
+        let (growth, pruning, local_rule) = self.phase_plasticity(growth, pruning, local_rule);
         if growth.is_some() && self.execution.continuous_params().is_none() {
             return Err("gradient-driven growth requires a continuous backbone".into());
         }
