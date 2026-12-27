@@ -6,6 +6,7 @@ pub(super) struct PairObjective {
     pub(super) position: usize,
     pub(super) weight: u32,
     pub(super) temperature: f32,
+    pub(super) skip_equal: bool,
 }
 
 struct AssignmentAdjoint {
@@ -18,7 +19,6 @@ pub(super) struct PairedAdjoints {
     position: usize,
     rows: Vec<AssignmentAdjoint>,
     pub(super) loss: f32,
-    pub(super) normalization: usize,
 }
 
 impl PairObjective {
@@ -29,7 +29,7 @@ impl PairObjective {
             || !sequences.len().is_multiple_of(2)
             || sequences.chunks_exact(2).any(|pair| {
                 pair.iter().any(|sequence| sequence.len() <= self.position)
-                    || pair[0][self.position] == pair[1][self.position]
+                    || (!self.skip_equal && pair[0][self.position] == pair[1][self.position])
             })
         {
             return Err(
@@ -40,27 +40,59 @@ impl PairObjective {
         Ok(())
     }
 
+    pub(super) fn normalization(self, sequences: &[Vec<usize>]) -> TokenResult<usize> {
+        sequences
+            .chunks_exact(2)
+            .filter(|p| p[0][self.position] != p[1][self.position])
+            .count()
+            .checked_mul(self.weight as usize)
+            .ok_or_else(|| "paired supervision weight sum overflows".into())
+    }
+
     pub(super) fn prepare(
         self,
         model: &mut TokenModel,
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
         batch: &mut Batch,
+        observations: Option<&[f32]>,
     ) -> TokenResult<PairedAdjoints> {
-        let normalization = (sequences.len() / 2)
-            .checked_mul(self.weight as usize)
-            .ok_or("paired supervision weight sum overflows")?;
+        let mut replays = 0u64;
         let width = model.config.readout_width;
         let head_start = model.embedding.len();
         let mut loss = 0.0;
         let mut rows = Vec::with_capacity(sequences.len());
         let temperature = f64::from(self.temperature);
         let weight = f64::from(self.weight);
-        for pair in sequences.chunks_exact(2) {
+        for (index, pair) in sequences.chunks_exact(2).enumerate() {
             let a = pair[0][self.position];
             let b = pair[1][self.position];
-            let first = collect_features(model, rule, &pair[0][..self.position])?;
-            let second = collect_features(model, rule, &pair[1][..self.position])?;
+            if a == b {
+                debug_assert!(self.skip_equal);
+                rows.extend((0..2).map(|_| AssignmentAdjoint {
+                    target: a,
+                    swapped: b,
+                    slope: 0.,
+                }));
+                continue;
+            }
+            let saved;
+            let (first, second): (&[f32], &[f32]) = if let Some(values) = observations {
+                // The resident recorder already validated equal sequence
+                // lengths and gives [example, period, output] in port order.
+                let at = |i: usize| {
+                    let start = (i * (pair[0].len() - 1) + self.position - 1) * width;
+                    &values[start..start + width]
+                };
+                (at(index * 2), at(index * 2 + 1))
+            } else {
+                saved = [
+                    collect_features(model, rule, &pair[0][..self.position])?,
+                    collect_features(model, rule, &pair[1][..self.position])?,
+                ];
+                replays += 2;
+                (saved[0].as_slice(), saved[1].as_slice())
+            };
             let margin = if model.is_direct() {
                 // Raw output cells use the same temperature as the CE logits.
                 // The pair temperature below is a separate loss parameter.
@@ -72,7 +104,7 @@ impl PairObjective {
             } else {
                 let row = |id| &model.head[id * width..(id + 1) * width];
                 let mut margin = 0.0;
-                for (((&x, &y), &wa), &wb) in first.iter().zip(&second).zip(row(a)).zip(row(b)) {
+                for (((&x, &y), &wa), &wb) in first.iter().zip(second).zip(row(a)).zip(row(b)) {
                     margin += (f64::from(x) - f64::from(y)) * (f64::from(wa) - f64::from(wb));
                 }
                 margin
@@ -85,7 +117,7 @@ impl PairObjective {
             loss += weight * value;
             if !model.is_direct() {
                 let gradients = batch.host.edge_weights_mut();
-                for (j, (&x, &y)) in first.iter().zip(&second).enumerate() {
+                for (j, (&x, &y)) in first.iter().zip(second).enumerate() {
                     let amount = (slope * (f64::from(x) - f64::from(y))) as f32;
                     gradients[head_start + a * width + j] += amount;
                     gradients[head_start + b * width + j] -= amount;
@@ -102,7 +134,7 @@ impl PairObjective {
                 slope: slope as f32,
             });
         }
-        let replay_updates = (sequences.len() as u64)
+        let replay_updates = replays
             .saturating_mul(self.position as u64)
             .saturating_mul(K as u64)
             .saturating_mul(model.execution.edges().rows() as u64);
@@ -112,7 +144,6 @@ impl PairObjective {
             position: self.position,
             rows,
             loss: loss as f32,
-            normalization,
         })
     }
 }

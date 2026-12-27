@@ -34,6 +34,7 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         batch: &mut Batch,
         report: &mut SequenceReport,
+        paired: Option<PairObjective>,
         signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
         // validate_language_sequences already checked every token and length.
@@ -69,6 +70,12 @@ impl TokenModel {
         }
         let rows = self.execution.edges().rows();
         let vocab = self.vocab_size;
+        let contrasts = paired
+            .map(|p| p.prepare(self, rule, sequences, batch, Some(recording.observations())))
+            .transpose()?;
+        if let Some(adj) = &contrasts {
+            report.loss += adj.loss;
+        }
         let readout = self.sequence_parts().0;
         let mut seeds = Vec::with_capacity(recording.observations().len());
         for (i, (features, &target)) in recording
@@ -79,7 +86,7 @@ impl TokenModel {
         {
             let weight = signals.weights.map_or(1, |w| w[i / periods][i % periods]) as f32;
             let logits = readout.readout_logits(features)?;
-            let delta = readout.accumulate_weighted_head_bias_gradient(
+            let mut delta = readout.accumulate_weighted_head_bias_gradient(
                 batch,
                 report,
                 &logits,
@@ -87,6 +94,9 @@ impl TokenModel {
                 (K, 0, rows),
                 weight,
             );
+            if let Some(adj) = &contrasts {
+                adj.add_to(i / periods, i % periods + 1, &mut delta);
+            }
             seeds.extend(readout.backward_readout_rows(&[], delta)?);
         }
         let result = recording.backward(&seeds)?;
@@ -110,6 +120,81 @@ impl TokenModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn resident_cuda_weighted_assignment_uses_observations_in_port_order() -> TokenResult<()> {
+        let device = CudaCompute::new(0)?;
+        let rule = ActivityTrace {
+            gate: crate::SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        let (graph, inputs, mut outputs) = NeuralTokenModel::seed_graph(64, 8, 8, 14701)?;
+        outputs.rotate_left(3);
+        let mut cpu = NeuralTokenModel::from_network(
+            graph,
+            inputs,
+            outputs,
+            NeuralTokenConfig {
+                temperature: 0.31,
+                ..Default::default()
+            },
+        )?;
+        cpu.enable_trainable_cell_biases()?;
+        let mut gpu = NeuralTokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+        let seq = [
+            vec![0, 1, 2, 4, 3],
+            vec![2, 6, 7, 4, 5],
+            vec![0, 1, 5, 7, 3],
+            vec![0, 2, 5, 1, 3],
+        ];
+        let weights = [
+            vec![0, 1, 3, 2],
+            vec![2, 8, 7, 1],
+            vec![1, 4, 1, 2],
+            vec![1, 8, 0, 3],
+        ];
+        let mut worst = 0f32;
+        for pos in [3, 4, 2, 1] {
+            let train = |m: &mut NeuralTokenModel, d| {
+                m.train_activity_language_contrast(
+                    rule,
+                    &seq,
+                    NeuralBatchConfig {
+                        device: d,
+                        weights: Some(&weights),
+                        ..Default::default()
+                    },
+                    pos,
+                    8,
+                    0.5,
+                )
+            };
+            let a = train(&mut cpu, None)?.0;
+            let b = train(&mut gpu, Some(&device))?.0;
+            assert_eq!(a.tokens, 16);
+            assert_eq!(a.tokens, b.tokens);
+            let state = |m: &NeuralTokenModel, loss| {
+                let mut v = vec![loss, m.execution().continuous_params().unwrap().memory];
+                v.extend(m.execution().edges().amplitudes());
+                v.extend(m.execution().continuous_bias_offsets().values());
+                v.extend(m.inner.graph_optimizer.first_moments());
+                v.extend(m.inner.graph_optimizer.second_moments());
+                v
+            };
+            for (x, y) in state(&cpu, a.loss).into_iter().zip(state(&gpu, b.loss)) {
+                let delta = (x - y).abs();
+                assert!(delta < 2e-5, "paired gradient mismatch {pos}: {x} vs {y}");
+                worst = worst.max(delta);
+            }
+        }
+        eprintln!("resident paired loss and update maximum error {worst}");
+        Ok(())
+    }
 
     // Fixed inputs and deterministic controls. Compare resulting model state,
     // including the optimizer that would be used when resuming the checkpoint.

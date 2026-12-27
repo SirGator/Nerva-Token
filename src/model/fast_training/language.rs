@@ -68,6 +68,47 @@ impl NeuralTokenModel {
         sequences: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        self.train_direct_batch(rule, sequences, config, None)
+    }
+
+    /// Add a training-only comparison between adjacent examples. At the
+    /// one-based prediction position (the target's index in each sequence),
+    /// optimize the joint log probability of assigning both targets correctly
+    /// versus exchanging them. Equal targets have no assignment to learn and
+    /// add neither loss nor weight. Ordinary per-target weights remain active.
+    ///
+    /// The batch loss divides by the sum of ordinary and active pair weights.
+    /// GPU recordings reuse the observed outputs. The CPU implementation
+    /// replays each contrasted prefix to keep only one sequence tape live.
+    pub fn train_activity_language_contrast(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        target_position: usize,
+        weight: u32,
+        temperature: f32,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        self.train_direct_batch(
+            rule,
+            sequences,
+            config,
+            Some(PairObjective {
+                position: target_position,
+                weight,
+                temperature,
+                skip_equal: true,
+            }),
+        )
+    }
+
+    fn train_direct_batch(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        paired: Option<PairObjective>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         if (config.growth.is_some() || config.pruning.is_some() || config.formation.is_some())
             && self.phase_scheduler().is_none()
         {
@@ -78,7 +119,7 @@ impl NeuralTokenModel {
             rule,
             sequences,
             config.weights,
-            None,
+            paired,
             LanguageUpdate {
                 #[cfg(feature = "cuda")]
                 device: config.device,
@@ -285,6 +326,7 @@ impl TokenModel {
             None,
             Some(PairObjective {
                 position: target_position,
+                skip_equal: false,
                 weight,
                 temperature,
             }),
@@ -393,13 +435,23 @@ impl TokenModel {
         let rows = self.execution.edges().rows();
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), rows);
         batch.frozen_table = options.frozen_table;
-        let pair_adjoints = paired
-            .filter(|objective| objective.weight > 0)
-            .map(|objective| objective.prepare(self, rule, sequences, &mut batch))
-            .transpose()?;
+        let paired = paired.filter(|objective| objective.weight > 0);
         let normalization = normalization
-            .checked_add(pair_adjoints.as_ref().map_or(0, |pair| pair.normalization))
+            .checked_add(
+                paired
+                    .map(|o| o.normalization(sequences))
+                    .transpose()?
+                    .unwrap_or(0),
+            )
             .ok_or("activity language loss weight sum overflows")?;
+        #[cfg(feature = "cuda")]
+        let cpu = options.device.is_none();
+        #[cfg(not(feature = "cuda"))]
+        let cpu = true;
+        let pair_adjoints = paired
+            .filter(|_| cpu)
+            .map(|objective| objective.prepare(self, rule, sequences, &mut batch, None))
+            .transpose()?;
         let mut report = SequenceReport {
             tokens: 0,
             loss: pair_adjoints.as_ref().map_or(0., |pair| pair.loss),
@@ -407,7 +459,7 @@ impl TokenModel {
         };
         #[cfg(feature = "cuda")]
         let sequences = if let Some(device) = options.device {
-            if paired.is_some() || options.homeostasis.is_some() || options.frozen_table.is_some() {
+            if options.homeostasis.is_some() || options.frozen_table.is_some() {
                 return Err("resident CUDA requires a direct next-token objective".into());
             }
             self.accumulate_cuda_batch(
@@ -416,6 +468,7 @@ impl TokenModel {
                 sequences,
                 &mut batch,
                 &mut report,
+                paired,
                 NeuralBatchConfig {
                     local,
                     weights,
@@ -806,6 +859,52 @@ mod tests {
     }
 
     #[test]
+    fn assignment_with_equal_targets_is_exactly_weighted_training() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let mut ordinary = NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        let mut paired = NeuralTokenModel::from_checkpoint(&ordinary.training_checkpoint()?)?;
+        let seq = [vec![0, 3, 7, 2, 4], vec![0, 5, 7, 2, 6]];
+        let weights = [vec![0, 1, 1, 2], vec![0, 2, 2, 0]];
+        assert!(
+            paired
+                .train_activity_language_paired(rule, &seq, 3, 8, 1.)
+                .is_err()
+        );
+        for (size, pos, temp) in [(1, 3, 1.), (2, 0, 1.), (2, 5, 1.), (2, 3, f32::NAN)] {
+            assert!(
+                paired
+                    .train_activity_language_contrast(
+                        rule,
+                        &seq[..size],
+                        Default::default(),
+                        pos,
+                        8,
+                        temp
+                    )
+                    .is_err()
+            );
+            assert_eq!(paired.inner.graph_optimizer.steps(), 0);
+        }
+        let a = ordinary.train_activity_language_weighted(rule, &seq, &weights)?;
+        let b = paired.train_activity_language_contrast(
+            rule,
+            &seq,
+            NeuralBatchConfig {
+                weights: Some(&weights),
+                ..Default::default()
+            },
+            3,
+            8,
+            1.,
+        )?;
+        assert_eq!(a, b.0);
+        assert!(b.1.is_empty());
+        assert_eq!(paired.inner.graph_optimizer, ordinary.inner.graph_optimizer);
+        assert_eq!(paired.execution().network(), ordinary.execution().network());
+        Ok(())
+    }
+
+    #[test]
     fn direct_losses_match_explicit_output_adjoints_without_host_parameters() -> TokenResult<()> {
         let (_, rule) = language_setup()?;
         let options = NeuralTokenConfig {
@@ -817,7 +916,12 @@ mod tests {
         let weighted = [vec![0, 1, 1, 2], vec![0, 2, 2, 0]];
         let uniform = [vec![1; 4], vec![1; 4]];
         let pair_temperature = 0.25;
-        for (weights, paired) in [(&uniform, false), (&weighted, false), (&uniform, true)] {
+        for (weights, paired) in [
+            (&uniform, false),
+            (&weighted, false),
+            (&uniform, true),
+            (&weighted, true),
+        ] {
             let (graph, inputs, mut outputs) =
                 NeuralTokenModel::seed_graph(64, 8, 7, options.seed)?;
             // Exercise contiguous readout as well as a nontrivial port order.
@@ -867,7 +971,21 @@ mod tests {
             reference
                 .inner
                 .train_activity_batch(rule, &prefixes, &seeds)?;
-            let report = if paired {
+            let report = if paired && weights == &weighted {
+                model
+                    .train_activity_language_contrast(
+                        rule,
+                        &sequences,
+                        NeuralBatchConfig {
+                            weights: Some(weights),
+                            ..Default::default()
+                        },
+                        4,
+                        8,
+                        pair_temperature,
+                    )?
+                    .0
+            } else if paired {
                 model.train_activity_language_paired(rule, &sequences, 4, 8, pair_temperature)?
             } else if weights == &uniform {
                 model.train_activity_language(rule, &sequences)?
