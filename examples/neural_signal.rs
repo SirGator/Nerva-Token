@@ -97,6 +97,8 @@ impl Verbs {
 
 struct Trial {
     model: NeuralTokenModel,
+    #[cfg(feature = "cuda")]
+    device: Option<nerva::compute::CudaCompute>,
     trace: ActivityTrace,
     stories: bool,
     label: String,
@@ -199,6 +201,20 @@ impl Trial {
         Ok(format!("{hits}\t{exact}\t{pairs}"))
     }
 
+    fn train_batch(&mut self, rows: &[Vec<usize>]) -> TokenResult<nerva_token::SequenceReport> {
+        #[cfg(feature = "cuda")]
+        if let Some(device) = &self.device {
+            return self
+                .model
+                .train_activity_language_cuda_batch(device, self.trace, rows);
+        }
+        if let Some(arm) = &mut self.structural {
+            arm.train(&mut self.model, self.trace, rows, self.updates + 1)
+        } else {
+            self.model.train_activity_language(self.trace, rows)
+        }
+    }
+
     fn run(&mut self, data: &Corpus, test: bool, schedule: duration::Schedule) -> TokenResult<()> {
         self.score("validation", &data.validation)?;
         let mut rng = SplitMix64::new(94100);
@@ -218,11 +234,7 @@ impl Trial {
             for batch in order.chunks_exact(BATCH) {
                 let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
                 let before = Instant::now();
-                let report = if let Some(arm) = &mut self.structural {
-                    arm.train(&mut self.model, self.trace, &rows, self.updates + 1)?
-                } else {
-                    self.model.train_activity_language(self.trace, &rows)?
-                };
+                let report = self.train_batch(&rows)?;
                 self.seconds += before.elapsed().as_secs_f64();
                 assert!(report.loss.is_finite());
                 self.updates += 1;
@@ -332,6 +344,14 @@ fn main() -> TokenResult<()> {
             "expected stories|books SEED GAIN TEMP LR shared|cell validation|test|fresh [--regions LAYOUT AUDIT] [--rows N] [--memory PROFILE] [BOOK_DIR]"
                 .into(),
         );
+    };
+    #[cfg(feature = "cuda")]
+    let (device, rest) = match rest {
+        [flag, ordinal, tail @ ..] if flag == "--cuda-batch" => (
+            Some(nerva::compute::CudaCompute::new(ordinal.parse()?)?),
+            tail,
+        ),
+        _ => (None, rest),
     };
     let (layout, audit, rest) = match rest {
         [flag, layout, path, tail @ ..] if flag == "--regions" => {
@@ -456,8 +476,14 @@ fn main() -> TokenResult<()> {
         max_consolidation_evaluations: 1,
         ..Default::default()
     })?);
+    #[cfg(feature = "cuda")]
+    if device.is_some() && structural.is_some() {
+        return Err("resident training only supports fixed topology".into());
+    }
     let mut trial = Trial {
         model,
+        #[cfg(feature = "cuda")]
+        device,
         trace: trace()?,
         stories: corpus == "stories",
         label: format!("{corpus}\t{seed}\t{gain}\t{temp}\t{lr}\t{bias}"),
