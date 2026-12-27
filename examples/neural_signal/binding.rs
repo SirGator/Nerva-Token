@@ -3,6 +3,8 @@
 mod course;
 #[path = "binding/data.rs"]
 mod data;
+#[path = "binding/micro.rs"]
+pub mod micro;
 #[path = "binding/square.rs"]
 pub mod square;
 use course::Course;

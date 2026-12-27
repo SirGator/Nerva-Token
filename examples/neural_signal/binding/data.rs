@@ -60,7 +60,7 @@ pub fn vocabulary() -> Vec<String> {
         .collect()
 }
 
-fn story(
+pub(super) fn story(
     vocab: &[String],
     pair: [usize; 2],
     input: usize,
