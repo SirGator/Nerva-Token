@@ -21,3 +21,23 @@ Die [Rohdaten](direct-launch-shared.tsv) enthalten auch 88 synchrone Beobachtung
 cargo run --release --example neural_signal --locked --features cuda,checkpoint -- --activity-launch 0 6 > /tmp/launch.tsv
 python3 -B docs/benchmarks/tools/direct_launch.py /tmp/launch.tsv
 ~~~
+
+## Beiträge mehrerer Synapsen gleichzeitig berechnen
+
+[Gruppen innerhalb eines Warps](https://github.com/SirGator/NERVA/commit/8ba1246) verarbeiten die Kanten eines Neurons zusammen. Je größer die Gruppe, desto mehr gleichzeitige Speicherzugriffe, aber auch zusätzliche Übertragungen innerhalb der Gruppe. Die feste Reihenfolge der Addition bleibt erhalten. Der Prüfdurchgang umfasst je Wahl der Gruppengröße 557.220 bis 7.923.760 32-Bit-Werte pro Graph. Bei allen vier Größen stimmen sämtliche geprüften Bits mit der seriellen Summation auf demselben Gerät überein.
+
+Zwei weitere Reihen mit sieben rotierenden Einstellungen wurden während desselben laufenden Buchversuchs gemessen. Die erste Version wählte die Breite [dynamisch](direct-gather-dynamic.tsv) in der Schleife. Die zweite [spezialisiert](direct-gather-specialized.tsv) die Breiten 1, 8 und 16 bereits beim Kompilieren. Unterschiedliche Fremdlast macht einen direkten Vergleich der beiden Reihen unsicher. Hier stehen die synchronisierten Batchmediane der zweiten Reihe in ms.
+
+| Zellen | 1.024 Threads, einzeln | 128 Threads, einzeln | 128 Threads, Gruppen zu 8 | 128 Threads, Gruppen zu 16 |
+|---:|---:|---:|---:|---:|
+| 526 | 125,47 | 54,91 | 33,05 | 15,74 |
+| 1.000 | 32,17 | 24,52 | 8,02 | 14,57 |
+| 1.730 | 61,96 | 67,22 | 20,89 | 32,56 |
+| 10.000 | 212,93 | 207,99 | 96,85 | 104,84 |
+
+Die Kandidaten für die nächste Prüfung sind 128 Threads mit 16 pro Neuron bei 526 Zellen und acht pro Neuron bei den drei anderen Größen. Vor der Übernahme in die Voreinstellung prüfen wir auch den vollständigen Trainingslauf und wiederholen die Messung ohne konkurrierendes Training. Für den gemessenen Teil muss die Reihenfolge der Gradienten gleich bleiben.
+
+~~~bash
+cargo run --release --example neural_signal --locked --features cuda,checkpoint -- --activity-launch --gather 0 7 > /tmp/gather.tsv
+python3 -B docs/benchmarks/tools/direct_launch.py /tmp/gather.tsv
+~~~

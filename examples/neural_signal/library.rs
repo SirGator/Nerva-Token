@@ -69,6 +69,14 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     }
     #[cfg(feature = "cuda")]
     let (device, args) = match args {
+        [flag, index, block, lanes, tail @ ..] if flag == "--cuda-layout" => (
+            Some(
+                nerva::compute::CudaCompute::new(index.parse()?)?
+                    .with_activity_block_threads(block.parse()?)?
+                    .with_activity_row_lanes(lanes.parse()?)?,
+            ),
+            tail,
+        ),
         [flag, index, tail @ ..] if flag == "--cuda-batch" => (
             Some(nerva::compute::CudaCompute::new(index.parse()?)?),
             tail,
@@ -76,7 +84,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         _ => (None, args),
     };
     let [seed, n, k, profile, name, split, dir, file] = args else {
-        return Err("expected --library [--cuda-batch N] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
+        return Err("expected --library [--cuda-batch N | --cuda-layout N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
     };
     let seed: u64 = seed.parse()?;
     let density = Density::new(n.parse()?, k.parse()?)?;

@@ -10,7 +10,16 @@ use nerva::learning::ActivityReleaseConfig;
 const SEED: u64 = 14801;
 const PERIODS: usize = 22;
 const TICKS: usize = 4;
-const THREADS: [u32; 6] = [1024, 32, 64, 128, 256, 512];
+const BLOCKS: [(u32, u32); 6] = [(1024, 1), (32, 1), (64, 1), (128, 1), (256, 1), (512, 1)];
+const GROUPS: [(u32, u32); 7] = [
+    (1024, 1),
+    (128, 1),
+    (128, 2),
+    (128, 4),
+    (128, 8),
+    (128, 16),
+    (128, 32),
+];
 
 fn build(n: usize, k: usize) -> TokenResult<NeuralTokenModel> {
     let opts = NeuralTokenConfig {
@@ -112,36 +121,42 @@ fn measure(gpu: &CudaCompute, net: &NeuralTokenModel, inspect: bool) -> TokenRes
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
-    let [index, rounds] = args else {
-        return Err("expected --activity-launch GPU ROUNDS".into());
+    let (index, rounds, layouts) = match args {
+        [device, count] => (device, count, BLOCKS.as_slice()),
+        [mode, device, count] if mode == "--gather" => (device, count, GROUPS.as_slice()),
+        _ => return Err("expected --activity-launch [--gather] GPU ROUNDS".into()),
     };
     let device = CudaCompute::new(index.parse()?)?;
     let rounds = rounds.parse::<usize>()?;
-    if rounds == 0 || !rounds.is_multiple_of(THREADS.len()) {
+    if rounds == 0 || !rounds.is_multiple_of(layouts.len()) {
         return Err("use one or more complete rotations of the launch order".into());
     }
-    println!("neurons\tedges\tround\torder\tthreads\tchecked_words\tbatch_ms\tstream_ms");
+    println!("neurons\tedges\tround\torder\tthreads\tlanes\tchecked_words\tbatch_ms\tstream_ms");
     for (n, k) in [(526, 2), (1000, 1), (1730, 2), (10_000, 0)] {
         let net = build(n, k)?;
         let edges = net.execution().edges().len();
         let mut reference = Vec::new();
         for r in 0..=rounds {
-            for j in 0..THREADS.len() {
-                let t = THREADS[(j + r) % THREADS.len()];
-                let gpu = device.clone().with_activity_block_threads(t)?;
+            for j in 0..layouts.len() {
+                let (t, lanes) = layouts[(j + r) % layouts.len()];
+                let gpu = device
+                    .clone()
+                    .with_activity_block_threads(t)?
+                    .with_activity_row_lanes(lanes)?;
                 let timing = measure(&gpu, &net, r == 0)?;
                 if r == 0 {
                     if j == 0 {
                         reference = timing.bits;
                     } else if reference != timing.bits {
-                        return Err(
-                            format!("different CUDA results for {n} cells, {t} threads").into()
-                        );
+                        return Err(format!(
+                            "different CUDA results for {n} cells, {t} threads, {lanes} lanes"
+                        )
+                        .into());
                     }
                     continue;
                 }
                 println!(
-                    "{n}\t{edges}\t{r}\t{j}\t{t}\t{}\t{:.6}\t{:.6}",
+                    "{n}\t{edges}\t{r}\t{j}\t{t}\t{lanes}\t{}\t{:.6}\t{:.6}",
                     reference.len(),
                     timing.batch * 1000.,
                     timing.stream * 1000.
