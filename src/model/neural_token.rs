@@ -27,6 +27,16 @@ impl Default for NeuralTokenConfig {
     }
 }
 
+/// Training-only objective for coherent direct outputs from rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OutputHomeostasis {
+    /// Multiplier of half the mean squared centered resting logit. A zero
+    /// multiplier still executes the same silent Fast trajectory.
+    pub strength: f32,
+    /// Number of consecutive Fast ticks without external drive from reset.
+    pub ticks: usize,
+}
+
 /// Graph weights, phase progress and optimizer, with the original port order.
 /// Restoring a training checkpoint starts at a fresh sequence boundary.
 #[derive(Clone, Debug)]
@@ -283,6 +293,20 @@ impl NeuralTokenModel {
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
         self.inner.train_activity_language(rule, sequences)
+    }
+
+    /// Train normal next-token prediction and penalize resting output
+    /// differences in an independent silent trajectory once per update.
+    /// The report measures only the mean next-token loss in nats. Generation
+    /// uses the ordinary output activities.
+    pub fn train_activity_language_homeostatic(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        homeostasis: OutputHomeostasis,
+    ) -> TokenResult<SequenceReport> {
+        self.inner
+            .train_activity_language_homeostatic(rule, sequences, homeostasis)
     }
 
     pub fn train_activity_language_weighted(

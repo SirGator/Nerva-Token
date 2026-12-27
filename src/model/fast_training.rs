@@ -131,7 +131,7 @@ impl TokenModel {
 struct ReleaseAdjoints<'a> {
     pending: Vec<(u32, f32)>,
     seeds: &'a [Vec<f32>],
-    first_token: usize,
+    first_tick: usize,
     first_row: usize,
 }
 
@@ -140,7 +140,16 @@ impl<'a> ReleaseAdjoints<'a> {
         Self {
             pending: vec![(NO_WRITE, 0.); rows],
             seeds,
-            first_token: tokens + 1 - seeds.len(),
+            first_tick: (tokens + 1 - seeds.len()) * K,
+            first_row: 0,
+        }
+    }
+
+    fn terminal(rows: usize, tick: usize, seed: &'a Vec<f32>) -> Self {
+        Self {
+            pending: vec![(NO_WRITE, 0.); rows],
+            seeds: std::slice::from_ref(seed),
+            first_tick: tick,
             first_row: 0,
         }
     }
@@ -149,9 +158,11 @@ impl<'a> ReleaseAdjoints<'a> {
         let (due, value) = self.pending[source];
         if due as usize == tick {
             value
-        } else if tick.is_multiple_of(K) && tick / K >= self.first_token && source >= self.first_row
+        } else if tick >= self.first_tick
+            && (tick - self.first_tick).is_multiple_of(K)
+            && source >= self.first_row
         {
-            self.seeds[tick / K - self.first_token]
+            self.seeds[(tick - self.first_tick) / K]
                 .get(source - self.first_row)
                 .copied()
                 .unwrap_or(0.)
@@ -198,6 +209,27 @@ impl FastTape {
         stride: Option<usize>,
     ) -> TokenResult<Self> {
         let ticks = Self::checked_ticks(tokens.len())?;
+        let inputs = tokens
+            .iter()
+            .flat_map(|&token| (0..K).map(move |phase| (phase == 0).then_some(token)));
+        Self::record_ticks(model, rule, ticks, stride, inputs)
+    }
+
+    fn record_silence(
+        model: &mut TokenModel,
+        rule: ActivityTrace,
+        ticks: usize,
+    ) -> TokenResult<Self> {
+        Self::record_ticks(model, rule, ticks, None, std::iter::repeat_n(None, ticks))
+    }
+
+    fn record_ticks(
+        model: &mut TokenModel,
+        rule: ActivityTrace,
+        ticks: usize,
+        stride: Option<usize>,
+        inputs: impl Iterator<Item = Option<usize>>,
+    ) -> TokenResult<Self> {
         // Minimize the number of stored edge rows, about T/stride + stride.
         let stride = stride.unwrap_or_else(|| ticks.isqrt().max(1));
         model.reset_state()?;
@@ -212,28 +244,26 @@ impl FastTape {
             stride,
             origin: vec![vec![NO_WRITE; n]],
         };
-        for &token in tokens {
-            for phase in 0..K {
-                let mut origin = vec![NO_WRITE; n];
-                stream.tick_observed((phase == 0).then_some(token), |edge, _, _, _| {
-                    let i = sources[edge] as usize;
-                    origin[i] = last[i];
-                })?;
-                for (i, &from) in origin.iter().enumerate() {
-                    if from != NO_WRITE {
-                        last[i] = tape.outputs.len() as u32;
-                    }
+        for input in inputs {
+            let mut origin = vec![NO_WRITE; n];
+            stream.tick_observed(input, |edge, _, _, _| {
+                let i = sources[edge] as usize;
+                origin[i] = last[i];
+            })?;
+            for (i, &from) in origin.iter().enumerate() {
+                if from != NO_WRITE {
+                    last[i] = tape.outputs.len() as u32;
                 }
-                let lane = stream.execution();
-                tape.outputs.push(lane.outputs().to_vec());
-                let t = tape.outputs.len() - 1;
-                if t.is_multiple_of(stride) || t == ticks {
-                    let mut trace = lane.synaptic_trace().to_vec();
-                    trace.resize(sources.len(), 0.);
-                    tape.checkpoints.push(trace);
-                }
-                tape.origin.push(origin);
             }
+            let lane = stream.execution();
+            tape.outputs.push(lane.outputs().to_vec());
+            let t = tape.outputs.len() - 1;
+            if t.is_multiple_of(stride) || t == ticks {
+                let mut trace = lane.synaptic_trace().to_vec();
+                trace.resize(sources.len(), 0.);
+                tape.checkpoints.push(trace);
+            }
+            tape.origin.push(origin);
         }
         Ok(tape)
     }

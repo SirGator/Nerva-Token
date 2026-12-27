@@ -14,8 +14,8 @@ use nerva::training::{
     TransitionConfig,
 };
 use nerva_token::{
-    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenConfig,
-    TokenModel, TokenResult, TokenStep,
+    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, OutputHomeostasis, SplitMix64,
+    SynapticWriteGate, TokenConfig, TokenModel, TokenResult, TokenStep,
 };
 use std::io::{self, Write};
 use std::time::Instant;
@@ -120,6 +120,7 @@ struct Pilot<'a> {
     prefix: String,
     stories: bool,
     structure: bool,
+    homeostasis: Option<OutputHomeostasis>,
     data: &'a Corpus,
     updates: usize,
     changes: [usize; 4],
@@ -149,11 +150,21 @@ impl Pilot<'_> {
         let local = Some(LocalOja {
             learning_rate: 0.0005,
         });
-        let (report, plan) = using!(
-            &mut self.model,
-            m,
-            m.train_activity_language_with_structure(self.trace, rows, growth, pruning, local)
-        )?;
+        let (report, plan) = if let Some(config) = self.homeostasis {
+            let Model::Direct(model) = &mut self.model else {
+                return Err("homeostasis requires direct ports".into());
+            };
+            (
+                model.train_activity_language_homeostatic(self.trace, rows, config)?,
+                Default::default(),
+            )
+        } else {
+            using!(
+                &mut self.model,
+                m,
+                m.train_activity_language_with_structure(self.trace, rows, growth, pruning, local)
+            )?
+        };
         self.training_seconds += start.elapsed().as_secs_f64();
         assert_eq!(report.tokens, BATCH * (LEN - 1));
         assert!(report.loss.is_finite());
@@ -350,9 +361,16 @@ fn main() -> TokenResult<()> {
         return Ok(());
     }
     let [seed, arm, corpus, rest @ ..] = args.as_slice() else {
-        return Err("expected SEED matrix|direct|fixed|bias stories|books [DIR]".into());
+        return Err(
+            "expected SEED matrix|direct|fixed|bias|rest-<strength> stories|books [DIR]".into(),
+        );
     };
     let seed: u64 = seed.parse()?;
+    let homeostasis = arm
+        .strip_prefix("rest-")
+        .map(str::parse::<f32>)
+        .transpose()?
+        .map(|strength| OutputHomeostasis { strength, ticks: 4 });
     let data = match (corpus.as_str(), rest) {
         ("stories", []) => corpus::build(256, 64, 64),
         ("books", [dir]) => prose::books(dir.as_ref())?,
@@ -384,11 +402,12 @@ fn main() -> TokenResult<()> {
         threshold: 1e-5,
     };
     let mut pilot = Pilot {
-        model: build(seed, arm)?,
+        model: build(seed, if homeostasis.is_some() { "fixed" } else { arm })?,
         trace,
         prefix: format!("{corpus}\t{seed}\t{arm}"),
         stories,
-        structure: arm != "fixed",
+        structure: arm != "fixed" && homeostasis.is_none(),
+        homeostasis,
         data: &data,
         updates: 0,
         changes: [0; 4],

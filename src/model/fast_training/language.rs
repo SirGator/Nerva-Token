@@ -6,11 +6,12 @@ mod paired;
 use paired::PairObjective;
 
 #[derive(Default)]
-struct Plasticity {
+struct LanguageUpdate {
     growth: Option<GradientGrowth>,
     pruning: Option<GradientPruning>,
     local: Option<LocalOja>,
     frozen_table: Option<FrozenTable>,
+    homeostasis: Option<OutputHomeostasis>,
 }
 
 // A contiguous readout needs no explicit zero padding on either side of
@@ -38,8 +39,27 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
-        self.train_activity_language_impl(rule, sequences, None, None, Plasticity::default())
+        self.train_activity_language_impl(rule, sequences, None, None, LanguageUpdate::default())
             .map(|(report, _)| report)
+    }
+
+    pub(in crate::model) fn train_activity_language_homeostatic(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        homeostasis: OutputHomeostasis,
+    ) -> TokenResult<SequenceReport> {
+        self.train_activity_language_impl(
+            rule,
+            sequences,
+            None,
+            None,
+            LanguageUpdate {
+                homeostasis: Some(homeostasis),
+                ..LanguageUpdate::default()
+            },
+        )
+        .map(|(report, _)| report)
     }
 
     /// Train the graph and full output head, preserving the input table and
@@ -87,9 +107,9 @@ impl TokenModel {
             sequences,
             None,
             None,
-            Plasticity {
+            LanguageUpdate {
                 frozen_table: Some(table),
-                ..Plasticity::default()
+                ..LanguageUpdate::default()
             },
         )
         .map(|(report, _)| report)
@@ -110,7 +130,7 @@ impl TokenModel {
             sequences,
             Some(weights),
             None,
-            Plasticity::default(),
+            LanguageUpdate::default(),
         )
         .map(|(report, _)| report)
     }
@@ -192,9 +212,9 @@ impl TokenModel {
                 weight,
                 temperature,
             }),
-            Plasticity {
+            LanguageUpdate {
                 frozen_table,
-                ..Plasticity::default()
+                ..LanguageUpdate::default()
             },
         )
         .map(|(report, _)| report)
@@ -218,11 +238,11 @@ impl TokenModel {
             sequences,
             None,
             None,
-            Plasticity {
+            LanguageUpdate {
                 growth,
                 pruning,
                 local,
-                frozen_table: None,
+                ..LanguageUpdate::default()
             },
         )
     }
@@ -233,9 +253,18 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
         paired: Option<PairObjective>,
-        plasticity: Plasticity,
+        options: LanguageUpdate,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         self.validate_language_sequences(sequences)?;
+        if let Some(config) = options.homeostasis
+            && (!self.is_direct()
+                || !config.strength.is_finite()
+                || config.strength < 0.0
+                || config.ticks == 0
+                || config.ticks >= NO_WRITE as usize)
+        {
+            return Err("homeostasis requires direct outputs, finite nonnegative strength and positive Fast ticks".into());
+        }
         if let Some(paired) = paired {
             paired.validate(sequences)?;
         }
@@ -262,7 +291,7 @@ impl TokenModel {
         };
         self.validate_activity_training(rule)?;
         let (growth, pruning, local) =
-            self.phase_plasticity(plasticity.growth, plasticity.pruning, plasticity.local);
+            self.phase_plasticity(options.growth, options.pruning, options.local);
         #[cfg(feature = "cuda")]
         if self.cuda.is_some() && (growth.is_some() || pruning.is_some() || local.is_some()) {
             return Err(
@@ -287,7 +316,7 @@ impl TokenModel {
 
         let rows = self.execution.edges().rows();
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), rows);
-        batch.frozen_table = plasticity.frozen_table;
+        batch.frozen_table = options.frozen_table;
         batch.local = local
             .map(|rule| LocalUpdates::new(rule, &self.execution))
             .transpose()?;
@@ -363,6 +392,9 @@ impl TokenModel {
             released.first_row = start.unwrap_or(0);
             tape.backward_from(self, rule, input, released, &mut batch, |_, _| {});
         }
+        if let Some(config) = options.homeostasis {
+            self.accumulate_resting_outputs(rule, config, normalization, &mut batch)?;
+        }
         if !report.loss.is_finite()
             || !batch.graph.is_finite()
             || !batch.host.is_finite()
@@ -380,6 +412,42 @@ impl TokenModel {
         }
         report.loss /= normalization as f32;
         Ok((report, plan))
+    }
+
+    fn accumulate_resting_outputs(
+        &mut self,
+        rule: ActivityTrace,
+        config: OutputHomeostasis,
+        normalization: usize,
+        batch: &mut Batch,
+    ) -> TokenResult<()> {
+        let tape = FastTape::record_silence(self, rule, config.ticks)?;
+        let rows = self.execution.edges().rows();
+        let start = readout_start(&self.readout_rows);
+        let readout = self.sequence_parts().0;
+        let logits = readout.project(&tape.outputs[config.ticks], 0, 0)?.logits;
+        let width = logits.len() as f64;
+        let mean = logits.iter().map(|&z| f64::from(z)).sum::<f64>() / width;
+        // The optimizer divides the whole batch by the number of predictions.
+        // Compensate so the coefficient of variance is independent of batch size.
+        let scale = f64::from(config.strength) * normalization as f64 / width;
+        let logit_seed = logits
+            .iter()
+            .map(|&z| ((f64::from(z) - mean) * scale) as f32)
+            .collect();
+        let seed = readout.backward_readout_rows(&[], logit_seed)?;
+        if seed.iter().any(|value| !value.is_finite()) {
+            return Err("non-finite output homeostasis gradient".into());
+        }
+        let seed = if start.is_some() {
+            seed
+        } else {
+            readout.output_seed(&seed, rows).rows
+        };
+        let mut released = ReleaseAdjoints::terminal(rows, config.ticks, &seed);
+        released.first_row = start.unwrap_or(0);
+        tape.backward_from(self, rule, &[], released, batch, |_, _| {});
+        Ok(())
     }
 
     /// Score all next-token targets using exactly four ticks of the activity
@@ -500,6 +568,87 @@ mod tests {
             TokenModel::from_size_with_seed(size, 12201)?.into_model(),
             rule,
         ))
+    }
+
+    #[test]
+    fn resting_output_gradient_matches_finite_differences_at_an_odd_tick() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let options = NeuralTokenConfig {
+            temperature: 0.31,
+            ..Default::default()
+        };
+        let config = OutputHomeostasis {
+            strength: 2.0,
+            ticks: 5,
+        };
+        let (graph, inputs, mut outputs) = NeuralTokenModel::seed_graph(32, 4, 3, options.seed)?;
+        outputs.reverse();
+        let bias = outputs[1];
+        let build = |offset| -> TokenResult<TokenModel> {
+            let mut model = NeuralTokenModel::from_network(
+                graph.clone(),
+                inputs.clone(),
+                outputs.clone(),
+                options,
+            )?
+            .inner;
+            model.use_trainable_bias_offsets(BTreeMap::from([(bias, offset)]))?;
+            Ok(model)
+        };
+        let mut model = build(0.13)?;
+        let n = 3;
+        let mut batch = Batch::new(
+            model.execution.edges().len(),
+            model.host_parameters(),
+            model.execution.edges().rows(),
+        );
+        model.accumulate_resting_outputs(rule, config, n, &mut batch)?;
+        let row = model.execution.edges().row_of(bias).unwrap();
+        let estimate = |offset| -> TokenResult<f64> {
+            let mut model = build(offset)?;
+            let tape = FastTape::record_silence(&mut model, rule, config.ticks)?;
+            let readout = model.sequence_parts().0;
+            let logits = readout.project(tape.outputs.last().unwrap(), 0, 0)?.logits;
+            let width = logits.len() as f64;
+            let mean = logits.iter().map(|&z| f64::from(z)).sum::<f64>() / width;
+            let squared = logits
+                .iter()
+                .map(|&z| (f64::from(z) - mean).powi(2))
+                .sum::<f64>();
+            Ok(0.5 * (n as f64) * f64::from(config.strength) * squared / width)
+        };
+        let difference = (estimate(0.131)? - estimate(0.129)?) / 0.002;
+        assert!(difference.abs() > 0.1);
+        assert!((f64::from(batch.bias_rows[row]) - difference).abs() < 5e-4);
+        Ok(())
+    }
+
+    #[test]
+    fn matched_silence_with_zero_strength_leaves_updates_identical() -> TokenResult<()> {
+        let (_, rule) = language_setup()?;
+        let mut model = NeuralTokenModel::from_size(48, 4, 6, NeuralTokenConfig::default())?;
+        model.enable_trainable_cell_biases()?;
+        let mut control = NeuralTokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        let data = [vec![0, 2, 1, 3], vec![3, 0, 2, 1]];
+        for _ in 0..3 {
+            let plain = control.train_activity_language(rule, &data)?;
+            let matched = model.train_activity_language_homeostatic(
+                rule,
+                &data,
+                OutputHomeostasis {
+                    strength: 0.0,
+                    ticks: 5,
+                },
+            )?;
+            assert_eq!(plain.loss, matched.loss);
+            assert_eq!(plain.tokens, matched.tokens);
+            assert_eq!(control.execution().network(), model.execution().network());
+            assert_eq!(
+                control.execution().continuous_bias_offsets(),
+                model.execution().continuous_bias_offsets(),
+            );
+        }
+        Ok(())
     }
 
     #[test]
