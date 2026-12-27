@@ -349,11 +349,13 @@ fn main() -> TokenResult<()> {
     if let [mode, dir] = args.as_slice()
         && matches!(
             mode.as_str(),
-            "--duration-frequencies" | "--density-frequencies"
+            "--duration-frequencies" | "--density-frequencies" | "--balance-frequencies"
         )
     {
         println!("{}", reference::HEADER);
-        let data = if mode == "--density-frequencies" {
+        let data = if mode == "--balance-frequencies" {
+            density::balance_books(dir.as_ref())?
+        } else if mode == "--density-frequencies" {
             density::books(dir.as_ref())?
         } else {
             duration::books(dir.as_ref(), true)?
@@ -463,7 +465,7 @@ fn main() -> TokenResult<()> {
                 && corpus == "books"
                 && matches!(
                     split.as_str(),
-                    "validation" | "duration-test" | "density-test"
+                    "validation" | "duration-test" | "density-test" | "balance-test"
                 )
                 && structural.is_none()
                 && audit.is_none() =>
@@ -504,6 +506,7 @@ fn main() -> TokenResult<()> {
         return Err("unsupported training volume".into());
     }
     let data = match (corpus.as_str(), rest) {
+        ("books", [dir]) if split == "balance-test" => density::balance_books(dir.as_ref())?,
         ("books", [dir]) if split == "density-test" => density::books(dir.as_ref())?,
         ("books", [dir]) if schedule.is_some() => {
             duration::books(dir.as_ref(), split == "duration-test")?
@@ -545,9 +548,16 @@ fn main() -> TokenResult<()> {
     let gain: f32 = gain.parse()?;
     if !matches!(
         split.as_str(),
-        "test" | "validation" | "fresh" | "book-test" | "duration-test" | "density-test"
+        "test"
+            | "validation"
+            | "fresh"
+            | "book-test"
+            | "duration-test"
+            | "density-test"
+            | "balance-test"
     ) || (split == "duration-test" && schedule.is_none())
         || (split == "book-test" && corpus != "books")
+        || (split == "balance-test" && scale.is_none())
         || !matches!(bias.as_str(), "shared" | "cell")
         || !gain.is_finite()
         || gain <= 0.
@@ -557,15 +567,18 @@ fn main() -> TokenResult<()> {
     let (mut graph, inputs, outputs) = if let Some(spec) = density {
         if schedule.is_none()
             || layout != "seed"
-            || !matches!(split.as_str(), "validation" | "density-test")
+            || !matches!(
+                split.as_str(),
+                "validation" | "density-test" | "balance-test"
+            )
             || gain != spec.gain()
         {
             return Err("expected normalized gain and the density training schedule".into());
         }
         spec.build(options.seed)?
     } else {
-        if split == "density-test" {
-            return Err("density test needs --density".into());
+        if matches!(split.as_str(), "density-test" | "balance-test") {
+            return Err("new test passages require --density".into());
         }
         regions::build(layout, options.seed)?
     };

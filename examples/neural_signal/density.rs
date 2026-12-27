@@ -182,3 +182,23 @@ fn scaled_starts_preserve_loop_product_relative_to_the_reference() -> TokenResul
     }
     Ok(())
 }
+
+pub fn balance_books(dir: &Path) -> TokenResult<Corpus> {
+    let mut data = prose::with_counts(dir, 2048, 256, 2880)?;
+    data.test.drain(..2368);
+    Ok(data)
+}
+
+#[test]
+#[ignore = "requires NERVA_PROSE_DIR with the three pinned source books"]
+fn new_balance_windows_use_the_same_training_but_no_previous_test_block() -> TokenResult<()> {
+    let dir = std::env::var("NERVA_PROSE_DIR")?;
+    let previous = prose::with_counts(dir.as_ref(), 2048, 256, 2368)?;
+    let next = balance_books(dir.as_ref())?;
+    assert_eq!(next.vocab, previous.vocab);
+    assert_eq!(next.train, previous.train);
+    assert_eq!(next.validation, previous.validation);
+    assert_eq!(next.test.len(), 512);
+    assert!(next.test.iter().all(|block| !previous.test.contains(block)));
+    Ok(())
+}
