@@ -14,6 +14,8 @@ mod duration;
 mod generate;
 #[path = "neural_signal/heldout.rs"]
 mod heldout;
+#[path = "neural_signal/intervention.rs"]
+mod intervention;
 #[path = "fast_language/pair_order.rs"]
 mod pair_order;
 #[path = "fast_language/prose.rs"]
@@ -313,6 +315,17 @@ fn main() -> TokenResult<()> {
         }
         _ => args,
     };
+    if let [mode, seed, cells, scale, arm, dir] = args.as_slice()
+        && mode == "--response"
+    {
+        return intervention::probe(
+            seed.parse()?,
+            cells.parse()?,
+            scale.parse()?,
+            arm,
+            dir.as_ref(),
+        );
+    }
     if let [mode, dir] = args.as_slice()
         && matches!(
             mode.as_str(),
