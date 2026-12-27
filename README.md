@@ -22,7 +22,10 @@ müssen sich mit dem Trainingsalphabet kodieren lassen.
 [H101](docs/benchmarks/h101.md) dokumentiert Trainingsvergleiche,
 Skalierung und Formalisierung. [H102](docs/benchmarks/h102.md)
 misst Signalwege, Pfadwachstum und den Einfluss der Vorgeschichte
-auf die direkte Ausgabe. Für die direkten Neuronenzuordnungen
+auf die direkte Ausgabe. [H104](docs/benchmarks/h104-token.md)
+prüft, wann neue Kontakte aus beobachteter Fast-Aktivität
+entstehen und wie die Tokenentscheidung nach weiterem Training
+reagiert. Für die direkten Neuronenzuordnungen
 und die lokale Freigabe nutzt Token gemeinsame Mechanismen.
 [Framework-Dokumentation](https://github.com/SirGator/NERVA/blob/main/docs/research/shared-foundation.md)
 
