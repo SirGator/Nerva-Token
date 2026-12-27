@@ -32,6 +32,28 @@ pub struct NeuralTokenSession<'a> {
     period: u32,
 }
 
+/// A reusable, in-process branch point for counterfactual predictions.
+/// It is tied to the originating session. An external sampling RNG must
+/// be saved separately if the caller needs to reproduce sampled tokens.
+pub struct NeuralTokenPoint(DirectPoint);
+
+enum DirectPoint {
+    Iterative(Box<EventPoint>),
+    #[cfg(feature = "cuda")]
+    Resident(nerva::compute::cuda::CudaActivityPoint),
+}
+
+impl NeuralTokenPoint {
+    /// Extra array payload allocated on the device, if any.
+    pub fn device_bytes(&self) -> Option<usize> {
+        match &self.0 {
+            DirectPoint::Iterative(_) => None,
+            #[cfg(feature = "cuda")]
+            DirectPoint::Resident(point) => Some(point.device_bytes()),
+        }
+    }
+}
+
 impl NeuralTokenModel {
     /// Attach to the current graph and keep this session for the entire prompt
     /// and continuation. The graph retains its state on drop.
@@ -73,6 +95,30 @@ impl NeuralTokenModel {
 }
 
 impl NeuralTokenSession<'_> {
+    /// Capture the current neural trajectory without a tick or a readout.
+    /// The normal generation path never keeps these points automatically.
+    pub fn point(&self) -> TokenResult<NeuralTokenPoint> {
+        let point = match &self.stream {
+            DirectStream::Iterative(s) => DirectPoint::Iterative(Box::new(s.point()?)),
+            #[cfg(feature = "cuda")]
+            DirectStream::Resident { state, .. } => DirectPoint::Resident(state.point()?),
+        };
+        Ok(NeuralTokenPoint(point))
+    }
+
+    /// Restore one of this session's diagnostic branch points.
+    pub fn restore_point(&mut self, point: &NeuralTokenPoint) -> TokenResult<()> {
+        match (&mut self.stream, &point.0) {
+            (DirectStream::Iterative(s), DirectPoint::Iterative(p)) => s.restore_point(p),
+            #[cfg(feature = "cuda")]
+            (DirectStream::Resident { state, .. }, DirectPoint::Resident(p)) => {
+                Ok(state.restore_point(p)?)
+            }
+            #[cfg(feature = "cuda")]
+            _ => Err("incompatible neural session backend".into()),
+        }
+    }
+
     /// Deliver the entire pulse without downloading any logits. Use this
     /// for processing a prompt whose intermediate predictions are unused.
     pub fn advance_token(&mut self, token: usize) -> TokenResult<()> {
@@ -253,6 +299,74 @@ mod tests {
         model.reset_state()?;
         model.clear_synaptic_trace();
         Ok(model)
+    }
+
+    fn check_branch(session: &mut NeuralTokenSession<'_>) -> TokenResult<()> {
+        for token in [2, 0, 1, 4, 7] {
+            session.advance_token(token)?;
+        }
+        session.tick_without_input()?;
+        let initial = session.observe()?;
+        let point = session.point()?;
+        assert_eq!(
+            point.device_bytes().is_some(),
+            session.device_bytes().is_some()
+        );
+        let mut expected = Vec::new();
+        for pass in 0..3 {
+            if pass != 0 {
+                session.clear_synaptic_trace()?;
+                session.reset_sequence()?;
+                session.advance_token(3)?;
+                session.restore_point(&point)?;
+            }
+            assert_eq!(session.ticks(), 21);
+            assert_eq!(session.observe()?, initial);
+            for (i, t) in [5, 1, 0, 2, 3, 5, 7, 0].into_iter().enumerate() {
+                let step = session.push_token(t)?;
+                if pass == 0 {
+                    expected.push(step);
+                } else {
+                    assert_eq!(expected[i], step);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn point_restores_silent_ticks_delayed_releases_and_native_logits() -> TokenResult<()> {
+        let mut a = trained()?;
+        let mut b = trained()?;
+        let mut other = b.session(rule()?)?;
+        for delayed in [true, false] {
+            let mut session = a.session(ActivityTrace { delayed, ..rule()? })?;
+            session.reset_sequence()?;
+            check_branch(&mut session)?;
+            let before = other.observe()?;
+            assert!(other.restore_point(&session.point()?).is_err());
+            assert_eq!(before, other.observe()?);
+            assert_eq!(other.ticks(), 0);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_point_restores_the_original_session_only() -> TokenResult<()> {
+        let device = CudaCompute::new(0)?;
+        let a = trained()?;
+        let mut b = trained()?;
+        let mut gpu = a.cuda_session(&device, rule()?)?;
+        check_branch(&mut gpu)?;
+        let mut cpu = b.session(rule()?)?;
+        let before = gpu.observe()?;
+        assert!(cpu.restore_point(&gpu.point()?).is_err());
+        assert!(gpu.restore_point(&cpu.point()?).is_err());
+        assert_eq!(gpu.observe()?, before);
+        assert_eq!(cpu.ticks(), 0);
+        Ok(())
     }
 
     fn interventions(session: &mut NeuralTokenSession<'_>) -> TokenResult<Vec<Vec<f32>>> {

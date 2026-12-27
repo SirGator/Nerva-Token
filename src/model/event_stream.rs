@@ -7,6 +7,8 @@ pub use activity::ActivityTrace;
 use activity::LocalWrites;
 pub use forecast::ForecastMode;
 use nerva::ports::{NeuronDrive, SparseNeuronPulse};
+use nerva::runtime::iterative::ContinuousTickPoint;
+use std::sync::Arc;
 
 /// Local plasticity on an independent clock. A period of one writes on every
 /// transition, including silent ticks. Retention and damping apply per write.
@@ -19,6 +21,7 @@ pub struct EventTrace {
     pub scale: f32,
 }
 
+#[derive(Clone)]
 enum Pending {
     Dense {
         rows: Vec<Vec<NeuronDrive>>,
@@ -32,6 +35,7 @@ enum Pending {
 /// The pending stimulus, interval origin and phase belong to the stream.
 /// Dropping it discards those, but retains graph state and time in the model.
 pub struct EventStream<'a> {
+    owner: Arc<()>,
     model: SequenceModel<'a>,
     lane: &'a mut IterativeExecution,
     trace: Option<EventTrace>,
@@ -42,6 +46,18 @@ pub struct EventStream<'a> {
     phase: u32,
     ticks: u64,
     old_read: bool,
+}
+
+/// A diagnostic checkpoint within one live stream. Includes impulses still
+/// in flight and release history. No token sequence or model copy is stored.
+pub struct EventPoint {
+    owner: Arc<()>,
+    lane: ContinuousTickPoint,
+    pending: Pending,
+    local: Option<LocalWrites>,
+    origin: Vec<f32>,
+    phase: u32,
+    ticks: u64,
 }
 
 impl TokenModel {
@@ -88,6 +104,7 @@ impl TokenModel {
             lane.set_synaptic_trace_read(true);
         }
         Ok(EventStream {
+            owner: Arc::new(()),
             model,
             lane,
             trace,
@@ -160,6 +177,35 @@ impl TokenModel {
 }
 
 impl EventStream<'_> {
+    /// Mark a branch boundary at the current physical tick. This is
+    /// optional and allocates only when explicitly requested.
+    pub fn point(&self) -> TokenResult<EventPoint> {
+        Ok(EventPoint {
+            owner: Arc::clone(&self.owner),
+            lane: self.lane.continuous_tick_point()?,
+            pending: self.pending.clone(),
+            local: self.local.clone(),
+            origin: self.origin.clone(),
+            phase: self.phase,
+            ticks: self.ticks,
+        })
+    }
+
+    /// Rewind this stream to its own branch point. The immutable input
+    /// mapping, gate configuration and output ports stay in the stream.
+    pub fn restore_point(&mut self, point: &EventPoint) -> TokenResult<()> {
+        if !Arc::ptr_eq(&self.owner, &point.owner) {
+            return Err("event point belongs to another stream".into());
+        }
+        self.lane.restore_continuous_tick_point(&point.lane)?;
+        self.pending.clone_from(&point.pending);
+        self.local.clone_from(&point.local);
+        self.origin.clone_from(&point.origin);
+        self.phase = point.phase;
+        self.ticks = point.ticks;
+        Ok(())
+    }
+
     /// Restart at rest between independent sequences. This clears pending
     /// drive, local clocks, forecasts, recurrent activity and traces. Periodic
     /// writes start at phase zero. The physical clock remains monotone.
@@ -202,7 +248,10 @@ impl EventStream<'_> {
         self.lane.clear_synaptic_trace();
     }
 
-    pub(super) fn exchange_synaptic_traces(&mut self, other: &mut EventStream<'_>) -> TokenResult<()> {
+    pub(super) fn exchange_synaptic_traces(
+        &mut self,
+        other: &mut EventStream<'_>,
+    ) -> TokenResult<()> {
         self.lane.exchange_synaptic_traces(other.lane)?;
         Ok(())
     }
@@ -353,6 +402,69 @@ impl Drop for EventStream<'_> {
 mod tests {
     use super::*;
     use crate::{NeuralTokenConfig, NeuralTokenModel};
+
+    #[test]
+    fn points_include_unfinished_pulses_periodic_phase_and_forecast_state() -> TokenResult<()> {
+        for predictive in [false, true] {
+            let mut m = NeuralTokenModel::from_size(64, 8, 7, NeuralTokenConfig::default())?;
+            let rule = ActivityTrace {
+                gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+                scale: 0.65,
+                peak_retention: 0.5,
+                release_fraction: 0.5,
+                delayed: false,
+                threshold: 1e-5,
+            };
+            let kernel = [0.7, 0.1, 0.2];
+            let mut stream = if predictive {
+                m.inner
+                    .predictive_activity_stream(&kernel, rule, ForecastMode::Predict)?
+            } else {
+                m.inner.event_stream_with_phase(
+                    &kernel,
+                    EventTrace {
+                        gate: rule.gate,
+                        period: 5,
+                        retention: 0.95,
+                        scale: rule.scale,
+                    },
+                    3,
+                )?
+            };
+            for i in 0..16 {
+                stream.tick(Some(i % 5))?;
+            }
+            let point = stream.point()?;
+            let start = stream.execution().state().clone();
+            let bytes = stream.buffer_bytes();
+            let mut expected = vec![];
+            for pass in 0..3 {
+                if pass != 0 {
+                    stream.reset_sequence()?;
+                    stream.tick(Some(7))?;
+                    stream.restore_point(&point)?;
+                }
+                assert_eq!(stream.ticks(), 16);
+                assert_eq!(stream.execution().state(), &start);
+                assert_eq!(stream.buffer_bytes(), bytes);
+                for i in 0..30 {
+                    stream.tick((i % 3 == 2).then_some(i % 8))?;
+                    let record = (
+                        stream.execution().state().clone(),
+                        stream.execution().synaptic_trace().to_vec(),
+                        stream.peak_write_gains().map(<[f32]>::to_vec),
+                    );
+                    if pass == 0 {
+                        expected.push(record);
+                    } else {
+                        assert_eq!(record, expected[i]);
+                    }
+                }
+            }
+            assert!(expected.iter().any(|r| r.1.iter().any(|x| *x != 0.)));
+        }
+        Ok(())
+    }
 
     #[test]
     fn direct_pulses_sum_before_delivery_and_reuse_bounded_storage() -> TokenResult<()> {

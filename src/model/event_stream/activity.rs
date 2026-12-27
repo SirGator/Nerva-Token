@@ -37,6 +37,7 @@ impl ActivityTrace {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct LocalWrites {
     rule: ActivityTrace,
     release: ActivityReleaseConfig,

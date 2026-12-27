@@ -13,7 +13,7 @@ mod period_tests;
 mod regions;
 mod session;
 pub use regions::RegionalContacts;
-pub use session::NeuralTokenSession;
+pub use session::{NeuralTokenPoint, NeuralTokenSession};
 
 const TICKS: usize = 4;
 

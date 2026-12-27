@@ -35,6 +35,7 @@ impl Motion {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Forecast {
     mode: ForecastMode,
     motion: Vec<Motion>,
