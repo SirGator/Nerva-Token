@@ -1,6 +1,8 @@
 //! H94. End-to-end next-token learning with the native head and local releases.
 #[path = "fast_language/corpus.rs"]
 mod corpus;
+#[path = "fast_language/verb_probe.rs"]
+mod verb_probe;
 
 use nerva_token::{
     ActivityTrace, EventStream, ModelSize, SplitMix64, SynapticWriteGate, TokenModel, TokenResult,
@@ -12,7 +14,7 @@ use std::time::Instant;
 const STEPS: usize = 4;
 const TRAIN_STORIES: usize = 256;
 const SHUFFLE_SEED: u64 = 94100;
-const VERB_POSITION: usize = 19;
+use verb_probe::VERB_POSITION;
 
 struct Run {
     neurons: u64,
@@ -22,6 +24,8 @@ struct Run {
     batch: usize,
     test_count: usize,
     test_start: usize,
+    verb_weight: Option<u32>,
+    ridge: bool,
 }
 
 impl Run {
@@ -29,14 +33,18 @@ impl Run {
         let args: Vec<_> = std::env::args().skip(1).collect();
         let [neurons, seed, mode, updates, batch, test_count, tail @ ..] = args.as_slice() else {
             return Err(
-                "expected NEURONS SEED fast|no-write UPDATES BATCH TEST_STORIES [TEST_START]"
+                "expected NEURONS SEED fast|no-write UPDATES BATCH TEST_STORIES [TEST_START [VERB_WEIGHT [--ridge]]]"
                     .into(),
             );
         };
-        let test_start = match tail {
-            [] => 0,
-            [start] => start.parse()?,
-            _ => return Err("expected at most one test start index".into()),
+        let (test_start, verb_weight, ridge) = match tail {
+            [] => (0, None, false),
+            [start] => (start.parse()?, None, false),
+            [start, weight] => (start.parse()?, Some(weight.parse()?), false),
+            [start, weight, flag] if flag == "--ridge" => {
+                (start.parse()?, Some(weight.parse()?), true)
+            }
+            _ => return Err("invalid test start, verb weight or readout probe flag".into()),
         };
         let run = Self {
             neurons: neurons.parse()?,
@@ -46,6 +54,8 @@ impl Run {
             batch: batch.parse()?,
             test_count: test_count.parse()?,
             test_start,
+            verb_weight,
+            ridge,
         };
         if run.neurons < 32
             || !run.neurons.is_multiple_of(4)
@@ -60,6 +70,16 @@ impl Run {
                 .is_none_or(|end| end > 64)
         {
             return Err("expected a valid width, write mode, positive updates, a divisor of 256 as batch size and 1–64 test stories".into());
+        }
+        if run.verb_weight.is_some_and(|weight| {
+            weight == 0 || !run.test_start.is_multiple_of(2) || !run.test_count.is_multiple_of(2)
+        }) {
+            return Err(
+                "the weight must be positive and the test slice must contain complete pairs".into(),
+            );
+        }
+        if run.ridge && run.neurons != 1000 {
+            return Err("the fitted readout comparison uses 1000 neurons".into());
         }
         Ok(run)
     }
@@ -182,6 +202,14 @@ struct Pilot<'a> {
     trace: ActivityTrace,
     bigram: Bigram,
     processed: usize,
+    verbs: Vec<usize>,
+}
+
+struct VerbPrediction {
+    correct: bool,
+    restricted_correct: bool,
+    prefers_target: bool,
+    prediction: usize,
 }
 
 impl Pilot<'_> {
@@ -194,12 +222,29 @@ impl Pilot<'_> {
     ) -> TokenResult<()> {
         let start = Instant::now();
         let mut verb_hits = 0;
+        let mut probes = Vec::new();
         let report = self.model.evaluate_activity_language_observed(
             trace,
             data,
             |position, target, step| {
-                if position == VERB_POSITION && next_token(&step.logits) == target {
-                    verb_hits += 1;
+                if position == VERB_POSITION {
+                    let prediction = next_token(&step.logits);
+                    let correct = prediction == target;
+                    verb_hits += usize::from(correct);
+                    if self.run.verb_weight.is_some() {
+                        let other = data[probes.len() ^ 1][VERB_POSITION];
+                        let best_verb = self
+                            .verbs
+                            .iter()
+                            .copied()
+                            .max_by(|&a, &b| step.logits[a].total_cmp(&step.logits[b]));
+                        probes.push(VerbPrediction {
+                            correct,
+                            restricted_correct: best_verb == Some(target),
+                            prefers_target: step.logits[target] > step.logits[other],
+                            prediction,
+                        });
+                    }
                 }
             },
         )?;
@@ -215,13 +260,43 @@ impl Pilot<'_> {
             data.len(),
             resident_peak_kib()?
         );
+        if let Some(weight) = self.run.verb_weight {
+            let restricted = probes.iter().filter(|row| row.restricted_correct).count();
+            let paired = probes
+                .chunks_exact(2)
+                .filter(|pair| pair.iter().all(|row| row.correct))
+                .count();
+            let preference = probes
+                .chunks_exact(2)
+                .filter(|pair| pair.iter().all(|row| row.prefers_target))
+                .count();
+            let changed = probes
+                .chunks_exact(2)
+                .filter(|pair| pair[0].prediction != pair[1].prediction)
+                .count();
+            eprintln!(
+                "H95\t{}\t{weight}\t{name}\t{update}\t{}\t{restricted}\t{paired}\t{preference}\t{changed}",
+                self.run.prefix(),
+                probes.len()
+            );
+        }
         io::stdout().flush()?;
         Ok(())
     }
 
     fn step(&mut self, update: usize, data: &[Vec<usize>]) -> TokenResult<()> {
         let start = Instant::now();
-        let report = self.model.train_activity_language(self.trace, data)?;
+        let report = if let Some(weight) = self.run.verb_weight {
+            let mut weights = vec![1; corpus::LEN - 1];
+            weights[VERB_POSITION - 1] = weight;
+            self.model.train_activity_language_weighted(
+                self.trace,
+                data,
+                &vec![weights; data.len()],
+            )?
+        } else {
+            self.model.train_activity_language(self.trace, data)?
+        };
         let elapsed = start.elapsed().as_secs_f64();
         let reference = self.bigram.loss(data);
         self.bigram.train(data);
@@ -266,12 +341,16 @@ fn main() -> TokenResult<()> {
     )?
     .into_model();
     let trace = run.trace()?;
+    let mut verbs: Vec<_> = data.train.iter().map(|seq| seq[VERB_POSITION]).collect();
+    verbs.sort_unstable();
+    verbs.dedup();
     let mut pilot = Pilot {
         run: &run,
         model,
         trace,
         bigram: Bigram::new(data.vocab.len()),
         processed: 0,
+        verbs,
     };
     println!(
         "neurons\tseed\tmode\tphase\tupdate\ttrain_targets\tscored_targets\tnll\tbigram_nll\tverb_hits\tbigram_verb_hits\tverb_cases\tseconds\tpeak_rss_kib"
@@ -331,6 +410,21 @@ fn main() -> TokenResult<()> {
     if run.updates >= 16 {
         let generated = sample(&mut pilot.model, trace, &test[0], &data.vocab)?;
         eprintln!("{} sample {generated}", run.prefix());
+    }
+    if run.ridge {
+        let weight = run.verb_weight.unwrap();
+        let profiles = verb_probe::fit_and_predict(&mut pilot.model, trace, &data.train, test)?;
+        for profile in profiles {
+            for (i, (target, predicted)) in profile.cases.into_iter().enumerate() {
+                eprintln!(
+                    "H95-readout\t{}\t{weight}\t{}\t{i}\t{}\t{}",
+                    run.prefix(),
+                    profile.features,
+                    data.vocab[target],
+                    data.vocab[predicted],
+                );
+            }
+        }
     }
     Ok(())
 }

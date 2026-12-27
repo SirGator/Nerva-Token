@@ -14,7 +14,50 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
+        self.train_activity_language_impl(rule, sequences, None)
+    }
+
+    /// Train with a nonnegative integer loss weight for each target in each
+    /// sequence. Targets start at index one. Weights normalize by their sum
+    /// while the reported token count remains the actual number of targets.
+    /// A zero weight leaves the token in the causal stream.
+    pub fn train_activity_language_weighted(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        weights: &[Vec<u32>],
+    ) -> TokenResult<SequenceReport> {
+        self.train_activity_language_impl(rule, sequences, Some(weights))
+    }
+
+    fn train_activity_language_impl(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        weights: Option<&[Vec<u32>]>,
+    ) -> TokenResult<SequenceReport> {
         self.validate_language_sequences(sequences)?;
+        let normalization = if let Some(weights) = weights {
+            if weights.len() != sequences.len()
+                || weights
+                    .iter()
+                    .zip(sequences)
+                    .any(|(w, tokens)| w.len() != tokens.len() - 1)
+            {
+                return Err("expected one weight for each activity language target".into());
+            }
+            let total = weights.iter().flatten().try_fold(0usize, |total, &w| {
+                total
+                    .checked_add(w as usize)
+                    .ok_or("activity language weight sum overflows")
+            })?;
+            if total == 0 {
+                return Err("activity language weight sum must be positive".into());
+            }
+            total
+        } else {
+            sequences.iter().map(|seq| seq.len() - 1).sum()
+        };
         self.validate_activity_training(rule)?;
 
         let rows = self.execution.edges().rows();
@@ -24,7 +67,7 @@ impl TokenModel {
             loss: 0.,
             spikes: 0,
         };
-        for tokens in sequences {
+        for (example, tokens) in sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
             let tape = FastTape::record(self, rule, input)?;
             let readout = self.sequence_parts().0;
@@ -32,8 +75,16 @@ impl TokenModel {
             for (index, &target) in tokens[1..].iter().enumerate() {
                 let outputs = &tape.outputs[(index + 1) * K];
                 let step = readout.project(outputs, K as u32, 0)?;
-                let features =
-                    readout.accumulate_head(&mut batch, &mut report, &step, target, K, rows);
+                let weight = weights.map_or(1, |w| w[example][index]) as f32;
+                let delta = readout.accumulate_weighted_head_gradients(
+                    &mut batch,
+                    &mut report,
+                    &step,
+                    target,
+                    (K, rows),
+                    weight,
+                );
+                let features = readout.head_feature_seed(&delta);
                 let raw = readout.gather_readout(std::iter::once(outputs.as_slice()));
                 let gradient = readout.backward_readout_rows(&raw, features)?;
                 seeds.push(readout.output_seed(&gradient, rows).rows);
@@ -48,9 +99,9 @@ impl TokenModel {
         {
             return Err("non-finite activity language loss or gradients".into());
         }
-        let plastic = self.prepare_optimizer_batch(&mut batch, report.tokens, false)?;
+        let plastic = self.prepare_optimizer_batch(&mut batch, normalization, false)?;
         self.apply_fixed_graph_batch(&batch, 1.0, false, &plastic, 0.0)?;
-        report.loss /= report.tokens as f32;
+        report.loss /= normalization as f32;
         Ok(report)
     }
 
@@ -163,6 +214,56 @@ mod tests {
             resumed.execution.edges().amplitudes()
         );
         assert!(model.train_activity_language(rule, &[vec![0, 8]]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn weighted_language_normalizes_the_loss_and_preserves_uniform_updates() -> TokenResult<()> {
+        let size = ModelSize {
+            neurons: 24,
+            layers: 4,
+            degree: 7,
+            steps: 4,
+            context_length: 128,
+            vocabulary_size: 8,
+        };
+        let rule = ActivityTrace {
+            gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 12201)?.into_model();
+        let mut uniform = TokenModel::from_checkpoint(&model.training_checkpoint()?)?;
+        let batch = [vec![0, 1, 3, 5]];
+        let observed = uniform.train_activity_language_weighted(rule, &batch, &[vec![2; 3]])?;
+        assert_eq!(observed, model.train_activity_language(rule, &batch)?);
+        assert_eq!(model.host_values(), uniform.host_values());
+        assert_eq!(
+            model.execution.edges().amplitudes(),
+            uniform.execution.edges().amplitudes()
+        );
+
+        assert!(
+            model
+                .train_activity_language_weighted(rule, &batch, &[vec![0; 3]])
+                .is_err()
+        );
+        assert!(
+            model
+                .train_activity_language_weighted(rule, &batch, &[vec![1; 2]])
+                .is_err()
+        );
+        let weights = [3., 0., 8.];
+        let mut expected = 0.;
+        model.evaluate_activity_language_observed(rule, &batch, |position, target, step| {
+            expected += weights[position - 1] * cross_entropy(&step.logits, target);
+        })?;
+        let weighted = model.train_activity_language_weighted(rule, &batch, &[vec![3, 0, 8]])?;
+        assert_eq!(weighted.tokens, 3);
+        assert!((weighted.loss - expected / 11.).abs() < 1e-6);
         Ok(())
     }
 }

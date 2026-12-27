@@ -57,3 +57,24 @@ des korrekten Verbs als des Verbs der Gegenprobe. Die Paarbeobachtungen
 teilen sich Modelle und Testtexte. Der Gesamtverlust im Test bleibt
 ungewichtet und dient als Maß für Kosten bei den anderen Zielen.
 Die Bigrammreferenz nutzt dieselben gesehenen Folgen mit Einheitsgewicht.
+
+## Gezielte Auslese auf exakt derselben Aufgabe
+
+Als Diagnose passen wir je Seed eine lineare Ridge-Auslese
+ausschließlich an Position 19 der 256 Trainingsgeschichten an.
+Der 1.000er-Graph und die Einbettungen bleiben auf ihrem Startwert.
+Die Auslese verwendet entweder dieselben 250 Neuronen wie der
+native Kopf oder alle 1.000 Ausgänge. Wir testen beide Breiten
+mit Fast und ohne Schreibung auf denselben 64 Geschichten und
+zählen Einzel- und Paartreffer unter den acht Tierverben. Die
+Bedingungen prüfen, welche Information eine gezielte Auslese
+aus diesem Zustand gewinnen kann. Die Grammatikleistung des
+gesamten 135-Token-Kopfes wird damit nicht bewertet.
+
+Die Anschlussmessung wiederholt die drei 1.000er-Fast-Läufe
+mit Gewicht 1 und 32. Nach 1.024 Updates friert sie die trainierten
+Netze ein und passt je eine neue Ridge-Auslese auf denselben Stellen
+wie im Startzustand an. Damit lässt sich prüfen, welche Information
+nach dem Sprachtraining in den Zuständen weiterhin auslesbar ist.
+Die Werte der wiederholten nativen Trainingsläufe werden gegen das
+Hauptarchiv geprüft.

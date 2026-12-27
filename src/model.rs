@@ -3424,7 +3424,16 @@ impl SequenceModel<'_> {
         &self, batch: &mut Batch, report: &mut SequenceReport, step: &TokenStep,
         target: usize, steps: usize, rows: usize,
     ) -> Vec<f32> {
-        let delta = self.accumulate_head_bias_gradient(batch, report, &step.logits, target, (steps, step.spikes), rows);
+        self.accumulate_weighted_head_gradients(batch, report, step, target, (steps, rows), 1.0)
+    }
+
+    fn accumulate_weighted_head_gradients(
+        &self, batch: &mut Batch, report: &mut SequenceReport, step: &TokenStep,
+        target: usize, (steps, rows): (usize, usize), weight: f32,
+    ) -> Vec<f32> {
+        let delta = self.accumulate_weighted_head_bias_gradient(
+            batch, report, &step.logits, target, (steps, step.spikes, rows), weight,
+        );
         let weights = self.head_weight_gradients(batch);
         for (gradient_row, derivative) in weights.chunks_exact_mut(self.width).zip(&delta) {
             for (gradient, feature) in gradient_row.iter_mut().zip(&step.features) {
@@ -3439,14 +3448,24 @@ impl SequenceModel<'_> {
         &mut batch.host.edge_weights_mut()[start..start + self.head.len()]
     }
 
+    #[cfg(feature = "cuda")]
     fn accumulate_head_bias_gradient(
         &self, batch: &mut Batch, report: &mut SequenceReport, logits: &[f32],
         target: usize, (steps, spikes): (usize, usize), rows: usize,
     ) -> Vec<f32> {
+        self.accumulate_weighted_head_bias_gradient(
+            batch, report, logits, target, (steps, spikes, rows), 1.0,
+        )
+    }
+
+    fn accumulate_weighted_head_bias_gradient(
+        &self, batch: &mut Batch, report: &mut SequenceReport, logits: &[f32],
+        target: usize, (steps, spikes, rows): (usize, usize, usize), weight: f32,
+    ) -> Vec<f32> {
         let updates = (steps as u64).saturating_mul(rows as u64);
         batch.updates = batch.updates.saturating_add(updates);
         let (mut delta, largest, total) = softmax_exponentials(logits);
-        report.loss += (largest + total.ln()) - logits[target];
+        report.loss += weight * ((largest + total.ln()) - logits[target]);
         report.tokens += 1;
         report.spikes += spikes;
 
@@ -3457,8 +3476,9 @@ impl SequenceModel<'_> {
 
         let bias_base = self.vocab_size * self.embedding_dim + self.head.len();
         let bias = &mut batch.host.edge_weights_mut()[bias_base..];
-        for (gradient, derivative) in bias.iter_mut().zip(&delta) {
-            *gradient += derivative;
+        for (gradient, derivative) in bias.iter_mut().zip(&mut delta) {
+            *derivative *= weight;
+            *gradient += *derivative;
         }
         delta
     }
