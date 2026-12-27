@@ -29,7 +29,7 @@ pub enum Split {
     Test,
 }
 
-fn split(i: usize, j: usize) -> Split {
+pub(super) fn split(i: usize, j: usize) -> Split {
     match (i.min(j), i.max(j)) {
         (0, 1) | (2, 3) | (4, 5) => Split::Validation,
         (0, 3) | (1, 5) | (2, 4) => Split::Test,

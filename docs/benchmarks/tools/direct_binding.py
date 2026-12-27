@@ -19,18 +19,20 @@ ANIMALS = dict(zip("Hund Kater Hahn Frosch Rabe Spatz Wolf Esel Specht Löwe Bä
                    "bellt miaut kräht quakt krächzt tschilpt heult schreit klopft brüllt brummt ruft".split()))
 
 
-def check_sentences(details, summary, prompts):
+def check_sentences(details, summary, prompts, *, query=4, length=None):
     n = int(summary["rows"])
     stage = summary["stage"]
     if len(details) != n or len({r["prompt"] for r in details}) != n:
         raise ValueError(f"incomplete or repeated prompt at {stage}")
     exact, verbs, predicted = [], [0, 0], []
+    if length is None:
+        length = 16 if stage == "short" else 22
     for i, row in enumerate(details):
         prompt = row["prompt"].split()
         target = row["target"].split()
         out = row["continuation"].split()
-        key = ("validation" if stage == "no-write" else stage, i)
-        if (int(row["row"]) != i or len(prompt) != (16 if stage == "short" else 22) or len(target) != 10
+        key = (("fit" if query == 2 else "validation") if stage == "no-write" else stage, i)
+        if (int(row["row"]) != i or len(prompt) != length or len(target) != 10
                 or len(out) > 10 or not out or (len(out) < 10 and out[-1] != "</s>")
                 or "</s>" in out[:-1] or prompt[0] != "<s>"
                 or prompts.setdefault(key, prompt) != prompt):
@@ -47,11 +49,11 @@ def check_sentences(details, summary, prompts):
             verbs[j] += int(len(out) > index and out[index] == target[index])
         exact.append(out == target)
         predicted.append((out[0], out[6] if len(out) > 6 else ""))
-    both = sum(exact[i] and exact[i ^ 4] for i in range(n) if i & 4 == 0)
-    all_orders = sum(all(exact[i ^ k] for k in (0, 4, 8, 12)) for i in range(n) if i & 12 == 0)
+    both = sum(exact[i] and exact[i ^ query] for i in range(n) if i & query == 0)
+    all_orders = sum(all(exact[i ^ (k * query)] for k in range(4)) for i in range(n) if i & (3 * query) == 0)
     if tuple(int(summary[f]) for f in COUNTS) != (*verbs, sum(exact), both, all_orders):
         raise ValueError("reported free generation counts do not match the answer file")
-    unchanged = sum(predicted[i] == predicted[i ^ 4] for i in range(n) if i & 4 == 0)
+    unchanged = sum(predicted[i] == predicted[i ^ query] for i in range(n) if i & query == 0)
     return unchanged, Counter(x[0] for x in predicted).most_common(1)
 
 

@@ -3,6 +3,8 @@
 mod course;
 #[path = "binding/data.rs"]
 mod data;
+#[path = "binding/load.rs"]
+pub mod load;
 #[path = "binding/micro.rs"]
 pub mod micro;
 #[path = "binding/square.rs"]
@@ -158,7 +160,19 @@ impl Trial {
         rule: ActivityTrace,
         free: bool,
     ) -> TokenResult<f32> {
+        self.score_grouped(stage, examples, rule, free, 4)
+    }
+
+    fn score_grouped(
+        &mut self,
+        stage: &str,
+        examples: &[Vec<usize>],
+        rule: ActivityTrace,
+        free: bool,
+        query: usize,
+    ) -> TokenResult<f32> {
         let n = examples.len();
+        assert!(query.is_power_of_two() && n.is_multiple_of(4 * query));
         let sites = verb_indices(examples[0].len());
         let mut teacher = [0; 2];
         let mut verb_loss = 0f64;
@@ -205,10 +219,10 @@ impl Trial {
             }
             let correct = exact.iter().filter(|&&b| b).count();
             let both = (0..n)
-                .filter(|&i| i & 4 == 0 && exact[i] && exact[i ^ 4])
+                .filter(|&i| i & query == 0 && exact[i] && exact[i ^ query])
                 .count();
             let all = (0..n)
-                .filter(|&i| i & 12 == 0 && [0, 4, 8, 12].iter().all(|&b| exact[i ^ b]))
+                .filter(|&i| i & (3 * query) == 0 && (0..4).all(|j| exact[i ^ (j * query)]))
                 .count();
             cols = format!("{}\t{}\t{correct}\t{both}\t{all}", verbs[0], verbs[1]);
             self.detail.flush()?;

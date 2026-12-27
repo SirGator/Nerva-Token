@@ -303,6 +303,7 @@ fn main() -> TokenResult<()> {
     let args = match cli {
         [cmd, rest @ ..] if cmd == "--library" => return library::run(rest),
         [cmd, file] if cmd == "--binding-square" => return binding::square::run(file.as_ref()),
+        [cmd, rest @ ..] if cmd == "--binding-load" => return binding::load::run(rest),
         [cmd, rest @ ..] if cmd == "--binding-micro" => return binding::micro::run(rest),
         [cmd, rest @ ..] if cmd == "--binding" => return binding::run(rest),
         [cmd, file, prompt, rest @ ..] if cmd == "--complete" => {
