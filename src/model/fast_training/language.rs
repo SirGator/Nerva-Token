@@ -2,6 +2,9 @@
 use super::*;
 use nerva::training::UnrolledStep;
 
+mod paired;
+use paired::PairObjective;
+
 #[derive(Default)]
 struct Plasticity {
     growth: Option<GradientGrowth>,
@@ -24,7 +27,7 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
-        self.train_activity_language_impl(rule, sequences, None, Plasticity::default())
+        self.train_activity_language_impl(rule, sequences, None, None, Plasticity::default())
             .map(|(report, _)| report)
     }
 
@@ -38,8 +41,44 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         weights: &[Vec<u32>],
     ) -> TokenResult<SequenceReport> {
-        self.train_activity_language_impl(rule, sequences, Some(weights), Plasticity::default())
-            .map(|(report, _)| report)
+        self.train_activity_language_impl(
+            rule,
+            sequences,
+            Some(weights),
+            None,
+            Plasticity::default(),
+        )
+        .map(|(report, _)| report)
+    }
+
+    /// Train normal next-token prediction with an auxiliary loss for adjacent
+    /// paired examples. At the specified zero-based target position, the
+    /// correct assignment of their two target tokens competes with the swapped
+    /// assignment using the same native logit head.
+    ///
+    /// Each pair adds one loss weighted by `weight`. The joint loss divides
+    /// by the ordinary target count plus these weights. The replay scores
+    /// one prefix per member without keeping a second backward tape.
+    pub fn train_activity_language_paired(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        target_position: usize,
+        weight: u32,
+        temperature: f32,
+    ) -> TokenResult<SequenceReport> {
+        self.train_activity_language_impl(
+            rule,
+            sequences,
+            None,
+            Some(PairObjective {
+                position: target_position,
+                weight,
+                temperature,
+            }),
+            Plasticity::default(),
+        )
+        .map(|(report, _)| report)
     }
 
     /// Train through Fast releases and apply optional permanent local learning
@@ -59,6 +98,7 @@ impl TokenModel {
             rule,
             sequences,
             None,
+            None,
             Plasticity {
                 growth,
                 pruning,
@@ -72,9 +112,13 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
+        paired: Option<PairObjective>,
         plasticity: Plasticity,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         self.validate_language_sequences(sequences)?;
+        if let Some(paired) = paired {
+            paired.validate(sequences)?;
+        }
         let normalization = if let Some(weights) = weights {
             if weights.len() != sequences.len()
                 || weights
@@ -126,9 +170,16 @@ impl TokenModel {
         batch.local = local
             .map(|rule| LocalUpdates::new(rule, &self.execution))
             .transpose()?;
+        let pair_adjoints = paired
+            .filter(|objective| objective.weight > 0)
+            .map(|objective| objective.prepare(self, rule, sequences, &mut batch))
+            .transpose()?;
+        let normalization = normalization
+            .checked_add(pair_adjoints.as_ref().map_or(0, |pair| pair.normalization))
+            .ok_or("activity language loss weight sum overflows")?;
         let mut report = SequenceReport {
             tokens: 0,
-            loss: 0.,
+            loss: pair_adjoints.as_ref().map_or(0., |pair| pair.loss),
             spikes: 0,
         };
         for (example, tokens) in sequences.iter().enumerate() {
@@ -143,7 +194,7 @@ impl TokenModel {
                 let outputs = &tape.outputs[(index + 1) * K];
                 let step = readout.project(outputs, K as u32, 0)?;
                 let weight = weights.map_or(1, |w| w[example][index]) as f32;
-                let delta = readout.accumulate_weighted_head_gradients(
+                let mut delta = readout.accumulate_weighted_head_gradients(
                     &mut batch,
                     &mut report,
                     &step,
@@ -151,6 +202,9 @@ impl TokenModel {
                     (K, rows),
                     weight,
                 );
+                if let Some(pair) = &pair_adjoints {
+                    pair.add_to(example, index + 1, &mut delta);
+                }
                 let features = readout.head_feature_seed(&delta);
                 let raw = readout.gather_readout(std::iter::once(outputs.as_slice()));
                 let gradient = readout.backward_readout_rows(&raw, features)?;
@@ -273,6 +327,70 @@ mod tests {
     use super::*;
     use crate::{ModelSize, SynapticWriteGate};
     use nerva::training::{TransitionConfig, TransitionReason};
+
+    #[test]
+    fn paired_language_adds_the_assignment_loss_and_preserves_the_zero_weight_update()
+    -> TokenResult<()> {
+        let size = ModelSize {
+            neurons: 24,
+            layers: 4,
+            degree: 7,
+            steps: 4,
+            context_length: 128,
+            vocabulary_size: 8,
+        };
+        let rule = ActivityTrace {
+            gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, 12201)?.into_model();
+        let sequences = [vec![0, 1, 3, 4], vec![0, 2, 3, 5]];
+        let checkpoint = model.training_checkpoint()?;
+        let mut standard = TokenModel::from_checkpoint(&checkpoint)?;
+        let mut zero = TokenModel::from_checkpoint(&checkpoint)?;
+        let observed = zero.train_activity_language_paired(rule, &sequences, 3, 0, 0.1)?;
+        assert_eq!(
+            observed,
+            standard.train_activity_language(rule, &sequences)?
+        );
+        assert_eq!(zero.host_values(), standard.host_values());
+        assert_eq!(
+            zero.execution.edges().amplitudes(),
+            standard.execution.edges().amplitudes()
+        );
+
+        assert!(
+            model
+                .train_activity_language_paired(rule, &sequences[..1], 3, 8, 0.1)
+                .is_err()
+        );
+        assert!(
+            model
+                .train_activity_language_paired(rule, &sequences, 3, 8, 0.)
+                .is_err()
+        );
+        let mut margins = Vec::new();
+        let ordinary = model.evaluate_activity_language_observed(
+            rule,
+            &sequences,
+            |position, target, step| {
+                if position == 3 {
+                    let other = if target == 4 { 5 } else { 4 };
+                    margins.push(f64::from(step.logits[target]) - f64::from(step.logits[other]));
+                }
+            },
+        )?;
+        let margin = margins.iter().sum::<f64>() / f64::from(0.1_f32);
+        let expectation = (f64::from(ordinary.loss) * 6. + 8. * (-margin).exp().ln_1p()) / 14.;
+        let paired = model.train_activity_language_paired(rule, &sequences, 3, 8, 0.1)?;
+        assert_eq!(paired.tokens, 6);
+        assert!((f64::from(paired.loss) - expectation).abs() < 1e-5);
+        Ok(())
+    }
 
     #[test]
     fn phased_activity_training_grows_prunes_and_then_fixes_structure() -> TokenResult<()> {

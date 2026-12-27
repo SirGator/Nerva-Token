@@ -31,8 +31,8 @@ werden nur beim Training gebraucht.
 
 Der Paarterm verwendet vor dem Rückwärtslauf einen zusätzlichen
 Vorwärtslauf bis Position 19 je Beispiel. Das sind 76 zusätzliche
-Eingabetokens pro Viererbatch und 86,36 % zusätzliche Eingabearbeit
-gegenüber den regulären 88 Ticksätzen. Die weiterhin einmal pro
+Eingabetokens pro Viererbatch und 86,36 % mehr als die regulären
+88 Eingabetokens. Jede Eingabe umfasst vier Ticks. Die weiterhin einmal pro
 Folge berechnete Rückwärtsrechnung greift auf dieselben
 Kausalzustände zu. Wir protokollieren die tatsächlich verarbeiteten
 zusätzlichen Eingaben und die Updatezeit getrennt.
