@@ -120,6 +120,14 @@ der bisherigen Lernrate und 26 mit einem Zehntel der Lernrate.
 Der erste Update zeigt die Empfindlichkeit des angepassten Kopfs
 gegenüber veränderten Netzwerkmerkmalen.
 
+[H99](docs/benchmarks/h99.md) vergleicht den bisherigen Kopf mit
+einer direkt beobachteten Ausgabezelle je Token und einem festen
+Decoder aus 32 rekurrenten Zellen. Die Qualität der beiden festen
+Varianten bleibt auf den Tierverb-Tests unter der trainierbaren
+Referenz. Gezielte Rückkopplungstests und technische Proben mit
+einer Million Zellen und 32.768 Token-IDs prüfen die Graphwirkung
+und den Speicherbedarf separat.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt

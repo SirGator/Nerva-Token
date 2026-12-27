@@ -8,7 +8,10 @@ echo "H99 scale $out"
     ulimit -c 0
     ulimit -v 29360128
     for arm in a b c; do
-        target/release/examples/graph_output_scale 1000000 4 135 "$arm" train >"$out/1000000-$arm.tsv"
+        target/release/examples/graph_output_scale 1000000 4 135 "$arm" train >"$out/1000000-135-$arm.tsv"
+    done
+    for arm in a b c; do
+        target/release/examples/graph_output_scale 1000000 4 32768 "$arm" score >"$out/1000000-32768-$arm.tsv"
     done
     for arm in a b c; do
         target/release/examples/graph_output_scale 65536 4 32768 "$arm" score >"$out/65536-$arm.tsv"

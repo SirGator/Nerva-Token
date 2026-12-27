@@ -1,8 +1,8 @@
 # H99 · Skalierungsproben für drei Ausgaben
 
 Alle drei Varianten führen einen kompletten Fast-Trainingsschritt
-mit einer Million Zellen aus. In einer zweiten Größenprobe erzeugen
-sie je Vorhersage 32.768 gültige Logits. Die Daten stammen aus
+mit einer Million Zellen aus. In einer weiteren Größenprobe erzeugen
+sie bei derselben Zellzahl je Vorhersage 32.768 gültige Logits. Die Daten stammen aus
 einzelnen CPU-Läufen je Variante. [Messwerte](h99-scale.tsv) ·
 [Programm](../../examples/graph_output_scale.rs)
 
@@ -42,17 +42,26 @@ Wortschatz gemessen.
 | B | 32.768 | 4.096,125 MiB | 1,807 s | 4.681 MiB |
 | C | 32 | 4,125 MiB | 0,018 s | 449 MiB |
 
+Bei einer Million Zellen und 32.768 Token-IDs gibt es dieselben
+Decodergrößen. Für zwei Vorhersagen ergeben sich folgende
+Messwerte.
+
+| Arm | Zeit für zwei Vorhersagen | Prozessspitze |
+|---|---:|---:|
+| A | 0,282 s | 6,48 GiB |
+| B | 2,015 s | 10,61 GiB |
+| C | 0,272 s | 6,48 GiB |
+
 B speichert im Pilot die Einheitsmatrix dicht. Für diese direkte
 Beobachtung genügt mathematisch ein indexierter Zugriff mit
 linearer Kostensteigerung. Dieser spezielle Zugriff ist im
-gemessenen Pfad noch nicht umgesetzt. C spart im Pilot gegenüber
-B Speicher für Ausgabeneuronen und Decoder. Die Ausgabe berechnet
+gemessenen Pfad noch nicht umgesetzt. C verwendet 32 zugeordnete
+Ausgabezellen und eine kleinere Decodermatrix. Die Ausgabe berechnet
 weiterhin einen Score je Token. Daraus folgt noch kein
 Qualitätsvorteil des verteilten Musters.
 
-Die beiden Skalierungsproben verwenden verschiedene Vokabular-
-und Graphgrößen. Eine Million Zellen mit 32.768 Token-IDs in
-einem Trainingslauf bleibt ein eigener Messpunkt.
+Der Trainingsschritt verwendet 135 Token-IDs. Bei 32.768
+Token-IDs messen wir den Aufbau und die Inferenz.
 
 ~~~bash
 bash docs/benchmarks/tools/h99_scale_reproduce.sh
