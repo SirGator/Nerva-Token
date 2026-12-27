@@ -21,6 +21,8 @@ Neugeborene Zellen starten mit diesem gemeinsamen Wert. Die
 Graph-Checkpoints mit und ohne Tokenizer speichern solche Modelle
 als Version 2. Modelle mit gemeinsamer Rückkopplungsstärke lesen
 und schreiben weiterhin das Format der Version 1.
+Im [Vergleich der Zeitskalen](docs/benchmarks/direct-timescales.md)
+erzielt der gemeinsame trainierbare Faktor den niedrigsten Verlust.
 
 Der Texttrainer durchläuft Entwicklung, Stabilisierung und
 Fine-Tuning. Das Modellarchiv enthält die BPE-Regeln, den
