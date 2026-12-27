@@ -24,3 +24,10 @@ trainierbaren Kopf. Der Vergleich untersucht eine Kombination
 fester Schnittstellen. Die Entwicklung eigener visueller und
 sprachlicher Begriffe in einem gemeinsamen trainierten Netz
 ist eine weiterführende Fragestellung.
+
+Mit derselben ausgewählten Eingabe wiederholen wir außerdem
+den H97-Paarverlust am bisherigen trainierbaren Kopf. Gewicht
+16 und Temperatur 0,1 entsprechen H99. Die 1.024 Updates
+enthalten wie in H99 90.112 reguläre Zielübergänge und 77.824
+zusätzliche Präfixtokens. Die Referenz aus H99 verwendet
+dasselbe Datenbudget und eine trainierbare Eingabe.
