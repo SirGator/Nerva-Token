@@ -49,7 +49,9 @@ Bei der Prüfung längerer Texte zeigt sich eine deutliche Grenze. Bereits bei e
 mit sechs Tokens löst gate27 nur zwei von 168 Fragepaaren zu bekannten
 Tieren. Der zweite Zwischensatz ergibt ebenfalls zwei. Alle sieben
 Läufe haben bis dahin nur die kurze Form beim Training gesehen.
-Wortschatz und zeitlicher Abstand ändern sich gemeinsam.
+Wortschatz und zeitlicher Abstand ändern sich gemeinsam. Ein
+[gemeinsames Training beider Längen](direct-binding-lengths.md)
+prüft, wie weit sich diese Lücke schließen lässt.
 
 Die sieben parallel ausgeführten CPU-Prozesse benötigten zusammen
 18.396,54 s bei bis zu 23.952 KiB RSS je Prozess. Die erneute Auswertung
