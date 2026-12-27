@@ -72,7 +72,10 @@ synthetischen Satzpaaren. Bei natürlicher Prosa bleibt der Gewinn klein.
 zwischen den Regionen und prüft die vollständige freie Fortsetzung.
 Im [Vergleich der Datenmengen](docs/benchmarks/direct-data.md) entstehen
 mit 1.024 Trainingsgeschichten in drei Starts je 64 von 64 gültige
-Satzpaare bei geringer Vielfalt. Bei englischen Buchausschnitten
+Satzpaare bei geringer Vielfalt. In der [schwierigeren Aufgabe mit
+zwei Tieren an zwei Orten](docs/benchmarks/direct-binding.md) werden
+bei einem ersten Start in allen vier Varianten null von 96 Szenen
+bei beiden Nachfragen richtig fortgesetzt. Bei englischen Buchausschnitten
 bleibt der Verlust mit 2.048 Trainingsbeispielen über der
 Bigramm-Referenz (3,914 gegenüber 3,603).
 Die [Kalibrierung auf einem weiteren Buchabschnitt](docs/benchmarks/direct-calibration.md)
