@@ -142,6 +142,30 @@ impl NeuralTokenSession<'_> {
         }
     }
 
+    /// Diagnostic intervention between two aligned histories of the same
+    /// graph. Exchange only transient edge gains. The caller supplies two
+    /// identically parameterized sessions and controls their inputs. The
+    /// runtime checks edge identities, clock alignment and backend.
+    pub fn exchange_synaptic_traces(
+        &mut self,
+        other: &mut NeuralTokenSession<'_>,
+    ) -> TokenResult<()> {
+        if self.period != other.period || self.ticks() != other.ticks() {
+            return Err("trace exchange requires aligned neural ticks".into());
+        }
+        match (&mut self.stream, &mut other.stream) {
+            (DirectStream::Iterative(x), DirectStream::Iterative(y)) => {
+                x.exchange_synaptic_traces(y)
+            }
+            #[cfg(feature = "cuda")]
+            (DirectStream::Resident { state: x, .. }, DirectStream::Resident { state: y, .. }) => {
+                Ok(x.exchange_synaptic_traces(y)?)
+            }
+            #[cfg(feature = "cuda")]
+            _ => Err("trace exchange requires matching backends".into()),
+        }
+    }
+
     /// Fixed payload of the resident CUDA graph and transient buffers,
     /// excluding driver allocations and host memory.
     pub fn device_bytes(&self) -> Option<usize> {
@@ -243,6 +267,65 @@ mod tests {
         assert_ne!(results[2], results[3]);
         assert_ne!(results[0], results[2]);
         Ok(results)
+    }
+
+    fn exchange(
+        a: &mut NeuralTokenSession<'_>,
+        b: &mut NeuralTokenSession<'_>,
+    ) -> TokenResult<Vec<Vec<f32>>> {
+        let mut results = Vec::new();
+        for swaps in 0..=2 {
+            a.reset_sequence()?;
+            b.reset_sequence()?;
+            for i in [5, 6, 4, 2, 0, 3, 5, 6, 2, 0] {
+                a.advance_token(i)?;
+                assert!(a.exchange_synaptic_traces(b).is_err());
+                b.advance_token((i + 1) % 8)?;
+            }
+            let old = (a.observe()?, b.observe()?);
+            for _ in 0..swaps {
+                a.exchange_synaptic_traces(b)?;
+                assert_eq!((a.ticks(), b.ticks()), (40, 40));
+                assert_eq!((a.observe()?, b.observe()?), old);
+            }
+            let mut probe = vec![];
+            for id in [5, 6, 4] {
+                probe.extend(a.push_token(id)?.logits);
+                probe.extend(b.push_token(id)?.logits);
+            }
+            results.push(probe);
+        }
+        assert_eq!(results[0], results[2]);
+        assert_ne!(results[0], results[1]);
+        Ok(results)
+    }
+
+    #[test]
+    fn trace_exchange_changes_future_outputs_but_preserves_the_present() -> TokenResult<()> {
+        let point = trained()?.inference_checkpoint()?;
+        let mut a = NeuralTokenInference::from_checkpoint(&point)?;
+        let mut b = NeuralTokenInference::from_checkpoint(&point)?;
+        exchange(&mut a.session(rule()?)?, &mut b.session(rule()?)?)?;
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_trace_exchange_matches_cpu_trajectory() -> TokenResult<()> {
+        let device = CudaCompute::new(0)?;
+        let point = trained()?.inference_checkpoint()?;
+        let mut a = NeuralTokenInference::from_checkpoint(&point)?;
+        let mut b = NeuralTokenInference::from_checkpoint(&point)?;
+        let gpu = exchange(
+            &mut a.cuda_session(&device, rule()?)?,
+            &mut b.cuda_session(&device, rule()?)?,
+        )?;
+        let cpu = exchange(&mut a.session(rule()?)?, &mut b.session(rule()?)?)?;
+        for (x, y) in gpu.iter().flatten().zip(cpu.iter().flatten()) {
+            assert!((x - y).abs() < 2e-5, "{x} vs {y}");
+        }
+        Ok(())
     }
 
     #[test]

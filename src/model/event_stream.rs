@@ -202,6 +202,11 @@ impl EventStream<'_> {
         self.lane.clear_synaptic_trace();
     }
 
+    pub(super) fn exchange_synaptic_traces(&mut self, other: &mut EventStream<'_>) -> TokenResult<()> {
+        self.lane.exchange_synaptic_traces(other.lane)?;
+        Ok(())
+    }
+
     /// Unmirrored proposal at each source's last qualifying peak, initially
     /// 0.75. Includes sources not currently released. Only predictive streams
     /// maintain these diagnostics, including [`ForecastMode::Observe`].
