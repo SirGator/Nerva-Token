@@ -99,6 +99,13 @@ transformierten Eingängen 178 von 192. Das stärkere Verbgewicht
 verbessert diese native Trefferquote nicht. Der Bericht misst auch
 Gradienten über den Kontext und prüft einen hybriden CUDA-Vorwärtslauf.
 
+[H96](docs/benchmarks/h96-phases.md) verbindet das Fast-Sprachtraining
+mit Entwicklung, Stabilisierung und Fine-Tuning. Der CPU-Pilot ergänzt
+einen Relaisknoten bis zu einer Million Neuronen, entfernt danach zwei
+Synapsen und beendet den Lauf mit fester Topologie. Ein separater
+Vergleich bei gleichem Datenbudget misst Fast und einen kleinen
+kausalen Transformer auf denselben Tierverb-Paaren.
+
 `TokenModel::train_batch_hybrid` kombiniert BPTT über die gesamte Sequenz
 mit einer lokalen Oja-Regel für plastische Synapsen. Der Aufruf nimmt die
 lokale Lernrate als `nerva::training::LocalOja` entgegen und berücksichtigt
