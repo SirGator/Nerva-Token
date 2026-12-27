@@ -1,0 +1,304 @@
+//! Direct output signal and conditional decisions at constant graph budget.
+#[path = "fast_language/corpus.rs"]
+mod corpus;
+#[path = "fast_language/pair_order.rs"]
+mod pair_order;
+#[path = "fast_language/prose.rs"]
+mod prose;
+
+use corpus::{Corpus, LEN};
+use nerva::primitives::Weight;
+use nerva::training::{PhaseBudgets, PhaseScheduler, TrainingPhase, TransitionConfig};
+use nerva_token::{
+    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult,
+};
+use std::io::Write;
+use std::time::Instant;
+
+const VOCAB: usize = 135;
+const BATCH: usize = 4;
+const VERB: usize = 19;
+const ANIMAL: usize = 10;
+
+fn trace() -> TokenResult<ActivityTrace> {
+    Ok(ActivityTrace {
+        gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+        scale: 0.65,
+        peak_retention: 0.5,
+        release_fraction: 0.5,
+        delayed: false,
+        threshold: 1e-5,
+    })
+}
+
+fn top(logits: &[f32]) -> usize {
+    assert_eq!(logits.len(), VOCAB);
+    assert!(logits.iter().all(|x| x.is_finite()));
+    logits
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .unwrap()
+        .0
+}
+
+#[derive(Default)]
+struct Verbs {
+    hits: usize,
+    pairs: usize,
+    positive: usize,
+    margin: f64,
+    rms: f64,
+}
+
+impl Verbs {
+    fn pair(&mut self, a: usize, b: usize, left: &[f32], right: &[f32]) {
+        assert_ne!(a, b);
+        let x = top(left) == a;
+        let y = top(right) == b;
+        self.hits += usize::from(x) + usize::from(y);
+        self.pairs += usize::from(x && y);
+        let d = |id: usize| f64::from(left[id]) - f64::from(right[id]);
+        let margin = d(a) - d(b);
+        self.margin += margin;
+        self.positive += usize::from(margin > 0.);
+        self.rms += ((0..VOCAB).map(|i| d(i).powi(2)).sum::<f64>() / VOCAB as f64).sqrt();
+    }
+
+    fn columns(&self, n: usize) -> String {
+        if n == 0 {
+            return "NA\tNA\tNA\tNA\tNA".into();
+        }
+        let margin = self.margin / n as f64;
+        let rms = self.rms / n as f64;
+        format!(
+            "{}\t{}\t{}\t{margin:.9e}\t{rms:.9e}",
+            self.hits, self.pairs, self.positive
+        )
+    }
+}
+
+struct Trial {
+    model: NeuralTokenModel,
+    trace: ActivityTrace,
+    stories: bool,
+    label: String,
+    updates: usize,
+    targets: usize,
+    seconds: f64,
+}
+
+impl Trial {
+    fn score(&mut self, stage: &str, rows: &[Vec<usize>]) -> TokenResult<f32> {
+        let rule = if stage == "no-write" {
+            ActivityTrace {
+                scale: 0.,
+                ..self.trace
+            }
+        } else {
+            self.trace
+        };
+        let mut hist = [0; VOCAB];
+        let mut hits = 0usize;
+        let mut verbs = Verbs::default();
+        let mut first: Option<(usize, Vec<f32>)> = None;
+        let mut pairs = 0;
+        let report =
+            self.model
+                .evaluate_activity_language_observed(rule, rows, |at, target, step| {
+                    let prediction = top(&step.logits);
+                    hits += usize::from(prediction == target);
+                    hist[prediction] += 1;
+                    if self.stories && at == VERB {
+                        if let Some((a, ref left)) = first.take() {
+                            verbs.pair(a, target, left, &step.logits);
+                            pairs += 1;
+                        } else {
+                            first = Some((target, step.logits.clone()));
+                        }
+                    }
+                })?;
+        assert!(first.is_none() && report.loss.is_finite());
+        assert_eq!(report.tokens, rows.len() * (LEN - 1));
+        assert_eq!(2 * pairs, if self.stories { rows.len() } else { 0 });
+        let types = hist.iter().filter(|&&c| c != 0).count();
+        let mode_count = hist.iter().max().unwrap();
+        let phase = self.model.phase_scheduler().unwrap().phase();
+        let params = self.model.execution().continuous_params().unwrap();
+        let test = if stage == "test" && self.stories {
+            self.generate(rows)?
+        } else {
+            "NA\tNA\tNA".into()
+        };
+        println!(
+            "{}\t{stage}\t{phase:?}\t{}\t{}\t{}\t{:.9}\t{hits}\t{types}\t{mode_count}\t{}\t{test}\t{:.9}\t{:.9}\t{:.6}",
+            self.label,
+            self.updates,
+            self.targets,
+            report.tokens,
+            report.loss,
+            verbs.columns(pairs),
+            params.memory,
+            params.bias,
+            self.seconds
+        );
+        std::io::stdout().flush()?;
+        Ok(report.loss)
+    }
+
+    fn generate(&mut self, rows: &[Vec<usize>]) -> TokenResult<String> {
+        let (mut hits, mut exact, mut verbs) = (0, 0, Vec::new());
+        for tokens in rows {
+            self.model.reset_state()?;
+            self.model.clear_synaptic_trace();
+            let mut session = self.model.session(self.trace)?;
+            for &id in &tokens[..=ANIMAL] {
+                session.push_token(id)?;
+            }
+            let mut matched = 0;
+            let mut correct_verb = false;
+            for (at, &id) in tokens.iter().enumerate().skip(ANIMAL + 1) {
+                let predicted = session.greedy_next()?;
+                matched += usize::from(predicted == id);
+                if at == VERB {
+                    correct_verb = predicted == id;
+                }
+                if predicted == corpus::EOS {
+                    break;
+                }
+            }
+            hits += matched;
+            exact += usize::from(matched == LEN - ANIMAL - 1);
+            verbs.push(correct_verb);
+        }
+        let pairs = verbs.chunks_exact(2).filter(|p| p[0] && p[1]).count();
+        Ok(format!("{hits}\t{exact}\t{pairs}"))
+    }
+
+    fn run(&mut self, data: &Corpus, test: bool) -> TokenResult<()> {
+        self.score("validation", &data.validation)?;
+        let mut rng = SplitMix64::new(94100);
+        let mut indices: Vec<_> = (0..data.train.len()).collect();
+        for epoch in 1..=16 {
+            for i in (1..indices.len()).rev() {
+                let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+                indices.swap(i, j);
+            }
+            let order = if self.stories {
+                pair_order::paired(&indices)
+            } else {
+                indices.clone()
+            };
+            for batch in order.chunks_exact(BATCH) {
+                let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
+                let before = Instant::now();
+                let report = self.model.train_activity_language(self.trace, &rows)?;
+                self.seconds += before.elapsed().as_secs_f64();
+                assert!(report.loss.is_finite());
+                self.updates += 1;
+                self.targets += report.tokens;
+            }
+            if matches!(epoch, 4 | 8 | 16) {
+                let loss = self.score("validation", &data.validation)?;
+                if epoch != 16 {
+                    let event = self
+                        .model
+                        .observe_training_quality(-loss, PhaseBudgets::default())?;
+                    assert!(event.is_some());
+                }
+            }
+        }
+        assert_eq!((self.updates, self.targets), (1024, 90112));
+        assert_eq!(
+            self.model.phase_scheduler().unwrap().phase(),
+            TrainingPhase::FineTuning
+        );
+        if test {
+            self.score("test", &data.test)?;
+            self.score("no-write", &data.test)?;
+        }
+        Ok(())
+    }
+}
+
+fn main() -> TokenResult<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [corpus, seed, gain, temp, lr, bias, split, rest @ ..] = args.as_slice() else {
+        return Err(
+            "expected stories|books SEED GAIN TEMP LR shared|cell validation|test [BOOK_DIR]"
+                .into(),
+        );
+    };
+    let data = match (corpus.as_str(), rest) {
+        ("stories", []) => corpus::build(256, 64, 64),
+        ("books", [dir]) => prose::books(dir.as_ref())?,
+        _ => return Err("invalid corpus or directory".into()),
+    };
+    assert_eq!(data.vocab.len(), VOCAB);
+    let options = NeuralTokenConfig {
+        temperature: temp.parse()?,
+        learning_rate: lr.parse()?,
+        seed: seed.parse()?,
+        ..Default::default()
+    };
+    let gain: f32 = gain.parse()?;
+    if !matches!(split.as_str(), "test" | "validation")
+        || !matches!(bias.as_str(), "shared" | "cell")
+        || !gain.is_finite()
+        || gain <= 0.
+    {
+        return Err("invalid split, bias or gain".into());
+    }
+    let (mut graph, inputs, outputs) = NeuralTokenModel::seed_graph(1000, VOCAB, 16, options.seed)?;
+    for syn in graph.synapses_mut() {
+        syn.set_weight(Weight::new(syn.weight().get() * gain)?)?;
+    }
+    let mut model = NeuralTokenModel::from_network(graph, inputs, outputs, options)?;
+    if bias == "cell" {
+        model.enable_trainable_cell_biases()?;
+    }
+    model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
+        stability_windows: u32::MAX,
+        yield_windows: u32::MAX,
+        max_development_evaluations: 1,
+        max_consolidation_evaluations: 1,
+        ..Default::default()
+    })?);
+    let mut trial = Trial {
+        model,
+        trace: trace()?,
+        stories: corpus == "stories",
+        label: format!("{corpus}\t{seed}\t{gain}\t{temp}\t{lr}\t{bias}"),
+        updates: 0,
+        targets: 0,
+        seconds: 0.,
+    };
+    println!(
+        "data\tseed\tgain\ttemperature\tlr\tbias\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds"
+    );
+    trial.run(&data, split == "test")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn correct_swap_can_coexist_with_wrong_top_token() {
+        let mut a = [0.; VOCAB];
+        let mut b = [0.; VOCAB];
+        a[1] = 0.5;
+        b[2] = 0.5;
+        a[3] = 3.;
+        b[3] = 3.;
+        let mut score = Verbs::default();
+        score.pair(1, 2, &a, &b);
+        assert_eq!(
+            (score.hits, score.pairs, score.positive, score.margin),
+            (0, 0, 1, 1.)
+        );
+        score.pair(1, 2, &b, &a);
+        assert_eq!((score.positive, score.margin), (1, 0.));
+        score.pair(1, 2, &a, &a);
+        assert_eq!((score.positive, score.margin), (1, 0.));
+    }
+}
