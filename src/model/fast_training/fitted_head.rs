@@ -2,6 +2,20 @@
 use super::*;
 
 impl TokenModel {
+    /// Initialize the native FP32 projection before its optimizer has stepped.
+    /// Weights are vocabulary-major. The optimizer starts with fresh moments.
+    pub fn initialize_fitted_head(&mut self, weights: &[f32], bias: &[f32]) -> TokenResult<()> {
+        if self.host_optimizer.steps() != 0 {
+            return Err(
+                "fitted readout initialization requires an unstepped host optimizer".into(),
+            );
+        }
+        self.validate_fitted_head(weights, bias)?;
+        self.head.copy_from_slice(weights);
+        self.head_bias.copy_from_slice(bias);
+        Ok(())
+    }
+
     /// Apply a candidate native full-vocabulary readout without installing
     /// weights or changing optimizer state. Inputs are concatenated, already
     /// normalized [TokenStep::features] rows. Weights are vocabulary-major.
@@ -12,17 +26,11 @@ impl TokenModel {
         weights: &[f32],
         bias: &[f32],
     ) -> TokenResult<Vec<f32>> {
+        self.validate_fitted_head(weights, bias)?;
         let (mut projection, _) = self.sequence_parts();
-        if projection.quantized.is_some()
-            || weights.len() != projection.head.len()
-            || bias.len() != projection.vocab_size
-            || features.is_empty()
+        if features.is_empty()
             || !features.len().is_multiple_of(projection.width)
-            || features
-                .iter()
-                .chain(weights)
-                .chain(bias)
-                .any(|x| !x.is_finite())
+            || features.iter().any(|x| !x.is_finite())
         {
             return Err("invalid native readout dimensions, precision or values".into());
         }
@@ -36,6 +44,17 @@ impl TokenModel {
             return Err("non-finite fitted readout projection".into());
         }
         Ok(logits)
+    }
+
+    fn validate_fitted_head(&self, weights: &[f32], bias: &[f32]) -> TokenResult<()> {
+        if self.quantized.is_some()
+            || weights.len() != self.head.len()
+            || bias.len() != self.vocab_size
+            || weights.iter().chain(bias).any(|x| !x.is_finite())
+        {
+            return Err("invalid native readout dimensions, precision or values".into());
+        }
+        Ok(())
     }
 }
 
@@ -79,6 +98,51 @@ mod tests {
         );
         assert_eq!(weights, model.head);
         assert_eq!(bias, model.head_bias);
+        Ok(())
+    }
+
+    #[test]
+    fn fitted_initialization_uses_native_logits_and_can_train() -> TokenResult<()> {
+        let mut model = TokenModel::from_size_with_seed(
+            ModelSize {
+                neurons: 32,
+                layers: 4,
+                degree: 7,
+                steps: 4,
+                context_length: 23,
+                vocabulary_size: 8,
+            },
+            13501,
+        )?
+        .into_model();
+        let mut weights = model.head.clone();
+        for weight in &mut weights {
+            *weight *= -0.5;
+        }
+        let bias = [0.2; 8];
+        let embedding = model.embedding.clone();
+        assert!(model.initialize_fitted_head(&weights[..1], &bias).is_err());
+        assert_ne!(model.head, weights);
+        model.initialize_fitted_head(&weights, &bias)?;
+        assert_eq!(model.embedding, embedding);
+        assert_eq!(model.host_optimizer.steps(), 0);
+        let step = model.forward(1)?;
+        assert_eq!(
+            step.logits,
+            model.project_fitted_head(&step.features, &weights, &bias)?
+        );
+        let rule = ActivityTrace {
+            gate: crate::SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        model.train_activity_language(rule, &[vec![1, 2, 3]])?;
+        assert_ne!(model.head, weights);
+        assert!(model.initialize_fitted_head(&weights, &bias).is_err());
+        assert_ne!(model.head, weights);
         Ok(())
     }
 }

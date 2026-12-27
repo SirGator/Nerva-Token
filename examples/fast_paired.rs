@@ -3,6 +3,8 @@
 mod corpus;
 #[path = "fast_language/pair_order.rs"]
 mod pair_order;
+#[path = "fast_language/pair_scores.rs"]
+mod pair_scores;
 
 use nerva_token::{
     ActivityTrace, ModelSize, SplitMix64, SynapticWriteGate, TokenModel, TokenResult,
@@ -11,7 +13,7 @@ use std::io::{self, Write};
 use std::num::NonZeroUsize;
 use std::time::Instant;
 
-const VERB: usize = 19;
+use pair_scores::VERB;
 const TEMPERATURE: f32 = 0.1;
 const TRAIN_STORIES: usize = 256;
 const BATCH: usize = 4;
@@ -70,22 +72,6 @@ impl Run {
     }
 }
 
-struct Verb {
-    correct: bool,
-    choice: usize,
-    restricted: bool,
-    margin: f64,
-}
-
-fn next_token(logits: &[f32]) -> usize {
-    logits
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1.total_cmp(b.1))
-        .unwrap()
-        .0
-}
-
 struct Pilot<'a> {
     run: &'a Run,
     model: TokenModel,
@@ -130,60 +116,22 @@ impl Pilot<'_> {
         rule: ActivityTrace,
     ) -> TokenResult<()> {
         let start = Instant::now();
-        let mut predictions = Vec::new();
-        let mut verb_nll = 0.0;
-        let report = self.model.evaluate_activity_language_observed(
-            rule,
-            stories,
-            |position, target, step| {
-                if position != VERB {
-                    return;
-                }
-                let other = stories[predictions.len() ^ 1][VERB];
-                let choice = next_token(&step.logits);
-                let best_verb = self
-                    .verbs
-                    .iter()
-                    .copied()
-                    .max_by(|&a, &b| step.logits[a].total_cmp(&step.logits[b]));
-                let target_logit = f64::from(step.logits[target]);
-                let maximum = f64::from(step.logits[choice]);
-                verb_nll += maximum - target_logit
-                    + step
-                        .logits
-                        .iter()
-                        .map(|&x| (f64::from(x) - maximum).exp())
-                        .sum::<f64>()
-                        .ln();
-                predictions.push(Verb {
-                    correct: choice == target,
-                    choice,
-                    restricted: best_verb == Some(target),
-                    margin: target_logit - f64::from(step.logits[other]),
-                });
-            },
-        )?;
-        let hits = predictions.iter().filter(|v| v.correct).count();
-        let restricted = predictions.iter().filter(|v| v.restricted).count();
-        let mut paired = 0;
-        let mut preferred = 0;
-        let mut assigned = 0;
-        let mut switched = 0;
-        for pair in predictions.chunks_exact(2) {
-            paired += usize::from(pair.iter().all(|v| v.correct));
-            preferred += usize::from(pair.iter().all(|v| v.margin > 0.));
-            assigned += usize::from(pair[0].margin + pair[1].margin > 0.);
-            switched += usize::from(pair[0].choice != pair[1].choice);
-        }
+        let score = pair_scores::measure(&mut self.model, stories, rule, &self.verbs)?;
         let elapsed = start.elapsed().as_secs_f64();
         println!(
-            "{}\t{name}\t{update}\t{}\t{}\t{}\t{:.9}\t{:.9}\t{hits}\t{restricted}\t{paired}\t{preferred}\t{assigned}\t{switched}\t{elapsed:.9}",
+            "{}\t{name}\t{update}\t{}\t{}\t{}\t{:.9}\t{:.9}\t{}\t{}\t{}\t{}\t{}\t{}\t{elapsed:.9}",
             self.run.prefix(),
             self.targets,
             self.prefix_tokens,
-            report.tokens,
-            report.loss,
-            verb_nll / predictions.len() as f64,
+            score.report.tokens,
+            score.report.loss,
+            score.verb_nll,
+            score.verbs,
+            score.restricted,
+            score.paired,
+            score.preferred,
+            score.assigned,
+            score.switched,
         );
         io::stdout().flush()?;
         Ok(())
