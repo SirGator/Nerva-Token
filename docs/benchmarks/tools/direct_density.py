@@ -19,7 +19,7 @@ ARMS = list(product((526, 1000, 1730), (1, 2)))
 BASE = (1000, 1)
 
 
-def audit(path, winner=None):
+def audit(path, winner=None, frequencies=None):
     test = winner is not None
     arms = ARMS if not test else list(dict.fromkeys([BASE, winner]))
     seeds = range(14604, 14607) if test else range(14601, 14604)
@@ -36,7 +36,7 @@ def audit(path, winner=None):
                 or not math.isclose(float(row["gain"]), 3000 * k / n, rel_tol=1e-6)
                 or (row["data"], row["bias"], row["temperature"], row["lr"], row["backend"])
                 != ("books", "cell", "0.02", "0.008", "cuda")
-                or not math.isfinite(float(row["nll"])) or not 0 <= int(row["hits"]) <= size
+                or not 0 <= float(row["nll"]) < math.inf or not 0 <= int(row["hits"]) <= size
                 or not 0 < int(row["reached_pairs"]) <= 135**2
                 or int(row["two_step_paths"]) < int(row["reached_pairs"])):
             raise ValueError(f"unmatched measurement at {key}, {step}")
@@ -68,6 +68,22 @@ def audit(path, winner=None):
         selected = min(arms, key=lambda a: (losses[a], a[1], a[0]))
         print("selected", selected)
         return selected
+    if frequencies is not None:
+        refs = read(frequencies)
+        if ([r["arm"] for r in refs] != ["unigram", "bigram"]
+                or any(r["data"] != "books" or int(r["train_targets"]) != 45056
+                       or int(r["scored"]) != 11264 or not 0 <= float(r["nll"]) < math.inf
+                       for r in refs)):
+            raise ValueError("unmatched frequency controls")
+        references = {
+            "initial graph": [float(runs[s, BASE][-2]["nll"]) for s in seeds],
+            "bigram": [float(refs[1]["nll"])] * len(seeds),
+        }
+        candidate = [float(runs[s, winner][-2]["nll"]) for s in seeds]
+        for name, reference in references.items():
+            gains = [a-b for a, b in zip(reference, candidate)]
+            print("against", name, "improvement", mean(gains), "confirmed",
+                  min(gains) > 0 and mean(gains) >= .02)
 
 
 def main():
@@ -75,12 +91,13 @@ def main():
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-prose"))
     parser.add_argument("--report", type=Path)
     parser.add_argument("--confirm", type=Path, help="use this validation archive to select and test")
+    parser.add_argument("--frequencies", type=Path, help="matched baselines for a confirmation report")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--export-dir", type=Path, help="new directory for selected graphs")
     args = parser.parse_args()
     winner = audit(args.confirm) if args.confirm else None
     if args.report:
-        audit(args.report, winner)
+        audit(args.report, winner, args.frequencies)
         return
     for book, digest in BOOKS.items():
         if hashlib.sha256((args.books / f"pg{book}.raw").read_bytes()).hexdigest() != digest:
@@ -110,10 +127,10 @@ def main():
         rows = [r for result in pool.map(trial, product(seeds, arms)) for r in result]
     output = directory / "results.tsv"
     write(output, rows)
-    audit(output, winner)
     if winner:
         with (directory / "frequencies.tsv").open("x") as dest:
             subprocess.run([binary, "--density-frequencies", args.books], stdout=dest, check=True)
+    audit(output, winner, directory / "frequencies.tsv" if winner else None)
 
 
 if __name__ == "__main__":

@@ -39,3 +39,40 @@ python3 -B docs/benchmarks/tools/direct_density.py --report docs/benchmarks/dire
 ~~~
 
 [Verläufe und Ressourcen](direct-density-validation.tsv)
+
+## Bestätigung auf einem weiteren Buchabschnitt
+
+Wir trainierten die Referenz und den ausgewählten Graphen mit drei
+neuen Starts und unveränderter Lernfolge. Auf jedem der 512 neuen
+Blöcke von pg55 ab Block 1.856 entstehen 22 Vorhersagen. Die NLL
+sinkt in jedem Paar. Der mittlere Gewinn von 0,01057 Nats bleibt
+unter der [Schwelle von 0,02](direct-density-protocol.md). Der
+Vorteil aus der Auswahl überträgt sich nur zu einem kleinen Teil.
+
+| Verfahren | 14604 | 14605 | 14606 | Mittel | Ohne neue Spuren | Treffer |
+|---|---:|---:|---:|---:|---:|---:|
+| 1.000 Zellen, 16.000 Synapsen | 3,59978 | 3,60259 | 3,61694 | 3,60644 | 3,60620 | 16,81 % |
+| 1.730 Zellen, 32.000 Synapsen | 3,59469 | 3,59581 | 3,59710 | 3,59587 | 3,59256 | 16,04 % |
+| Bigramm | — | — | — | 3,55521 | — | 13,84 % |
+
+Das geglättete Bigramm gewinnt bei der NLL. Der kleinere Graph
+erzielt die meisten richtigen Einzelentscheidungen. Die
+Schreibabschaltung ist ein Eingriff bei der Auswertung. Der geringfügig
+niedrigere Verlust gibt bei diesen Texten und Zeitabständen keinen
+Hinweis auf einen Vorteil neuer Kurzzeitspuren. Beide Graphen sehen
+dieselben 45.056 Trainingsübergänge jeweils achtmal. Das Bigramm
+zählt jeden Übergang einmal.
+
+Die sechs nacheinander ausgeführten Prozesse liefen insgesamt
+1.202,42 s mit bis zu 286.920 KiB RSS je Prozess. Auf das eigentliche
+Training entfielen 282,70 s für die Referenz und 556,36 s für den
+größeren Graphen, jeweils über alle drei Starts. Die archivierten
+Inferenzmodelle einschließlich Tokenisierung belegen einzeln 1.083.554
+bzw. 2.197.733 Bytes.
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_density.py --report docs/benchmarks/direct-density-test.tsv --confirm docs/benchmarks/direct-density-validation.tsv --frequencies docs/benchmarks/direct-density-frequencies.tsv
+~~~
+
+[Testdaten](direct-density-test.tsv) und
+[Häufigkeitsmodelle](direct-density-frequencies.tsv)
