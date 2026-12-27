@@ -290,10 +290,23 @@ pub(super) fn interval(
     size: usize,
     arm: &str,
 ) -> TokenResult<Vec<Vec<usize>>> {
+    interval_steps(rows, size, arm, STEPS * 8)
+}
+
+/// All schedules share their first development window and random stream.
+pub(super) fn interval_steps(
+    rows: &[Vec<usize>],
+    size: usize,
+    arm: &str,
+    updates: usize,
+) -> TokenResult<Vec<Vec<usize>>> {
+    if updates != STEPS * 8 && updates != STEPS * 16 {
+        return Err("unsupported interval duration".into());
+    }
     if size != 12 || rows.len() != 336 {
         return Err("interval study requires twelve animals".into());
     }
-    let mut batches = schedule_steps(rows, size, "random", STEPS * 8)?;
+    let mut batches = schedule_steps(rows, size, "random", updates)?;
     if arm == "mixed" {
         return Ok(batches);
     }
