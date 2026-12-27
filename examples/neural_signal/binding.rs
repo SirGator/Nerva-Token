@@ -19,7 +19,8 @@ use data::{LEN, Split, VERBS};
 use nerva::primitives::Weight;
 use nerva::training::{PhaseBudgets, PhaseScheduler, TrainingPhase, TransitionConfig};
 use nerva_token::{
-    ActivityTrace, NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, SplitMix64, TokenResult,
+    ActivityTrace, NeuralBatchConfig, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel,
+    NeuralTokenSession, SequenceReport, SplitMix64, TokenResult, TokenStep,
 };
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -142,8 +143,55 @@ fn weights(importance: u32, len: usize) -> Vec<Vec<u32>> {
     vec![row; BATCH]
 }
 
-struct Trial {
-    model: NeuralTokenModel,
+/// Both paths use the same positions, complete autoregressive continuation
+/// and counterfactual grouping. A frozen archive never enters training.
+trait BindingGraph {
+    fn phase(&self) -> String;
+    fn evaluate(
+        &mut self,
+        rule: ActivityTrace,
+        examples: &[Vec<usize>],
+        observe: impl FnMut(usize, usize, &TokenStep),
+    ) -> TokenResult<SequenceReport>;
+    fn start(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>>;
+}
+
+impl BindingGraph for NeuralTokenModel {
+    fn phase(&self) -> String {
+        format!("{:?}", self.phase_scheduler().unwrap().phase())
+    }
+    fn evaluate(
+        &mut self,
+        rule: ActivityTrace,
+        examples: &[Vec<usize>],
+        observe: impl FnMut(usize, usize, &TokenStep),
+    ) -> TokenResult<SequenceReport> {
+        self.evaluate_activity_language_observed(rule, examples, observe)
+    }
+    fn start(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>> {
+        self.session(rule)
+    }
+}
+
+impl BindingGraph for NeuralTokenInference {
+    fn phase(&self) -> String {
+        "Frozen".to_owned()
+    }
+    fn evaluate(
+        &mut self,
+        rule: ActivityTrace,
+        examples: &[Vec<usize>],
+        observe: impl FnMut(usize, usize, &TokenStep),
+    ) -> TokenResult<SequenceReport> {
+        self.evaluate_activity_language_observed(rule, examples, observe)
+    }
+    fn start(&mut self, rule: ActivityTrace) -> TokenResult<NeuralTokenSession<'_>> {
+        self.session(rule)
+    }
+}
+
+struct Trial<M = NeuralTokenModel> {
+    model: M,
     vocab: Vec<String>,
     label: String,
     steps: usize,
@@ -152,7 +200,7 @@ struct Trial {
     detail: BufWriter<File>,
 }
 
-impl Trial {
+impl<M: BindingGraph> Trial<M> {
     fn score(
         &mut self,
         stage: &str,
@@ -176,30 +224,26 @@ impl Trial {
         let sites = verb_indices(examples[0].len());
         let mut teacher = [0; 2];
         let mut verb_loss = 0f64;
-        let result = self.model.evaluate_activity_language_observed(
-            rule,
-            examples,
-            |at, target, step| {
-                if let Some(i) = sites.iter().position(|&v| v == at) {
-                    let (best, &peak) = step
-                        .logits
-                        .iter()
-                        .enumerate()
-                        .max_by(|a, b| a.1.total_cmp(b.1))
-                        .unwrap();
-                    teacher[i] += usize::from(best == target);
-                    let mass = step
-                        .logits
-                        .iter()
-                        .map(|&x| (f64::from(x) - f64::from(peak)).exp())
-                        .sum::<f64>();
-                    verb_loss += mass.ln() + f64::from(peak) - f64::from(step.logits[target]);
-                }
-            },
-        )?;
+        let result = self.model.evaluate(rule, examples, |at, target, step| {
+            if let Some(i) = sites.iter().position(|&v| v == at) {
+                let (best, &peak) = step
+                    .logits
+                    .iter()
+                    .enumerate()
+                    .max_by(|a, b| a.1.total_cmp(b.1))
+                    .unwrap();
+                teacher[i] += usize::from(best == target);
+                let mass = step
+                    .logits
+                    .iter()
+                    .map(|&x| (f64::from(x) - f64::from(peak)).exp())
+                    .sum::<f64>();
+                verb_loss += mass.ln() + f64::from(peak) - f64::from(step.logits[target]);
+            }
+        })?;
         let mut cols = "NA\tNA\tNA\tNA\tNA".to_owned();
         if free {
-            let mut session = self.model.session(rule)?;
+            let mut session = self.model.start(rule)?;
             let mut verbs = [0; 2];
             let mut exact = Vec::with_capacity(n);
             for (i, row) in examples.iter().enumerate() {
@@ -227,10 +271,10 @@ impl Trial {
             cols = format!("{}\t{}\t{correct}\t{both}\t{all}", verbs[0], verbs[1]);
             self.detail.flush()?;
         }
-        let phase = self.model.phase_scheduler().unwrap().phase();
+        let phase = self.model.phase();
         assert!(result.loss.is_finite() && verb_loss.is_finite());
         println!(
-            "{}\t{}\t{stage}\t{phase:?}\t{}\t{}\t{n}\t{:.9}\t{:.9}\t{}\t{}\t{cols}\t{:.6}",
+            "{}\t{}\t{stage}\t{phase}\t{}\t{}\t{n}\t{:.9}\t{:.9}\t{}\t{}\t{cols}\t{:.6}",
             self.label,
             self.vocab.len(),
             self.steps,

@@ -52,7 +52,63 @@ fn schedule_pairs(pairs: usize) -> Vec<[usize; BATCH]> {
     batches
 }
 
+/// Only evaluate the specified vocabulary and graph. Compare all edge
+/// amplitudes and the port map again after generation and the write ablation.
+fn replay(part: &str, archive: &str, detail: &str) -> TokenResult<()> {
+    use nerva_token::{NeuralTokenCheckpoint, NeuralTokenInference};
+    let split = match part {
+        "validation" => Split::Validation,
+        "test" => Split::Test,
+        _ => return Err("expected validation or test".into()),
+    };
+    let bytes = std::fs::read(archive)?;
+    let (checkpoint, vocab) = NeuralTokenCheckpoint::read_with_vocabulary(bytes.as_slice())?;
+    let model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+    if vocab != data::vocabulary() {
+        return Err("expected a frozen two-location graph with its original vocabulary".into());
+    }
+    let amplitudes = model.execution().edges().amplitudes().to_vec();
+    let inputs = model.input_ids().to_vec();
+    let outputs = model.output_ids().to_vec();
+    let examples = scenes(&vocab, 12, split, None);
+    assert_eq!(examples.len(), 96);
+    let mut trial = Trial {
+        model,
+        vocab,
+        detail: BufWriter::new(File::create_new(detail)?),
+        label: "12\tshort".into(),
+        steps: 0,
+        targets: 0,
+        seconds: 0.,
+    };
+    writeln!(trial.detail, "stage\trow\tprompt\ttarget\tcontinuation")?;
+    println!(
+        "animals\tframe\tvocab\tstage\tphase\tupdates\ttrain_targets\trows\tnll\tverb_nll\tteacher1\tteacher2\tfree1\tfree2\texact\tboth_queries\tall_orders\ttrain_seconds"
+    );
+    let rule = trace()?;
+    trial.score_grouped(part, &examples, rule, true, 2)?;
+    trial.score_grouped(
+        "no-write",
+        &examples,
+        ActivityTrace { scale: 0., ..rule },
+        true,
+        2,
+    )?;
+    if trial.model.execution().edges().amplitudes() != amplitudes
+        || trial.model.input_ids() != inputs
+        || trial.model.output_ids() != outputs
+    {
+        return Err("the frozen parameters or port assignments changed during evaluation".into());
+    }
+    Ok(())
+}
+
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [flag, part, archive, detail] = args
+        && flag == "--replay"
+    {
+        return replay(part, archive, detail);
+    }
     let (order, args) = match args {
         [flag, arm, duration, rest @ ..] if flag == "--order" => (Some((arm, duration)), rest),
         _ => (None, args),

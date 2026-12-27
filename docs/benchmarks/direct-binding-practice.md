@@ -23,3 +23,42 @@ Bei blocks gelingen nach dem Einschub eines zusätzlichen Satzes null von 168 be
 python3 -B docs/benchmarks/tools/direct_order.py --practice --jobs 6
 python3 -B docs/benchmarks/tools/direct_order.py --practice --report docs/benchmarks/direct-binding-practice
 ~~~
+
+## Welche Rolle spielen neue synaptische Spuren?
+
+Wir haben nachträglich die sechs eingefrorenen Graphen der Übungsstudie
+auf denselben Validierungspaaren geprüft. Der Inferenzpfad reproduziert
+alle **576 freien Antworten** einschließlich der Fehler und alle sechs
+Verlustwerte. Wir ändern bei der zweiten Messung ausschließlich die
+Stärke neuer synaptischer Schreibvorgänge auf null. Die Gewichtung der
+Ausgänge, die festen Ports und alle langfristigen Gewichte bleiben
+erhalten. Jede Geschichte beginnt im Ruhezustand.
+
+| Folge | Fragepaare / 48 | Ohne Schreiben | Vollständige Vierergruppen / 24 | Ohne Schreiben |
+|---|---:|---:|---:|---:|
+| mixed | 4 | 2 | 0 | 0 |
+| gate | 21 | 3 | 4 | 0 |
+| brook | 31 | 10 | 10 | 0 |
+| blocks | 32 | 4 | 13 | 0 |
+| alternate | 15 | 2 | 4 | 0 |
+| fade | 23 | 7 | 6 | 0 |
+
+Für blocks fällt die Zahl einzelner korrekter Fortsetzungen von 78 auf
+27 der 96 Aufgaben. Die Verb-NLL steigt von 0,3536 auf 1,6466. In
+diesem Training tragen die Schreibvorgänge zum Ergebnis bei. Der Eingriff
+betrifft die ganze Geschichte und kann auch die weitere Dynamik ändern.
+Er isoliert deshalb keinen einzelnen Inhalt einer Spur. Alle sechs
+Lernfolgen verwenden denselben Graphstart. Die Validierungsbeispiele der
+Aufgabe bleiben vom abschließenden Test getrennt.
+
+Die sechs Auswertungen brauchten zusammen 23,09 s und bis zu 26.096 KiB
+RSS je Prozess. Der Ordner für die Wiederholung enthält die sechs
+ursprünglichen Dateien mit Endung `-practice.nvt`.
+
+[Messwerte](direct-binding-practice-replay/results.tsv) ·
+[Fortsetzungen](direct-binding-practice-replay/free.tsv)
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_frozen_binding.py --models /tmp/saved-practice
+python3 -B docs/benchmarks/tools/direct_frozen_binding.py --report docs/benchmarks/direct-binding-practice-replay
+~~~
