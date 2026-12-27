@@ -38,7 +38,8 @@ Sitzung offen.
 Bei der [GPU-Ausgabe](docs/benchmarks/direct-replay.md) bleibt
 die Sitzung auf dem Gerät. Der Zusatz `--device 0` vor `generate`
 oder `--complete` setzt die Features `cuda,checkpoint` voraus.
-Der [Vergleich beim Training](docs/benchmarks/direct-cuda.md)
+Der [Millionenlauf](docs/benchmarks/direct-device.md) prüft 32.768 feste Ports je Richtung. Der
+[Vergleich beim Training](docs/benchmarks/direct-cuda.md)
 misst Laufzeit und Qualität auf festen Graphen mit 16.000 Synapsen.
 
 Die [deutsche Wortdemo](docs/benchmarks/direct-stories.md) erzeugt

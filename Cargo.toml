@@ -30,3 +30,7 @@ required-features = ["checkpoint"]
 [[example]]
 name = "compare_decoding"
 required-features = ["checkpoint"]
+
+[[example]]
+name = "neural_device"
+required-features = ["cuda"]

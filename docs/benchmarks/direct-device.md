@@ -1,0 +1,69 @@
+# GPU-Training und laufende Ausgabe bis zu einer Million Neuronen
+
+Ein Graph mit einer Million Zellen, vier Millionen Synapsen und je
+32.768 festen Ein- und Ausgabezellen erreichte auf einer RTX 3060
+**39,0 frei erzeugte Tokens pro Sekunde**. Die vorbereitete Sitzung
+belegte 136.131.140 Byte in Gerätearrays. Der Gesamtprozess benötigte
+bis zu 7,46 GiB Hauptspeicher. Die GPU übernimmt die neuronalen
+Übergänge, Freigaben, Spuren und die Rückwärtsrechnung. Der Host
+übernimmt die Lernzielfunktion, die Optimierung, den Graphenaufbau und
+die Auswahl des Folgetokens.
+
+Das sind technische Kurzläufe. Bei einer Million Neuronen kam das Modell
+nach drei Updates in 1.024 Ausgaben auf **vier verschiedene Tokens**.
+Die NLL der wiederholten Trainingsfolge blieb nahe dem Wert einer
+Gleichverteilung von ln(32.768) ≈ 10,3972. Diese Messung prüft keine
+Sprachfähigkeit. Die Vollausbildung eines Millionennetzes bleibt offen.
+
+## Versuchsaufbau
+
+Wir bauen den unveränderten direkten Startgraphen aus [H101](h101.md)
+mit den normalen Modellparametern und Startwert 13501 auf. Die Folge
+beginnt mit Token 0 und dem letzten Port. Der Rest stammt aus SplitMix64
+mit Startwert 14501. Jeder Lauf trainiert dieselbe Folge von 22
+Übergängen einmal pro Lernratenphase, also insgesamt 66 Ziele bei
+fester Topologie. Jede Eingabe beansprucht vier physische Schritte.
+
+Wir lesen mit identischen Gewichten zunächst alle Logits eines
+22-Token-Prompts auf der CPU und der GPU. Dann führen wir in derselben
+GPU-Sitzung 1.024-mal das Token mit der höchsten Aktivität zurück.
+Der letzte Messpunkt schließt die Übertragung der letzten
+Ausgabeaktivität ein. Ein Neustart ohne erneute Graphübertragung muss
+den Prompt auch ohne Zwischenablesungen exakt reproduzieren.
+Nur der explizite Diagnosevergleich speichert kurzzeitig alle 22
+Logitvektoren auf dem Host.
+
+| Neuronen | Synapsen | Vokabular | Training in Zielen/s | Prompt CPU in Tokens/s | Prompt GPU in Tokens/s | Frei GPU in Tokens/s | Verschiedene Tokens |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.000 | 16.000 | 135 | 1.108,85 | 2.700,75 | 4.834,17 | 5.335,35 | 4 |
+| 100.000 | 400.000 | 32.768 | 69,75 | 58,89 | 804,24 | 902,68 | 171 |
+| 1.000.000 | 4.000.000 | 32.768 | 5,35 | 5,29 | 36,63 | 39,03 | 4 |
+
+| Neuronen | GPU-Arrays im Betrieb in Byte | Max. RSS in KiB | Beobachtetes GPU-Maximum in MiB | Max. Logitabweichung beim Prompt |
+|---:|---:|---:|---:|---:|
+| 1.000 | 424.608 | 284.676 | 138 | 3,73 × 10⁻⁹ |
+| 100.000 | 13.731.140 | 1.023.580 | 266 | 2,24 × 10⁻⁸ |
+| 1.000.000 | 136.131.140 | 7.817.688 | 1.578 | 7,45 × 10⁻⁹ |
+
+Die Größe der GPU-Arrays wird zu Beginn und am Ende der laufenden
+Ausgabe überprüft. Sie enthält den Graphen und den lokalen Zustand.
+Die [Framework-Rechnung](https://github.com/SirGator/NERVA/blob/main/docs/research/cuda-activity.md)
+ist unabhängig von der Länge der Vorgeschichte. Das beobachtete
+GPU-Maximum umfasst alle Phasen des jeweiligen Prozesses einschließlich
+Training und Treiber. Stichproben mit `nvidia-smi` alle 200 ms können
+kurze Spitzen verpassen. Die zugehörigen Messzeilen enthalten je
+Prozess dieselbe Stichprobenzahl und dasselbe beobachtete Maximum.
+RSS ist der bisherige Höchststand des Prozesses nach der jeweiligen
+Phase. Andere CPU-Aufgaben liefen gleichzeitig. Pro Größe liegt eine
+Messung vor. Unterschiedliche Grade und Vokabulargrößen begrenzen
+die Vergleichbarkeit.
+
+## Wiederholung
+
+~~~bash
+python3 -B docs/benchmarks/tools/direct_device.py
+python3 -B docs/benchmarks/tools/direct_device.py --report docs/benchmarks/direct-device.tsv
+~~~
+
+[Einzelmessungen](direct-device.tsv) · [Testprogramm](../../examples/neural_device.rs) ·
+[Ausgabevergleich mit trainierten Graphen](direct-replay.md)

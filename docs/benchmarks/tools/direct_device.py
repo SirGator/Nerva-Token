@@ -1,0 +1,83 @@
+"""Measure resident GPU forward and training at three sparse graph sizes."""
+from pathlib import Path
+import argparse
+import csv
+import shutil
+import subprocess
+import tempfile
+
+from direct_data import read
+from direct_stories import write
+
+PROBES = [(1000, 135, 16), (100000, 32768, 4), (1000000, 32768, 4)]
+STAGES = ["build", "device", "Development", "Consolidation", "FineTuning",
+          "cpu_prompt", "upload", "cuda_prompt", "cuda_greedy", "reset_and_replay"]
+
+
+def trial(binary, neurons, vocab, degree):
+    path = binary.parent / f"{neurons}.tsv"
+    sample = binary.parent / f"{neurons}.csv"
+    with path.open("x") as output, sample.open("x") as handle:
+        with subprocess.Popen([binary, str(neurons), str(vocab), str(degree), "22", "1024"], stdout=output) as child:
+            with subprocess.Popen(["nvidia-smi", "--query-compute-apps=pid,used_memory",
+                                   "--format=csv,noheader,nounits", "--loop-ms=200"], stdout=handle) as monitor:
+                try:
+                    code = child.wait()
+                finally:
+                    monitor.terminate()
+            if code:
+                raise subprocess.CalledProcessError(code, child.args)
+    values = [int(r[1]) for r in csv.reader(sample.open()) if len(r) == 2 and r[0] == str(child.pid)]
+    # Only retain the probe's own peak and sample count.
+    sample.unlink()
+    return [dict(**row, sampled_peak_mib=max(values, default="NA"), samples=len(values)) for row in read(path)]
+
+
+def report(rows):
+    if len(rows) != len(PROBES) * len(STAGES):
+        raise ValueError("unexpected row count")
+    for n, v, d in PROBES:
+        group = [r for r in rows if (int(r["neurons"]), int(r["vocab"]), int(r["degree"])) == (n, v, d)]
+        if [r["stage"] for r in group] != STAGES:
+            raise ValueError("missing stages")
+        table = {r["stage"]: r for r in group}
+        for stage in STAGES[6:]:
+            if int(table[stage]["device_bytes"]) != 4 * (10*n + 6*n*d + v + 17):
+                raise ValueError("unexpected device payload")
+        times = sum(float(r["seconds"]) for r in group[2:5])
+        if any(int(r["count"]) != 22 for r in group[2:6] + [group[7], group[9]]):
+            raise ValueError("invalid input count")
+        if not float(group[7]["max_logit_error"]) <= 2e-5 or int(group[8]["count"]) != 1024:
+            raise ValueError("invalid output")
+        print(n, "training", 66/times, "input CPU", 22/float(group[5]["seconds"]),
+              "CUDA", 22/float(group[7]["seconds"]), "greedy", 1024/float(group[8]["seconds"]),
+              "max RSS KiB", group[-1]["peak_rss_kib"], "sampled peak MiB", group[-1]["sampled_peak_mib"],
+              "unique", group[8]["generated_types"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path)
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    if args.report:
+        report(read(args.report))
+        return
+    if not args.binary:
+        subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_device",
+                        "--features", "cuda,checkpoint"], check=True)
+        args.binary = Path("target/release/examples/neural_device")
+    directory = Path(tempfile.mkdtemp(prefix="nerva-device-"))
+    print(directory, flush=True)
+    binary = directory / "run"
+    shutil.copy(args.binary, binary)
+    rows = []
+    for shape in PROBES:
+        print("starting", shape, flush=True)
+        rows.extend(trial(binary, *shape))
+    write(directory / "direct-device.tsv", rows)
+    report(rows)
+
+
+if __name__ == "__main__":
+    main()
