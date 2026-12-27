@@ -1,4 +1,4 @@
-use nerva_token::{ActivityTrace, SequenceReport, TokenModel, TokenResult};
+use nerva_token::{ActivityTrace, SequenceReport, TokenModel, TokenResult, TokenStep};
 
 pub const VERB: usize = 19;
 
@@ -35,10 +35,21 @@ pub fn measure(
     rule: ActivityTrace,
     verbs: &[usize],
 ) -> TokenResult<PairScores> {
+    measure_observed(model, stories, rule, verbs, |_| {})
+}
+
+pub fn measure_observed(
+    model: &mut TokenModel,
+    stories: &[Vec<usize>],
+    rule: ActivityTrace,
+    verbs: &[usize],
+    mut observe: impl FnMut(&TokenStep),
+) -> TokenResult<PairScores> {
     let mut predictions = Vec::new();
     let mut verb_nll = 0.0;
     let report =
         model.evaluate_activity_language_observed(rule, stories, |position, target, step| {
+            observe(step);
             if position != VERB {
                 return;
             }
