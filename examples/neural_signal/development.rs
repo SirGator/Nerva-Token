@@ -5,7 +5,7 @@ use nerva::development::{ActivityFormation, ActivityFormationConfig, FormationSe
 use nerva::framework::contacts::{Balance, sample_contacts};
 use nerva::primitives::Weight;
 use nerva::training::{GradientGrowth, GradientPruning, LocalOja};
-use nerva_token::SequenceReport;
+use nerva_token::{NeuralBatchConfig, SequenceReport};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const HEADER: &str = "\tdevelopment\tcells\tedges\tbirths\tremoved_cells\trelay_edges\tremoved\tformed\tsurviving\twindows\tobservations\tforward_contacts";
@@ -94,6 +94,7 @@ impl Development {
         rule: ActivityTrace,
         rows: &[Vec<usize>],
         update: usize,
+        #[cfg(feature = "cuda")] device: Option<&nerva::compute::CudaCompute>,
     ) -> TokenResult<SequenceReport> {
         let phase = model.phase_scheduler().unwrap().phase();
         let development = phase == TrainingPhase::Development;
@@ -116,16 +117,21 @@ impl Development {
         let local = (self.mode != "fixed").then_some(LocalOja {
             learning_rate: 0.0005,
         });
-        let (report, plan) = if monitor {
-            let mut observer = self.window(model, update)?;
-            let result = model.train_activity_language_observing_formation(
-                rule,
-                rows,
+        let mut window = monitor.then(|| self.window(model, update)).transpose()?;
+        let (report, plan) = model.train_activity_language_batch(
+            rule,
+            rows,
+            NeuralBatchConfig {
+                #[cfg(feature = "cuda")]
+                device,
+                weights: None,
                 growth,
                 pruning,
                 local,
-                &mut observer,
-            )?;
+                formation: window.as_mut(),
+            },
+        )?;
+        if let Some(mut observer) = window {
             assert_eq!(observer.samples(), 352);
             self.observations += observer.samples();
             self.windows += 1;
@@ -148,10 +154,7 @@ impl Development {
                 }
             }
             assert_eq!(self.formed.len() - before, added);
-            result
-        } else {
-            model.train_activity_language_with_structure(rule, rows, growth, pruning, local)?
-        };
+        }
         assert!(
             plan.removed_neurons
                 .iter()

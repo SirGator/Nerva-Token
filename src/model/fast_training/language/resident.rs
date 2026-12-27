@@ -14,18 +14,15 @@ impl NeuralTokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
     ) -> TokenResult<SequenceReport> {
-        self.inner
-            .train_activity_language_impl(
-                rule,
-                sequences,
-                None,
-                None,
-                LanguageUpdate {
-                    device: Some(device),
-                    ..LanguageUpdate::default()
-                },
-            )
-            .map(|(report, _)| report)
+        self.train_activity_language_batch(
+            rule,
+            sequences,
+            NeuralBatchConfig {
+                device: Some(device),
+                ..Default::default()
+            },
+        )
+        .map(|(report, _)| report)
     }
 }
 
@@ -37,6 +34,7 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         batch: &mut Batch,
         report: &mut SequenceReport,
+        signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
         // validate_language_sequences already checked every token and length.
         let periods = sequences[0].len() - 1;
@@ -48,28 +46,38 @@ impl TokenModel {
             .flat_map(|seq| &seq[..periods])
             .map(|&token| Some(self.input_ids[token]))
             .collect();
-        let recording = device.record_activity(
-            &self.execution,
-            CudaActivityInput {
-                periods,
-                ticks_per_period: K,
-                drives: &drives,
-                amplitude: self.embedding_scale,
-                observe: &self.readout_ids,
-                release: rule.validate()?,
-                gate: rule.gate,
-                write_scale: rule.scale,
-            },
-        )?;
+        let spec = CudaActivityInput {
+            periods,
+            ticks_per_period: K,
+            drives: &drives,
+            amplitude: self.embedding_scale,
+            observe: &self.readout_ids,
+            release: rule.validate()?,
+            gate: rule.gate,
+            write_scale: rule.scale,
+        };
+        let recording = if let Some(local) = signals.local {
+            let (recording, updates) =
+                device.record_activity_with_oja(&self.execution, spec, local)?;
+            batch.local = Some(updates);
+            recording
+        } else {
+            device.record_activity(&self.execution, spec)?
+        };
+        if let Some(window) = signals.formation {
+            window.observe_batch(&self.execution, &recording.states()?, sequences.len())?;
+        }
         let rows = self.execution.edges().rows();
         let vocab = self.vocab_size;
         let readout = self.sequence_parts().0;
         let mut seeds = Vec::with_capacity(recording.observations().len());
-        for (features, &target) in recording
+        for (i, (features, &target)) in recording
             .observations()
             .chunks_exact(vocab)
             .zip(sequences.iter().flat_map(|seq| &seq[1..]))
+            .enumerate()
         {
+            let weight = signals.weights.map_or(1, |w| w[i / periods][i % periods]) as f32;
             let logits = readout.readout_logits(features)?;
             let delta = readout.accumulate_weighted_head_bias_gradient(
                 batch,
@@ -77,7 +85,7 @@ impl TokenModel {
                 &logits,
                 target,
                 (K, 0, rows),
-                1.,
+                weight,
             );
             seeds.extend(readout.backward_readout_rows(&[], delta)?);
         }
@@ -186,6 +194,170 @@ mod tests {
             }
         }
         println!("Maximum CPU/resident CUDA difference {worst:.9}");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn resident_cuda_develops_and_stabilizes_direct_paths() -> TokenResult<()> {
+        use nerva::development::ActivityFormationConfig;
+        use nerva::training::TransitionConfig;
+        let device = CudaCompute::new(0)?;
+        let rule = ActivityTrace {
+            gate: crate::SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        let mut cpu = NeuralTokenModel::from_size(64, 8, 8, Default::default())?;
+        cpu.enable_trainable_cell_biases()?;
+        let ports = (cpu.input_ids().to_vec(), cpu.output_ids().to_vec());
+        let seq = [vec![0, 3, 5, 6, 1], vec![2, 1, 5, 3, 2]];
+        let weights = [vec![1, 0, 3, 1], vec![2, 1, 5, 0]];
+        let growth = Some(GradientGrowth {
+            minimum_descent: 0.,
+            max_neurons: 66,
+            initial_weight: Weight::new(0.02)?,
+        });
+        let pruning = GradientPruning {
+            max_weight: Weight::new(0.07)?,
+            max_importance: f32::MAX,
+            max_removals: 4,
+        };
+        let local = Some(LocalOja {
+            learning_rate: 0.04,
+        });
+        let candidates = ports
+            .1
+            .iter()
+            .flat_map(|&out| (16..64).map(move |pre| (NeuronId(pre), out)));
+        let mut left = ActivityFormation::from_candidates(
+            cpu.execution(),
+            candidates,
+            ActivityFormationConfig {
+                radius: 100.,
+                candidates_per_target: 48,
+                min_samples: 8,
+                min_covariance: 1e-12,
+                max_new_synapses: 3,
+                initial_weight: Weight::new(0.04)?,
+                delay_us: 1,
+            },
+        )?
+        .centered_per_recording();
+        assert!(
+            cpu.train_activity_language_batch(
+                rule,
+                &seq,
+                NeuralBatchConfig {
+                    device: Some(&device),
+                    growth,
+                    ..Default::default()
+                }
+            )
+            .is_err()
+        );
+        cpu.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
+            max_development_evaluations: 1,
+            max_consolidation_evaluations: 1,
+            ..Default::default()
+        })?);
+        let mut gpu = NeuralTokenModel::from_checkpoint(&cpu.training_checkpoint()?)?;
+        let mut right = left.clone();
+        // Reject after observing the trajectory. Neither the sample counter
+        // nor the optimizer should advance on an invalid structural proposal.
+        assert!(
+            gpu.train_activity_language_batch(
+                rule,
+                &seq,
+                NeuralBatchConfig {
+                    device: Some(&device),
+                    weights: Some(&weights),
+                    local,
+                    growth,
+                    pruning: Some(GradientPruning {
+                        max_importance: f32::NAN,
+                        ..pruning
+                    }),
+                    formation: Some(&mut right),
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(right.samples(), 0);
+        assert_eq!(gpu.inner.graph_optimizer.steps(), 0);
+        let mut worst = 0f32;
+        for phase in [
+            TrainingPhase::Development,
+            TrainingPhase::Consolidation,
+            TrainingPhase::FineTuning,
+        ] {
+            let train = |m: &mut NeuralTokenModel, d, window: &mut ActivityFormation| {
+                assert_eq!(m.phase_scheduler().unwrap().phase(), phase);
+                m.train_activity_language_batch(
+                    rule,
+                    &seq,
+                    NeuralBatchConfig {
+                        device: d,
+                        weights: Some(&weights),
+                        growth,
+                        local,
+                        pruning: (phase != TrainingPhase::Development).then_some(pruning),
+                        formation: Some(window),
+                    },
+                )
+            };
+            let (a, pa) = train(&mut cpu, None, &mut left)?;
+            let (b, pb) = train(&mut gpu, Some(&device), &mut right)?;
+            assert_eq!(a.tokens, b.tokens);
+            assert!((a.loss - b.loss).abs() < 2e-5);
+            assert_eq!(pa, pb);
+            assert_eq!(left.samples(), 32);
+            assert_eq!(right.samples(), 32);
+            match phase {
+                TrainingPhase::Development => {
+                    assert_eq!((pb.neurons.len(), pb.synapses.len()), (1, 2));
+                    let formed = gpu.form_activity_synapses(&mut right)?;
+                    assert_eq!(formed, cpu.form_activity_synapses(&mut left)?);
+                    assert!(formed > 0);
+                }
+                TrainingPhase::Consolidation => {
+                    assert!(pb.neurons.is_empty());
+                    assert_eq!(pb.removed_synapses.len(), 2);
+                    assert_eq!(
+                        gpu.form_activity_synapses(&mut right)?,
+                        cpu.form_activity_synapses(&mut left)?
+                    );
+                    left.clear_window();
+                    right.clear_window();
+                }
+                TrainingPhase::FineTuning => {
+                    assert!(pb.is_empty());
+                    assert!(gpu.form_activity_synapses(&mut right).is_err());
+                }
+            }
+            let u = cpu.execution().edges();
+            let v = gpu.execution().edges();
+            assert_eq!(u.synapse_ids(), v.synapse_ids());
+            assert_eq!(u.sources(), v.sources());
+            assert_eq!(u.targets(), v.targets());
+            for (&x, &y) in u.amplitudes().iter().zip(v.amplitudes()) {
+                let err = (x - y).abs();
+                assert!(err < 2e-5);
+                worst = worst.max(err);
+            }
+            assert_eq!(gpu.input_ids(), ports.0);
+            assert_eq!(gpu.output_ids(), ports.1);
+            assert_eq!(gpu.inner.host_parameters(), 0);
+            if phase != TrainingPhase::FineTuning {
+                cpu.observe_training_quality(-a.loss, PhaseBudgets::default())?;
+                gpu.observe_training_quality(-b.loss, PhaseBudgets::default())?;
+                gpu = NeuralTokenModel::from_checkpoint(&gpu.training_checkpoint()?)?;
+            }
+        }
+        println!("Maximum CPU/device weight difference across edits {worst:.9}");
         Ok(())
     }
 }

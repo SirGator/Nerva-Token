@@ -14,7 +14,7 @@ pub use event_stream::{ActivityTrace, EventStream, EventTrace, ForecastMode};
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
 mod neural_token;
-pub use neural_token::{NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenSession, OutputHomeostasis, RegionalContacts};
+pub use neural_token::{NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenSession, OutputHomeostasis, RegionalContacts};
 mod recall_probe;
 pub use recall_probe::{RecallCondition, RecallProbe, RecallScores};
 mod replay_head;
@@ -809,10 +809,27 @@ impl TokenModel {
                     calibration.finish_continuous(execution, embedding_scale)?
                 }
                 ContinuousStart::Direct { params, external_amplitude } => {
-                    let execution = IterativeExecution::new_continuous(
-                        network.clone(), iterative_config(&config, routing), params,
+                    // A calibration probe must not age cells born in the first
+                    // training batch. Drop its transient state before cloning
+                    // the immutable template and keep the original port order.
+                    let mut probe = IterativeExecution::new_continuous(
+                        network, iterative_config(&config, routing), params,
                     )?;
-                    calibration.finish_continuous(execution, external_amplitude)?
+                    probe.set_noise_stream_state(!config.seed);
+                    let measurement = measure_backbone(
+                        &config, &mut probe, &embedding, &input_ids, &readout_ids, external_amplitude,
+                    )?;
+                    let execution = probe.continuous_template()?.spawn(!config.seed)?;
+                    drop(probe);
+                    let weight_budget = incoming_weight_sums(execution.network(), execution.edges())?;
+                    Calibrated {
+                        network: execution.network().clone(),
+                        execution,
+                        embedding_scale: external_amplitude,
+                        readout_scale: config.readout_scale,
+                        weight_budget,
+                        measurement,
+                    }
                 }
             }
         } else {
@@ -2587,7 +2604,7 @@ impl TokenModel {
         }
         report.loss /= report.tokens as f32;
         let plastic = self.prepare_optimizer_batch(&mut batch, report.tokens, train_routing)?;
-        let plan = self.structural_plan(&batch.graph, growth, pruning)?;
+        let plan = self.structural_plan(&batch.graph, growth, pruning, 0)?;
         let changes = plan.len() as u64;
         let attention_bias_rate = attention
             .and_then(|options| options.bias_learning_rate)
@@ -2705,14 +2722,16 @@ impl TokenModel {
         gradients: &Gradients,
         growth: Option<GradientGrowth>,
         pruning: Option<GradientPruning>,
+        recorded_steps: u64,
     ) -> TokenResult<StructuralPlan> {
         let mut plan = match growth {
-            Some(growth) => growth.plan_after(
+            Some(growth) => growth.plan_after_recording(
                 &self.execution,
                 gradients,
                 self.config.cell,
                 self.identity_maxima.0,
                 self.identity_maxima.1,
+                recorded_steps,
             )?,
             None => StructuralPlan::default(),
         };

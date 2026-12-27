@@ -219,17 +219,23 @@ impl Trial {
     }
 
     fn train_batch(&mut self, rows: &[Vec<usize>]) -> TokenResult<nerva_token::SequenceReport> {
+        if let Some(arm) = &mut self.structural {
+            return arm.train(
+                &mut self.model,
+                self.trace,
+                rows,
+                self.updates + 1,
+                #[cfg(feature = "cuda")]
+                self.device.as_ref(),
+            );
+        }
         #[cfg(feature = "cuda")]
         if let Some(device) = &self.device {
             return self
                 .model
                 .train_activity_language_cuda_batch(device, self.trace, rows);
         }
-        if let Some(arm) = &mut self.structural {
-            arm.train(&mut self.model, self.trace, rows, self.updates + 1)
-        } else {
-            self.model.train_activity_language(self.trace, rows)
-        }
+        self.model.train_activity_language(self.trace, rows)
     }
 
     fn run(&mut self, data: &Corpus, test: bool, schedule: duration::Schedule) -> TokenResult<()> {
@@ -567,10 +573,6 @@ fn main() -> TokenResult<()> {
         max_consolidation_evaluations: 1,
         ..Default::default()
     })?);
-    #[cfg(feature = "cuda")]
-    if device.is_some() && structural.is_some() {
-        return Err("resident training only supports fixed topology".into());
-    }
     let details = density
         .map(|_| density::columns(&model))
         .unwrap_or_default();

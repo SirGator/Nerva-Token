@@ -36,6 +36,23 @@ impl Default for NeuralTokenConfig {
     }
 }
 
+/// Optional supervision and phase-controlled plasticity for a direct batch.
+/// The default runs the ordinary CPU next-token objective.
+#[derive(Default)]
+pub struct NeuralBatchConfig<'a> {
+    /// Record equal-length trajectories and derivatives on this GPU.
+    #[cfg(feature = "cuda")]
+    pub device: Option<&'a CudaCompute>,
+    /// One weight per prediction. Their sum normalizes the language loss.
+    /// The local rule and formation observer still see every transition.
+    pub weights: Option<&'a [Vec<u32>]>,
+    pub growth: Option<GradientGrowth>,
+    pub pruning: Option<GradientPruning>,
+    pub local: Option<LocalOja>,
+    /// Collect evidence without automatically installing new connections.
+    pub formation: Option<&'a mut ActivityFormation>,
+}
+
 /// Training-only objective for coherent direct outputs from rest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OutputHomeostasis {
@@ -391,11 +408,16 @@ impl NeuralTokenModel {
         pruning: Option<GradientPruning>,
         local: Option<LocalOja>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        if (growth.is_some() || pruning.is_some()) && self.phase_scheduler().is_none() {
-            return Err("install a phase scheduler before structural direct token training".into());
-        }
-        self.inner
-            .train_activity_language_with_structure(rule, sequences, growth, pruning, local)
+        self.train_activity_language_batch(
+            rule,
+            sequences,
+            NeuralBatchConfig {
+                growth,
+                pruning,
+                local,
+                ..Default::default()
+            },
+        )
     }
 
     pub fn use_phase_scheduler(&mut self, scheduler: PhaseScheduler) {
@@ -768,6 +790,8 @@ mod tests {
     fn direct_seed_graph_and_session_preserve_the_port_contract() -> TokenResult<()> {
         let options = NeuralTokenConfig::default();
         let mut model = NeuralTokenModel::from_size(64, 8, 4, options)?;
+        assert_eq!(model.execution().state().time(), SimTime::ZERO);
+        assert_eq!(model.execution().state().step(), 0);
         assert_eq!(model.inner.host_parameters(), 0);
         assert!(model.inner.host_values().iter().all(|value| *value == 0.));
         assert_eq!(

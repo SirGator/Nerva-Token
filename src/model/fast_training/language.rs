@@ -45,27 +45,56 @@ impl NeuralTokenModel {
         local: Option<LocalOja>,
         formation: &mut ActivityFormation,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        if self.phase_scheduler().is_none() {
-            return Err("install a phase scheduler before structural direct token training".into());
-        }
-        let mut pending = formation.clone();
-        let result = self.inner.train_activity_language_impl(
+        self.train_activity_language_batch(
             rule,
             sequences,
-            None,
-            None,
-            LanguageUpdate {
+            NeuralBatchConfig {
                 growth,
                 pruning,
                 local,
-                formation: Some(&mut pending),
+                formation: Some(formation),
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Train direct outputs using the same loss, local-learning policy,
+    /// optimizer, and graph edits on CPU and CUDA. A structural proposal or
+    /// formation window requires an installed scheduler. Contacts and cells
+    /// never change inside a recording. The next batch sees the edited graph.
+    pub fn train_activity_language_batch(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        if (config.growth.is_some() || config.pruning.is_some() || config.formation.is_some())
+            && self.phase_scheduler().is_none()
+        {
+            return Err("install a phase scheduler before structural direct token training".into());
+        }
+        let mut pending = config.formation.as_deref().cloned();
+        let result = self.inner.train_activity_language_impl(
+            rule,
+            sequences,
+            config.weights,
+            None,
+            LanguageUpdate {
+                #[cfg(feature = "cuda")]
+                device: config.device,
+                growth: config.growth,
+                pruning: config.pruning,
+                local: config.local,
+                formation: pending.as_mut(),
                 ..LanguageUpdate::default()
             },
         )?;
-        if !result.1.neurons.is_empty() || !result.1.removed_neurons.is_empty() {
-            pending.rebind_survivors(self.execution());
+        if let (Some(formation), Some(mut window)) = (config.formation, pending) {
+            if !result.1.neurons.is_empty() || !result.1.removed_neurons.is_empty() {
+                window.rebind_survivors(self.execution());
+            }
+            *formation = window;
         }
-        *formation = pending;
         Ok(result)
     }
 }
@@ -364,9 +393,6 @@ impl TokenModel {
         let rows = self.execution.edges().rows();
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), rows);
         batch.frozen_table = options.frozen_table;
-        batch.local = local
-            .map(|rule| LocalUpdates::new(rule, &self.execution))
-            .transpose()?;
         let pair_adjoints = paired
             .filter(|objective| objective.weight > 0)
             .map(|objective| objective.prepare(self, rule, sequences, &mut batch))
@@ -381,22 +407,31 @@ impl TokenModel {
         };
         #[cfg(feature = "cuda")]
         let sequences = if let Some(device) = options.device {
-            if weights.is_some()
-                || paired.is_some()
-                || options.formation.is_some()
-                || options.homeostasis.is_some()
-                || options.frozen_table.is_some()
-                || growth.is_some()
-                || pruning.is_some()
-                || local.is_some()
-            {
-                return Err("resident CUDA supports ordinary fixed-graph direct batches".into());
+            if paired.is_some() || options.homeostasis.is_some() || options.frozen_table.is_some() {
+                return Err("resident CUDA requires a direct next-token objective".into());
             }
-            self.accumulate_cuda_batch(device, rule, sequences, &mut batch, &mut report)?;
+            self.accumulate_cuda_batch(
+                device,
+                rule,
+                sequences,
+                &mut batch,
+                &mut report,
+                NeuralBatchConfig {
+                    local,
+                    weights,
+                    formation: options.formation.as_deref_mut(),
+                    ..Default::default()
+                },
+            )?;
             &[][..]
         } else {
             sequences
         };
+        if !sequences.is_empty() {
+            batch.local = local
+                .map(|rule| LocalUpdates::new(rule, &self.execution))
+                .transpose()?;
+        }
         let start = readout_start(&self.readout_rows);
         for (example, tokens) in sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
@@ -472,7 +507,19 @@ impl TokenModel {
             return Err("non-finite activity language loss or gradients".into());
         }
         let plastic = self.prepare_optimizer_batch(&mut batch, normalization, false)?;
-        let plan = self.structural_plan(&batch.graph, growth, pruning)?;
+        // CPU recording already advances the host clock. A device recording
+        // must account for the same transitions, including zero-weight targets.
+        #[cfg(feature = "cuda")]
+        let recorded_steps = if options.device.is_some() {
+            u64::try_from(report.tokens)?
+                .checked_mul(K as u64)
+                .ok_or("device trajectory step count overflow")?
+        } else {
+            0
+        };
+        #[cfg(not(feature = "cuda"))]
+        let recorded_steps = 0;
+        let plan = self.structural_plan(&batch.graph, growth, pruning, recorded_steps)?;
         self.apply(&batch, &plan, factor, false, &plastic, 0.0)?;
         if let Some(progress) = &mut self.phase {
             progress.updates = progress.updates.saturating_add(batch.updates);
