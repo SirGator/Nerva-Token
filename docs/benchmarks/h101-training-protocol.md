@@ -98,3 +98,28 @@ Zusätzlich messen wir den Testverlust mit deaktivierter Fast-Schreibung
 und die freie Fortsetzung ab Tokenindex 10. Das Abschalten erfolgt erst
 bei der Auswertung. Der vorab festgelegte Endpunkt vermeidet eine
 Auswahl der Lernphase nach Testdaten.
+
+## Explorative Ergänzung nach dem Hauptlauf
+
+Die identischen Top-1-Trefferzahlen über die drei Direct-Seeds
+motivieren eine Häufigkeitskontrolle. Beim erneuten Durchlauf zählen
+wir je Messpunkt die verschiedenen vorhergesagten Tokens und den
+häufigsten Gewinner. Wir vergleichen auf den unveränderten Testblöcken
+auch mit Unigrammen und Bigrammen der Trainingsziele. Jedes Unigramm
+erhält einen Pseudozählwert. Jedes Bigramm erhält zehn Pseudozählwerte
+pro Vorgängertoken, verteilt nach dieser Unigrammverteilung.
+
+Vor der Zusatzmessung legen wir **Bias** als einzigen weiteren Arm
+fest. Er stimmt mit Direct in Graph, Fast-Spur, Lernrate, Phasen,
+Daten und Budget überein. Neu sind pro lebender Zelle trainierbare
+additive Werte vor der Zellaktivierung. Der gemeinsame Bias bleibt
+fest, der gemeinsame Gedächtnisparameter lernt weiter. Damit zählt
+der Arm pro plastischer Kante und pro lebender Zelle je einen
+Parameter sowie einen weiteren für das gemeinsame Gedächtnis.
+
+Wir berichten Bias separat für alle drei Seeds und beide Datensätze.
+Als Hinweis auf einen Nutzen werten wir je Datensatz gegenüber Direct
+mindestens 0,03 Nats niedrigeren Testverlust bei allen drei Seeds.
+Zusätzlich berichten wir die Zahl unterschiedlicher Top-1-Ausgaben
+und vollständiger Verbpaare. Die Grenzen des Hauptvergleichs bleiben
+unverändert.
