@@ -20,9 +20,18 @@ fn rss() -> TokenResult<usize> {
 fn main() -> TokenResult<()> {
     let mut args = std::env::args().skip(1).peekable();
     let reuse = args.next_if(|s| s == "--reuse").is_some();
+    let mut audit = if args.next_if(|s| s == "--probe").is_some() {
+        let path = args.next().ok_or("missing binary comparison file")?;
+        Some(io::BufWriter::new(std::fs::File::create_new(path)?))
+    } else {
+        None
+    };
+    let repeats = if audit.is_some() { 3u64 } else { 1 };
     let args: Vec<usize> = args.map(|s| s.parse()).collect::<Result<_, _>>()?;
     let &[neurons, vocab, degree, targets, generated] = args.as_slice() else {
-        return Err("expected [--reuse] NEURONS VOCAB DEGREE TRAIN_TARGETS GENERATED".into());
+        return Err(
+            "expected [--reuse] [--probe FILE] NEURONS VOCAB DEGREE TRAIN_TARGETS GENERATED".into(),
+        );
     };
     if vocab < 2 || !(2..=256).contains(&targets) || generated == 0 {
         return Err(
@@ -38,12 +47,15 @@ fn main() -> TokenResult<()> {
         threshold: 1e-5,
     };
     let mut random = SplitMix64::new(14501);
-    let mut tokens: Vec<_> = (0..=targets)
-        .map(|_| random.next_u64() as usize % vocab)
-        .collect();
-    tokens[0] = 0;
-    tokens[1] = vocab - 1;
-    let sequence = [tokens];
+    let mut new_sequence = || {
+        let mut tokens: Vec<_> = (0..=targets)
+            .map(|_| random.next_u64() as usize % vocab)
+            .collect();
+        tokens[0] = 0;
+        tokens[1] = vocab - 1;
+        [tokens]
+    };
+    let sequence = new_sequence();
     let stages = [
         TrainingPhase::Development,
         TrainingPhase::Consolidation,
@@ -96,25 +108,51 @@ fn main() -> TokenResult<()> {
     };
     emit("device", start, 0, None, None, None, None)?;
     for phase in stages {
-        assert_eq!(model.phase_scheduler().unwrap().phase(), phase);
-        let start = Instant::now();
-        let result = model.train_activity_language_cuda_batch(&device, rule, &sequence)?;
-        assert_eq!(result.tokens, targets);
-        assert!(result.loss.is_finite());
-        emit(
-            &format!("{phase:?}"),
-            start,
-            result.tokens,
-            Some(result.loss),
-            None,
-            None,
-            None,
-        )?;
-        model.observe_training_quality(-result.loss, PhaseBudgets::default())?;
+        for step in 0..repeats {
+            assert_eq!(model.phase_scheduler().unwrap().phase(), phase);
+            let name = if repeats == 1 {
+                format!("{phase:?}")
+            } else {
+                format!("{phase:?}.{}", step + 1)
+            };
+            let next;
+            let batch = if phase == TrainingPhase::Development && step == 0 {
+                &sequence
+            } else if audit.is_some() {
+                next = new_sequence();
+                &next
+            } else {
+                &sequence
+            };
+            let start = Instant::now();
+            let result = model.train_activity_language_cuda_batch(&device, rule, batch)?;
+            assert_eq!(result.tokens, targets);
+            assert!(result.loss.is_finite());
+            emit(
+                &name,
+                start,
+                result.tokens,
+                Some(result.loss),
+                None,
+                None,
+                None,
+            )?;
+            if let Some(file) = &mut audit {
+                file.write_all(&result.loss.to_le_bytes())?;
+            }
+            if step + 1 == repeats {
+                model.observe_training_quality(-result.loss, PhaseBudgets::default())?;
+            }
+        }
+    }
+    if let Some(file) = &mut audit {
+        for &weight in model.execution().edges().amplitudes() {
+            file.write_all(&weight.to_le_bytes())?;
+        }
     }
     if reuse {
         let stats = device.activity_index_stats()?.unwrap();
-        assert_eq!((stats.uploads, stats.reuses), (1, 2));
+        assert_eq!((stats.uploads, stats.reuses), (1, 3 * repeats - 1));
         assert_eq!(
             stats.resident_bytes,
             4 * (5 * neurons * degree + 2 * (neurons + 1))
@@ -149,6 +187,11 @@ fn main() -> TokenResult<()> {
     for (&token, expected) in prefix.iter().zip(reference) {
         let output = session.push_token(token)?;
         assert_eq!(output.logits.len(), vocab);
+        if let Some(file) = &mut audit {
+            for x in &output.logits {
+                file.write_all(&x.to_le_bytes())?;
+            }
+        }
         assert_eq!(expected.len(), vocab);
         for (&x, y) in output.logits.iter().zip(expected) {
             assert!(x.is_finite() && y.is_finite());
@@ -171,7 +214,11 @@ fn main() -> TokenResult<()> {
     let mut seen = vec![false; vocab];
     let start = Instant::now();
     for _ in 0..generated {
-        seen[session.greedy_next()?] = true;
+        let token = session.greedy_next()?;
+        seen[token] = true;
+        if let Some(file) = &mut audit {
+            file.write_all(&(token as u64).to_le_bytes())?;
+        }
     }
     let end = session.observe()?;
     assert!(end.logits.iter().all(|x| x.is_finite()));
@@ -186,6 +233,12 @@ fn main() -> TokenResult<()> {
         None,
         Some(seen.into_iter().filter(|&x| x).count()),
     )?;
+    if let Some(file) = &mut audit {
+        for x in &end.logits {
+            file.write_all(&x.to_le_bytes())?;
+        }
+        file.flush()?;
+    }
     let start = Instant::now();
     session.reset_sequence()?;
     for &token in prefix {

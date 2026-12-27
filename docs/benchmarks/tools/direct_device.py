@@ -15,12 +15,14 @@ STAGES = ["build", "device", "Development", "Consolidation", "FineTuning",
           "cpu_prompt", "upload", "cuda_prompt", "cuda_greedy", "reset_and_replay"]
 
 
-def trial(binary, neurons, vocab, degree, reuse=False):
+def trial(binary, neurons, vocab, degree, reuse=False, *, probe=None, generated=1024):
     path = binary.parent / f"{neurons}-{degree}.tsv"
     sample = binary.parent / f"{neurons}-{degree}.csv"
     flags = ["--reuse"] if reuse else []
+    if probe is not None:
+        flags.extend(["--probe", probe])
     with path.open("x") as output, sample.open("x") as handle:
-        with subprocess.Popen([binary, *flags, str(neurons), str(vocab), str(degree), "22", "1024"], stdout=output) as child:
+        with subprocess.Popen([binary, *flags, str(neurons), str(vocab), str(degree), "22", str(generated)], stdout=output) as child:
             with subprocess.Popen(["nvidia-smi", "--query-compute-apps=pid,used_memory",
                                    "--format=csv,noheader,nounits", "--loop-ms=200"], stdout=handle) as monitor:
                 try:
