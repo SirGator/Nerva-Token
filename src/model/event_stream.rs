@@ -226,6 +226,15 @@ impl EventStream<'_> {
         self.model.project(self.lane.outputs(), 0, 0)
     }
 
+    /// Return the normalized readout features of the current state without
+    /// computing vocabulary logits. As with [Self::observe], time stands still.
+    pub fn observe_features(&self) -> TokenResult<Vec<f32>> {
+        let raw = self
+            .model
+            .gather_readout(std::iter::once(self.lane.outputs()));
+        self.model.normalize_readout_rows(&raw)
+    }
+
     /// Number of ticks since attaching, independent of the run controller.
     pub fn ticks(&self) -> u64 {
         self.ticks

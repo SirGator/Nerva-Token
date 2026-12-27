@@ -132,6 +132,7 @@ struct ReleaseAdjoints<'a> {
     pending: Vec<(u32, f32)>,
     seeds: &'a [Vec<f32>],
     first_token: usize,
+    first_row: usize,
 }
 
 impl<'a> ReleaseAdjoints<'a> {
@@ -140,6 +141,7 @@ impl<'a> ReleaseAdjoints<'a> {
             pending: vec![(NO_WRITE, 0.); rows],
             seeds,
             first_token: tokens + 1 - seeds.len(),
+            first_row: 0,
         }
     }
 
@@ -147,8 +149,12 @@ impl<'a> ReleaseAdjoints<'a> {
         let (due, value) = self.pending[source];
         if due as usize == tick {
             value
-        } else if tick.is_multiple_of(K) && tick / K >= self.first_token {
-            self.seeds[tick / K - self.first_token][source]
+        } else if tick.is_multiple_of(K) && tick / K >= self.first_token && source >= self.first_row
+        {
+            self.seeds[tick / K - self.first_token]
+                .get(source - self.first_row)
+                .copied()
+                .unwrap_or(0.)
         } else {
             0.
         }
@@ -288,17 +294,29 @@ impl FastTape {
         tokens: &[usize],
         seeds: &[Vec<f32>],
         batch: &mut Batch,
+        observe: impl FnMut(usize, horizon::Gradient<'_>),
+    ) {
+        let gradients = ReleaseAdjoints::new(model.execution.edges().rows(), tokens.len(), seeds);
+        self.backward_from(model, rule, tokens, gradients, batch, observe);
+    }
+
+    fn backward_from(
+        &self,
+        model: &TokenModel,
+        rule: ActivityTrace,
+        tokens: &[usize],
+        mut released: ReleaseAdjoints<'_>,
+        batch: &mut Batch,
         mut observe: impl FnMut(usize, horizon::Gradient<'_>),
     ) {
         let edges = model.execution.edges();
         let (src, dst) = (edges.sources(), edges.targets());
         let (amp, sign) = (edges.amplitudes(), edges.weight_sensitivities());
         let memory = model.execution.continuous_params().unwrap().memory;
-        let mut released = ReleaseAdjoints::new(edges.rows(), tokens.len(), seeds);
-        let mut dy = seeds
-            .last()
-            .cloned()
-            .unwrap_or_else(|| vec![0.; edges.rows()]);
+        let mut dy = vec![0.; edges.rows()];
+        if let Some(last) = released.seeds.last() {
+            dy[released.first_row..][..last.len()].copy_from_slice(last);
+        }
         let mut dx = vec![0.; edges.rows()];
         let mut ds = vec![0.; edges.len()];
         let mut gates = vec![0.; edges.rows()];
@@ -488,6 +506,111 @@ mod tests {
                 same_bits(&dense[K][..2], &[tie, -tie]);
             }
         }
+    }
+
+    #[test]
+    fn readout_features_and_gradient_windows_match_dense_rows() -> TokenResult<()> {
+        let (mut model, rule) = setup()?;
+        let tokens: Vec<_> = (0..23).map(|t| (t + t / 3) % 8).collect();
+        assert_eq!(language::readout_start(&[4, 6, 8, 10]), None);
+        assert_eq!(language::readout_start(&[7, 6, 5, 4]), None);
+        assert_eq!(language::readout_start(&[4, 4, 5, 6]), None);
+        for normalization in [
+            ReadoutNormalization::CalibratedCentering,
+            ReadoutNormalization::LayerNorm { epsilon: 1e-5 },
+            ReadoutNormalization::RmsNorm { epsilon: 1e-6 },
+        ] {
+            model.use_readout_normalization(normalization)?;
+            model.reset_state()?;
+            model.clear_synaptic_trace();
+            let mut stream = model.activity_stream(&[1.; K], rule)?;
+            for &token in &tokens {
+                for tick in 0..K {
+                    stream.tick((tick == 0).then_some(token))?;
+                }
+            }
+            let trace = stream.execution().synaptic_trace().to_vec();
+            let features = stream.observe_features()?;
+            same_bits(&features, &stream.observe()?.features);
+            same_bits(&trace, stream.execution().synaptic_trace());
+            assert_eq!(stream.ticks(), (tokens.len() * K) as u64);
+            drop(stream);
+            // Exercise zero padding before and after the readout, plus a
+            // window that starts at row zero or ends at the final cell.
+            let tape = FastTape::record(&mut model, rule, &tokens)?;
+            for first in [0, 5, 12] {
+                model.readout_rows = (first..first + 4).collect();
+                assert_eq!(language::readout_start(&model.readout_rows), Some(first));
+                let readout = model.sequence_parts().0;
+                let compact: Vec<_> = (1..=tokens.len())
+                    .map(|i| {
+                        let output = &tape.outputs[i * K];
+                        let raw = readout.gather_readout(std::iter::once(output.as_slice()));
+                        readout.backward_readout_rows(&raw, vec![0.1, -0.01, i as f32 * 0.02, 0.03])
+                    })
+                    .collect::<TokenResult<_>>()?;
+                let dense: Vec<_> = compact
+                    .iter()
+                    .map(|seed| readout.output_seed(seed, 16).rows)
+                    .collect();
+                for start in [0, 7, tokens.len() - 1] {
+                    let expected = backward(&model, &tape, rule, &tokens, &dense[start..]);
+                    let mut released = ReleaseAdjoints::new(16, tokens.len(), &compact[start..]);
+                    released.first_row = first;
+                    let mut actual =
+                        Batch::new(model.execution.edges().len(), model.host_parameters(), 16);
+                    tape.backward_from(&model, rule, &tokens, released, &mut actual, |_, _| {});
+                    same_gradients(&expected, &actual);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "isolated readout profile, run in release mode with --ignored --nocapture"]
+    fn profile_fast_readout() -> TokenResult<()> {
+        use std::{hint::black_box, time::Instant};
+        let (_, rule) = setup()?;
+        for neurons in [1000, 10_000] {
+            let size = ModelSize {
+                neurons,
+                layers: 4,
+                degree: 16,
+                steps: 4,
+                context_length: 23,
+                vocabulary_size: 135,
+            };
+            let mut model = TokenModel::from_size_with_seed(size, 13501)?.into_model();
+            let width = model.readout_rows.len();
+            assert!(language::readout_start(&model.readout_rows).is_some());
+            let mut stream = model.activity_stream(&[1.; K], rule)?;
+            for token in [
+                0, 51, 79, 7, 83, 62, 3, 10, 127, 89, 23, 3, 40, 84, 22, 118, 14, 3, 11,
+            ] {
+                for tick in 0..K {
+                    stream.tick((tick == 0).then_some(token))?;
+                }
+            }
+            same_bits(&stream.observe()?.features, &stream.observe_features()?);
+            // Only the final observation is timed, excluding all 76 cell ticks.
+            let count = 500;
+            for rep in 0..7 {
+                for full in [rep % 2 == 0, rep % 2 != 0] {
+                    let start = Instant::now();
+                    for _ in 0..count {
+                        if full {
+                            black_box(stream.observe()?);
+                        } else {
+                            black_box(stream.observe_features()?);
+                        }
+                    }
+                    let ns = start.elapsed().as_nanos() / count;
+                    println!("neurons={neurons} width={width} rep={rep} full={full} ns={ns}");
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

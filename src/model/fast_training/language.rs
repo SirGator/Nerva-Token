@@ -12,6 +12,16 @@ struct Plasticity {
     local: Option<LocalOja>,
 }
 
+// A contiguous readout needs no explicit zero padding on either side of
+// the gradient. Keep the existing scatter operation for other graph layouts.
+pub(super) fn readout_start(rows: &[usize]) -> Option<usize> {
+    let &first = rows.first()?;
+    rows.iter()
+        .copied()
+        .eq(first..first + rows.len())
+        .then_some(first)
+}
+
 impl TokenModel {
     /// Train the native softmax head, embeddings, plastic graph weights and
     /// shared cell parameters together. Each sequence starts from rest and
@@ -182,6 +192,7 @@ impl TokenModel {
             loss: pair_adjoints.as_ref().map_or(0., |pair| pair.loss),
             spikes: 0,
         };
+        let start = readout_start(&self.readout_rows);
         for (example, tokens) in sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
             let tape = FastTape::record(self, rule, input)?;
@@ -206,11 +217,21 @@ impl TokenModel {
                     pair.add_to(example, index + 1, &mut delta);
                 }
                 let features = readout.head_feature_seed(&delta);
-                let raw = readout.gather_readout(std::iter::once(outputs.as_slice()));
+                let raw = if readout.normalization.tensor().is_some() {
+                    readout.gather_readout(std::iter::once(outputs.as_slice()))
+                } else {
+                    Vec::new()
+                };
                 let gradient = readout.backward_readout_rows(&raw, features)?;
-                seeds.push(readout.output_seed(&gradient, rows).rows);
+                seeds.push(if start.is_some() {
+                    gradient
+                } else {
+                    readout.output_seed(&gradient, rows).rows
+                });
             }
-            tape.backward(self, rule, input, &seeds, &mut batch);
+            let mut released = ReleaseAdjoints::new(rows, input.len(), &seeds);
+            released.first_row = start.unwrap_or(0);
+            tape.backward_from(self, rule, input, released, &mut batch, |_, _| {});
         }
         if !report.loss.is_finite()
             || !batch.graph.is_finite()

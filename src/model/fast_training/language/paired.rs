@@ -127,7 +127,7 @@ fn collect_features(
             stream.tick((tick == 0).then_some(token))?;
         }
     }
-    Ok(stream.observe()?.features)
+    stream.observe_features()
 }
 
 fn loss_and_slope(margin: f64) -> (f64, f64) {
