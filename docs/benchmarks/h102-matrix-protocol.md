@@ -52,3 +52,21 @@ betrifft diese kleine, explizit beaufsichtigte Aufgabe. Das Verdrahten
 der Relais ist eine kontrollierte Intervention. Eigenständige Pfadbildung,
 Sprachqualität und verallgemeinerbarer Nutzen größerer Pfadbudgets
 erfordern eigene Messungen.
+
+## Explorative Folgeversuche
+
+Wir verlängern den Versuch mit denselben Graphen und unverändertem
+Setup auf 8.192 Updates. Nach 2.048 und 8.192 Updates messen wir
+zusätzlich, wie sich die isolierte Antwort und die Antwort nach
+einem zuvor ungesehenen Präfix entwickeln.
+
+Ein zweiter Folgeversuch prüft bei gleichem Zielbudget, ob das
+Training mit wechselnden Vorgeschichten die beobachtete Interferenz
+verringert. Beim Update s geht einem Eingang i das Token
+`(i + (s mod 4)) mod 8` voraus. Nur die Antwort nach i geht in den
+Verlust ein. Die vier übrigen Präfixe je Eingang bleiben im Training
+dieser Bedingung ungesehen. Wir berichten die Antwort über alle
+Präfixe und gesondert über diese 32 zurückgehaltenen Fälle. Wegen des
+zusätzlichen Reizes verdoppelt sich die Zahl der Rechenticks pro
+gelerntem Ziel. Beide Folgeversuche verwenden dieselben drei Seeds
+und die ursprüngliche Erfolgsschwelle.
