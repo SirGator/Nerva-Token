@@ -24,7 +24,7 @@ fn read(path: &Path) -> TokenResult<Vec<f32>> {
 fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [seed, mode, operation, dir] = args.as_slice() else {
-        return Err("expected SEED fast|no-write export|export-train|export-eval|score DIR".into());
+        return Err("expected SEED fast|no-write export|export-train|export-eval|export-validation|score|score-validation DIR".into());
     };
     let dir = Path::new(dir);
     let data = corpus::build(256, 64, 64);
@@ -63,12 +63,14 @@ fn main() -> TokenResult<()> {
     ] {
         if (operation == "export-train" && name != "train")
             || (operation == "export-eval" && name == "train")
+            || (matches!(operation.as_str(), "export-validation" | "score-validation")
+                && name != "validation")
         {
             continue;
         }
         let path = dir.join(format!("{name}.bin"));
         match operation.as_str() {
-            "export" | "export-train" | "export-eval" => {
+            "export" | "export-train" | "export-eval" | "export-validation" => {
                 let mut features = Vec::new();
                 let mut targets = Vec::new();
                 let report =
@@ -91,7 +93,7 @@ fn main() -> TokenResult<()> {
                 }
                 out.flush()?;
             }
-            "score" => {
+            "score" | "score-validation" => {
                 let params = read(&dir.join("head.bin"))?;
                 let (bias, weights) = params
                     .split_at_checked(data.vocab.len())

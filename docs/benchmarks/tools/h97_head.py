@@ -26,7 +26,7 @@ def data(path, name, size):
     return np.column_stack((np.ones(len(y)), x)), y
 
 
-def solve(x, y, fit, *, diagnostics=None):
+def solve(x, y, fit, *, diagnostics=None, l2=PENALTY):
     import numpy as np
     from scipy.linalg import solve_triangular
     from scipy.optimize import minimize
@@ -38,10 +38,10 @@ def solve(x, y, fit, *, diagnostics=None):
     eye = np.eye(x.shape[1])
     r = eye
     if fit != "Raw":
-        chol = np.linalg.cholesky(.02 * (x.T @ (w[:, None] * x)) + PENALTY * eye)
+        chol = np.linalg.cholesky(.02 * (x.T @ (w[:, None] * x)) + l2 * eye)
         r = solve_triangular(chol.T, eye)
     # W = R B gives logits X R B and the original penalty on W, including bias.
-    inputs, penalty = x @ r, PENALTY * (r.T @ r)
+    inputs, penalty = x @ r, l2 * (r.T @ r)
     rows = np.arange(len(y))
 
     def objective(flat):
@@ -68,7 +68,7 @@ def solve(x, y, fit, *, diagnostics=None):
     native = r @ b
     if not np.allclose(inputs @ b, x @ native, atol=1e-7, rtol=1e-10):
         raise ValueError("preconditioner did not fold into the head")
-    nll = result.fun - .5 * PENALTY * np.sum(native * native)
+    nll = result.fun - .5 * l2 * np.sum(native * native)
     scores = x @ native
     native_nll = w @ (np.logaddexp.reduce(scores, axis=1) - scores[rows, y])
     if not np.isclose(nll, native_nll, atol=1e-8, rtol=1e-8):
@@ -90,7 +90,7 @@ def measure(seed, mode, path):
         yield from score(seed, mode, path, fit, native, stats, verbs)
 
 
-def score(seed, mode, path, fit, native, stats, verbs):
+def score(seed, mode, path, fit, native, stats, verbs, *, validation_only=False):
     import numpy as np
     from scipy.special import logsumexp
 
@@ -98,8 +98,10 @@ def score(seed, mode, path, fit, native, stats, verbs):
     with (path / "head.bin").open("wb") as stream:
         native[0].astype("<f4").tofile(stream)
         native[1:].T.astype("<f4").tofile(stream)
-    subprocess.run([*command, "score", path], check=True)
+    subprocess.run([*command, "score-validation" if validation_only else "score", path], check=True)
     for name, size in SPLITS:
+        if validation_only and name != "validation":
+            continue
         features, labels = data(path, name, size)
         scores = np.fromfile(path / f"{name}.logits", dtype="<f4").reshape(len(labels), 135)
         logits = scores.astype(float)
