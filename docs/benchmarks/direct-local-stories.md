@@ -33,7 +33,7 @@ Die frühere Schreibregel mit Stärke 0,65 während des Lernens und
 `signed` wie in allen anderen Armen im Betrieb erreicht 95,06 %
 und 99,08 %. Bei freier Wahl liegt sie **drei Sätze** über der
 Schwelle. Die Wirkung muss separat bestätigt werden. Auf 16076
-entfallen allein 132 der 295 gewonnenen Sätze.
+entfallen allein 122 der 295 gewonnenen Sätze.
 
 ## Gewachsene Hemmung und Fehler
 
