@@ -90,6 +90,17 @@ fn evaluate_after(
     held: bool,
     quiet: u32,
 ) -> TokenResult<()> {
+    println!("{}", measurements(cfg, model, arm, held, quiet)?);
+    Ok(())
+}
+
+fn measurements(
+    cfg: Config,
+    model: NeuralTokenModel,
+    arm: &str,
+    held: bool,
+    quiet: u32,
+) -> TokenResult<String> {
     let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
     let mut session = frozen.session(crate::signed_trace()?)?;
     let free = shuffled(940000 + cfg.seed, 8);
@@ -113,14 +124,13 @@ fn evaluate_after(
         )?;
         log.push_str(&format!("\t{tasks}\t{events}\t{ticks}"));
     }
-    println!(
+    Ok(format!(
         "{}\t{}\t{arm}\t{}{log}\t{}",
         cfg.seed,
         cfg.shift,
         u8::from(held),
         trainer::contacts(&model)
-    );
-    Ok(())
+    ))
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
@@ -152,11 +162,15 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
 }
 
 fn header() {
+    println!("{}", fields());
+}
+
+fn fields() -> String {
     let header = ["single", "pair", "free", "given", "mixed"]
         .iter()
         .map(|v| format!("\t{v}_order\t{v}_events\t{v}_ticks"))
         .collect::<String>();
-    println!("seed\tshift\tarm\theld{header}\tedges");
+    format!("seed\tshift\tarm\theld{header}\tedges")
 }
 
 fn output(

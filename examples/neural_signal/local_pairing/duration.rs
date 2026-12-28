@@ -1,5 +1,7 @@
 //! Same stimulus duration during local learning and autoregressive inference.
 use super::*;
+#[path = "contrast.rs"]
+mod contrast;
 
 fn timing(arm: &str) -> TokenResult<(Profile, u32)> {
     let (ticks, profile) = arm.split_once('-').ok_or("expected TICKS-PROFILE")?;
@@ -14,6 +16,11 @@ fn timing(arm: &str) -> TokenResult<(Profile, u32)> {
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    if let [cmd, tail @ ..] = args
+        && cmd == "contrast"
+    {
+        return contrast::run(tail);
+    }
     let [s, d, arm, opts @ ..] = args else {
         return Err("expected duration SEED SHIFT TICKS-PROFILE [controls|save FILE]".into());
     };
