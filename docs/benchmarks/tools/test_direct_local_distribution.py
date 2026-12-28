@@ -28,5 +28,27 @@ class Distribution(unittest.TestCase):
         self.assertEqual(nll(port(1),0,.125),80000)
 
 
+
+
+class Spacing(unittest.TestCase):
+    def test_training_threshold_and_tie_breaks(self):
+        from unittest.mock import patch
+        from direct_local_spacing import select, tag, crossed, REF
+        k=(4,"1","0.5")
+        self.assertEqual(len(crossed(k)),8)
+        self.assertEqual(crossed(REF),(REF,))
+        scores = {tag(REF):(7,46,.42), tag(k):(8,45,.21)}
+        with patch("direct_local_spacing.training",side_effect=lambda _,a,s:scores[a]), \
+                patch("builtins.print"):
+            self.assertEqual(select({},(REF,k),range(1)),REF)
+            scores[tag(k)]=(8,46,.60)
+            self.assertEqual(select({},(REF,k),range(1)),k)
+            scores[tag(REF)]=(8,46,.60)
+            self.assertEqual(select({},(k,REF),range(1)),REF)
+            scores[tag(REF)]=(6,44,.60)
+            scores[tag(k)]=(1,45,.60)
+            self.assertEqual(select({},(REF,k),range(1)),k)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -142,7 +142,7 @@ fn evaluate(
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     if let [cmd, tail @ ..] = args
-        && matches!(cmd.as_str(), "distribution" | "save" | "sample")
+        && matches!(cmd.as_str(), "distribution" | "save" | "sample" | "spacing")
     {
         return distribution::run(cmd, tail);
     }

@@ -141,6 +141,14 @@ Mit [mehr möglichen Quellen](docs/benchmarks/direct-local-pool.md)
 erzeugen 159 von 160 neuen Anfängen das erwartete Verb und den Punkt
 in beiden Zuordnungen. Dabei bleiben höchstens 16 neue Verbindungen
 je Ausgang erlaubt. Diese Aufgabe hat 21 Wörter und ein festes Satzmuster.
+Ab dem Tiernamen allein erscheint das Verb oft
+[zu früh](docs/benchmarks/direct-local-distribution.md). Mit geänderter
+[Regulation der Ausgabezellen](docs/benchmarks/direct-local-spacing.md)
+steigen die korrekten Fortsetzungen ab Tier bei stärkster Wahl auf den
+gleichen 20 Graphen von 82 auf 319 von 320. Beim freien Ziehen mit
+Temperaturfaktor 0,09375 gelingen 95,88 % von 40.960 kurzen Folgen.
+Ohne Temperaturanpassung liegt die berechnete Wahrscheinlichkeit
+nur bei 1,56 %.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

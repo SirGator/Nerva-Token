@@ -2,6 +2,8 @@
 //! Evaluating a conditional likelihood uses the specified prefix. Drawing
 //! from a saved graph in sample() feeds back each choice on its live state.
 use super::*;
+#[path = "spacing.rs"]
+mod spacing;
 use nerva_token::NeuralTokenCheckpoint;
 use std::{fs::File, io::BufReader, path::Path};
 
@@ -37,10 +39,23 @@ fn values(xs: &[f32]) -> String {
 }
 
 fn evaluate(cfg: Config, arm: &str, model: NeuralTokenModel) -> TokenResult<()> {
+    measure(cfg, arm, model, true, "")
+}
+
+fn measure(
+    cfg: Config,
+    arm: &str,
+    model: NeuralTokenModel,
+    include_unseen: bool,
+    extra: &str,
+) -> TokenResult<()> {
     let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
     assert_eq!(frozen.temperature(), 0.125);
     let mut session = frozen.session(trace()?)?;
-    for unseen in [false, true] {
+    for unseen in [false, true]
+        .into_iter()
+        .take(if include_unseen { 2 } else { 1 })
+    {
         for row in sentences(cfg, unseen) {
             session.reset_sequence()?;
             let mut observe = |i| -> TokenResult<String> {
@@ -56,7 +71,7 @@ fn evaluate(cfg: Config, arm: &str, model: NeuralTokenModel) -> TokenResult<()> 
             let stop = observe(row[2])?;
             assert_eq!(row[3], STOP);
             println!(
-                "{}\t{}\t{arm}\t{}\t{}\t{}\t{}\t{modal}\t{verb}\t{stop}",
+                "{}\t{}\t{arm}\t{}\t{}\t{}\t{}\t{modal}\t{verb}\t{stop}{extra}",
                 cfg.seed,
                 cfg.shift,
                 usize::from(unseen),
@@ -145,10 +160,15 @@ fn sample(file: &Path, count: usize, temperature: f32, seed: u64) -> TokenResult
 }
 
 pub(super) fn run(cmd: &str, args: &[String]) -> TokenResult<()> {
-    match (cmd,args) {
-        ("distribution",[s,d])=>distribution(config(s,d)?),
-        ("save",[s,d,c,n,path])=>save(config(s,d)?,c.parse()?,n.parse()?,path.as_ref()),
-        ("sample",[path,n,t,s])=>sample(path.as_ref(),n.parse()?,t.parse()?,s.parse()?),
-        _=>Err("expected distribution SEED SHIFT, save SEED SHIFT GAIN EPOCHS FILE or sample FILE DRAWS TEMPERATURE SEED".into())
+    match (cmd, args) {
+        ("spacing", tail) => spacing::run(tail),
+        ("distribution", [s, d]) => distribution(config(s, d)?),
+        ("save", [s, d, c, n, path]) => {
+            save(config(s, d)?, c.parse()?, n.parse()?, path.as_ref())
+        }
+        ("sample", [path, n, t, s]) => {
+            sample(path.as_ref(), n.parse()?, t.parse()?, s.parse()?)
+        }
+        _ => Err("expected distribution SEED SHIFT, save SEED SHIFT GAIN EPOCHS FILE or sample FILE DRAWS TEMPERATURE SEED".into()),
     }
 }
