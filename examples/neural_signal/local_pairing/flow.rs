@@ -1,6 +1,8 @@
 //! Change existing outgoing gains per source region. No extra inference
 //! state, token code, task mask or output transformation.
 use super::*;
+#[path = "rest.rs"]
+mod rest;
 use nerva::runtime::iterative::RoutingConfig;
 
 #[derive(Clone, Copy)]
@@ -48,6 +50,11 @@ impl Profile {
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    if let [cmd, tail @ ..] = args
+        && cmd == "rest"
+    {
+        return rest::run(tail);
+    }
     let [s, d, arm, opts @ ..] = args else {
         return Err("expected flow SEED SHIFT PROFILE [controls|save FILE]".into());
     };

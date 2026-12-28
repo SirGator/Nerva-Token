@@ -78,6 +78,16 @@ fn develop(
 }
 
 fn evaluate(cfg: Config, model: NeuralTokenModel, arm: &str, held: bool) -> TokenResult<()> {
+    evaluate_after(cfg, model, arm, held, 0)
+}
+
+fn evaluate_after(
+    cfg: Config,
+    model: NeuralTokenModel,
+    arm: &str,
+    held: bool,
+    quiet: u32,
+) -> TokenResult<()> {
     let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
     let mut session = frozen.session(crate::signed_trace()?)?;
     let free = shuffled(940000 + cfg.seed, 8);
@@ -97,6 +107,7 @@ fn evaluate(cfg: Config, model: NeuralTokenModel, arm: &str, held: bool) -> Toke
             held,
             cold,
             arm == "no-write",
+            quiet,
         )?;
         log.push_str(&format!("\t{tasks}\t{events}\t{ticks}"));
     }
@@ -137,6 +148,14 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     output(&net, random, arm, held)
 }
 
+fn header() {
+    let header = ["single", "pair", "free", "given", "mixed"]
+        .iter()
+        .map(|v| format!("\t{v}_order\t{v}_events\t{v}_ticks"))
+        .collect::<String>();
+    println!("seed\tshift\tarm\theld{header}\tedges");
+}
+
 fn output(
     net: &Development,
     random: Option<Development>,
@@ -144,11 +163,7 @@ fn output(
     held: bool,
 ) -> TokenResult<()> {
     let cfg = net.cfg;
-    let header = ["single", "pair", "free", "given", "mixed"]
-        .iter()
-        .map(|v| format!("\t{v}_order\t{v}_events\t{v}_ticks"))
-        .collect::<String>();
-    println!("seed\tshift\tarm\theld{header}\tedges");
+    header();
     evaluate(cfg, net.model(None)?, arm, held)?;
     if let Some(other) = random {
         evaluate(cfg, other.model(None)?, "random", true)?;

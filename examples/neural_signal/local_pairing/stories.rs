@@ -59,6 +59,7 @@ fn trajectory(
     held: bool,
     cold: bool,
     no_write: bool,
+    quiet: u32,
 ) -> TokenResult<(String, String, u64)> {
     let mut elapsed = 0;
     session.reset_sequence()?;
@@ -68,6 +69,11 @@ fn trajectory(
         if cold {
             elapsed += session.ticks();
             session.reset_sequence()?;
+        }
+        if cold || tasks.is_empty() {
+            for _ in 0..quiet {
+                session.tick_without_input()?;
+            }
         }
         tasks.push(char::from_digit(code as u32, 16).unwrap());
         let noun = code % 8;
@@ -107,6 +113,7 @@ fn play(cfg: Config, model: NeuralTokenModel, arm: &str) -> TokenResult<()> {
         true,
         false,
         arm == "no-write",
+        0,
     )?;
     println!(
         "{}\t{}\t{arm}\t{tasks}\t{events}\t{}\t{}",
