@@ -1,6 +1,8 @@
 //! Change only existing neuronal persistence and quiet time during pairing.
 //! Neither parameter can depend on the identity or role of a token.
 use super::*;
+#[path = "complementary.rs"]
+pub(in super::super) mod complementary;
 
 const GAPS: [u32; 6] = [0, 1, 2, 4, 8, 16];
 const SCHEDULE: [u32; 5] = [0, 4, 1, 3, 2];

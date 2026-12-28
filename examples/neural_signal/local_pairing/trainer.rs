@@ -40,9 +40,18 @@ pub(super) struct Development {
     pub(super) routing: RoutingConfig,
 }
 
+/// Temporary training observations for simultaneous births only. This
+/// window belongs to a single epoch and is absent from both checkpoints
+/// and streaming inference.
+struct Observations {
+    x: Vec<Vec<f32>>,
+    responses: Vec<Vec<(f32, f32)>>,
+}
+
 pub(super) struct Window {
     pub(super) contacts: Vec<Vec<CenteredPairing>>,
     deviations: Vec<LocalResponse<0>>,
+    history: Option<Observations>,
 }
 
 impl Development {
@@ -180,6 +189,14 @@ impl Development {
     }
 
     fn sample(&self, window: &mut Window, x: &[f32], f: &[f32], z: &[f32]) -> TokenResult<()> {
+        if let Some(history) = &mut window.history {
+            for (record, &u) in history.x.iter_mut().zip(x) {
+                record.push(u);
+            }
+            for (j, record) in history.responses.iter_mut().enumerate() {
+                record.push((f[j], self.paired_gain * z[j]));
+            }
+        }
         for (j, pool) in self.pools.iter().enumerate() {
             if let Some(scale) = self.scale {
                 window.deviations[j].observe(&[], scale * z[j] - f[j])?;
@@ -192,6 +209,10 @@ impl Development {
     }
 
     pub(super) fn collect(&self, offset: usize) -> TokenResult<Window> {
+        self.observe(offset, false)
+    }
+
+    fn observe(&self, offset: usize, record: bool) -> TokenResult<Window> {
         let v = self.output.len();
         let mut net = self.model(None)?;
         assert!(
@@ -209,6 +230,10 @@ impl Development {
                 .map(|p| vec![CenteredPairing::default(); p.len()])
                 .collect(),
             deviations: vec![LocalResponse::default(); v],
+            history: record.then(|| Observations {
+                x: (0..N).map(|_| Vec::with_capacity(self.count)).collect(),
+                responses: (0..v).map(|_| Vec::with_capacity(self.count)).collect(),
+            }),
         };
         // Only the rotated control needs other sentences' observations.
         let mut sham = Vec::new();
@@ -288,19 +313,10 @@ impl Development {
         offset: usize,
         replay: Option<&[Option<Polarity>]>,
     ) -> TokenResult<Vec<Option<Polarity>>> {
-        let Window {
-            contacts: evidence,
-            deviations,
-        } = self.collect(offset)?;
-        if self.scale.is_some() {
-            for (b, w) in self.offsets.iter_mut().zip(deviations) {
-                assert_eq!(w.samples(), self.count);
-                *b = w.adjusted_baseline(*b, 0.1, 0.5)?;
-            }
-        }
+        let window = self.collect(offset)?;
         let mut growth = vec![None; self.output.len()];
-        for (j, pool) in self.pools.iter_mut().enumerate() {
-            let count = pool.iter().filter(|p| p.edge.is_some()).count();
+        for j in 0..self.pools.len() {
+            let pool = &self.pools[j];
             let selected = if let Some(signs) = replay {
                 signs[j].map(|sign| {
                     let available: Vec<_> = pool
@@ -309,37 +325,85 @@ impl Development {
                         .collect();
                     available[(self.rng.next_u64() % available.len() as u64) as usize].source
                 })
-            } else if count < CAPACITY {
+            } else if pool.iter().filter(|p| p.edge.is_some()).count() < CAPACITY {
                 self.rule.select(
                     pool.iter()
-                        .zip(&evidence[j])
+                        .zip(&window.contacts[j])
                         .filter(|(p, _)| p.edge.is_none())
                         .map(|(p, e)| (p.source, p.sign, e.evidence())),
                 )
             } else {
                 None
             };
-            for (p, e) in pool.iter_mut().zip(&evidence[j]) {
-                if Some(p.source) == selected {
-                    assert!(count < CAPACITY && p.edge.is_none());
-                    let id = SynapseId(FIRST + (j * CAPACITY + count) as u64);
-                    self.graph.add_synapse(Synapse::new(
-                        id,
+            if let Some(id) = selected {
+                growth[j] = Some(self.attach(j, id)?);
+            }
+        }
+        self.adjust(window)?;
+        Ok(growth)
+    }
+
+    /// All proposals come from the same pre-growth trajectory. Only
+    /// recruitment sees the temporary response residual; each weight
+    /// update uses the original observed pair, exactly as with one birth.
+    pub(super) fn group_epoch(&mut self, slots: usize, gain: f32) -> TokenResult<()> {
+        let window = self.observe(0, true)?;
+        let history = window.history.as_ref().unwrap();
+        for j in 0..self.output.len() {
+            let pool = &self.pools[j];
+            let room = CAPACITY - pool.iter().filter(|p| p.edge.is_some()).count();
+            let ids = self.rule.select_complementary(
+                &history.responses[j],
+                pool.iter().filter(|p| p.edge.is_none()).map(|p| {
+                    (
                         p.source,
-                        self.output[j],
-                        Weight::ZERO,
-                        1,
-                        true,
-                    )?)?;
-                    p.edge = Some(id);
-                    growth[j] = Some(p.sign);
-                }
+                        p.sign,
+                        history.x[p.source.get() as usize].as_slice(),
+                    )
+                }),
+                slots.min(room),
+                gain,
+            )?;
+            for id in ids {
+                self.attach(j, id)?;
+            }
+        }
+        self.adjust(window)
+    }
+
+    fn attach(&mut self, j: usize, source: NeuronId) -> TokenResult<Polarity> {
+        let pool = &mut self.pools[j];
+        let count = pool.iter().filter(|p| p.edge.is_some()).count();
+        let p = pool.iter_mut().find(|p| p.source == source).unwrap();
+        assert!(count < CAPACITY && p.edge.is_none());
+        let id = SynapseId(FIRST + (j * CAPACITY + count) as u64);
+        self.graph.add_synapse(Synapse::new(
+            id,
+            p.source,
+            self.output[j],
+            Weight::ZERO,
+            1,
+            true,
+        )?)?;
+        p.edge = Some(id);
+        Ok(p.sign)
+    }
+
+    fn adjust(&mut self, window: Window) -> TokenResult<()> {
+        if self.scale.is_some() {
+            for (b, w) in self.offsets.iter_mut().zip(window.deviations) {
+                assert_eq!(w.samples(), self.count);
+                *b = w.adjusted_baseline(*b, 0.1, 0.5)?;
+            }
+        }
+        for (pool, contacts) in self.pools.iter().zip(window.contacts) {
+            for (p, e) in pool.iter().zip(contacts) {
                 if let Some(id) = p.edge {
                     let syn = self.graph.synapse_mut(id).unwrap();
                     syn.set_weight(self.rule.updated(p.sign, e.evidence(), syn.weight()))?;
                 }
             }
         }
-        Ok(growth)
+        Ok(())
     }
 }
