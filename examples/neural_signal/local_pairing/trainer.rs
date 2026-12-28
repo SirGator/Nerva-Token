@@ -1,0 +1,265 @@
+//! Training adapter for direct ports. The learner is independent of the
+//! words, positions and evaluation labels of the individual experiments.
+use super::*;
+use nerva::development::{CenteredPairing, LocalResponse, PairingRule};
+#[derive(Clone, Copy)]
+pub(super) struct Proposal {
+    pub(super) source: NeuronId,
+    pub(super) sign: Polarity,
+    pub(super) edge: Option<SynapseId>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Config {
+    pub(super) seed: u64,
+    pub(super) gain: u32,
+    pub(super) rate: f32,
+    pub(super) shift: usize,
+}
+
+pub(super) struct Development {
+    pub(super) cfg: Config,
+    pub(super) graph: Network,
+    pub(super) input: Vec<NeuronId>,
+    pub(super) output: Vec<NeuronId>,
+    pub(super) pools: Vec<Vec<Proposal>>,
+    rule: PairingRule,
+    rng: SplitMix64,
+    pub(super) scale: Option<f32>,
+    pub(super) offsets: Vec<f32>,
+    rows: Vec<Vec<usize>>,
+    count: usize,
+}
+
+pub(super) struct Window {
+    pub(super) contacts: Vec<Vec<CenteredPairing>>,
+    deviations: Vec<LocalResponse<0>>,
+}
+
+impl Development {
+    pub(super) fn from_examples(
+        cfg: Config,
+        vocab: usize,
+        rows: Vec<Vec<usize>>,
+    ) -> TokenResult<Self> {
+        if rows.is_empty()
+            || rows
+                .iter()
+                .any(|r| r.len() < 2 || r.iter().any(|&t| t >= vocab))
+            || vocab > (N - POOL) / 2
+        {
+            return Err("invalid training window or port count".into());
+        }
+        let count = rows.iter().map(|r| r.len() - 1).sum();
+        let (mut graph, input, output) = NeuralTokenModel::seed_graph(N, vocab, 16, cfg.seed)?;
+        let remove: Vec<_> = graph
+            .synapses()
+            .filter(|s| output.contains(&s.post()))
+            .map(Synapse::id)
+            .collect();
+        for id in remove {
+            graph.remove_synapse(id)?;
+        }
+        for syn in graph.synapses_mut() {
+            syn.set_weight(Weight::new(syn.weight().get() * cfg.gain as f32)?)?;
+        }
+        let mut rng = SplitMix64::new(cfg.seed ^ 0x243f6a8885a308d3);
+        let pools = (0..vocab)
+            .map(|_| {
+                let mut ids: Vec<_> = (2 * vocab..N).map(|i| NeuronId(i as u64)).collect();
+                for i in 0..POOL {
+                    let j = i + (rng.next_u64() % (ids.len() - i) as u64) as usize;
+                    ids.swap(i, j);
+                }
+                ids[..POOL]
+                    .iter()
+                    .map(|&source| Proposal {
+                        source,
+                        sign: graph.neuron(source).unwrap().polarity(),
+                        edge: None,
+                    })
+                    .collect()
+            })
+            .collect();
+        let rule = PairingRule::new(count, 0.0001, 0.000001, cfg.rate, Weight::new(0.5)?)?;
+        Ok(Self {
+            cfg,
+            graph,
+            input,
+            output,
+            pools,
+            rule,
+            rng,
+            scale: None,
+            offsets: vec![0.; vocab],
+            rows,
+            count,
+        })
+    }
+
+    pub(super) fn model(&self, blocked: Option<Polarity>) -> TokenResult<NeuralTokenModel> {
+        let mut graph = self.graph.clone();
+        if let Some(sign) = blocked {
+            for proposal in self.pools.iter().flatten().filter(|p| p.sign == sign) {
+                if let Some(id) = proposal.edge {
+                    graph.synapse_mut(id).unwrap().set_enabled(false);
+                }
+            }
+        }
+        self.with_graph(graph)
+    }
+
+    pub(super) fn with_graph(&self, graph: Network) -> TokenResult<NeuralTokenModel> {
+        let mut net = NeuralTokenModel::from_network_with_period(
+            graph,
+            self.input.clone(),
+            self.output.clone(),
+            NeuralTokenConfig {
+                seed: self.cfg.seed,
+                ..Default::default()
+            },
+            TICKS,
+        )?;
+        if self.scale.is_some() {
+            net.initialize_cell_biases(
+                self.output
+                    .iter()
+                    .copied()
+                    .zip(self.offsets.iter().copied())
+                    .collect(),
+            )?;
+        }
+        Ok(net)
+    }
+
+    fn sample(&self, window: &mut Window, x: &[f32], f: &[f32], z: &[f32]) -> TokenResult<()> {
+        for (j, pool) in self.pools.iter().enumerate() {
+            if let Some(scale) = self.scale {
+                window.deviations[j].observe(&[], scale * z[j] - f[j])?;
+            }
+            for (p, e) in pool.iter().zip(&mut window.contacts[j]) {
+                e.observe(x[p.source.get() as usize], f[j], z[j])?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn collect(&self, offset: usize) -> TokenResult<Window> {
+        let v = self.output.len();
+        let mut net = self.model(None)?;
+        assert!(
+            net.execution()
+                .neuron_ids()
+                .iter()
+                .enumerate()
+                .all(|(i, id)| id.get() == i as u64)
+        );
+        let mut stream = net.activity_stream(&[1.], trace()?)?;
+        let mut window = Window {
+            contacts: self
+                .pools
+                .iter()
+                .map(|p| vec![CenteredPairing::default(); p.len()])
+                .collect(),
+            deviations: vec![LocalResponse::default(); v],
+        };
+        // Only the rotated control needs other sentences' observations.
+        let mut sham = Vec::new();
+        let mut x = vec![0.; N];
+        let mut f = vec![0.; v];
+        for sentence in &self.rows {
+            stream.reset_sequence()?;
+            for (position, &token) in sentence.iter().enumerate() {
+                for _ in 0..TICKS {
+                    stream.tick(Some(token))?;
+                }
+                let lane = stream.execution();
+                if position > 0 {
+                    let z = &lane.outputs()[..v];
+                    if offset == 0 {
+                        self.sample(&mut window, &x, &f, z)?;
+                    } else {
+                        sham.push((x.clone(), f.clone(), z.to_vec()));
+                    }
+                }
+                x.copy_from_slice(lane.state().previous_outputs());
+                f.copy_from_slice(&lane.outputs()[v..2 * v]);
+            }
+        }
+        if offset > 0 {
+            let len = self.rows[0].len();
+            assert!(self.rows.iter().all(|r| r.len() == len));
+            for (i, (x, f, _)) in sham.iter().enumerate() {
+                self.sample(
+                    &mut window,
+                    x,
+                    f,
+                    &sham[(i + (len - 1) * offset) % sham.len()].2,
+                )?;
+            }
+        }
+        Ok(window)
+    }
+
+    /// Replay *only* the recipient, epoch and polarity in the random arm.
+    /// Source IDs, strengths and observations belong to the current graph.
+    pub(super) fn epoch(
+        &mut self,
+        offset: usize,
+        replay: Option<&[Option<Polarity>]>,
+    ) -> TokenResult<Vec<Option<Polarity>>> {
+        let Window {
+            contacts: evidence,
+            deviations,
+        } = self.collect(offset)?;
+        if self.scale.is_some() {
+            for (b, w) in self.offsets.iter_mut().zip(deviations) {
+                assert_eq!(w.samples(), self.count);
+                *b = w.adjusted_baseline(*b, 0.1, 0.5)?;
+            }
+        }
+        let mut growth = vec![None; self.output.len()];
+        for (j, pool) in self.pools.iter_mut().enumerate() {
+            let count = pool.iter().filter(|p| p.edge.is_some()).count();
+            let selected = if let Some(signs) = replay {
+                signs[j].map(|sign| {
+                    let available: Vec<_> = pool
+                        .iter()
+                        .filter(|p| p.edge.is_none() && p.sign == sign)
+                        .collect();
+                    available[(self.rng.next_u64() % available.len() as u64) as usize].source
+                })
+            } else if count < CAPACITY {
+                self.rule.select(
+                    pool.iter()
+                        .zip(&evidence[j])
+                        .filter(|(p, _)| p.edge.is_none())
+                        .map(|(p, e)| (p.source, p.sign, e.evidence())),
+                )
+            } else {
+                None
+            };
+            for (p, e) in pool.iter_mut().zip(&evidence[j]) {
+                if Some(p.source) == selected {
+                    assert!(count < CAPACITY && p.edge.is_none());
+                    let id = SynapseId(FIRST + (j * CAPACITY + count) as u64);
+                    self.graph.add_synapse(Synapse::new(
+                        id,
+                        p.source,
+                        self.output[j],
+                        Weight::ZERO,
+                        1,
+                        true,
+                    )?)?;
+                    p.edge = Some(id);
+                    growth[j] = Some(p.sign);
+                }
+                if let Some(id) = p.edge {
+                    let syn = self.graph.synapse_mut(id).unwrap();
+                    syn.set_weight(self.rule.updated(p.sign, e.evidence(), syn.weight()))?;
+                }
+            }
+        }
+        Ok(growth)
+    }
+}
