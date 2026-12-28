@@ -212,8 +212,12 @@ fn response_metrics_distinguish_history_from_lost_contrast() {
     let [m0, m1, h, _, _, sd0, sd1] = metrics(&samples);
     assert_eq!(h, 0.);
     assert_eq!(m0, m1);
-    assert_eq!(sd0, sd1);
-    assert!(m0 > 0.);
+    // The two RMS reductions add 246 and 984 terms respectively.
+    // Check both against the analytical value up to rounding of the sums.
+    let expected = 0.25 * f64::from(logistic(6.));
+    for v in [m0, sd0, sd1] {
+        assert!((v - expected).abs() <= 1e-13);
+    }
     // The second set is now saturated and insensitive to the new input.
     for sample in &mut samples[..16] {
         sample.fill(0.98);
