@@ -48,3 +48,41 @@ python3 -B docs/benchmarks/tools/direct_passes.py --report docs/benchmarks/direc
 python3 -B docs/benchmarks/tools/direct_passes.py --export-dir /tmp/nerva-selection
 python3 -B docs/benchmarks/tools/direct_passes.py --confirm /tmp/nerva-selection --binary /tmp/nerva-selection/neural_signal --export-dir /tmp/nerva-confirmation
 ```
+
+## Bestätigung auf vier neuen Büchern
+
+Das Ergebnis bestätigt sich auf den Starts 14814 bis 14816 mit
+derselben ausführbaren Datei wie in der Auswahl. Die vier Bücher
+pg174, pg2701, pg1400 und pg1184 liefern je 11.264 Vorhersagen pro Netz.
+Die 135.168 Entscheidungen je neuronaler Variante enthalten die
+Wiederholungen derselben 45.056 Ziele auf drei Graphen. Alle sechs
+eingefrorenen Graphen stimmen mit den gespeicherten Prüfsummen überein.
+
+| Verfahren | Test-NLL | Top 1 |
+|---|---:|---:|
+| 1 Durchgang, Batch 4 | 3,289114 | 18,30 % |
+| 12 Durchgänge, Batch 16 | 3,208044 | 19,92 % |
+| Bigramm | 3,411120 | 13,92 % |
+| Trigramm | 2,932823 | 25,90 % |
+| Viergramm | 2,833532 | 30,93 % |
+
+Der Vorteil gegenüber der neuronalen Referenz beträgt 0,081070 Nats.
+Er liegt bei jedem Start über 0,078 Nats und tritt in jedem der vier
+Buchmittel auf. Die Treffer steigen von 24.735 auf 26.928. Die
+vorgegebene Schwelle wird auch gegenüber dem Bigramm überschritten.
+Das Trigramm und das Viergramm erzielen bessere Werte. Das Ausschalten
+der synaptischen Schreibvorgänge erhöht die NLL des länger trainierten
+Netzes nur auf 3,208046. Eine bessere Nutzung dieses Kontextmechanismus
+ist durch den Qualitätssprung hier nicht nachgewiesen.
+
+Der längere Lauf verarbeitet zwölfmal so viele Ziele und benötigt im
+Mittel 535,31 statt 63,52 Sekunden Training je Start. Die sechs Prozesse
+liefen insgesamt 1.835,66 Sekunden bei maximal 289.960 KiB RSS und
+abgetasteten 234 MiB Gerätespeicher je Prozess.
+
+[Testwerte](direct-passes-test/results.tsv) ·
+[Vergleichsmodelle](direct-passes-test/frequencies.tsv)
+
+```bash
+python3 -B docs/benchmarks/tools/direct_passes.py --report docs/benchmarks/direct-passes-test --confirm docs/benchmarks/direct-passes-validation
+```
