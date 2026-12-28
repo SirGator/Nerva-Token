@@ -2,6 +2,8 @@
 #[path = "library/cells.rs"]
 mod cells;
 use cells::Cells;
+#[path = "library/current.rs"]
+mod current;
 #[path = "library/data.rs"]
 mod data;
 #[path = "library/history.rs"]
@@ -221,6 +223,11 @@ fn base(seed: u64, density: Density, profile: &str, drive: Drive) -> TokenResult
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [flag, dir, file] = args
+        && flag == "--current"
+    {
+        return current::run(Path::new(dir), file);
+    }
     if let [flag, s, dir, work] = args
         && flag == "--plan-sources"
     {

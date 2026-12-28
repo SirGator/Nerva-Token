@@ -238,6 +238,11 @@ Die [getrennte Quellwahl bei Erregung und Hemmung](docs/benchmarks/direct-local-
 ergibt auf acht weiteren Graphen 0,0156 Nats Gewinn bei E und
 0,0015 bei I. Ein Nullstart der Ausgangssynapsen allein hilft um
 0,0215 Nats gegenüber der ursprünglichen Initialisierung.
+Bei [Messung der tatsächlichen Ströme](docs/benchmarks/direct-local-current.md)
+entfallen 44,95 % des absoluten I-Stroms auf positive Beiträge.
+Das Sperren der I-Projektion über den ganzen Block kostet im
+lokal entwickelten Modell 0,0288 Nats, bei zufälliger Quellwahl
+mit gleicher Polarität 0,1065 Nats.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
