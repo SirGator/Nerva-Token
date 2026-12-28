@@ -167,7 +167,11 @@ fn profiles_preserve_the_old_detector_and_reject_invalid_settings() -> TokenResu
     assert_eq!(replay.scale, old.scale);
     let next = rule("0.13/-12/-8")?;
     assert_eq!(next.gate.coefficients(), [-0.5, 12., -12., -8.]);
-    assert_eq!(next.scale, 0.13);
+    assert_eq!(next.scale, crate::damped_trace()?.scale);
+    assert_eq!(
+        next.gate.coefficients(),
+        crate::damped_trace()?.gate.coefficients()
+    );
     assert_eq!(next.peak_retention, old.peak_retention);
     assert_eq!(next.release_fraction, old.release_fraction);
     assert_eq!(next.threshold, old.threshold);

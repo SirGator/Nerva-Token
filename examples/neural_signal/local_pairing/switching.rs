@@ -150,6 +150,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             "release" => return release::run(tail),
             "maturation" => return maturation::run(tail),
             "traces" => return series::traces::run(tail),
+            "export-stream" => return series::export(tail),
             "series" => return series::run(tail),
             "stability" => return stability::run(tail),
             "continuity" => return continuity::run(tail),

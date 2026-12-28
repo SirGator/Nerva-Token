@@ -181,12 +181,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             &SYMBOLS.map(str::to_string),
         );
     }
-    let mut local = stability::Profile::parse(PROFILE)?.build(seed, d)?;
-    let mut other = stability::Profile::parse(PROFILE)?.build(seed, d)?;
-    for n in 0..1024 {
-        let birth = local.scheduled_epoch(n, 32)?;
-        assert_eq!(other.epoch(0, Some(&birth))?, birth);
-    }
+    let (mut local, other) = coupled(seed, d)?;
     header();
     for gap in [0, 1, 2, 4, 8, 16] {
         for clear in [false, true] {
@@ -228,5 +223,68 @@ fn series_contains_all_successors_and_branching_does_not_change_choices() -> Tok
     assert_eq!(s.execution().outputs(), x);
     assert_eq!(s.execution().synaptic_trace(), w);
     assert_eq!(s.ticks(), u64::from(T) * 2);
+    Ok(())
+}
+
+fn coupled(seed: u64, d: usize) -> TokenResult<(Development, Development)> {
+    let mut local = stability::Profile::parse(PROFILE)?.build(seed, d)?;
+    let mut other = stability::Profile::parse(PROFILE)?.build(seed, d)?;
+    for n in 0..1024 {
+        let birth = local.scheduled_epoch(n, 32)?;
+        assert_eq!(other.epoch(0, Some(&birth))?, birth);
+    }
+    Ok((local, other))
+}
+
+pub(super) fn export(args: &[String]) -> TokenResult<()> {
+    let [s, d, folder] = args else {
+        return Err("expected export-stream SEED SHIFT NEW_DIRECTORY".into());
+    };
+    let (seed, d) = (s.parse::<u64>()?, d.parse::<usize>()?);
+    if !(15934..=15953).contains(&seed) || d > 1 {
+        return Err("invalid stream graph".into());
+    }
+    let folder = std::path::Path::new(folder);
+    std::fs::create_dir(folder)?;
+    let (local, other) = coupled(seed, d)?;
+    let vocab = SYMBOLS.map(str::to_string);
+    let save = |label: &str, model: NeuralTokenModel| -> TokenResult<()> {
+        let path = folder.join(format!("{label}.nvt"));
+        crate::words::save(&path, &model, &vocab)?;
+        // Verify even the disabled contacts and their polarities survive packing.
+        let (stored, words) = nerva_token::NeuralTokenCheckpoint::read_with_vocabulary(
+            std::io::BufReader::new(std::fs::File::open(&path)?),
+        )?;
+        let restored = NeuralTokenInference::from_checkpoint(&stored)?;
+        assert_eq!(vocab.as_slice(), words);
+        let graph = model.execution().network();
+        let other = restored.execution().network();
+        assert_eq!(graph.synapse_count(), other.synapse_count());
+        for s in graph.synapses() {
+            let t = other
+                .synapse(s.id())
+                .ok_or("lost contact in frozen export")?;
+            assert_eq!(
+                (s.pre(), s.post(), s.weight(), s.is_enabled()),
+                (t.pre(), t.post(), t.weight(), t.is_enabled())
+            );
+            assert_eq!(
+                graph.neuron(s.pre()).unwrap().polarity(),
+                other.neuron(t.pre()).unwrap().polarity()
+            );
+        }
+        Ok(())
+    };
+    save("local", local.model(None)?)?;
+    save("random", other.model(None)?)?;
+    save("block-e", local.model(Some(Polarity::Excitatory))?)?;
+    save("block-i", local.model(Some(Polarity::Inhibitory))?)?;
+    for arm in ["core-e", "core-i", "feedback"] {
+        save(arm, block_core(&local, arm)?)?;
+    }
+    for i in 0..4 {
+        let (g, _) = transfer::permute(&local, i)?;
+        save(&format!("permuted-{i}"), local.with_graph(g)?)?;
+    }
     Ok(())
 }

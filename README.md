@@ -167,6 +167,10 @@ Mit [geänderter lokaler Schreibstärke](docs/benchmarks/direct-local-traces.md)
 bleiben die Spuren aktiv und alle 40 Modelle lösen jeweils 2.048 Aufgaben
 ohne Neustart. Dafür genügt kurzer Kontext. Bei 256 Aufgaben gelingt
 auch die Kontrolle mit regelmäßig gelöschten Spuren vollständig.
+Im [fortlaufenden Wortbetrieb](docs/benchmarks/direct-local-live.md)
+lösen 40 gespeicherte Modelle je 8.192 zufällig angeordnete Aufgaben.
+Die Anleitung zeigt die direkte Texteingabe auf CPU und CUDA sowie
+die Wirkung vertauschter hemmender Quellen.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

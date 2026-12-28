@@ -188,3 +188,142 @@ fn words_without_story_boundaries_use_the_first_two_ports() -> TokenResult<()> {
     }
     Ok(())
 }
+
+/// A line is an input event, never a sequence reset. The host retains only
+/// the current prompt and continuation. Graphs with story delimiters use
+/// their original independent-story driver.
+pub fn stream(backend: &Backend, args: &[String]) -> TokenResult<()> {
+    let [path, profile, count, opts @ ..] = args else {
+        return Err("expected --stream-words FILE reference|damped COUNT [--logits]".into());
+    };
+    let rule = match profile.as_str() {
+        "reference" => trace()?,
+        "damped" => super::damped_trace()?,
+        _ => return Err("unknown local writing profile".into()),
+    };
+    let log = match opts {
+        [] => false,
+        [flag] if flag == "--logits" => true,
+        _ => return Err("expected optional --logits".into()),
+    };
+    let count = count.parse::<usize>()?;
+    let mut demo = Demo::open(path.as_ref())?;
+    if has_boundaries(&demo.vocab)? || count == 0 {
+        return Err("continuous mode requires direct words without <s>, </s> and COUNT > 0".into());
+    }
+    let mut session = backend.session(&mut demo.model, rule)?;
+    lines(
+        &mut session,
+        &demo.vocab,
+        count,
+        log,
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+    )
+}
+
+fn lines(
+    session: &mut nerva_token::NeuralTokenSession<'_>,
+    vocab: &[String],
+    count: usize,
+    log: bool,
+    input: impl std::io::BufRead,
+    mut output: impl std::io::Write,
+) -> TokenResult<()> {
+    if log {
+        writeln!(output, "line\tposition\tticks\ttoken\tlogits")?;
+    }
+    for (n, line) in input.lines().enumerate() {
+        let prompt = line?;
+        let ids = encode(vocab, &prompt)?;
+        for id in ids {
+            session.advance_token(id)?;
+        }
+        let mut generated = Vec::new();
+        for pos in 0..count {
+            let z = if log {
+                Some(session.observe()?.logits)
+            } else {
+                None
+            };
+            let token = session.greedy_next()?;
+            if let Some(logits) = z {
+                let scores = logits
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                writeln!(output, "{n}\t{pos}\t{}\t{token}\t{scores}", session.ticks())?;
+            } else {
+                generated.push(token);
+            }
+        }
+        if !log {
+            writeln!(
+                output,
+                "{}",
+                text(vocab, &generated)
+                    .replace(" .", ".")
+                    .replace(" !", "!")
+            )?;
+        }
+        output.flush()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn continuous_word_lines_keep_the_feedback_and_clock() -> TokenResult<()> {
+    let vocab = ["rot", "blau", "gleich", "anders", "."].map(str::to_owned);
+    let mut cpu = NeuralTokenModel::from_size(64, vocab.len(), 8, Default::default())?;
+    let mut serial = NeuralTokenModel::from_size(64, vocab.len(), 8, Default::default())?;
+    let step = u64::from(cpu.ticks_per_token());
+    let mut a = cpu.session(super::damped_trace()?)?;
+    let mut b = serial.session(super::damped_trace()?)?;
+    let mut output = vec![];
+    lines(
+        &mut a,
+        &vocab,
+        2,
+        true,
+        "rot gleich\nblau anders\n".as_bytes(),
+        &mut output,
+    )?;
+    let table = std::str::from_utf8(&output)?;
+    let mut rows = table.lines().skip(1);
+    for ids in [[0, 2], [1, 3]] {
+        for id in ids {
+            b.advance_token(id)?;
+        }
+        for _ in 0..2 {
+            let expected = b.observe()?.logits;
+            let response = b.greedy_next()?;
+            let cols: Vec<_> = rows.next().unwrap().split('\t').collect();
+            assert_eq!(cols[2].parse::<u64>()?, b.ticks());
+            assert_eq!(cols[3].parse::<usize>()?, response);
+            assert_eq!(
+                cols[4]
+                    .split(',')
+                    .map(str::parse::<f32>)
+                    .collect::<Result<Vec<_>, _>>()?,
+                expected
+            );
+        }
+    }
+    assert!(rows.next().is_none());
+    assert_eq!(a.ticks(), 8 * step);
+    assert_eq!(a.observe()?.logits, b.observe()?.logits);
+    assert!(
+        lines(
+            &mut a,
+            &vocab,
+            2,
+            false,
+            "blau unbekannt\n".as_bytes(),
+            &mut output
+        )
+        .is_err()
+    );
+    assert_eq!(a.ticks(), b.ticks());
+    Ok(())
+}

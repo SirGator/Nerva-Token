@@ -67,6 +67,15 @@ fn trace() -> TokenResult<ActivityTrace> {
     })
 }
 
+#[cfg(feature = "checkpoint")]
+fn damped_trace() -> TokenResult<ActivityTrace> {
+    Ok(ActivityTrace {
+        scale: 0.13,
+        gate: SynapticWriteGate::new([-0.5, 12., -12., -8.])?,
+        ..trace()?
+    })
+}
+
 fn top(logits: &[f32]) -> usize {
     assert_eq!(logits.len(), VOCAB);
     assert!(logits.iter().all(|x| x.is_finite()));
@@ -319,6 +328,7 @@ fn main() -> TokenResult<()> {
         [cmd, rest @ ..] if cmd == "--binding-load" => return binding::load::run(rest),
         [cmd, rest @ ..] if cmd == "--binding-micro" => return binding::micro::run(rest),
         [cmd, rest @ ..] if cmd == "--binding" => return binding::run(rest),
+        [cmd, rest @ ..] if cmd == "--stream-words" => return words::stream(&backend, rest),
         [cmd, file, prompt, rest @ ..] if cmd == "--complete" => {
             return words::complete(&backend, file.as_ref(), prompt, rest);
         }

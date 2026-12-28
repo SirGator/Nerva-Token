@@ -15,7 +15,12 @@ impl Backend {
             [d, n, command, ..] if d == "--device" => {
                 if !matches!(
                     command.as_str(),
-                    "train" | "generate" | "--complete" | "--score-stories" | "--draw-stories"
+                    "train"
+                        | "generate"
+                        | "--complete"
+                        | "--stream-words"
+                        | "--score-stories"
+                        | "--draw-stories"
                 ) {
                     return Err("--device requires direct training or generation".into());
                 }
