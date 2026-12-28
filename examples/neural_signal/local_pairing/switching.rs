@@ -3,6 +3,8 @@
 use super::*;
 #[path = "carriers.rs"]
 mod carriers;
+#[path = "continuity.rs"]
+mod continuity;
 #[path = "maturation.rs"]
 mod maturation;
 #[path = "mixing.rs"]
@@ -137,25 +139,15 @@ fn controls(mut local: Development, random: Development) -> TokenResult<()> {
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
-    if let [cmd, tail @ ..] = args
-        && cmd == "carriers"
-    {
-        return carriers::run(tail);
-    }
-    if let [cmd, tail @ ..] = args
-        && cmd == "mixing"
-    {
-        return mixing::run(tail);
-    }
-    if let [cmd, tail @ ..] = args
-        && cmd == "release"
-    {
-        return release::run(tail);
-    }
-    if let [cmd, tail @ ..] = args
-        && cmd == "maturation"
-    {
-        return maturation::run(tail);
+    if let [cmd, tail @ ..] = args {
+        match cmd.as_str() {
+            "carriers" => return carriers::run(tail),
+            "mixing" => return mixing::run(tail),
+            "release" => return release::run(tail),
+            "maturation" => return maturation::run(tail),
+            "continuity" => return continuity::run(tail),
+            _ => {}
+        }
     }
     let [seed, d] = args else {
         return Err("expected switch SEED SHIFT".into());
