@@ -14,7 +14,7 @@ mod ngram;
 #[path = "library/replay.rs"]
 mod replay;
 
-use super::local_pairing::books::{self, Study};
+use super::local_pairing::books::{self, Study, cross};
 use super::{
     ActivityTrace, BATCH, LEN, NeuralTokenConfig, NeuralTokenModel, PhaseBudgets, PhaseScheduler,
     TokenResult, TrainingPhase, TransitionConfig, Trial, Weight, density::Density, top, trace,
@@ -124,7 +124,9 @@ impl Schedule {
     }
 
     fn load(self, dir: &Path, test: bool, paired: Option<Study>) -> TokenResult<Library> {
-        if test && paired.is_some() {
+        if test && matches!(paired, Some(Study::Cross(_))) {
+            Library::with_held_books(dir, &cross::TEST)
+        } else if test && paired.is_some() {
             Library::with_held_books(dir, &books::TEST)
         } else if self.repeated_study && test {
             Library::with_held_books(dir, &data::PASSES_TEST)
@@ -205,7 +207,40 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
     Ok(total / n as f64)
 }
 
+fn base(seed: u64, density: Density, profile: &str, drive: Drive) -> TokenResult<books::Base> {
+    let factors = density.factors(profile)?;
+    let (mut graph, inputs, outputs) = density.build(seed)?;
+    for syn in graph.synapses_mut() {
+        let mut factor = factors.multiplier(syn.pre(), syn.post());
+        if syn.pre().get() < inputs.len() as u64 {
+            factor *= drive.gain;
+        }
+        syn.set_weight(Weight::new(syn.weight().get() * density.gain() * factor)?)?;
+    }
+    Ok((graph, inputs, outputs))
+}
+
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [flag, s, dir, work] = args
+        && flag == "--plan-sources"
+    {
+        let seed = s.parse()?;
+        let data = Library::load(Path::new(dir), false)?;
+        let graph = base(seed, Density::new(526, 2)?, "loop", Drive::REFERENCE)?;
+        let path = Path::new(work).join(format!("{seed}.growth"));
+        let start = Instant::now();
+        let model =
+            Study::Structure.grow(seed, graph, &data.train, &Arm::Interleaved.order(), &path)?;
+        println!("seed\tlocal_steps\ttargets\tedges\tseconds");
+        println!(
+            "{seed}\t{}\t{}\t{}\t{:.6}",
+            books::WINDOWS,
+            books::WINDOWS * books::BATCH * (LEN - 1),
+            model.execution().network().synapse_count(),
+            start.elapsed().as_secs_f64()
+        );
+        return Ok(());
+    }
     if let [flag, dir, file, mode] = args
         && matches!(
             flag.as_str(),
@@ -281,7 +316,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     };
     let seed: u64 = seed.parse()?;
     let density = Density::new(n.parse()?, k.parse()?)?;
-    let factors = density.factors(profile)?;
+
     let strategy = Arm::parse(name)?;
     if paired.is_some() && (n != "526" || k != "2" || profile != "loop") {
         return Err("paired comparison requires the reference 526 2 loop graph".into());
@@ -294,17 +329,15 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     }
     let data = plan.load(Path::new(dir), split == "test", paired)?;
     let drive = plan.drive.unwrap_or(Drive::REFERENCE);
-    let (mut graph, inputs, outputs) = density.build(seed)?;
-    for syn in graph.synapses_mut() {
-        let mut factor = factors.multiplier(syn.pre(), syn.post());
-        if syn.pre().get() < inputs.len() as u64 {
-            factor *= drive.gain;
-        }
-        syn.set_weight(Weight::new(syn.weight().get() * density.gain() * factor)?)?;
-    }
+    let (graph, inputs, outputs) = base(seed, density, profile, drive)?;
     let mut growth_seconds = 0.;
     let mut local_steps = 0;
-    let mut model = if let Some(arm) = paired
+    let mut skipped = 0;
+    let mut model = if let Some(Study::Cross(arm)) = paired {
+        local_steps = arm.local_steps();
+        skipped = arm.skipped();
+        arm.make(seed, (graph, inputs, outputs), Path::new(file))?
+    } else if let Some(arm) = paired
         && arm != Study::Fixed
     {
         let start = Instant::now();
@@ -358,6 +391,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     } else {
         ""
     };
+    let first_joint = local_steps + skipped;
     let mut trial = Trial {
         model,
         #[cfg(feature = "cuda")]
@@ -367,7 +401,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         profile: None,
         response: false,
         structural: None,
-        updates: local_steps,
+        updates: first_joint,
         targets: local_steps * plan.batch * (LEN - 1),
         seconds: growth_seconds,
         label: format!(
@@ -389,7 +423,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     println!(
         "seed\tcells\tk\tscale\tstrategy\tunique{growth_fields}\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}{routing_fields}{cell_fields}"
     );
-    if paired.is_none() || local_steps > 0 {
+    if paired.is_none() || first_joint > 0 {
         score(&mut trial, &data.valid, "validation", plan)?;
     }
     for pass in 0..plan.passes {
@@ -398,7 +432,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         } else {
             strategy.order_with_seed(94100 + pass as u64)
         };
-        for batch in order.chunks_exact(plan.batch).skip(local_steps) {
+        for batch in order.chunks_exact(plan.batch).skip(first_joint) {
             let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
             let start = Instant::now();
             let r = trial.train_batch(&rows)?;
@@ -422,7 +456,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     }
     assert_eq!(
         (trial.updates, trial.targets),
-        (plan.updates(), data::ROWS * plan.passes * (LEN - 1))
+        (
+            plan.updates(),
+            (data::ROWS * plan.passes - skipped * plan.batch) * (LEN - 1)
+        )
     );
     assert_eq!(
         trial.model.phase_scheduler().unwrap().phase(),
@@ -435,7 +472,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         let edges = trial.model.execution().edges();
         assert_eq!(
             (stats.uploads, stats.reuses),
-            (1, (trial.updates - local_steps) as u64 - 1)
+            (1, (trial.updates - first_joint) as u64 - 1)
         );
         assert_eq!(
             stats.resident_bytes,

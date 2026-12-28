@@ -1,6 +1,8 @@
 //! Same local rule and observation windows as the small sentence experiments.
 //! No book identifiers, textual labels or statistics enter the rule.
 use super::*;
+#[path = "cross.rs"]
+pub(crate) mod cross;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
@@ -10,7 +12,7 @@ pub(crate) const WINDOWS: usize = 80;
 const FIRST_NEW: u64 = 32001;
 const CORE: usize = 256;
 const V: usize = 135;
-type Base = (Network, Vec<NeuronId>, Vec<NeuronId>);
+pub(crate) type Base = (Network, Vec<NeuronId>, Vec<NeuronId>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Study {
@@ -19,10 +21,16 @@ pub(crate) enum Study {
     Structure,
     Random,
     RandomReset,
+    Cross(cross::Plan),
 }
 
 impl Study {
     pub(crate) fn parse(args: &[String]) -> TokenResult<(Option<Self>, &[String])> {
+        if let [flag, name, args @ ..] = args
+            && flag == "--cross"
+        {
+            return Ok((Some(Self::Cross(cross::Plan::parse(name)?)), args));
+        }
         if let [flag, name, args @ ..] = args
             && flag == "--paired"
         {
@@ -48,6 +56,7 @@ impl Study {
             Self::Structure => "structure",
             Self::Random => "random",
             Self::RandomReset => "random-reset",
+            Self::Cross(arm) => arm.name(),
         }
     }
 
@@ -70,7 +79,7 @@ impl Study {
         order: &[usize],
         audit: &Path,
     ) -> TokenResult<NeuralTokenModel> {
-        if self == Self::Fixed
+        if matches!(self, Self::Fixed | Self::Cross(_))
             || base.0.synapse_count() != 32000
             || base.1.len() != V
             || order.len() < BATCH * WINDOWS
