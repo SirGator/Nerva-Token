@@ -1,5 +1,6 @@
 """Cross sources with a shared signed growth schedule before joint book training."""
 from concurrent.futures import ThreadPoolExecutor
+from ctypes import c_float
 from itertools import product
 from pathlib import Path
 from statistics import mean
@@ -171,7 +172,17 @@ def check_channels(rowset, seeds, history):
     return ndry
 
 
+def uniform_validation_nll():
+    """The validation kernel accumulates the 5632 losses serially in float32."""
+    loss = c_float(math.log(135)).value
+    total = 0.
+    for _ in range(5632):
+        total = c_float(total + loss).value
+    return c_float(total / 5632).value
+
+
 def validate(rows, seeds, formation):
+    uniform = uniform_validation_nll()
     expected = [("validation", k, b) for k, b in product(STEPS, lib.VALID)]
     expected.extend((a, 1024, b) for a, b in product(("test", "no-write"), TEST))
     curves = {k: {} for k in product(seeds, ARMS)}
@@ -195,7 +206,7 @@ def validate(rows, seeds, formation):
             raise ValueError(f"bad measurement {key} {idx}")
         if k == 80 and (a in CROSS or a == "late"):
             initial = r["nll"], r["hits"]
-            if (float(r["train_seconds"]) != 0 or abs(float(r["nll"]) - math.log(135)) > .00001
+            if (float(r["train_seconds"]) != 0 or abs(float(r["nll"]) - uniform) > .000001
                     or initial != starts.setdefault((s, b), initial)):
                 raise ValueError("unmatched cold prediction")
         meta = tuple(r[k] for k in ("elapsed_seconds", "peak_rss_kib", "samples", "sampled_peak_mib", "model_bytes", "sha256"))

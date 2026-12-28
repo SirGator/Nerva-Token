@@ -4,7 +4,7 @@ from pathlib import Path
 import math
 import unittest
 
-from direct_local_polarity_books import ARMS, CROSS, ROOT, SEEDS, STEPS, TEST, effects, lib, parse_contacts, validate
+from direct_local_polarity_books import ARMS, CROSS, ROOT, SEEDS, STEPS, TEST, effects, lib, parse_contacts, uniform_validation_nll, validate
 
 
 class PolarityBooksTests(unittest.TestCase):
@@ -31,6 +31,9 @@ class PolarityBooksTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_contacts(dict(arm="fixed", contacts="3:270:0"))
 
+    def test_validation_loss_matches_float32_accumulation(self):
+        self.assertAlmostEqual(uniform_validation_nll(), 4.905670643, places=9)
+
     def test_late_has_no_prefix_or_grown_cells(self):
         stages = [("validation", k, b) for k,b in product(STEPS, lib.VALID)]
         stages += [(p, 1024, b) for p,b in product(("test", "no-write"), TEST)]
@@ -40,14 +43,14 @@ class PolarityBooksTests(unittest.TestCase):
                         strategy="interleaved", unique=16384, updates=k, train_targets=(k-80*(a=="late"))*352,
                         local_steps=80*(a in CROSS), growth_seconds=0, edges=31891 if a in CROSS else 32000,
                         train_seconds=k-80*(a not in ("fixed", "zero")), elapsed_seconds=1200,
-                        nll=math.log(135), hits=0, scored=5632 if p=="validation" else 11264, samples=1,
+                        nll=uniform_validation_nll(), hits=0, scored=5632 if p=="validation" else 11264, samples=1,
                         peak_rss_kib=1, sampled_peak_mib=1, backend="cuda", model_bytes=1, sha256="ab"*32)
         rows = [row(a, *stamp) for a, stamp in product(ARMS, stages)]
         def check(data):
             return validate(data, [16418], {16418:{"edges":31891}})
         check(rows)
         i = ARMS.index("late") * len(stages)
-        for key, wrong in [("train_targets", 28160), ("local_steps", 80), ("edges", 31891), ("nll", 4.)]:
+        for key, wrong in [("train_targets", 28160), ("local_steps", 80), ("edges", 31891), ("nll", 4.), ("nll", math.log(135))]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check(rows[:i]+[dict(rows[i], **{key: wrong})]+rows[i+1:])
 
