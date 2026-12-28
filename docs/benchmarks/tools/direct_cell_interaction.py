@@ -10,11 +10,12 @@ import tempfile
 
 import direct_drive
 import direct_intrinsic
+import direct_routing
 from direct_data import read
 from direct_interaction import BOOKS, MODES, check_projections, lib
 from direct_stories import measure, write
 
-STUDIES = {"drive": direct_drive, "intrinsic": direct_intrinsic}
+STUDIES = {"drive": direct_drive, "intrinsic": direct_intrinsic, "routing": direct_routing}
 
 
 def references(study, selection, replication):

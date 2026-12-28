@@ -1,11 +1,8 @@
 """Audit intrinsic cell training independently from graph and drive settings."""
 from collections import defaultdict
 from itertools import product
-from pathlib import Path
 from statistics import mean
-import argparse
 import math
-import tempfile
 
 import direct_drive as drive
 from direct_data import read
@@ -97,29 +94,11 @@ def audit(directory, winner=None):
     return selected, passed
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-expanded"))
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--replicate", type=Path)
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--report", type=Path)
-    group.add_argument("--export-dir", type=Path)
-    args = parser.parse_args()
-    winner = None
-    if args.replicate:
-        winner, passed = audit(args.replicate)
-        if not passed:
-            raise ValueError("insufficient gain for replication")
-    if args.report:
-        return audit(args.report, winner)
-    directory = Path(tempfile.mkdtemp(prefix="nerva-cells-"))
-    print(directory, flush=True)
+def run(directory, books, export, jobs, winner):
     arms = [(s, name(s, a), ["--cells", *a, "--drive", *map(str, drive.BASE)])
             for s, a in product(*plan(winner))]
-    drive.train(directory, args.books, args.export_dir, args.jobs, arms)
-    audit(directory, winner)
+    drive.train(directory, books, export, jobs, arms)
 
 
 if __name__ == "__main__":
-    main()
+    drive.study_main(__doc__, "cells", run, audit)

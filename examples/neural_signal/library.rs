@@ -19,6 +19,7 @@ use super::{
     TokenResult, TrainingPhase, TransitionConfig, Trial, Weight, density::Density, top, trace,
 };
 use data::{Arm, Books, Library};
+use nerva::runtime::iterative::RoutingConfig;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
@@ -65,10 +66,19 @@ struct Schedule {
     repeated_study: bool,
     drive: Option<Drive>,
     cells: Option<Cells>,
+    routing: Option<RoutingConfig>,
 }
 
 impl Schedule {
     fn parse(args: &[String]) -> TokenResult<(Self, &[String])> {
+        let (routing, args) = match args {
+            [flag, bias, gain, rest @ ..] if flag == "--routing" => {
+                let r = RoutingConfig::soft(bias.parse()?, gain.parse()?);
+                r.validate()?;
+                (Some(r), rest)
+            }
+            _ => (None, args),
+        };
         let (cells, args) = Cells::parse(args)?;
         let (drive, args) = Drive::parse(args)?;
         if let [flag, passes, batch, rest @ ..] = args
@@ -80,6 +90,7 @@ impl Schedule {
                 repeated_study: true,
                 drive,
                 cells,
+                routing,
             };
             if !matches!(plan.passes, 1 | 4 | 12) || !matches!(plan.batch, 4 | 16) {
                 return Err("expected 1/4/12 passes and 4/16 blocks per batch".into());
@@ -93,6 +104,7 @@ impl Schedule {
                 repeated_study: false,
                 drive,
                 cells,
+                routing,
             },
             args,
         ))
@@ -167,6 +179,11 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
         } else {
             String::new()
         };
+        if let Some(expected) = plan.routing {
+            let actual = trial.model.execution().config().routing;
+            assert_eq!(actual, expected);
+            diagnostics += &format!("	{}	{}", actual.gate_bias, actual.gate_gain);
+        }
         if let Some(cells) = plan.cells {
             diagnostics += &cells.describe(&trial.model);
         }
@@ -243,7 +260,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         _ => (None, args),
     };
     let [seed, n, k, profile, name, split, dir, file] = args else {
-        return Err("expected --library [--cells BIAS MEMORY] [--drive TICKS TEMP INPUT_GAIN] [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
+        return Err("expected --library [--routing BIAS GAIN] [--cells BIAS MEMORY] [--drive TICKS TEMP INPUT_GAIN] [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
     };
     let seed: u64 = seed.parse()?;
     let density = Density::new(n.parse()?, k.parse()?)?;
@@ -265,7 +282,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         }
         syn.set_weight(Weight::new(syn.weight().get() * density.gain() * factor)?)?;
     }
-    let mut model = NeuralTokenModel::from_network_with_period(
+    let mut model = NeuralTokenModel::from_network_with_routing(
         graph,
         inputs,
         outputs,
@@ -276,6 +293,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             ..Default::default()
         },
         drive.ticks,
+        plan.routing.unwrap_or_else(|| RoutingConfig::soft(0., 0.5)),
     )?;
     model.enable_trainable_cell_biases()?;
     if let Some(cells) = plan.cells {
@@ -310,9 +328,14 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     } else {
         ""
     };
+    let routing_fields = if plan.routing.is_some() {
+        "	source_bias	source_gain"
+    } else {
+        ""
+    };
     let cell_fields = plan.cells.map(|_| Cells::header()).unwrap_or_default();
     println!(
-        "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}{cell_fields}"
+        "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}{routing_fields}{cell_fields}"
     );
     score(&mut trial, &data.valid, "validation", plan)?;
     for pass in 0..plan.passes {
@@ -417,5 +440,28 @@ fn drive_controls_are_explicit_and_preserve_the_old_reference() -> TokenResult<(
         bad[i] = s.into();
         assert!(Schedule::parse(&bad).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn source_transfer_is_fixed_for_the_whole_run() -> TokenResult<()> {
+    for (bias, gain) in [(-1., 0.), (0., 0.5), (-1., 128.)] {
+        let arguments = [
+            "--routing".to_string(),
+            bias.to_string(),
+            gain.to_string(),
+            "--drive".into(),
+            "4".into(),
+            "0.02".into(),
+            "1".into(),
+            "rest".into(),
+        ];
+        let (plan, rest) = Schedule::parse(&arguments)?;
+        assert_eq!(rest, ["rest"]);
+        assert_eq!(plan.routing, Some(RoutingConfig::soft(bias, gain)));
+        assert_eq!(plan.drive, Some(Drive::REFERENCE));
+        assert_eq!(plan.cells, None);
+    }
+    assert!(Schedule::parse(&["--routing", "1", "inf"].map(String::from)).is_err());
     Ok(())
 }

@@ -96,6 +96,11 @@ def profile(r):
 
 
 def audit(directory, winner=None):
+    return audit_fixed(directory, winner, plan, profile, name, assess)
+
+
+def audit_fixed(directory, winner, plan, profile, name, assess, check=None):
+    """Match the full four-stage result matrix for graph-only variations."""
     seeds, drives = plan(winner)
     groups = defaultdict(list)
     for r in read(directory / "results.tsv"):
@@ -107,6 +112,8 @@ def audit(directory, winner=None):
     for key in product(seeds, drives):
         rows = groups[key]
         validate(key, rows)
+        if check:
+            check(key, rows)
         final = rows[-3:]
         digest = final[0]["sha256"]
         if len(bytes.fromhex(digest)) != 32 or digest in hashes:
@@ -123,8 +130,8 @@ def audit(directory, winner=None):
     return selected, passed
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def study_main(description, prefix, run, audit):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--books", type=Path, default=Path("../../Messungen/token-text/gutenberg-expanded"))
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--replicate", type=Path)
@@ -139,11 +146,11 @@ def main():
             raise ValueError("insufficient gain for replication")
     if args.report:
         return audit(args.report, winner)
-    directory = Path(tempfile.mkdtemp(prefix="nerva-drive-"))
+    directory = Path(tempfile.mkdtemp(prefix=f"nerva-{prefix}-"))
     print(directory, flush=True)
     run(directory, args.books, args.export_dir, args.jobs, winner)
     audit(directory, winner)
 
 
 if __name__ == "__main__":
-    main()
+    study_main(__doc__, "drive", run, audit)
