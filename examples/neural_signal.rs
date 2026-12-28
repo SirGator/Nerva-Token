@@ -25,6 +25,9 @@ mod launch;
 #[cfg(feature = "checkpoint")]
 #[path = "neural_signal/library.rs"]
 mod library;
+#[cfg(feature = "checkpoint")]
+#[path = "neural_signal/local_pairing.rs"]
+mod local_pairing;
 #[path = "fast_language/pair_order.rs"]
 mod pair_order;
 #[path = "fast_language/prose.rs"]
@@ -310,6 +313,7 @@ fn main() -> TokenResult<()> {
     let (backend, cli) = generate::Backend::from_args(&args)?;
     #[cfg(feature = "checkpoint")]
     let args = match cli {
+        [cmd, rest @ ..] if cmd == "--local-pairing" => return local_pairing::run(rest),
         [cmd, rest @ ..] if cmd == "--library" => return library::run(rest),
         [cmd, file] if cmd == "--binding-square" => return binding::square::run(file.as_ref()),
         [cmd, rest @ ..] if cmd == "--binding-load" => return binding::load::run(rest),
