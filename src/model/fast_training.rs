@@ -91,7 +91,7 @@ impl TokenModel {
             || (!self.is_direct() && self.config.steps != K as u32)
             || self.config.train_routing
             || lane.config().halting != HaltingConfig::fixed(self.config.steps)
-            || lane.config().routing != RoutingConfig::soft(0.0, 0.5)
+            || lane.config().routing.soft_source_parameters().is_none()
             || lane.config().decay_length.is_some()
             || !lane.channel_overrides().is_empty()
             || (!self.is_direct()
@@ -395,6 +395,7 @@ impl FastTape {
                 .map(|id| memory + offsets.get(id).copied().unwrap_or_default())
                 .collect()
         });
+        let routing = model.execution.config().routing;
         let intrinsic_bias = !model.execution.continuous_bias_offsets().is_empty();
         let mut dy = vec![0.; edges.rows()];
         if let Some(last) = released.seeds.last() {
@@ -458,7 +459,7 @@ impl FastTape {
                     memory
                 };
                 dx[j] = released.value(t - 1, j) + factor * dy[j];
-                gates[j] = logistic(0.5 * x[j]);
+                gates[j] = logistic(routing.gate_bias + routing.gate_gain * x[j]);
             }
             if !model.is_direct() {
                 let base = tokens[(t - 1) / K] * model.input_rows.len();
@@ -475,7 +476,7 @@ impl FastTape {
                 let gain = 1. + s[k];
                 dw[k] += d * sign[k] * gain * x[i];
                 ds[k] += d * amp[k] * x[i];
-                dx[i] += d * amp[k] * gain * (1. + 0.5 * x[i] * (1. - gate));
+                dx[i] += d * amp[k] * gain * (1. + routing.gate_gain * x[i] * (1. - gate));
             }
             std::mem::swap(&mut dy, &mut dx);
         }

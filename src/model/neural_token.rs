@@ -138,6 +138,30 @@ impl NeuralTokenModel {
         options: NeuralTokenConfig,
         ticks_per_token: u32,
     ) -> TokenResult<Self> {
+        Self::from_network_with_routing(
+            network,
+            input_ids,
+            output_ids,
+            options,
+            ticks_per_token,
+            TokenConfig::default().routing,
+        )
+    }
+
+    /// Use a fixed presynaptic transfer x · sigmoid(bias + gain · x).
+    /// Both coefficients are shared by all sources and kept in the graph
+    /// checkpoint. No additional trainable per-token parameters are allocated.
+    pub fn from_network_with_routing(
+        network: Network,
+        input_ids: Vec<NeuronId>,
+        output_ids: Vec<NeuronId>,
+        options: NeuralTokenConfig,
+        ticks_per_token: u32,
+        routing: RoutingConfig,
+    ) -> TokenResult<Self> {
+        if routing.soft_source_parameters().is_none() {
+            return Err("direct training requires plain soft source routing".into());
+        }
         let vocab = input_ids.len();
         if !options.input_amplitude.is_finite()
             || options.input_amplitude <= 0.0
@@ -153,6 +177,7 @@ impl NeuralTokenModel {
             readout_width: vocab,
             hidden_width: network.neuron_count().saturating_sub(2 * vocab).max(1),
             steps: ticks_per_token,
+            routing,
             backbone_learning_rate: options.learning_rate,
             calibrate_readout: false,
             readout_scale: options.temperature,

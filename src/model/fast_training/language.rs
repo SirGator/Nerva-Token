@@ -522,7 +522,7 @@ impl TokenModel {
                 window.observe_recording(&self.execution, &tape.outputs)?;
             }
             if let Some(local) = &mut batch.local {
-                observe_local_activity(local, &tape, self.execution.edges())?;
+                observe_local_activity(local, &tape, &self.execution)?;
             }
             let readout = self.sequence_parts().0;
             let mut seeds = Vec::with_capacity(input.len());
@@ -713,13 +713,15 @@ impl TokenModel {
 fn observe_local_activity(
     local: &mut LocalUpdates,
     tape: &FastTape,
-    edges: &EdgeTable,
+    lane: &IterativeExecution,
 ) -> TokenResult<()> {
+    let edges = lane.edges();
+    let routing = lane.config().routing;
     let mut buffer = Tape::new();
     let mut source_gates = vec![0.0; edges.rows()];
     for (tick, pair) in tape.outputs.windows(2).enumerate() {
         for (gate, &output) in source_gates.iter_mut().zip(&pair[0]) {
-            *gate = logistic(0.5 * output);
+            *gate = logistic(routing.gate_bias + routing.gate_gain * output);
         }
         buffer.push(UnrolledStep {
             step: (tick + 1) as u32,

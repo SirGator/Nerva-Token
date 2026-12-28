@@ -1,16 +1,54 @@
 use super::{tests::rule, *};
 
 fn graph(period: u32) -> TokenResult<NeuralTokenModel> {
+    routed(period, TokenConfig::default().routing)
+}
+
+fn routed(period: u32, routing: RoutingConfig) -> TokenResult<NeuralTokenModel> {
     let (network, inputs, outputs) = NeuralTokenModel::seed_graph(64, 8, 7, 17)?;
-    let mut m = NeuralTokenModel::from_network_with_period(
+    let mut m = NeuralTokenModel::from_network_with_routing(
         network,
         inputs,
         outputs,
         NeuralTokenConfig::default(),
         period,
+        routing,
     )?;
     m.enable_trainable_cell_biases()?;
     Ok(m)
+}
+
+#[test]
+fn reject_unsupported_source_rules_and_keep_reference_when_not_specified() -> TokenResult<()> {
+    for routing in [
+        RoutingConfig::adaptive(0., 0.5, 1.),
+        RoutingConfig::soft(0., f32::NAN),
+        RoutingConfig::soft(0., 0.5).with_incoming_budget(std::num::NonZeroUsize::new(1).unwrap()),
+    ] {
+        assert!(routed(4, routing).is_err());
+    }
+    let mut plain = NeuralTokenModel::from_size(
+        64,
+        8,
+        7,
+        NeuralTokenConfig {
+            seed: 17,
+            ..Default::default()
+        },
+    )?;
+    let mut new = routed(4, RoutingConfig::soft(0., 0.5))?;
+    plain.enable_trainable_cell_biases()?;
+    let seq = [vec![0, 5, 4, 1, 7, 5]];
+    assert_eq!(
+        plain.train_activity_language(rule()?, &seq)?,
+        new.train_activity_language(rule()?, &seq)?
+    );
+    assert_eq!(plain.inner.graph_optimizer, new.inner.graph_optimizer);
+    assert_eq!(
+        plain.execution().edges().amplitudes(),
+        new.execution().edges().amplitudes()
+    );
+    Ok(())
 }
 
 #[test]
@@ -63,14 +101,21 @@ fn period_uses_the_same_trajectory_as_a_single_rectangular_pulse() -> TokenResul
 #[test]
 fn period_survives_training_and_frozen_archives() -> TokenResult<()> {
     let seq = [vec![0, 3, 5, 0, 1], vec![0, 4, 5, 1, 0]];
-    for t in [2, 3, 6] {
-        let mut trained = graph(t)?;
+    for (t, routing) in [
+        (2, RoutingConfig::soft(0., 0.5)),
+        (3, RoutingConfig::soft(0., 0.5)),
+        (6, RoutingConfig::soft(0., 0.5)),
+        (3, RoutingConfig::soft(-0.4, 5.)),
+        (4, RoutingConfig::soft(0.7, -1.5)),
+    ] {
+        let mut trained = routed(t, routing)?;
         trained.train_activity_language(rule()?, &seq)?;
         let mut bytes = vec![];
         trained.training_checkpoint()?.write(&mut bytes)?;
         let mut restored =
             NeuralTokenModel::from_checkpoint(&NeuralTokenCheckpoint::read(bytes.as_slice())?)?;
         assert_eq!(restored.ticks_per_token(), t);
+        assert_eq!(restored.execution().config().routing, routing);
         assert_eq!(
             trained.train_activity_language(rule()?, &seq)?,
             restored.train_activity_language(rule()?, &seq)?
@@ -103,9 +148,13 @@ fn resident_cuda_period_matches_training_gradients_and_stream_clock() -> TokenRe
     let device = nerva::compute::CudaCompute::new(0)?;
     let seq = [vec![0, 1, 2, 4, 2, 1], vec![0, 4, 2, 6, 0, 1]];
     let mut worst = 0f32;
-    for t in [1, 2, 3, 6, 9] {
-        let mut cpu = graph(t)?;
-        let mut gpu = graph(t)?;
+    let cases = [1, 2, 3, 6, 9].map(|t| (t, TokenConfig::default().routing));
+    for (t, routing) in cases.into_iter().chain([
+        (4, RoutingConfig::soft(-0.4, 5.)),
+        (3, RoutingConfig::soft(0.7, -1.5)),
+    ]) {
+        let mut cpu = routed(t, routing)?;
+        let mut gpu = routed(t, routing)?;
         let rule = rule()?;
         for _ in 0..3 {
             let step = |m: &mut NeuralTokenModel, d| {
@@ -114,6 +163,9 @@ fn resident_cuda_period_matches_training_gradients_and_stream_clock() -> TokenRe
                     &seq,
                     NeuralBatchConfig {
                         device: d,
+                        local: (routing.gate_bias != 0.).then_some(LocalOja {
+                            learning_rate: 0.01,
+                        }),
                         ..Default::default()
                     },
                     3,
