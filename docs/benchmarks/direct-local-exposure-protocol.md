@@ -42,3 +42,12 @@ Quellen und auf mindestens sieben Grundgraphen einen höheren Anteil
 als mit der 13. Zeile. Das ergibt keine Aussage über spätere Gewichte
 oder einen Nutzen der separaten Zentrierung. Die tatsächliche Auswahl
 muss sich aus dem unveränderten Fenster vollständig reproduzieren lassen.
+
+## Zusammenfallende Bedingungen
+
+Die regionale Auswahl auf 16138 bis 16143 hat das Profil
+`mix2/3/3/3/3/0/0` gewählt. Bei fest vorgeschriebenen 24er-Gruppen
+sind die beiden genannten Übertragungen daher identisch. Wir rechnen
+genau einen Durchgang je Graph und Verbzuordnung. Eine Verdoppelung
+der Beobachtungszahl wäre irreführend. Diese Präzisierung erfolgt vor
+der Messung der 20 Entwicklungsverläufe.
