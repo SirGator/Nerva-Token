@@ -2,6 +2,8 @@
 //! The observer logs actual inputs and responses. No answer lookup in the loop.
 use super::*;
 use trainer::History;
+#[path = "exposure.rs"]
+mod exposure;
 #[path = "onset.rs"]
 mod onset;
 
@@ -117,10 +119,12 @@ fn play(cfg: Config, model: NeuralTokenModel, arm: &str) -> TokenResult<()> {
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
-    if let [cmd, tail @ ..] = args
-        && cmd == "onset"
-    {
-        return onset::run(tail);
+    if let [cmd, tail @ ..] = args {
+        match cmd.as_str() {
+            "onset" => return onset::run(tail),
+            "exposure" => return exposure::run(tail),
+            _ => {}
+        }
     }
     let [s, d, arm, opts @ ..] = args else {
         return Err("expected stories SEED SHIFT ARM [save FILE]".into());

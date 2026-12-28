@@ -59,3 +59,15 @@ class Stories(unittest.TestCase):
             for i in range(5):
                 self.assertIn(flip(choice, i), arms)
                 self.assertEqual(flip(flip(choice, i), i), choice)
+
+    def test_pooled_observation_identity_rejects_bad_variance_and_competitor(self):
+        from direct_local_exposure import analyze, EPS
+        from math import sqrt
+        row = dict(sign="I", source="42", cov=-0.1, var=0.25, ca=-0.1, cb=-0.1,
+                   va=0.25, vb=0.25, dx=0., dy=0., score=0.1/sqrt(0.25+EPS),
+                   alternative="42", centered="42", best=0.1/sqrt(0.25+EPS),
+                   other=0.1/sqrt(0.25+EPS))
+        self.assertEqual(analyze(row)["alternative_lost"], 0)
+        for k, v in (("var", 0.1), ("va", 0.5), ("ca", 0.3), ("other", 0.01), ("sign", "E")):
+            with self.assertRaises(AssertionError):
+                analyze(dict(row, **{k: v}))

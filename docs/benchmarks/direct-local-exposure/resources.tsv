@@ -1,0 +1,21 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing transfer stories exposure 16164 0	2.652400	2.638745	19968
+--local-pairing transfer stories exposure 16164 3	2.644741	2.631497	19968
+--local-pairing transfer stories exposure 16165 0	2.623238	2.611600	19968
+--local-pairing transfer stories exposure 16165 3	2.657313	2.644990	19968
+--local-pairing transfer stories exposure 16166 0	2.816735	2.805949	24452
+--local-pairing transfer stories exposure 16166 3	2.722883	2.713265	27012
+--local-pairing transfer stories exposure 16167 0	2.705025	2.693727	36228
+--local-pairing transfer stories exposure 16167 3	2.763031	2.748170	40836
+--local-pairing transfer stories exposure 16168 0	3.106517	3.096564	43140
+--local-pairing transfer stories exposure 16168 3	2.810754	2.801156	43140
+--local-pairing transfer stories exposure 16169 0	3.139458	3.128960	44968
+--local-pairing transfer stories exposure 16169 3	2.860544	2.835377	47528
+--local-pairing transfer stories exposure 16170 0	2.752957	2.743640	48488
+--local-pairing transfer stories exposure 16170 3	2.810689	2.798522	48488
+--local-pairing transfer stories exposure 16171 0	2.949882	2.929023	48488
+--local-pairing transfer stories exposure 16171 3	2.705631	2.696357	48488
+--local-pairing transfer stories exposure 16172 0	2.739079	2.725963	48488
+--local-pairing transfer stories exposure 16172 3	2.877675	2.865537	48488
+--local-pairing transfer stories exposure 16173 0	2.961073	2.949090	48488
+--local-pairing transfer stories exposure 16173 3	2.865788	2.856097	48488

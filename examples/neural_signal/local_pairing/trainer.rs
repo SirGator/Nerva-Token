@@ -86,9 +86,9 @@ pub(super) struct Development {
 /// Temporary training observations for simultaneous births only. This
 /// window belongs to a single epoch and is absent from both checkpoints
 /// and streaming inference.
-struct Observations {
-    x: Vec<Vec<f32>>,
-    responses: Vec<Vec<(f32, f32)>>,
+pub(super) struct Observations {
+    pub(super) x: Vec<Vec<f32>>,
+    pub(super) responses: Vec<Vec<(f32, f32)>>,
 }
 
 pub(super) struct Window {
@@ -292,6 +292,13 @@ impl Development {
 
     pub(super) fn collect(&self, offset: usize) -> TokenResult<Window> {
         self.observe(offset, false)
+    }
+
+    /// Replay one pre-growth trajectory for diagnosis without changing the learner.
+    pub(super) fn capture(&self) -> TokenResult<Observations> {
+        self.observe(0, true)?
+            .history
+            .ok_or_else(|| "missing observations".into())
     }
 
     fn observe(&self, offset: usize, record: bool) -> TokenResult<Window> {
