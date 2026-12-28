@@ -1,6 +1,8 @@
 //! Local structure acquisition followed by ordinary next-token training on
 //! the same graph. Evaluation always uses an independent frozen checkpoint.
 use super::*;
+#[path = "credit.rs"]
+mod credit;
 #[path = "starts.rs"]
 mod starts;
 use nerva::training::{PhaseBudgets, PhaseScheduler, TrainingPhase, TransitionConfig};
@@ -141,16 +143,9 @@ fn train(
     Ok(())
 }
 
-fn checkpoint(
-    cfg: Config,
-    model: &NeuralTokenModel,
-    label: &str,
-    held: bool,
-    stage: usize,
-    probabilities: bool,
-) -> TokenResult<()> {
+fn probe(model: &NeuralTokenModel, label: &str) -> TokenResult<NeuralTokenInference> {
     let state = model.inference_checkpoint()?;
-    let mut frozen = match label {
+    match label {
         "block-e" | "block-i" => {
             let polarity = if label == "block-e" {
                 Polarity::Excitatory
@@ -165,10 +160,21 @@ fn checkpoint(
                 })
                 .map(|e| e.id())
                 .collect();
-            NeuralTokenInference::from_checkpoint_blocking(&state, &ids)?
+            NeuralTokenInference::from_checkpoint_blocking(&state, &ids)
         }
-        _ => NeuralTokenInference::from_checkpoint(&state)?,
-    };
+        _ => NeuralTokenInference::from_checkpoint(&state),
+    }
+}
+
+fn checkpoint(
+    cfg: Config,
+    model: &NeuralTokenModel,
+    label: &str,
+    held: bool,
+    stage: usize,
+    probabilities: bool,
+) -> TokenResult<()> {
+    let mut frozen = probe(model, label)?;
     let mut losses = [0f64; 3];
     let report = frozen.evaluate_activity_language_observed(
         crate::signed_trace()?,
@@ -253,6 +259,11 @@ fn execute(
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    if let [command, rest @ ..] = args
+        && command == "credit"
+    {
+        return credit::run(rest);
+    }
     let [s, d, profile, arm, opts @ ..] = args else {
         return Err("expected joint SEED SHIFT PROFILE/RATE/GROUP ARM [save FILE]".into());
     };

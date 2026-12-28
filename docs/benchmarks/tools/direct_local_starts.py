@@ -30,8 +30,8 @@ def select(root, jobs=None):
     return pick
 
 
-def probabilities(row, scores):
-    """Read each unique prefix once and check consistency with training losses."""
+def distribution(row, factor=1.):
+    """Reconstruct all valid paths from the 72 distinct initial prefixes."""
     logits = [tuple(map(float, s.split(","))) for s in row["cold_logits"].split("|")]
     assert len(logits) == 72
     assert all(len(a) == 21 and all(isfinite(q) for q in a) for a in logits)
@@ -46,12 +46,19 @@ def probabilities(row, scores):
             table[*k, modal] = out
             if modal != 16+(s+i) % 4:
                 for a, b, values in zip(out, (modal, 8+(i+d) % 8, 20), losses, strict=True):
-                    values.append(nll(a, b, 1))
-        results.append(evaluate(table, k, 1))
-        assert winner(logits[first]) == int(row["single_events"][4*i+1], 36)
+                    values.append(nll(a, b, factor))
+        results.append(evaluate(table, k, factor))
+        if "single_events" in row:
+            assert winner(logits[first]) == int(row["single_events"][4*i+1], 36)
+    return results, losses
+
+
+def probabilities(row, scores):
+    """Check independent measurements against the recorded training losses."""
+    results, losses = distribution(row)
     assert sum(r[5] for r in results) == scores["pair"]
     assert sum(r[6] for r in results) == scores["single"]
-    if arm != "no-write":
+    if row["arm"] != "no-write":
         for loss, name in zip(losses, LOSSES, strict=True):
             assert abs(mean(loss) - scores[name]) < 1e-5
     for i, name in enumerate(OUTPUT):

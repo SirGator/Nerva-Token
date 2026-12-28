@@ -223,6 +223,11 @@ lösen alle 20 neuen Graphen alle vier kleinen Aufgaben bei Auswahl
 der stärksten Aktivität. Aus Ruhe liegen im Mittel 67,92 % der
 Wahrscheinlichkeit auf vollständigen gültigen Sätzen, bei
 Zufallsquellen gleicher Polarität 47,63 %.
+Bei [getrennter Prüfung von Struktur und Parametern](docs/benchmarks/direct-local-credit.md)
+erreicht die lokale Variante auf allen 20 weiteren Graphen die
+50-%-Marke früher. Nach 512 Epochen liegt sie bei 85,99 %, die
+Zufallskontrolle bei 67,17 %. Die Zahl unterschiedlicher Übungssätze
+bleibt in allen Fällen bei 24.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
