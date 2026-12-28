@@ -106,6 +106,7 @@ fn study(net: &Development, setting: &str, rounds: usize, clear: bool) -> TokenR
         cfg: net.cfg,
         arm: setting,
         gap: 0,
+        reset_after_cue: false,
         clear,
         rounds,
     }

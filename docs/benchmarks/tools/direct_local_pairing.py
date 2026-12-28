@@ -2,6 +2,7 @@
 import argparse
 import csv
 import gzip
+import lzma
 import math
 import os
 import subprocess
@@ -71,7 +72,13 @@ def read(path, commands):
     print(path.name, len(resources), "processes",
           round(sum(float(r["cpu_seconds"]) for r in resources), 3), "CPU s",
           max(int(r["peak_rss_kib"]) for r in resources), "peak KiB")
-    with gzip.open(path / "results.tsv.gz", "rt") as f:
+    files = [(file, decoder) for file, decoder in
+             ((path / "results.tsv.gz", gzip.open), (path / "results.tsv.xz", lzma.open))
+             if file.is_file()]
+    if len(files) != 1:
+        raise ValueError(f"{path}: expected one results archive")
+    file, decoder = files[0]
+    with decoder(file, "rt") as f:
         yield from csv.DictReader(f, delimiter="\t")
 
 

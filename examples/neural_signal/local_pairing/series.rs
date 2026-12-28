@@ -4,6 +4,8 @@ use super::*;
 #[cfg(feature = "cuda")]
 #[path = "bounds.rs"]
 pub(super) mod bounds;
+#[path = "delay.rs"]
+pub(super) mod delay;
 #[cfg(feature = "cuda")]
 #[path = "drift.rs"]
 pub(super) mod drift;
@@ -49,6 +51,7 @@ pub(super) fn observe(
         arm,
         gap,
         clear,
+        reset_after_cue: false,
         rounds,
     }
     .play(&mut stream, None)
@@ -59,6 +62,7 @@ struct Run<'a> {
     arm: &'a str,
     gap: u32,
     clear: bool,
+    reset_after_cue: bool,
     rounds: usize,
 }
 impl Run<'_> {
@@ -72,6 +76,7 @@ impl Run<'_> {
             arm,
             gap,
             clear,
+            reset_after_cue,
             rounds,
         } = self;
         let inputs = cases(cfg.shift);
@@ -85,6 +90,9 @@ impl Run<'_> {
                 unreachable!()
             };
             advance(stream, Some(a), T, clear, meter.as_deref_mut())?;
+            if reset_after_cue {
+                stream.reset_activity_keep_trace()?;
+            }
             advance(stream, None, gap, clear, meter.as_deref_mut())?;
             advance(stream, Some(b), T, clear, meter.as_deref_mut())?;
             let logits = stream.observe()?.logits;

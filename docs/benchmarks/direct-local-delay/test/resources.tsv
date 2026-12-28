@@ -1,0 +1,161 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing switch delay 15986 0 60/50/1 controls	7.945773	7.920347	32320
+--local-pairing switch delay 15986 1 60/50/1 controls	7.959582	7.931915	32320
+--local-pairing switch delay 15987 0 60/50/1 controls	8.028216	7.996053	32320
+--local-pairing switch delay 15987 1 60/50/1 controls	8.017076	7.988913	32320
+--local-pairing switch delay 15988 0 60/50/1 controls	7.974102	7.942049	32320
+--local-pairing switch delay 15988 1 60/50/1 controls	7.999751	7.968742	32320
+--local-pairing switch delay 15989 0 60/50/1 controls	7.886995	7.858961	32320
+--local-pairing switch delay 15989 1 60/50/1 controls	7.959511	7.931661	32320
+--local-pairing switch delay 15990 0 60/50/1 controls	7.903933	7.871501	32536
+--local-pairing switch delay 15990 1 60/50/1 controls	7.854821	7.822110	35224
+--local-pairing switch delay 15991 0 60/50/1 controls	8.120148	8.095040	37528
+--local-pairing switch delay 15991 1 60/50/1 controls	8.071481	8.040669	40024
+--local-pairing switch delay 15992 0 60/50/1 controls	8.044878	8.016470	40408
+--local-pairing switch delay 15992 1 60/50/1 controls	8.024905	7.995414	40408
+--local-pairing switch delay 15993 0 60/50/1 controls	7.846913	7.816703	40524
+--local-pairing switch delay 15993 1 60/50/1 controls	7.965652	7.935346	40716
+--local-pairing switch delay 15994 0 60/50/1 controls	8.024620	7.999912	41100
+--local-pairing switch delay 15994 1 60/50/1 controls	8.024070	7.979653	41100
+--local-pairing switch delay 15995 0 60/50/1 controls	7.951966	7.921868	41924
+--local-pairing switch delay 15995 1 60/50/1 controls	7.955762	7.920994	41924
+--local-pairing switch delay 15996 0 60/50/1 controls	8.067430	8.032782	41924
+--local-pairing switch delay 15996 1 60/50/1 controls	7.942937	7.911658	41924
+--local-pairing switch delay 15997 0 60/50/1 controls	8.067520	8.038023	41924
+--local-pairing switch delay 15997 1 60/50/1 controls	7.980467	7.945306	41924
+--local-pairing switch delay 15998 0 60/50/1 controls	7.957999	7.930958	41924
+--local-pairing switch delay 15998 1 60/50/1 controls	8.076643	8.041136	41924
+--local-pairing switch delay 15999 0 60/50/1 controls	7.975122	7.943361	41924
+--local-pairing switch delay 15999 1 60/50/1 controls	8.066456	8.027624	41924
+--local-pairing switch delay 16000 0 60/50/1 controls	7.993062	7.959559	41924
+--local-pairing switch delay 16000 1 60/50/1 controls	7.909553	7.872517	41924
+--local-pairing switch delay 16001 0 60/50/1 controls	7.860410	7.834218	41924
+--local-pairing switch delay 16001 1 60/50/1 controls	8.188698	8.159469	41924
+--local-pairing switch delay 16002 0 60/50/1 controls	8.192497	8.163348	41924
+--local-pairing switch delay 16002 1 60/50/1 controls	8.068642	8.042299	41924
+--local-pairing switch delay 16003 0 60/50/1 controls	7.876483	7.850700	41924
+--local-pairing switch delay 16003 1 60/50/1 controls	8.206565	8.178487	41948
+--local-pairing switch delay 16004 0 60/50/1 controls	8.148771	8.117362	41948
+--local-pairing switch delay 16004 1 60/50/1 controls	8.261993	8.235589	41948
+--local-pairing switch delay 16005 0 60/50/1 controls	8.115282	8.085294	41948
+--local-pairing switch delay 16005 1 60/50/1 controls	8.104261	8.075784	42068
+--local-pairing switch delay 15986 0 30/30/0	3.762892	3.748935	43412
+--local-pairing switch delay 15986 1 30/30/0	3.678972	3.664069	43796
+--local-pairing switch delay 15987 0 30/30/0	3.636272	3.623933	43796
+--local-pairing switch delay 15987 1 30/30/0	3.660047	3.634577	43796
+--local-pairing switch delay 15988 0 30/30/0	3.662836	3.650019	43796
+--local-pairing switch delay 15988 1 30/30/0	3.670403	3.655476	43796
+--local-pairing switch delay 15989 0 30/30/0	3.589360	3.575133	43796
+--local-pairing switch delay 15989 1 30/30/0	3.602520	3.588690	43796
+--local-pairing switch delay 15990 0 30/30/0	3.620642	3.608035	43796
+--local-pairing switch delay 15990 1 30/30/0	3.617198	3.604695	43796
+--local-pairing switch delay 15991 0 30/30/0	3.660290	3.645358	43796
+--local-pairing switch delay 15991 1 30/30/0	3.644133	3.631055	43796
+--local-pairing switch delay 15992 0 30/30/0	3.632510	3.618289	43796
+--local-pairing switch delay 15992 1 30/30/0	3.597608	3.581926	43796
+--local-pairing switch delay 15993 0 30/30/0	3.661226	3.648740	43796
+--local-pairing switch delay 15993 1 30/30/0	3.728649	3.711428	43796
+--local-pairing switch delay 15994 0 30/30/0	3.689451	3.671303	43796
+--local-pairing switch delay 15994 1 30/30/0	3.662569	3.645257	43796
+--local-pairing switch delay 15995 0 30/30/0	3.657895	3.641969	43796
+--local-pairing switch delay 15995 1 30/30/0	3.649316	3.630435	43796
+--local-pairing switch delay 15996 0 30/30/0	3.634036	3.617756	43796
+--local-pairing switch delay 15996 1 30/30/0	3.647070	3.632345	43796
+--local-pairing switch delay 15997 0 30/30/0	3.685093	3.666985	43796
+--local-pairing switch delay 15997 1 30/30/0	3.708671	3.693853	43796
+--local-pairing switch delay 15998 0 30/30/0	3.635791	3.619932	43796
+--local-pairing switch delay 15998 1 30/30/0	3.660111	3.647415	43796
+--local-pairing switch delay 15999 0 30/30/0	3.691030	3.673405	43796
+--local-pairing switch delay 15999 1 30/30/0	3.640982	3.619843	43796
+--local-pairing switch delay 16000 0 30/30/0	3.621032	3.605579	43796
+--local-pairing switch delay 16000 1 30/30/0	3.621544	3.603547	43796
+--local-pairing switch delay 16001 0 30/30/0	3.758704	3.738600	43796
+--local-pairing switch delay 16001 1 30/30/0	3.663910	3.649402	43796
+--local-pairing switch delay 16002 0 30/30/0	3.646736	3.632153	43796
+--local-pairing switch delay 16002 1 30/30/0	3.666166	3.649626	43796
+--local-pairing switch delay 16003 0 30/30/0	3.625428	3.607216	43796
+--local-pairing switch delay 16003 1 30/30/0	3.617905	3.604751	43796
+--local-pairing switch delay 16004 0 30/30/0	3.638768	3.623663	43796
+--local-pairing switch delay 16004 1 30/30/0	3.605749	3.587854	43796
+--local-pairing switch delay 16005 0 30/30/0	3.649555	3.635116	43796
+--local-pairing switch delay 16005 1 30/30/0	3.636911	3.620450	43796
+--local-pairing switch delay 15986 0 30/30/1	4.287494	4.267542	43796
+--local-pairing switch delay 15986 1 30/30/1	4.352523	4.335060	43796
+--local-pairing switch delay 15987 0 30/30/1	4.330523	4.307433	43796
+--local-pairing switch delay 15987 1 30/30/1	4.321651	4.298691	43796
+--local-pairing switch delay 15988 0 30/30/1	4.392997	4.377443	43796
+--local-pairing switch delay 15988 1 30/30/1	4.340606	4.326112	43796
+--local-pairing switch delay 15989 0 30/30/1	4.273652	4.257904	43796
+--local-pairing switch delay 15989 1 30/30/1	4.250721	4.232430	43796
+--local-pairing switch delay 15990 0 30/30/1	4.350084	4.331907	43796
+--local-pairing switch delay 15990 1 30/30/1	4.355711	4.336030	43796
+--local-pairing switch delay 15991 0 30/30/1	4.354739	4.334919	43796
+--local-pairing switch delay 15991 1 30/30/1	4.334161	4.317226	43796
+--local-pairing switch delay 15992 0 30/30/1	4.250689	4.230619	43796
+--local-pairing switch delay 15992 1 30/30/1	4.345812	4.326352	43796
+--local-pairing switch delay 15993 0 30/30/1	4.441815	4.420978	43796
+--local-pairing switch delay 15993 1 30/30/1	4.352554	4.335681	43796
+--local-pairing switch delay 15994 0 30/30/1	4.333803	4.312208	43796
+--local-pairing switch delay 15994 1 30/30/1	4.374749	4.355614	43796
+--local-pairing switch delay 15995 0 30/30/1	4.366960	4.349497	43796
+--local-pairing switch delay 15995 1 30/30/1	4.404254	4.387102	43796
+--local-pairing switch delay 15996 0 30/30/1	4.403644	4.384163	43796
+--local-pairing switch delay 15996 1 30/30/1	4.453910	4.436209	43796
+--local-pairing switch delay 15997 0 30/30/1	4.421421	4.404616	43796
+--local-pairing switch delay 15997 1 30/30/1	4.376206	4.359797	43796
+--local-pairing switch delay 15998 0 30/30/1	4.413331	4.391673	43796
+--local-pairing switch delay 15998 1 30/30/1	4.444273	4.425395	43796
+--local-pairing switch delay 15999 0 30/30/1	4.459493	4.438777	43796
+--local-pairing switch delay 15999 1 30/30/1	4.360125	4.346166	43796
+--local-pairing switch delay 16000 0 30/30/1	4.343680	4.327752	43796
+--local-pairing switch delay 16000 1 30/30/1	4.378165	4.362140	43796
+--local-pairing switch delay 16001 0 30/30/1	4.325028	4.309715	43796
+--local-pairing switch delay 16001 1 30/30/1	4.335601	4.311510	43796
+--local-pairing switch delay 16002 0 30/30/1	4.342676	4.328443	43796
+--local-pairing switch delay 16002 1 30/30/1	4.344568	4.328815	43796
+--local-pairing switch delay 16003 0 30/30/1	4.337498	4.321114	43796
+--local-pairing switch delay 16003 1 30/30/1	4.324776	4.310833	43796
+--local-pairing switch delay 16004 0 30/30/1	4.253249	4.237439	43796
+--local-pairing switch delay 16004 1 30/30/1	4.262285	4.241506	43796
+--local-pairing switch delay 16005 0 30/30/1	4.287283	4.272289	43796
+--local-pairing switch delay 16005 1 30/30/1	4.282730	4.264152	43796
+--local-pairing switch delay 15986 0 60/50/0	3.683521	3.669613	43796
+--local-pairing switch delay 15986 1 60/50/0	3.698332	3.685803	43796
+--local-pairing switch delay 15987 0 60/50/0	3.749855	3.733485	43796
+--local-pairing switch delay 15987 1 60/50/0	3.711749	3.698363	43796
+--local-pairing switch delay 15988 0 60/50/0	3.968862	3.949084	43796
+--local-pairing switch delay 15988 1 60/50/0	3.748409	3.731346	43796
+--local-pairing switch delay 15989 0 60/50/0	3.730205	3.717213	43796
+--local-pairing switch delay 15989 1 60/50/0	3.719275	3.706346	43796
+--local-pairing switch delay 15990 0 60/50/0	3.727162	3.713748	43796
+--local-pairing switch delay 15990 1 60/50/0	4.172334	4.156149	43796
+--local-pairing switch delay 15991 0 60/50/0	3.780922	3.767882	43796
+--local-pairing switch delay 15991 1 60/50/0	3.775683	3.764075	43796
+--local-pairing switch delay 15992 0 60/50/0	3.751537	3.739636	43796
+--local-pairing switch delay 15992 1 60/50/0	3.878136	3.864904	43796
+--local-pairing switch delay 15993 0 60/50/0	3.971196	3.958880	43796
+--local-pairing switch delay 15993 1 60/50/0	3.810034	3.797699	43796
+--local-pairing switch delay 15994 0 60/50/0	5.056920	5.039365	43796
+--local-pairing switch delay 15994 1 60/50/0	3.831414	3.819148	43796
+--local-pairing switch delay 15995 0 60/50/0	3.887705	3.874942	43796
+--local-pairing switch delay 15995 1 60/50/0	5.119000	5.101596	43796
+--local-pairing switch delay 15996 0 60/50/0	3.901386	3.878628	43796
+--local-pairing switch delay 15996 1 60/50/0	3.814969	3.802438	43796
+--local-pairing switch delay 15997 0 60/50/0	5.057347	5.040069	43796
+--local-pairing switch delay 15997 1 60/50/0	5.001737	4.984408	43796
+--local-pairing switch delay 15998 0 60/50/0	3.831293	3.819060	43796
+--local-pairing switch delay 15998 1 60/50/0	3.783712	3.771584	43796
+--local-pairing switch delay 15999 0 60/50/0	3.930706	3.917887	43796
+--local-pairing switch delay 15999 1 60/50/0	3.826758	3.809055	43796
+--local-pairing switch delay 16000 0 60/50/0	4.686700	4.668151	43796
+--local-pairing switch delay 16000 1 60/50/0	3.969767	3.956275	43796
+--local-pairing switch delay 16001 0 60/50/0	3.899449	3.886441	43796
+--local-pairing switch delay 16001 1 60/50/0	4.979016	4.961466	43796
+--local-pairing switch delay 16002 0 60/50/0	4.113012	4.095049	43796
+--local-pairing switch delay 16002 1 60/50/0	4.980427	4.962391	43796
+--local-pairing switch delay 16003 0 60/50/0	4.283464	4.263448	43796
+--local-pairing switch delay 16003 1 60/50/0	3.958711	3.945542	43796
+--local-pairing switch delay 16004 0 60/50/0	4.259172	4.230662	43796
+--local-pairing switch delay 16004 1 60/50/0	4.291859	4.275373	43796
+--local-pairing switch delay 16005 0 60/50/0	4.029148	4.014393	43796
+--local-pairing switch delay 16005 1 60/50/0	4.054592	4.036217	43796

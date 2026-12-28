@@ -156,6 +156,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             "traces" => return series::traces::run(tail),
             "export-stream" => return series::export(tail),
             "series" => return series::run(tail),
+            "delay" => return series::delay::run(tail),
             "stability" => return stability::run(tail),
             "continuity" => return continuity::run(tail),
             _ => {}

@@ -174,6 +174,9 @@ die Wirkung vertauschter hemmender Quellen.
 Mit der [lokal begrenzten Rückwirkung der Spur](docs/benchmarks/direct-local-bounds.md)
 sinkt auf 20 neuen Graphen die größte beobachtete Logitabweichung zwischen CPU
 und CUDA von 0,10108 auf 0,00005639 bei gleicher Antwortqualität.
+[Stille Schritte zwischen den Hinweisen](docs/benchmarks/direct-local-delay.md)
+zeigen einen Zielkonflikt. Eine längere Nachwirkung erhöht die Treffer
+bei vier Schritten Pause, erzeugt ohne Pause aber häufig zu frühe Punkte.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

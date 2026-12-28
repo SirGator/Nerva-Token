@@ -32,6 +32,10 @@ pub(super) struct Development {
     count: usize,
     pub(super) paired_gain: f32,
     pub(super) use_release: bool,
+    /// Optional common receptor and interior coefficients on prior activity.
+    pub(super) memory: Option<[f32; 2]>,
+    /// Quiet ticks between every pair of training events in this epoch.
+    pub(super) pause: u32,
     pub(super) ticks: u32,
     pub(super) routing: RoutingConfig,
 }
@@ -118,6 +122,8 @@ impl Development {
             count,
             paired_gain: 1.,
             use_release: false,
+            memory: None,
+            pause: 0,
             ticks: TICKS,
             routing: RoutingConfig::soft(0., 0.5),
         })
@@ -155,6 +161,20 @@ impl Development {
                     .zip(self.offsets.iter().copied())
                     .collect(),
             )?;
+        }
+        if let Some([receptor, interior]) = self.memory {
+            let v = self.input.len();
+            let default = net.execution().continuous_params().unwrap().memory;
+            net.set_trainable_cell_memory(|id| {
+                let i = id.get() as usize;
+                if i < v {
+                    receptor
+                } else if i < 2 * v {
+                    default
+                } else {
+                    interior
+                }
+            })?;
         }
         Ok(net)
     }
@@ -197,6 +217,11 @@ impl Development {
         for sentence in &self.rows {
             stream.reset_sequence()?;
             for (position, &token) in sentence.iter().enumerate() {
+                if position > 0 {
+                    for _ in 0..self.pause {
+                        stream.tick(None)?;
+                    }
+                }
                 for _ in 0..self.ticks {
                     stream.tick(Some(token))?;
                 }
