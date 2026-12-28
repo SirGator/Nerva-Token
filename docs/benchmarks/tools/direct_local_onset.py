@@ -23,7 +23,7 @@ def commands(seeds, arms, selected=None):
             for s, d, arm in product(seeds, (0, 3), arms)]
 
 
-def cold(row, order, held):
+def cold(row, order, held, steps=3):
     codes = [int(x, 16) for x in row["order"]]
     assert codes == order and len(row["events"]) == 4 * len(order)
     total = Counter()
@@ -32,15 +32,15 @@ def cold(row, order, held):
         piece = row["events"][4*i:4*i+4]
         events = piece.rstrip("-")
         assert len(events) == 4 or events.endswith("l")
-        duration = 3 * (len(events) - events.endswith("l"))
+        duration = steps * (len(events) - events.endswith("l"))
         ticks += duration
         sample = dict(row, order=row["order"][i], events=events, ticks=duration)
-        total.update(inspect(sample, [code], held))
+        total.update(inspect(sample, [code], held, steps))
     assert ticks == int(row["ticks"])
     return total
 
 
-def audit(row, held):
+def audit(row, held, steps=3):
     assert row["held"] == str(int(held))
     s = int(row["seed"])
     order = schedule(s, 940000, 8)
@@ -50,7 +50,7 @@ def audit(row, held):
     for i, (name, expected) in enumerate(zip(MEASURES, codes)):
         sample = {k: row[name+"_"+k] for k in ("order", "events", "ticks")}
         sample.update(seed=s, shift=row["shift"])
-        score = (cold if i < 2 else inspect)(sample, expected, held)
+        score = (cold if i < 2 else inspect)(sample, expected, held, steps)
         scores[name] = score["correct"]
         scores["ties"] += score["ties"]
         for key in ("modal", "early_first", "verb", "early_second", "end"):
@@ -63,7 +63,7 @@ def audit(row, held):
     return scores
 
 
-def load(root, seeds, arms, selected=None, jobs=None, build=commands):
+def load(root, seeds, arms, selected=None, jobs=None, build=commands, duration=None):
     tasks = build(seeds, arms, selected)
     if jobs:
         collect(root, tasks, jobs)
@@ -78,7 +78,7 @@ def load(root, seeds, arms, selected=None, jobs=None, build=commands):
             key = arm, seed, shift
             assert key == (row["arm"], int(row["seed"]), int(row["shift"])) and key not in data
             links[arm] = graph(row, signs[seed], width=21)
-            data[key] = audit(row, selected is not None)
+            data[key] = audit(row, selected is not None, duration(plan) if duration else 3)
         if plan == selected:
             assert links[plan] == links["no-write"]
             assert {k: v[2] for k, v in links[plan].items()} == {

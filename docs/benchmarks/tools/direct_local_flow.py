@@ -48,9 +48,9 @@ def confirmation(root, selected, jobs=None):
     compare(root, selected, jobs, main, arms, TEST, commands)
 
 
-def compare(root, selected, jobs, main, arms, seeds, build):
+def compare(root, selected, jobs, main, arms, seeds, build, duration=None):
     assert len(seeds) == 20
-    data = load(root / "test", seeds, arms, selected, jobs, build=build)
+    data = load(root / "test", seeds, arms, selected, jobs, build=build, duration=duration)
     scores = {a: summary(data, seeds, a) for a in [*arms, "random", *CONTROLS]}
 
     def pair(s, a, key):

@@ -18,14 +18,14 @@ PREFIX = (EXAMPLE, "--local-pairing", "transfer", "stories")
 COMMANDS = [(*PREFIX, s, d, arm) for s, d, arm in CASES]
 
 
-def inspect(row, order, held=True):
+def inspect(row, order, held=True, steps=3):
     seed, shift = int(row["seed"]), int(row["shift"])
     codes = [int(c, 16) for c in row["order"]]
     stream = [int(c, 36) for c in row["events"]]
     assert codes and codes == order[:len(codes)] and all(t <= 21 for t in stream)
     assert stream and 21 not in stream[:-1]
     tied = stream[-1] == 21
-    assert (len(stream) - tied) * 3 == int(row["ticks"])
+    assert (len(stream) - tied) * steps == int(row["ticks"])
     if tied:
         assert 4 * (len(codes) - 1) < len(stream) <= 4 * len(codes)
     else:

@@ -1,0 +1,241 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing transfer stories onset flow duration 16252 0 3-mix2/3/1/17/1/1/1	2.824438	2.808143	20516
+--local-pairing transfer stories onset flow duration 16252 0 4-mix2/3/1/17/1/1/1 controls	9.658522	9.617908	20516
+--local-pairing transfer stories onset flow duration 16252 0 5-mix2/3/1/17/1/1/1	4.418155	4.399749	20516
+--local-pairing transfer stories onset flow duration 16252 0 6-mix2/3/1/17/1/1/1	5.207003	5.179238	20516
+--local-pairing transfer stories onset flow duration 16252 0 3-24/3/3/3/3/0/0	2.797550	2.782986	20516
+--local-pairing transfer stories onset flow duration 16252 0 3-mix2/3/3/3/3/0/0	2.781684	2.764477	20516
+--local-pairing transfer stories onset flow duration 16252 3 3-mix2/3/1/17/1/1/1	2.817788	2.795949	20660
+--local-pairing transfer stories onset flow duration 16252 3 4-mix2/3/1/17/1/1/1 controls	9.672738	9.620443	20660
+--local-pairing transfer stories onset flow duration 16252 3 5-mix2/3/1/17/1/1/1	4.548844	4.514537	20660
+--local-pairing transfer stories onset flow duration 16252 3 6-mix2/3/1/17/1/1/1	5.331894	5.294987	20660
+--local-pairing transfer stories onset flow duration 16252 3 3-24/3/3/3/3/0/0	2.773364	2.761348	20660
+--local-pairing transfer stories onset flow duration 16252 3 3-mix2/3/3/3/3/0/0	2.862298	2.847222	20660
+--local-pairing transfer stories onset flow duration 16253 0 3-mix2/3/1/17/1/1/1	3.101433	3.083847	20660
+--local-pairing transfer stories onset flow duration 16253 0 4-mix2/3/1/17/1/1/1 controls	9.724735	9.674496	20660
+--local-pairing transfer stories onset flow duration 16253 0 5-mix2/3/1/17/1/1/1	4.456613	4.430640	20660
+--local-pairing transfer stories onset flow duration 16253 0 6-mix2/3/1/17/1/1/1	5.202893	5.167345	20660
+--local-pairing transfer stories onset flow duration 16253 0 3-24/3/3/3/3/0/0	2.779280	2.767192	20660
+--local-pairing transfer stories onset flow duration 16253 0 3-mix2/3/3/3/3/0/0	2.743975	2.730562	20660
+--local-pairing transfer stories onset flow duration 16253 3 3-mix2/3/1/17/1/1/1	2.833599	2.816006	20852
+--local-pairing transfer stories onset flow duration 16253 3 4-mix2/3/1/17/1/1/1 controls	9.632147	9.574281	21044
+--local-pairing transfer stories onset flow duration 16253 3 5-mix2/3/1/17/1/1/1	4.421537	4.397160	21044
+--local-pairing transfer stories onset flow duration 16253 3 6-mix2/3/1/17/1/1/1	5.221983	5.191265	21044
+--local-pairing transfer stories onset flow duration 16253 3 3-24/3/3/3/3/0/0	2.805223	2.790564	21236
+--local-pairing transfer stories onset flow duration 16253 3 3-mix2/3/3/3/3/0/0	2.746259	2.720238	21236
+--local-pairing transfer stories onset flow duration 16254 0 3-mix2/3/1/17/1/1/1	2.770240	2.756828	21236
+--local-pairing transfer stories onset flow duration 16254 0 4-mix2/3/1/17/1/1/1 controls	9.519441	9.472571	21236
+--local-pairing transfer stories onset flow duration 16254 0 5-mix2/3/1/17/1/1/1	4.450296	4.424502	21236
+--local-pairing transfer stories onset flow duration 16254 0 6-mix2/3/1/17/1/1/1	5.201646	5.170719	21236
+--local-pairing transfer stories onset flow duration 16254 0 3-24/3/3/3/3/0/0	2.757162	2.738331	21620
+--local-pairing transfer stories onset flow duration 16254 0 3-mix2/3/3/3/3/0/0	2.736514	2.724869	21620
+--local-pairing transfer stories onset flow duration 16254 3 3-mix2/3/1/17/1/1/1	2.814324	2.796407	21620
+--local-pairing transfer stories onset flow duration 16254 3 4-mix2/3/1/17/1/1/1 controls	9.568967	9.504426	21620
+--local-pairing transfer stories onset flow duration 16254 3 5-mix2/3/1/17/1/1/1	4.412720	4.381104	21620
+--local-pairing transfer stories onset flow duration 16254 3 6-mix2/3/1/17/1/1/1	5.282706	5.250044	21620
+--local-pairing transfer stories onset flow duration 16254 3 3-24/3/3/3/3/0/0	2.763893	2.748818	21620
+--local-pairing transfer stories onset flow duration 16254 3 3-mix2/3/3/3/3/0/0	2.808415	2.785094	21620
+--local-pairing transfer stories onset flow duration 16255 0 3-mix2/3/1/17/1/1/1	2.801370	2.779136	21620
+--local-pairing transfer stories onset flow duration 16255 0 4-mix2/3/1/17/1/1/1 controls	9.642176	9.576820	21812
+--local-pairing transfer stories onset flow duration 16255 0 5-mix2/3/1/17/1/1/1	4.410532	4.375836	21812
+--local-pairing transfer stories onset flow duration 16255 0 6-mix2/3/1/17/1/1/1	5.226504	5.190688	21812
+--local-pairing transfer stories onset flow duration 16255 0 3-24/3/3/3/3/0/0	2.781110	2.759037	21812
+--local-pairing transfer stories onset flow duration 16255 0 3-mix2/3/3/3/3/0/0	2.765181	2.754057	21812
+--local-pairing transfer stories onset flow duration 16255 3 3-mix2/3/1/17/1/1/1	3.112477	3.097704	21812
+--local-pairing transfer stories onset flow duration 16255 3 4-mix2/3/1/17/1/1/1 controls	9.677122	9.622597	21812
+--local-pairing transfer stories onset flow duration 16255 3 5-mix2/3/1/17/1/1/1	4.677151	4.657610	21812
+--local-pairing transfer stories onset flow duration 16255 3 6-mix2/3/1/17/1/1/1	5.255940	5.223340	21812
+--local-pairing transfer stories onset flow duration 16255 3 3-24/3/3/3/3/0/0	2.855405	2.845147	21812
+--local-pairing transfer stories onset flow duration 16255 3 3-mix2/3/3/3/3/0/0	2.754531	2.733637	21812
+--local-pairing transfer stories onset flow duration 16256 0 3-mix2/3/1/17/1/1/1	2.811065	2.783025	21812
+--local-pairing transfer stories onset flow duration 16256 0 4-mix2/3/1/17/1/1/1 controls	9.660157	9.591753	21812
+--local-pairing transfer stories onset flow duration 16256 0 5-mix2/3/1/17/1/1/1	4.413628	4.386593	21812
+--local-pairing transfer stories onset flow duration 16256 0 6-mix2/3/1/17/1/1/1	5.243444	5.202363	21812
+--local-pairing transfer stories onset flow duration 16256 0 3-24/3/3/3/3/0/0	2.784125	2.763905	21812
+--local-pairing transfer stories onset flow duration 16256 0 3-mix2/3/3/3/3/0/0	2.769146	2.748838	21812
+--local-pairing transfer stories onset flow duration 16256 3 3-mix2/3/1/17/1/1/1	2.820191	2.800617	21812
+--local-pairing transfer stories onset flow duration 16256 3 4-mix2/3/1/17/1/1/1 controls	9.659866	9.592676	21812
+--local-pairing transfer stories onset flow duration 16256 3 5-mix2/3/1/17/1/1/1	4.439271	4.412309	21812
+--local-pairing transfer stories onset flow duration 16256 3 6-mix2/3/1/17/1/1/1	5.209541	5.182108	21812
+--local-pairing transfer stories onset flow duration 16256 3 3-24/3/3/3/3/0/0	2.792365	2.768476	21812
+--local-pairing transfer stories onset flow duration 16256 3 3-mix2/3/3/3/3/0/0	2.829282	2.802537	21812
+--local-pairing transfer stories onset flow duration 16257 0 3-mix2/3/1/17/1/1/1	2.826236	2.809482	21812
+--local-pairing transfer stories onset flow duration 16257 0 4-mix2/3/1/17/1/1/1 controls	9.643716	9.588067	21812
+--local-pairing transfer stories onset flow duration 16257 0 5-mix2/3/1/17/1/1/1	4.434828	4.390913	21812
+--local-pairing transfer stories onset flow duration 16257 0 6-mix2/3/1/17/1/1/1	5.243128	5.199262	21812
+--local-pairing transfer stories onset flow duration 16257 0 3-24/3/3/3/3/0/0	2.759668	2.746447	21812
+--local-pairing transfer stories onset flow duration 16257 0 3-mix2/3/3/3/3/0/0	2.751671	2.731842	21812
+--local-pairing transfer stories onset flow duration 16257 3 3-mix2/3/1/17/1/1/1	2.804637	2.789404	21812
+--local-pairing transfer stories onset flow duration 16257 3 4-mix2/3/1/17/1/1/1 controls	9.883171	9.823226	21812
+--local-pairing transfer stories onset flow duration 16257 3 5-mix2/3/1/17/1/1/1	4.526048	4.494009	21812
+--local-pairing transfer stories onset flow duration 16257 3 6-mix2/3/1/17/1/1/1	5.235608	5.196470	21812
+--local-pairing transfer stories onset flow duration 16257 3 3-24/3/3/3/3/0/0	2.814890	2.800468	21812
+--local-pairing transfer stories onset flow duration 16257 3 3-mix2/3/3/3/3/0/0	2.777167	2.760945	22004
+--local-pairing transfer stories onset flow duration 16258 0 3-mix2/3/1/17/1/1/1	2.815727	2.796857	22004
+--local-pairing transfer stories onset flow duration 16258 0 4-mix2/3/1/17/1/1/1 controls	9.684275	9.613009	22004
+--local-pairing transfer stories onset flow duration 16258 0 5-mix2/3/1/17/1/1/1	4.559789	4.531934	22004
+--local-pairing transfer stories onset flow duration 16258 0 6-mix2/3/1/17/1/1/1	5.232047	5.196502	22004
+--local-pairing transfer stories onset flow duration 16258 0 3-24/3/3/3/3/0/0	2.835710	2.814214	22004
+--local-pairing transfer stories onset flow duration 16258 0 3-mix2/3/3/3/3/0/0	2.982460	2.969096	22004
+--local-pairing transfer stories onset flow duration 16258 3 3-mix2/3/1/17/1/1/1	3.064543	3.036819	22004
+--local-pairing transfer stories onset flow duration 16258 3 4-mix2/3/1/17/1/1/1 controls	9.666793	9.592293	22004
+--local-pairing transfer stories onset flow duration 16258 3 5-mix2/3/1/17/1/1/1	4.413168	4.390868	22004
+--local-pairing transfer stories onset flow duration 16258 3 6-mix2/3/1/17/1/1/1	5.258026	5.225435	22004
+--local-pairing transfer stories onset flow duration 16258 3 3-24/3/3/3/3/0/0	2.775424	2.757137	22004
+--local-pairing transfer stories onset flow duration 16258 3 3-mix2/3/3/3/3/0/0	2.751143	2.733906	22196
+--local-pairing transfer stories onset flow duration 16259 0 3-mix2/3/1/17/1/1/1	2.812144	2.795481	22196
+--local-pairing transfer stories onset flow duration 16259 0 4-mix2/3/1/17/1/1/1 controls	9.554327	9.494632	22196
+--local-pairing transfer stories onset flow duration 16259 0 5-mix2/3/1/17/1/1/1	4.449851	4.415739	22196
+--local-pairing transfer stories onset flow duration 16259 0 6-mix2/3/1/17/1/1/1	5.225844	5.195800	22196
+--local-pairing transfer stories onset flow duration 16259 0 3-24/3/3/3/3/0/0	2.810902	2.798355	22196
+--local-pairing transfer stories onset flow duration 16259 0 3-mix2/3/3/3/3/0/0	2.798761	2.783062	22196
+--local-pairing transfer stories onset flow duration 16259 3 3-mix2/3/1/17/1/1/1	2.778525	2.759319	22196
+--local-pairing transfer stories onset flow duration 16259 3 4-mix2/3/1/17/1/1/1 controls	9.528830	9.476147	22196
+--local-pairing transfer stories onset flow duration 16259 3 5-mix2/3/1/17/1/1/1	4.386131	4.361772	22196
+--local-pairing transfer stories onset flow duration 16259 3 6-mix2/3/1/17/1/1/1	5.146522	5.111990	22196
+--local-pairing transfer stories onset flow duration 16259 3 3-24/3/3/3/3/0/0	2.803625	2.778477	22196
+--local-pairing transfer stories onset flow duration 16259 3 3-mix2/3/3/3/3/0/0	2.770743	2.753731	22196
+--local-pairing transfer stories onset flow duration 16260 0 3-mix2/3/1/17/1/1/1	2.812006	2.797520	22196
+--local-pairing transfer stories onset flow duration 16260 0 4-mix2/3/1/17/1/1/1 controls	9.655047	9.592992	22196
+--local-pairing transfer stories onset flow duration 16260 0 5-mix2/3/1/17/1/1/1	4.461824	4.431944	22196
+--local-pairing transfer stories onset flow duration 16260 0 6-mix2/3/1/17/1/1/1	5.226109	5.184947	22196
+--local-pairing transfer stories onset flow duration 16260 0 3-24/3/3/3/3/0/0	2.791469	2.775705	22196
+--local-pairing transfer stories onset flow duration 16260 0 3-mix2/3/3/3/3/0/0	2.798392	2.777119	22196
+--local-pairing transfer stories onset flow duration 16260 3 3-mix2/3/1/17/1/1/1	2.829854	2.804886	22196
+--local-pairing transfer stories onset flow duration 16260 3 4-mix2/3/1/17/1/1/1 controls	9.755644	9.678866	22196
+--local-pairing transfer stories onset flow duration 16260 3 5-mix2/3/1/17/1/1/1	4.550411	4.508497	22196
+--local-pairing transfer stories onset flow duration 16260 3 6-mix2/3/1/17/1/1/1	5.545394	5.505495	22196
+--local-pairing transfer stories onset flow duration 16260 3 3-24/3/3/3/3/0/0	2.859597	2.829646	22196
+--local-pairing transfer stories onset flow duration 16260 3 3-mix2/3/3/3/3/0/0	2.827367	2.801447	22196
+--local-pairing transfer stories onset flow duration 16261 0 3-mix2/3/1/17/1/1/1	2.858923	2.828245	22196
+--local-pairing transfer stories onset flow duration 16261 0 4-mix2/3/1/17/1/1/1 controls	9.773546	9.705310	22196
+--local-pairing transfer stories onset flow duration 16261 0 5-mix2/3/1/17/1/1/1	4.573718	4.543197	22196
+--local-pairing transfer stories onset flow duration 16261 0 6-mix2/3/1/17/1/1/1	5.322019	5.270410	22196
+--local-pairing transfer stories onset flow duration 16261 0 3-24/3/3/3/3/0/0	2.806776	2.784994	22196
+--local-pairing transfer stories onset flow duration 16261 0 3-mix2/3/3/3/3/0/0	2.807022	2.778624	22196
+--local-pairing transfer stories onset flow duration 16261 3 3-mix2/3/1/17/1/1/1	2.808584	2.787474	22196
+--local-pairing transfer stories onset flow duration 16261 3 4-mix2/3/1/17/1/1/1 controls	9.697493	9.605160	22196
+--local-pairing transfer stories onset flow duration 16261 3 5-mix2/3/1/17/1/1/1	4.502647	4.467455	22196
+--local-pairing transfer stories onset flow duration 16261 3 6-mix2/3/1/17/1/1/1	5.163635	5.135292	22196
+--local-pairing transfer stories onset flow duration 16261 3 3-24/3/3/3/3/0/0	2.769063	2.754161	22196
+--local-pairing transfer stories onset flow duration 16261 3 3-mix2/3/3/3/3/0/0	2.770311	2.746504	22196
+--local-pairing transfer stories onset flow duration 16262 0 3-mix2/3/1/17/1/1/1	2.849736	2.819019	22196
+--local-pairing transfer stories onset flow duration 16262 0 4-mix2/3/1/17/1/1/1 controls	9.988733	9.910992	22196
+--local-pairing transfer stories onset flow duration 16262 0 5-mix2/3/1/17/1/1/1	4.466080	4.440844	22196
+--local-pairing transfer stories onset flow duration 16262 0 6-mix2/3/1/17/1/1/1	5.199637	5.162784	22196
+--local-pairing transfer stories onset flow duration 16262 0 3-24/3/3/3/3/0/0	2.872734	2.842465	22196
+--local-pairing transfer stories onset flow duration 16262 0 3-mix2/3/3/3/3/0/0	2.793977	2.768639	22196
+--local-pairing transfer stories onset flow duration 16262 3 3-mix2/3/1/17/1/1/1	2.794550	2.777507	22196
+--local-pairing transfer stories onset flow duration 16262 3 4-mix2/3/1/17/1/1/1 controls	9.710799	9.655685	22196
+--local-pairing transfer stories onset flow duration 16262 3 5-mix2/3/1/17/1/1/1	4.515891	4.491517	22196
+--local-pairing transfer stories onset flow duration 16262 3 6-mix2/3/1/17/1/1/1	5.376406	5.330606	22196
+--local-pairing transfer stories onset flow duration 16262 3 3-24/3/3/3/3/0/0	2.793723	2.780096	22196
+--local-pairing transfer stories onset flow duration 16262 3 3-mix2/3/3/3/3/0/0	2.765068	2.750633	22196
+--local-pairing transfer stories onset flow duration 16263 0 3-mix2/3/1/17/1/1/1	2.895262	2.876920	22196
+--local-pairing transfer stories onset flow duration 16263 0 4-mix2/3/1/17/1/1/1 controls	9.694310	9.640073	22196
+--local-pairing transfer stories onset flow duration 16263 0 5-mix2/3/1/17/1/1/1	4.444680	4.417798	22196
+--local-pairing transfer stories onset flow duration 16263 0 6-mix2/3/1/17/1/1/1	5.236715	5.209630	22196
+--local-pairing transfer stories onset flow duration 16263 0 3-24/3/3/3/3/0/0	2.765239	2.753358	22196
+--local-pairing transfer stories onset flow duration 16263 0 3-mix2/3/3/3/3/0/0	2.739026	2.723325	22196
+--local-pairing transfer stories onset flow duration 16263 3 3-mix2/3/1/17/1/1/1	2.796970	2.782753	22196
+--local-pairing transfer stories onset flow duration 16263 3 4-mix2/3/1/17/1/1/1 controls	9.701179	9.648061	22196
+--local-pairing transfer stories onset flow duration 16263 3 5-mix2/3/1/17/1/1/1	4.405575	4.379156	22196
+--local-pairing transfer stories onset flow duration 16263 3 6-mix2/3/1/17/1/1/1	5.216471	5.188407	22196
+--local-pairing transfer stories onset flow duration 16263 3 3-24/3/3/3/3/0/0	2.783532	2.767134	22196
+--local-pairing transfer stories onset flow duration 16263 3 3-mix2/3/3/3/3/0/0	2.765826	2.753348	22196
+--local-pairing transfer stories onset flow duration 16264 0 3-mix2/3/1/17/1/1/1	2.824451	2.803207	22196
+--local-pairing transfer stories onset flow duration 16264 0 4-mix2/3/1/17/1/1/1 controls	9.681608	9.627193	22196
+--local-pairing transfer stories onset flow duration 16264 0 5-mix2/3/1/17/1/1/1	4.444952	4.405892	22196
+--local-pairing transfer stories onset flow duration 16264 0 6-mix2/3/1/17/1/1/1	5.211176	5.170229	22196
+--local-pairing transfer stories onset flow duration 16264 0 3-24/3/3/3/3/0/0	2.786064	2.768417	22196
+--local-pairing transfer stories onset flow duration 16264 0 3-mix2/3/3/3/3/0/0	2.796021	2.770615	22196
+--local-pairing transfer stories onset flow duration 16264 3 3-mix2/3/1/17/1/1/1	2.836571	2.822162	22196
+--local-pairing transfer stories onset flow duration 16264 3 4-mix2/3/1/17/1/1/1 controls	9.630397	9.562377	22196
+--local-pairing transfer stories onset flow duration 16264 3 5-mix2/3/1/17/1/1/1	4.698672	4.675417	22196
+--local-pairing transfer stories onset flow duration 16264 3 6-mix2/3/1/17/1/1/1	5.260503	5.224207	22196
+--local-pairing transfer stories onset flow duration 16264 3 3-24/3/3/3/3/0/0	2.968996	2.944629	22196
+--local-pairing transfer stories onset flow duration 16264 3 3-mix2/3/3/3/3/0/0	3.061260	3.021381	22196
+--local-pairing transfer stories onset flow duration 16265 0 3-mix2/3/1/17/1/1/1	2.853604	2.834099	22196
+--local-pairing transfer stories onset flow duration 16265 0 4-mix2/3/1/17/1/1/1 controls	9.708647	9.659498	22196
+--local-pairing transfer stories onset flow duration 16265 0 5-mix2/3/1/17/1/1/1	4.419080	4.391077	22196
+--local-pairing transfer stories onset flow duration 16265 0 6-mix2/3/1/17/1/1/1	5.239639	5.206812	22196
+--local-pairing transfer stories onset flow duration 16265 0 3-24/3/3/3/3/0/0	2.814314	2.792943	22196
+--local-pairing transfer stories onset flow duration 16265 0 3-mix2/3/3/3/3/0/0	2.784197	2.767860	22196
+--local-pairing transfer stories onset flow duration 16265 3 3-mix2/3/1/17/1/1/1	2.825889	2.807115	22196
+--local-pairing transfer stories onset flow duration 16265 3 4-mix2/3/1/17/1/1/1 controls	9.627712	9.584625	22196
+--local-pairing transfer stories onset flow duration 16265 3 5-mix2/3/1/17/1/1/1	4.559382	4.528194	22196
+--local-pairing transfer stories onset flow duration 16265 3 6-mix2/3/1/17/1/1/1	5.248322	5.212625	22196
+--local-pairing transfer stories onset flow duration 16265 3 3-24/3/3/3/3/0/0	2.780096	2.768077	22196
+--local-pairing transfer stories onset flow duration 16265 3 3-mix2/3/3/3/3/0/0	2.711160	2.701693	22196
+--local-pairing transfer stories onset flow duration 16266 0 3-mix2/3/1/17/1/1/1	2.792615	2.774529	22196
+--local-pairing transfer stories onset flow duration 16266 0 4-mix2/3/1/17/1/1/1 controls	10.118910	10.067961	22196
+--local-pairing transfer stories onset flow duration 16266 0 5-mix2/3/1/17/1/1/1	4.437401	4.409701	22196
+--local-pairing transfer stories onset flow duration 16266 0 6-mix2/3/1/17/1/1/1	5.386397	5.354667	22196
+--local-pairing transfer stories onset flow duration 16266 0 3-24/3/3/3/3/0/0	2.784406	2.761942	22196
+--local-pairing transfer stories onset flow duration 16266 0 3-mix2/3/3/3/3/0/0	2.759310	2.745547	22196
+--local-pairing transfer stories onset flow duration 16266 3 3-mix2/3/1/17/1/1/1	2.803189	2.788217	22196
+--local-pairing transfer stories onset flow duration 16266 3 4-mix2/3/1/17/1/1/1 controls	10.287972	10.228026	22196
+--local-pairing transfer stories onset flow duration 16266 3 5-mix2/3/1/17/1/1/1	4.794304	4.766784	22196
+--local-pairing transfer stories onset flow duration 16266 3 6-mix2/3/1/17/1/1/1	5.474756	5.453618	22196
+--local-pairing transfer stories onset flow duration 16266 3 3-24/3/3/3/3/0/0	3.411475	3.393018	22196
+--local-pairing transfer stories onset flow duration 16266 3 3-mix2/3/3/3/3/0/0	3.107756	3.089129	22196
+--local-pairing transfer stories onset flow duration 16267 0 3-mix2/3/1/17/1/1/1	3.190215	3.175120	22196
+--local-pairing transfer stories onset flow duration 16267 0 4-mix2/3/1/17/1/1/1 controls	10.189867	10.153896	22196
+--local-pairing transfer stories onset flow duration 16267 0 5-mix2/3/1/17/1/1/1	4.901823	4.819872	22196
+--local-pairing transfer stories onset flow duration 16267 0 6-mix2/3/1/17/1/1/1	5.616160	5.583145	22196
+--local-pairing transfer stories onset flow duration 16267 0 3-24/3/3/3/3/0/0	3.247593	3.049039	22196
+--local-pairing transfer stories onset flow duration 16267 0 3-mix2/3/3/3/3/0/0	3.172486	3.116419	22196
+--local-pairing transfer stories onset flow duration 16267 3 3-mix2/3/1/17/1/1/1	3.131554	3.108453	22196
+--local-pairing transfer stories onset flow duration 16267 3 4-mix2/3/1/17/1/1/1 controls	10.262747	10.225703	22196
+--local-pairing transfer stories onset flow duration 16267 3 5-mix2/3/1/17/1/1/1	4.501567	4.470846	22196
+--local-pairing transfer stories onset flow duration 16267 3 6-mix2/3/1/17/1/1/1	5.356438	5.339018	22196
+--local-pairing transfer stories onset flow duration 16267 3 3-24/3/3/3/3/0/0	4.305907	4.291192	22196
+--local-pairing transfer stories onset flow duration 16267 3 3-mix2/3/3/3/3/0/0	3.005751	2.985697	22196
+--local-pairing transfer stories onset flow duration 16268 0 3-mix2/3/1/17/1/1/1	3.092449	3.070703	22196
+--local-pairing transfer stories onset flow duration 16268 0 4-mix2/3/1/17/1/1/1 controls	10.408798	10.375652	22196
+--local-pairing transfer stories onset flow duration 16268 0 5-mix2/3/1/17/1/1/1	5.083043	5.052871	22196
+--local-pairing transfer stories onset flow duration 16268 0 6-mix2/3/1/17/1/1/1	5.598515	5.563690	22196
+--local-pairing transfer stories onset flow duration 16268 0 3-24/3/3/3/3/0/0	3.136410	3.124572	22196
+--local-pairing transfer stories onset flow duration 16268 0 3-mix2/3/3/3/3/0/0	3.208173	3.197342	22196
+--local-pairing transfer stories onset flow duration 16268 3 3-mix2/3/1/17/1/1/1	3.728374	3.710034	22196
+--local-pairing transfer stories onset flow duration 16268 3 4-mix2/3/1/17/1/1/1 controls	10.217344	10.173259	22196
+--local-pairing transfer stories onset flow duration 16268 3 5-mix2/3/1/17/1/1/1	5.246828	5.226988	22196
+--local-pairing transfer stories onset flow duration 16268 3 6-mix2/3/1/17/1/1/1	6.295220	6.264428	22196
+--local-pairing transfer stories onset flow duration 16268 3 3-24/3/3/3/3/0/0	2.903944	2.892368	22196
+--local-pairing transfer stories onset flow duration 16268 3 3-mix2/3/3/3/3/0/0	2.973930	2.958701	22196
+--local-pairing transfer stories onset flow duration 16269 0 3-mix2/3/1/17/1/1/1	3.686921	3.608347	22196
+--local-pairing transfer stories onset flow duration 16269 0 4-mix2/3/1/17/1/1/1 controls	10.378544	10.331999	22196
+--local-pairing transfer stories onset flow duration 16269 0 5-mix2/3/1/17/1/1/1	4.615647	4.584070	22196
+--local-pairing transfer stories onset flow duration 16269 0 6-mix2/3/1/17/1/1/1	5.462208	5.442613	22196
+--local-pairing transfer stories onset flow duration 16269 0 3-24/3/3/3/3/0/0	2.910486	2.900320	22196
+--local-pairing transfer stories onset flow duration 16269 0 3-mix2/3/3/3/3/0/0	2.836083	2.826340	22196
+--local-pairing transfer stories onset flow duration 16269 3 3-mix2/3/1/17/1/1/1	3.672204	3.657473	22196
+--local-pairing transfer stories onset flow duration 16269 3 4-mix2/3/1/17/1/1/1 controls	10.215075	10.176181	22196
+--local-pairing transfer stories onset flow duration 16269 3 5-mix2/3/1/17/1/1/1	4.743427	4.726533	22196
+--local-pairing transfer stories onset flow duration 16269 3 6-mix2/3/1/17/1/1/1	6.733732	6.706562	22196
+--local-pairing transfer stories onset flow duration 16269 3 3-24/3/3/3/3/0/0	2.952466	2.925839	22196
+--local-pairing transfer stories onset flow duration 16269 3 3-mix2/3/3/3/3/0/0	2.903376	2.893232	22196
+--local-pairing transfer stories onset flow duration 16270 0 3-mix2/3/1/17/1/1/1	2.881446	2.871955	22196
+--local-pairing transfer stories onset flow duration 16270 0 4-mix2/3/1/17/1/1/1 controls	10.703292	10.637555	22196
+--local-pairing transfer stories onset flow duration 16270 0 5-mix2/3/1/17/1/1/1	5.010745	4.981829	22196
+--local-pairing transfer stories onset flow duration 16270 0 6-mix2/3/1/17/1/1/1	6.209275	6.161053	22196
+--local-pairing transfer stories onset flow duration 16270 0 3-24/3/3/3/3/0/0	3.764161	3.685085	22196
+--local-pairing transfer stories onset flow duration 16270 0 3-mix2/3/3/3/3/0/0	3.166603	3.154971	22196
+--local-pairing transfer stories onset flow duration 16270 3 3-mix2/3/1/17/1/1/1	3.648321	3.633506	22196
+--local-pairing transfer stories onset flow duration 16270 3 4-mix2/3/1/17/1/1/1 controls	10.096237	10.061504	22196
+--local-pairing transfer stories onset flow duration 16270 3 5-mix2/3/1/17/1/1/1	4.601519	4.586320	22196
+--local-pairing transfer stories onset flow duration 16270 3 6-mix2/3/1/17/1/1/1	5.691290	5.622093	22196
+--local-pairing transfer stories onset flow duration 16270 3 3-24/3/3/3/3/0/0	4.112016	4.092778	22196
+--local-pairing transfer stories onset flow duration 16270 3 3-mix2/3/3/3/3/0/0	3.043118	3.032030	22196
+--local-pairing transfer stories onset flow duration 16271 0 3-mix2/3/1/17/1/1/1	3.107112	3.078557	22196
+--local-pairing transfer stories onset flow duration 16271 0 4-mix2/3/1/17/1/1/1 controls	10.564560	10.484266	22196
+--local-pairing transfer stories onset flow duration 16271 0 5-mix2/3/1/17/1/1/1	5.369098	5.334305	22196
+--local-pairing transfer stories onset flow duration 16271 0 6-mix2/3/1/17/1/1/1	6.115487	6.095532	22196
+--local-pairing transfer stories onset flow duration 16271 0 3-24/3/3/3/3/0/0	3.323373	3.285814	22196
+--local-pairing transfer stories onset flow duration 16271 0 3-mix2/3/3/3/3/0/0	2.957696	2.941445	22196
+--local-pairing transfer stories onset flow duration 16271 3 3-mix2/3/1/17/1/1/1	3.535817	3.519923	22196
+--local-pairing transfer stories onset flow duration 16271 3 4-mix2/3/1/17/1/1/1 controls	9.882264	9.843827	22196
+--local-pairing transfer stories onset flow duration 16271 3 5-mix2/3/1/17/1/1/1	4.618075	4.592159	22196
+--local-pairing transfer stories onset flow duration 16271 3 6-mix2/3/1/17/1/1/1	5.405282	5.363742	22196
+--local-pairing transfer stories onset flow duration 16271 3 3-24/3/3/3/3/0/0	2.908932	2.896052	22196
+--local-pairing transfer stories onset flow duration 16271 3 3-mix2/3/3/3/3/0/0	3.111609	3.062099	22196

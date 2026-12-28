@@ -198,6 +198,17 @@ steigt die Zahl richtiger Sätze von 1.305 auf 9.645 von 10.240.
 Ohne neu gewachsene hemmende Kontakte bleiben 816 richtige Sätze.
 Die Auswertung trennt ungesehene Kombinationen von frei gewählten
 Fortsetzungen und zeigt eine Schwäche beim Start aus Ruhe.
+Die [getrennte Prüfung ab Ruhe](docs/benchmarks/direct-local-onset.md)
+zeigt entgegengesetzte Effekte der Gruppierung beim Lernen.
+[Regionale Verstärkung](docs/benchmarks/direct-local-flow.md),
+[Zellgrundströme](docs/benchmarks/direct-local-balance.md) und
+[Eigenaktivität vor dem Start](docs/benchmarks/direct-local-rest.md)
+lösen den Zielkonflikt bisher nicht. Eine [Aufteilung des Lernfensters](docs/benchmarks/direct-local-exposure.md)
+ändert vor allem die Rangfolge hemmender Quellen. Ihre [veränderte
+Auswahl](docs/benchmarks/direct-local-ranking.md) bringt kaum mehr freie Starts.
+Bei [vier Schritten je Wort](docs/benchmarks/direct-local-duration.md)
+gelingen 211 von 320 freien Starts, zugleich scheitern alle
+10.240 Fortsetzungen ab ungeübtem Wortpaar im Strom.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
