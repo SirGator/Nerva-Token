@@ -3,6 +3,8 @@
 use super::*;
 #[path = "carriers.rs"]
 mod carriers;
+#[path = "mixing.rs"]
+mod mixing;
 
 const SYMBOLS: [&str; 5] = ["weiß", "schwarz", "gleich", "anders", "."];
 const WIDTH: usize = SYMBOLS.len();
@@ -131,6 +133,11 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         && cmd == "carriers"
     {
         return carriers::run(tail);
+    }
+    if let [cmd, tail @ ..] = args
+        && cmd == "mixing"
+    {
+        return mixing::run(tail);
     }
     let [seed, d] = args else {
         return Err("expected switch SEED SHIFT".into());

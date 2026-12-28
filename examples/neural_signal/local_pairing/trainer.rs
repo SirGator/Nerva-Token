@@ -2,6 +2,7 @@
 //! words, positions and evaluation labels of the individual experiments.
 use super::*;
 use nerva::development::{CenteredPairing, LocalResponse, PairingRule};
+use nerva::runtime::iterative::RoutingConfig;
 #[derive(Clone, Copy)]
 pub(super) struct Proposal {
     pub(super) source: NeuronId,
@@ -30,6 +31,8 @@ pub(super) struct Development {
     rows: Vec<Vec<usize>>,
     count: usize,
     pub(super) paired_gain: f32,
+    pub(super) ticks: u32,
+    pub(super) routing: RoutingConfig,
 }
 
 pub(super) struct Window {
@@ -113,6 +116,8 @@ impl Development {
             rows,
             count,
             paired_gain: 1.,
+            ticks: TICKS,
+            routing: RoutingConfig::soft(0., 0.5),
         })
     }
 
@@ -129,7 +134,7 @@ impl Development {
     }
 
     pub(super) fn with_graph(&self, graph: Network) -> TokenResult<NeuralTokenModel> {
-        let mut net = NeuralTokenModel::from_network_with_period(
+        let mut net = NeuralTokenModel::from_network_with_routing(
             graph,
             self.input.clone(),
             self.output.clone(),
@@ -137,7 +142,8 @@ impl Development {
                 seed: self.cfg.seed,
                 ..Default::default()
             },
-            TICKS,
+            self.ticks,
+            self.routing,
         )?;
         if self.scale.is_some() {
             net.initialize_cell_biases(
@@ -189,7 +195,7 @@ impl Development {
         for sentence in &self.rows {
             stream.reset_sequence()?;
             for (position, &token) in sentence.iter().enumerate() {
-                for _ in 0..TICKS {
+                for _ in 0..self.ticks {
                     stream.tick(Some(token))?;
                 }
                 let lane = stream.execution();
