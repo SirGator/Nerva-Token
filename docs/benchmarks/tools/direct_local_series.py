@@ -44,6 +44,7 @@ def inspect(r):
         assert not r["conditional"]
         correct_branch = z
     else:
+        assert r["conditional"], "missing conditional second choice"
         correct_branch = vector(r["conditional"])
     tokens = 2 + int(color != 5) + int(stop != 5)
     assert ticks == n*(16+gap) + 4*tokens + gap

@@ -1,0 +1,13 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing switch traces development 15908 0	5.901579	5.861852	17592
+--local-pairing switch traces development 15908 1	5.849239	5.807068	17592
+--local-pairing switch traces development 15909 0	5.878158	5.841160	17592
+--local-pairing switch traces development 15909 1	5.900015	5.858212	17592
+--local-pairing switch traces development 15910 0	5.819827	5.779612	17592
+--local-pairing switch traces development 15910 1	5.864231	5.825256	17592
+--local-pairing switch traces development 15911 0	5.889481	5.845018	17592
+--local-pairing switch traces development 15911 1	5.822152	5.790196	19704
+--local-pairing switch traces development 15912 0	5.844420	5.811064	20740
+--local-pairing switch traces development 15912 1	5.864336	5.823977	22852
+--local-pairing switch traces development 15913 0	5.858959	5.817668	24772
+--local-pairing switch traces development 15913 1	5.843187	5.806679	26692

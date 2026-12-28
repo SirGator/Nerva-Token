@@ -1,6 +1,8 @@
 //! No restart between tasks. Interventions are evaluated on independent
 //! models with the same learned graph and the same sequence of prompts.
 use super::*;
+#[path = "traces.rs"]
+pub(super) mod traces;
 use nerva_token::EventStream;
 
 const ORDER: [usize; 16] = [0, 0, 1, 0, 2, 0, 3, 1, 1, 2, 1, 3, 2, 2, 3, 3];
@@ -12,9 +14,14 @@ fn advance(
     id: Option<usize>,
     ticks: u32,
     clear: bool,
+    mut meter: Option<&mut traces::Meter>,
 ) -> TokenResult<()> {
     for _ in 0..ticks {
-        stream.tick(id)?;
+        if let Some(m) = meter.as_deref_mut() {
+            stream.tick_observed(id, |i, _, _, change| m.add(i, change))?;
+        } else {
+            stream.tick(id)?;
+        }
         if clear {
             stream.clear_synaptic_trace();
         }
@@ -31,54 +38,88 @@ pub(super) fn observe(
     rounds: usize,
 ) -> TokenResult<()> {
     let mut stream = model.activity_stream(&[1.], trace()?)?;
-    let inputs = cases(cfg.shift);
-    for (n, i) in ORDER
-        .into_iter()
-        .cycle()
-        .take(rounds * ORDER.len())
-        .enumerate()
-    {
-        let [a, b, y, _] = inputs[i][..] else {
-            unreachable!()
-        };
-        advance(&mut stream, Some(a), T, clear)?;
-        advance(&mut stream, None, gap, clear)?;
-        advance(&mut stream, Some(b), T, clear)?;
-        let logits = stream.observe()?.logits;
-        let color = winner(&logits);
-        // The conditional score for the target punctuation mark must follow
-        // the intended color. Return to the live trajectory for generation.
-        let mut conditional = String::new();
-        if color != y {
-            let at_choice = stream.point()?;
-            advance(&mut stream, Some(y), T, clear)?;
-            conditional = values(&stream.observe()?.logits);
-            stream.restore_point(&at_choice)?;
-        }
-        let mut end = WIDTH;
-        let mut after = String::new();
-        if color != WIDTH {
-            advance(&mut stream, Some(color), T, clear)?;
-            let z = stream.observe()?.logits;
-            end = winner(&z);
-            after = values(&z);
-            if end != WIDTH {
-                advance(&mut stream, Some(end), T, clear)?;
+    Run {
+        cfg,
+        arm,
+        gap,
+        clear,
+        rounds,
+    }
+    .play(&mut stream, None)
+}
+
+struct Run<'a> {
+    cfg: Config,
+    arm: &'a str,
+    gap: u32,
+    clear: bool,
+    rounds: usize,
+}
+impl Run<'_> {
+    fn play(
+        self,
+        stream: &mut EventStream<'_>,
+        mut meter: Option<&mut traces::Meter>,
+    ) -> TokenResult<()> {
+        let Self {
+            cfg,
+            arm,
+            gap,
+            clear,
+            rounds,
+        } = self;
+        let inputs = cases(cfg.shift);
+        for (n, i) in ORDER
+            .into_iter()
+            .cycle()
+            .take(rounds * ORDER.len())
+            .enumerate()
+        {
+            let [a, b, y, _] = inputs[i][..] else {
+                unreachable!()
+            };
+            advance(stream, Some(a), T, clear, meter.as_deref_mut())?;
+            advance(stream, None, gap, clear, meter.as_deref_mut())?;
+            advance(stream, Some(b), T, clear, meter.as_deref_mut())?;
+            let logits = stream.observe()?.logits;
+            let color = winner(&logits);
+            // The conditional score for the target punctuation mark must follow
+            // the intended color. Return to the live trajectory for generation.
+            let mut conditional = String::new();
+            if color != y {
+                let at_choice = stream.point()?;
+                advance(stream, Some(y), T, clear, None)?;
+                conditional = values(&stream.observe()?.logits);
+                stream.restore_point(&at_choice)?;
+            }
+            let mut end = WIDTH;
+            let mut after = String::new();
+            if color != WIDTH {
+                advance(stream, Some(color), T, clear, meter.as_deref_mut())?;
+                let z = stream.observe()?.logits;
+                end = winner(&z);
+                after = values(&z);
+                if end != WIDTH {
+                    advance(stream, Some(end), T, clear, meter.as_deref_mut())?;
+                }
+            }
+            let extra = meter
+                .as_deref_mut()
+                .map_or_else(String::new, |m| m.row(n + 1, stream));
+            println!(
+                "{}\t{}\t{arm}\t{gap}\t{}\t{n}\t{i}\t{color}\t{end}\t{}\t{}\t{after}\t{conditional}{extra}",
+                cfg.seed,
+                cfg.shift,
+                u8::from(clear),
+                stream.ticks(),
+                values(&logits)
+            );
+            if color == WIDTH || end == WIDTH {
+                break;
             }
         }
-        println!(
-            "{}\t{}\t{arm}\t{gap}\t{}\t{n}\t{i}\t{color}\t{end}\t{}\t{}\t{after}\t{conditional}",
-            cfg.seed,
-            cfg.shift,
-            u8::from(clear),
-            stream.ticks(),
-            values(&logits)
-        );
-        if color == WIDTH || end == WIDTH {
-            break;
-        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn block_core(net: &Development, arm: &str) -> TokenResult<NeuralTokenModel> {
@@ -108,10 +149,10 @@ fn block_core(net: &Development, arm: &str) -> TokenResult<NeuralTokenModel> {
     net.with_graph(g)
 }
 
+const COLUMNS: &str =
+    "seed\tshift\tarm\tgap\tclear\tindex\tcase\tcolor\tstop\tticks\tlogits\tafter\tconditional";
 pub(super) fn header() {
-    println!(
-        "seed\tshift\tarm\tgap\tclear\tindex\tcase\tcolor\tstop\tticks\tlogits\tafter\tconditional"
-    );
+    println!("{COLUMNS}");
 }
 
 pub(super) fn train(seed: u64, shift: usize) -> TokenResult<Development> {
@@ -175,15 +216,15 @@ fn series_contains_all_successors_and_branching_does_not_change_choices() -> Tok
     let net = stability::Profile::parse(PROFILE)?.build(15888, 1)?;
     let mut model = net.model(None)?;
     let mut s = model.activity_stream(&[1.], trace()?)?;
-    advance(&mut s, Some(0), T, false)?;
+    advance(&mut s, Some(0), T, false, None)?;
     let p = s.point()?;
-    advance(&mut s, Some(1), T, false)?;
+    advance(&mut s, Some(1), T, false, None)?;
     let x = s.execution().outputs().to_vec();
     let w = s.execution().synaptic_trace().to_vec();
     s.restore_point(&p)?;
-    advance(&mut s, Some(2), T, false)?;
+    advance(&mut s, Some(2), T, false, None)?;
     s.restore_point(&p)?;
-    advance(&mut s, Some(1), T, false)?;
+    advance(&mut s, Some(1), T, false, None)?;
     assert_eq!(s.execution().outputs(), x);
     assert_eq!(s.execution().synaptic_trace(), w);
     assert_eq!(s.ticks(), u64::from(T) * 2);

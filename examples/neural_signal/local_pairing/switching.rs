@@ -149,6 +149,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             "mixing" => return mixing::run(tail),
             "release" => return release::run(tail),
             "maturation" => return maturation::run(tail),
+            "traces" => return series::traces::run(tail),
             "series" => return series::run(tail),
             "stability" => return stability::run(tail),
             "continuity" => return continuity::run(tail),

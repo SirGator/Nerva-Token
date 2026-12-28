@@ -163,6 +163,10 @@ und Dauer](docs/benchmarks/direct-local-stability.md) gelingen auf
 Tokens und vier bekannte Eingaben in neuen Folgen. Auf
 [längeren Serien](docs/benchmarks/direct-local-series.md) scheitert
 die Einstellung mit den bisherigen Kurzzeitspuren nach einigen Sätzen.
+Mit [geänderter lokaler Schreibstärke](docs/benchmarks/direct-local-traces.md)
+bleiben die Spuren aktiv und alle 40 Modelle lösen jeweils 2.048 Aufgaben
+ohne Neustart. Dafür genügt kurzer Kontext. Bei 256 Aufgaben gelingt
+auch die Kontrolle mit regelmäßig gelöschten Spuren vollständig.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
