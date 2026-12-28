@@ -14,6 +14,7 @@ mod ngram;
 #[path = "library/replay.rs"]
 mod replay;
 
+use super::local_pairing::books::{self, Study};
 use super::{
     ActivityTrace, BATCH, LEN, NeuralTokenConfig, NeuralTokenModel, PhaseBudgets, PhaseScheduler,
     TokenResult, TrainingPhase, TransitionConfig, Trial, Weight, density::Density, top, trace,
@@ -122,8 +123,10 @@ impl Schedule {
         self.transitions(step) || step.is_multiple_of(data::ROWS / self.batch)
     }
 
-    fn load(self, dir: &Path, test: bool) -> TokenResult<Library> {
-        if self.repeated_study && test {
+    fn load(self, dir: &Path, test: bool, paired: Option<Study>) -> TokenResult<Library> {
+        if test && paired.is_some() {
+            Library::with_held_books(dir, &books::TEST)
+        } else if self.repeated_study && test {
             Library::with_held_books(dir, &data::PASSES_TEST)
         } else {
             Library::load(dir, test)
@@ -222,7 +225,21 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     {
         return replay::compare(index.parse()?, Path::new(dir), Path::new(file));
     }
+    let (paired, args) = Study::parse(args)?;
     let (plan, args) = Schedule::parse(args)?;
+    if paired.is_some()
+        && (!plan.repeated_study
+            || plan.passes != 1
+            || plan.batch != books::BATCH
+            || plan.cells.is_some()
+            || plan.drive.is_some()
+            || plan.routing.is_some())
+    {
+        return Err(
+            "paired book trial requires --passes 1 16 and the reference cell and routing settings"
+                .into(),
+        );
+    }
     if let [flag, name, split, dir] = args
         && flag == "--frequencies"
     {
@@ -230,7 +247,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         if !matches!(split.as_str(), "test" | "validation") {
             return Err("invalid control split".into());
         }
-        let data = plan.load(Path::new(dir), split == "test")?;
+        let data = plan.load(Path::new(dir), split == "test", paired)?;
         let books = if split == "test" {
             &data.test
         } else {
@@ -266,13 +283,16 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     let density = Density::new(n.parse()?, k.parse()?)?;
     let factors = density.factors(profile)?;
     let strategy = Arm::parse(name)?;
+    if paired.is_some() && (n != "526" || k != "2" || profile != "loop") {
+        return Err("paired comparison requires the reference 526 2 loop graph".into());
+    }
     if plan.repeated_study && strategy != Arm::Interleaved {
         return Err("the repeated trial uses interleaved books".into());
     }
     if !matches!(split.as_str(), "test" | "validation") || Path::new(file).try_exists()? {
         return Err("invalid library split or existing model".into());
     }
-    let data = plan.load(Path::new(dir), split == "test")?;
+    let data = plan.load(Path::new(dir), split == "test", paired)?;
     let drive = plan.drive.unwrap_or(Drive::REFERENCE);
     let (mut graph, inputs, outputs) = density.build(seed)?;
     for syn in graph.synapses_mut() {
@@ -282,19 +302,37 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         }
         syn.set_weight(Weight::new(syn.weight().get() * density.gain() * factor)?)?;
     }
-    let mut model = NeuralTokenModel::from_network_with_routing(
-        graph,
-        inputs,
-        outputs,
-        NeuralTokenConfig {
-            temperature: drive.temperature,
-            learning_rate: 0.008,
+    let mut growth_seconds = 0.;
+    let mut local_steps = 0;
+    let mut model = if let Some(arm) = paired
+        && arm != Study::Fixed
+    {
+        let start = Instant::now();
+        let model = arm.grow(
             seed,
-            ..Default::default()
-        },
-        drive.ticks,
-        plan.routing.unwrap_or_else(|| RoutingConfig::soft(0., 0.5)),
-    )?;
+            (graph, inputs, outputs),
+            &data.train,
+            &strategy.order(),
+            &Path::new(file).with_extension("contacts"),
+        )?;
+        growth_seconds = start.elapsed().as_secs_f64();
+        local_steps = books::WINDOWS;
+        model
+    } else {
+        NeuralTokenModel::from_network_with_routing(
+            graph,
+            inputs,
+            outputs,
+            NeuralTokenConfig {
+                temperature: drive.temperature,
+                learning_rate: 0.008,
+                seed,
+                ..Default::default()
+            },
+            drive.ticks,
+            plan.routing.unwrap_or_else(|| RoutingConfig::soft(0., 0.5)),
+        )?
+    };
     model.enable_trainable_cell_biases()?;
     if let Some(cells) = plan.cells {
         cells.apply(&mut model)?;
@@ -306,6 +344,20 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         max_consolidation_evaluations: 1,
         ..Default::default()
     })?);
+    let details = paired
+        .map(|p| {
+            format!(
+                "\t{}\t{local_steps}\t{growth_seconds:.6}\t{}",
+                p.name(),
+                model.execution().network().synapse_count()
+            )
+        })
+        .unwrap_or_default();
+    let growth_fields = if paired.is_some() {
+        "\tarm\tlocal_steps\tgrowth_seconds\tedges"
+    } else {
+        ""
+    };
     let mut trial = Trial {
         model,
         #[cfg(feature = "cuda")]
@@ -315,11 +367,11 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         profile: None,
         response: false,
         structural: None,
-        updates: 0,
-        targets: 0,
-        seconds: 0.,
+        updates: local_steps,
+        targets: local_steps * plan.batch * (LEN - 1),
+        seconds: growth_seconds,
         label: format!(
-            "{seed}\t{n}\t{k}\t{profile}\t{name}\t{}",
+            "{seed}\t{n}\t{k}\t{profile}\t{name}\t{}{details}",
             strategy.unique().len()
         ),
     };
@@ -335,16 +387,18 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     };
     let cell_fields = plan.cells.map(|_| Cells::header()).unwrap_or_default();
     println!(
-        "seed\tcells\tk\tscale\tstrategy\tunique\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}{routing_fields}{cell_fields}"
+        "seed\tcells\tk\tscale\tstrategy\tunique{growth_fields}\tstage\tbook\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttrain_seconds{extra}{routing_fields}{cell_fields}"
     );
-    score(&mut trial, &data.valid, "validation", plan)?;
+    if paired.is_none() || local_steps > 0 {
+        score(&mut trial, &data.valid, "validation", plan)?;
+    }
     for pass in 0..plan.passes {
         let order = if pass == 0 {
             strategy.order()
         } else {
             strategy.order_with_seed(94100 + pass as u64)
         };
-        for batch in order.chunks_exact(plan.batch) {
+        for batch in order.chunks_exact(plan.batch).skip(local_steps) {
             let rows: Vec<_> = batch.iter().map(|&i| data.train[i].clone()).collect();
             let start = Instant::now();
             let r = trial.train_batch(&rows)?;
@@ -352,7 +406,8 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             assert!(r.loss.is_finite() && r.tokens == plan.batch * (LEN - 1));
             trial.updates += 1;
             trial.targets += r.tokens;
-            if plan.measures(trial.updates) {
+            if plan.measures(trial.updates) || (paired.is_some() && trial.updates == books::WINDOWS)
+            {
                 let loss = score(&mut trial, &data.valid, "validation", plan)?;
                 if plan.transitions(trial.updates) {
                     assert!(
@@ -378,7 +433,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         && let Some(stats) = device.activity_index_stats()?
     {
         let edges = trial.model.execution().edges();
-        assert_eq!((stats.uploads, stats.reuses), (1, trial.updates as u64 - 1));
+        assert_eq!(
+            (stats.uploads, stats.reuses),
+            (1, (trial.updates - local_steps) as u64 - 1)
+        );
         assert_eq!(
             stats.resident_bytes,
             4 * (5 * edges.len() + 2 * (edges.rows() + 1))

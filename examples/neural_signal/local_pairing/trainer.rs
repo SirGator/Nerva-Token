@@ -64,6 +64,9 @@ pub(super) struct Development {
     pub(super) pools: Vec<Vec<Proposal>>,
     pub(super) rule: PairingRule,
     rng: SplitMix64,
+    first: u64,
+    capacity: usize,
+    pub(super) temperature: f32,
     pub(super) scale: Option<f32>,
     /// Fraction of tonic evidence retained when ranking missing contacts.
     pub(super) recruitment_level: f32,
@@ -116,17 +119,46 @@ impl Development {
         rows: Vec<Vec<usize>>,
         width: usize,
     ) -> TokenResult<Self> {
+        let base = NeuralTokenModel::seed_graph(N, vocab, 16, cfg.seed)?;
+        Self::from_graph(cfg, rows, width, base, FIRST, CAPACITY)
+    }
+
+    /// The local sampler addresses the two contiguous port ranges first.
+    /// Check that layout and reserve disjoint birth IDs before changing edges.
+    pub(super) fn from_graph(
+        cfg: Config,
+        rows: Vec<Vec<usize>>,
+        width: usize,
+        (mut graph, input, output): (Network, Vec<NeuronId>, Vec<NeuronId>),
+        first: u64,
+        capacity: usize,
+    ) -> TokenResult<Self> {
+        let n = graph.neuron_count();
+        let vocab = input.len();
         if rows.is_empty()
             || rows
                 .iter()
                 .any(|r| r.len() < 2 || r.iter().any(|&t| t >= vocab))
-            || !(POOL..=N).contains(&width)
-            || vocab > (N - width) / 2
+            || !(POOL..=n).contains(&width)
+            || !(1..=width).contains(&capacity)
+            || vocab == 0
+            || output.len() != vocab
+            || vocab > (n - width) / 2
+            || input
+                .iter()
+                .chain(&output)
+                .enumerate()
+                .any(|(i, id)| id.get() != i as u64)
+            || (0..n).any(|i| graph.neuron(NeuronId(i as u64)).is_none())
+            || graph.synapses().any(|s| s.id().get() >= first)
+            || vocab
+                .checked_mul(capacity)
+                .and_then(|k| first.checked_add(k as u64))
+                .is_none()
         {
-            return Err("invalid training window or port count".into());
+            return Err("invalid training window, contact budget or port layout".into());
         }
         let count = rows.iter().map(|r| r.len() - 1).sum();
-        let (mut graph, input, output) = NeuralTokenModel::seed_graph(N, vocab, 16, cfg.seed)?;
         let remove: Vec<_> = graph
             .synapses()
             .filter(|s| output.contains(&s.post()))
@@ -141,7 +173,7 @@ impl Development {
         let mut rng = SplitMix64::new(cfg.seed ^ 0x243f6a8885a308d3);
         let pools = (0..vocab)
             .map(|j| {
-                let mut ids: Vec<_> = (2 * vocab..N).map(|i| NeuronId(i as u64)).collect();
+                let mut ids: Vec<_> = (2 * vocab..n).map(|i| NeuronId(i as u64)).collect();
                 for i in 0..POOL {
                     let j = i + (rng.next_u64() % (ids.len() - i) as u64) as usize;
                     ids.swap(i, j);
@@ -172,6 +204,9 @@ impl Development {
             pools,
             rule,
             rng,
+            first,
+            capacity,
+            temperature: NeuralTokenConfig::default().temperature,
             scale: None,
             recruitment_level: 0.,
             offsets: vec![0.; vocab],
@@ -203,7 +238,7 @@ impl Development {
             return Err("region gains require an unscaled seed graph".into());
         }
         let width = self.input.len();
-        let gains: Vec<_> = (0..N)
+        let gains: Vec<_> = (0..self.graph.neuron_count())
             .map(|id| {
                 if id < width {
                     return input;
@@ -253,6 +288,7 @@ impl Development {
             self.output.clone(),
             NeuralTokenConfig {
                 seed: self.cfg.seed,
+                temperature: self.temperature,
                 learning_rate,
                 ..Default::default()
             },
@@ -269,7 +305,7 @@ impl Development {
             )?;
         }
         if let Some(values) = &self.cell_memory {
-            if self.memory.is_some() || values.len() != N {
+            if self.memory.is_some() || values.len() != self.graph.neuron_count() {
                 return Err("unmatched or ambiguous memory profile".into());
             }
             net.set_trainable_cell_memory(|id| values[id.get() as usize])?;
@@ -340,13 +376,15 @@ impl Development {
                 .collect(),
             deviations: vec![LocalResponse::default(); v],
             history: record.then(|| Observations {
-                x: (0..N).map(|_| Vec::with_capacity(self.count)).collect(),
+                x: (0..self.graph.neuron_count())
+                    .map(|_| Vec::with_capacity(self.count))
+                    .collect(),
                 responses: (0..v).map(|_| Vec::with_capacity(self.count)).collect(),
             }),
         };
         // Only the rotated control needs other sentences' observations.
         let mut sham = Vec::new();
-        let mut x = vec![0.; N];
+        let mut x = vec![0.; self.graph.neuron_count()];
         let mut f = vec![0.; v];
         if let Some(gaps) = &self.spacing
             && (gaps.len() != self.rows.len()
@@ -452,14 +490,24 @@ impl Development {
         for j in 0..self.pools.len() {
             let pool = &self.pools[j];
             let selected = if let Some(signs) = replay {
-                signs[j].map(|sign| {
+                let Some(&next) = signs.get(j) else {
+                    return Err("incomplete set of matched receivers".into());
+                };
+                if let Some(sign) = next {
                     let available: Vec<_> = pool
                         .iter()
                         .filter(|p| p.edge.is_none() && p.sign == sign)
                         .collect();
-                    available[(self.rng.next_u64() % available.len() as u64) as usize].source
-                })
-            } else if pool.iter().filter(|p| p.edge.is_some()).count() < CAPACITY {
+                    if available.is_empty()
+                        || pool.iter().filter(|p| p.edge.is_some()).count() >= self.capacity
+                    {
+                        return Err("no matching free source or receiver slot".into());
+                    }
+                    Some(available[(self.rng.next_u64() % available.len() as u64) as usize].source)
+                } else {
+                    None
+                }
+            } else if pool.iter().filter(|p| p.edge.is_some()).count() < self.capacity {
                 self.rule.select(
                     pool.iter()
                         .zip(&window.contacts[j])
@@ -531,7 +579,7 @@ impl Development {
         let history = window.history.as_ref().unwrap();
         for j in 0..self.output.len() {
             let pool = &self.pools[j];
-            if pool.iter().filter(|p| p.edge.is_some()).count() >= CAPACITY {
+            if pool.iter().filter(|p| p.edge.is_some()).count() >= self.capacity {
                 continue;
             }
             let mut candidates = Vec::new();
@@ -566,7 +614,7 @@ impl Development {
         let history = window.history.as_ref().unwrap();
         for j in 0..self.output.len() {
             let pool = &self.pools[j];
-            let room = CAPACITY - pool.iter().filter(|p| p.edge.is_some()).count();
+            let room = self.capacity - pool.iter().filter(|p| p.edge.is_some()).count();
             let ids = self.rule.select_complementary(
                 &history.responses[j],
                 pool.iter().filter(|p| p.edge.is_none()).map(|p| {
@@ -590,8 +638,8 @@ impl Development {
         let pool = &mut self.pools[j];
         let count = pool.iter().filter(|p| p.edge.is_some()).count();
         let p = pool.iter_mut().find(|p| p.source == source).unwrap();
-        assert!(count < CAPACITY && p.edge.is_none());
-        let id = SynapseId(FIRST + (j * CAPACITY + count) as u64);
+        assert!(count < self.capacity && p.edge.is_none());
+        let id = SynapseId(self.first + (j * self.capacity + count) as u64);
         self.graph.add_synapse(Synapse::new(
             id,
             p.source,
@@ -629,8 +677,12 @@ pub(super) fn contacts(model: &NeuralTokenModel) -> String {
 }
 
 pub(super) fn graph_contacts(g: &Network) -> String {
+    graph_contacts_from(g, FIRST)
+}
+
+pub(super) fn graph_contacts_from(g: &Network, first: u64) -> String {
     g.synapses()
-        .filter(|e| e.id().get() >= FIRST)
+        .filter(|e| e.id().get() >= first)
         .map(|e| {
             let sign = if g.neuron(e.pre()).unwrap().polarity() == Polarity::Excitatory {
                 "E"
@@ -639,7 +691,7 @@ pub(super) fn graph_contacts(g: &Network) -> String {
             };
             format!(
                 "{}:{}:{}:{sign}:{}:{}",
-                e.id().get() - FIRST,
+                e.id().get() - first,
                 e.pre().get(),
                 e.post().get(),
                 e.weight().get(),

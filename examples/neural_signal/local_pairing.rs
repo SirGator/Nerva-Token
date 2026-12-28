@@ -18,6 +18,8 @@ fn corpus(shift: usize) -> [[usize; 4]; 8] {
     std::array::from_fn(|i| [i, 16, 8 + (i + shift) % 8, 17])
 }
 
+#[path = "local_pairing/books.rs"]
+pub(crate) mod books;
 #[path = "local_pairing/switching.rs"]
 mod switching;
 #[path = "local_pairing/trainer.rs"]
