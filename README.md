@@ -234,6 +234,10 @@ erreicht die lokal entwickelte Struktur 19,23 % richtige Folgetokens,
 die Zufallskontrolle 19,20 % und die feste Struktur 18,06 %. Nur
 gegenüber der festen Struktur erreicht der NLL-Vorteil die vorab
 gewählte Schwelle. Ein Viergramm erreicht 30,62 %.
+Die [getrennte Quellwahl bei Erregung und Hemmung](docs/benchmarks/direct-local-polarity-books.md)
+ergibt auf acht weiteren Graphen 0,0156 Nats Gewinn bei E und
+0,0015 bei I. Ein Nullstart der Ausgangssynapsen allein hilft um
+0,0215 Nats gegenüber der ursprünglichen Initialisierung.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
