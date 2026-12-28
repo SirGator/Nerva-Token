@@ -3,6 +3,8 @@
 use super::*;
 #[path = "complementary.rs"]
 pub(in super::super) mod complementary;
+#[path = "context.rs"]
+pub(in super::super) mod context;
 
 const GAPS: [u32; 6] = [0, 1, 2, 4, 8, 16];
 const SCHEDULE: [u32; 5] = [0, 4, 1, 3, 2];

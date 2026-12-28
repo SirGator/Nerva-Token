@@ -34,7 +34,12 @@ pub(super) struct Development {
     pub(super) use_release: bool,
     /// Optional common receptor and interior coefficients on prior activity.
     pub(super) memory: Option<[f32; 2]>,
-    /// Quiet ticks between every pair of training events in this epoch.
+    /// Optional per-row, per-transition external stimulus schedule.
+    /// The local plasticity rule observes none of this metadata.
+    pub(super) spacing: Option<Vec<Vec<u32>>>,
+    pub(super) carry: bool,
+    pub(super) writing: nerva_token::ActivityTrace,
+    /// Default quiet ticks between pairs of training events in this epoch.
     pub(super) pause: u32,
     pub(super) ticks: u32,
     pub(super) routing: RoutingConfig,
@@ -132,6 +137,9 @@ impl Development {
             paired_gain: 1.,
             use_release: false,
             memory: None,
+            spacing: None,
+            carry: false,
+            writing: trace()?,
             pause: 0,
             ticks: TICKS,
             routing: RoutingConfig::soft(0., 0.5),
@@ -222,7 +230,7 @@ impl Development {
                 .enumerate()
                 .all(|(i, id)| id.get() == i as u64)
         );
-        let mut stream = net.activity_stream(&[1.], trace()?)?;
+        let mut stream = net.activity_stream(&[1.], self.writing)?;
         let mut window = Window {
             contacts: self
                 .pools
@@ -239,11 +247,26 @@ impl Development {
         let mut sham = Vec::new();
         let mut x = vec![0.; N];
         let mut f = vec![0.; v];
-        for sentence in &self.rows {
-            stream.reset_sequence()?;
+        if let Some(gaps) = &self.spacing
+            && (gaps.len() != self.rows.len()
+                || gaps
+                    .iter()
+                    .zip(&self.rows)
+                    .any(|(g, r)| g.len() + 1 != r.len()))
+        {
+            return Err("training schedule does not match the examples".into());
+        }
+        for (row, sentence) in self.rows.iter().enumerate() {
+            if !self.carry || row == 0 {
+                stream.reset_sequence()?;
+            }
             for (position, &token) in sentence.iter().enumerate() {
                 if position > 0 {
-                    for _ in 0..self.pause {
+                    let pause = self
+                        .spacing
+                        .as_ref()
+                        .map_or(self.pause, |gaps| gaps[row][position - 1]);
+                    for _ in 0..pause {
                         stream.tick(None)?;
                     }
                 }
@@ -287,6 +310,15 @@ impl Development {
             }
         }
         Ok(window)
+    }
+
+    /// Reorder whole examples, preserving both the pair count and all
+    /// observations within each example.
+    pub(super) fn shuffle_rows(&mut self, rng: &mut SplitMix64) {
+        for n in (1..self.rows.len()).rev() {
+            let swap = rng.next_u64() % (n as u64 + 1);
+            self.rows.swap(n, swap as usize);
+        }
     }
 
     /// Keep observations and weight updates active even on epochs without

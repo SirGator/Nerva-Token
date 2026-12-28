@@ -1,0 +1,361 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing switch context 16032 0 75/50-carry-cue-signed controls	4.209052	4.170871	19932
+--local-pairing switch context 16032 1 75/50-carry-cue-signed controls	4.192610	4.167391	19932
+--local-pairing switch context 16033 0 75/50-carry-cue-signed controls	4.165336	4.149700	19932
+--local-pairing switch context 16033 1 75/50-carry-cue-signed controls	4.255594	4.211027	19932
+--local-pairing switch context 16034 0 75/50-carry-cue-signed controls	4.219511	4.181937	19932
+--local-pairing switch context 16034 1 75/50-carry-cue-signed controls	4.217372	4.183707	19932
+--local-pairing switch context 16035 0 75/50-carry-cue-signed controls	4.245130	4.201263	19932
+--local-pairing switch context 16035 1 75/50-carry-cue-signed controls	4.322090	4.301805	19932
+--local-pairing switch context 16036 0 75/50-carry-cue-signed controls	4.499494	4.463703	19932
+--local-pairing switch context 16036 1 75/50-carry-cue-signed controls	4.311236	4.284368	19932
+--local-pairing switch context 16037 0 75/50-carry-cue-signed controls	4.323238	4.277984	19932
+--local-pairing switch context 16037 1 75/50-carry-cue-signed controls	4.435473	4.408080	19932
+--local-pairing switch context 16038 0 75/50-carry-cue-signed controls	4.517279	4.474027	19932
+--local-pairing switch context 16038 1 75/50-carry-cue-signed controls	4.493356	4.453077	19932
+--local-pairing switch context 16039 0 75/50-carry-cue-signed controls	4.226481	4.200525	19932
+--local-pairing switch context 16039 1 75/50-carry-cue-signed controls	4.297294	4.265028	19932
+--local-pairing switch context 16040 0 75/50-carry-cue-signed controls	4.255839	4.231169	19932
+--local-pairing switch context 16040 1 75/50-carry-cue-signed controls	4.256465	4.232022	19932
+--local-pairing switch context 16041 0 75/50-carry-cue-signed controls	4.352772	4.319583	19932
+--local-pairing switch context 16041 1 75/50-carry-cue-signed controls	4.159937	4.139060	19932
+--local-pairing switch context 16042 0 75/50-carry-cue-signed controls	4.217811	4.195197	20068
+--local-pairing switch context 16042 1 75/50-carry-cue-signed controls	4.155113	4.140023	20068
+--local-pairing switch context 16043 0 75/50-carry-cue-signed controls	4.168053	4.141225	20068
+--local-pairing switch context 16043 1 75/50-carry-cue-signed controls	4.163676	4.139849	20068
+--local-pairing switch context 16044 0 75/50-carry-cue-signed controls	4.208401	4.180317	20068
+--local-pairing switch context 16044 1 75/50-carry-cue-signed controls	4.159607	4.139493	20068
+--local-pairing switch context 16045 0 75/50-carry-cue-signed controls	4.136044	4.108320	20068
+--local-pairing switch context 16045 1 75/50-carry-cue-signed controls	4.134927	4.115865	20068
+--local-pairing switch context 16046 0 75/50-carry-cue-signed controls	4.207313	4.176332	20068
+--local-pairing switch context 16046 1 75/50-carry-cue-signed controls	4.213144	4.176875	20068
+--local-pairing switch context 16047 0 75/50-carry-cue-signed controls	4.288778	4.255043	20068
+--local-pairing switch context 16047 1 75/50-carry-cue-signed controls	4.264200	4.242596	20068
+--local-pairing switch context 16048 0 75/50-carry-cue-signed controls	4.255810	4.222470	20068
+--local-pairing switch context 16048 1 75/50-carry-cue-signed controls	4.186421	4.168728	20068
+--local-pairing switch context 16049 0 75/50-carry-cue-signed controls	4.330762	4.296249	20068
+--local-pairing switch context 16049 1 75/50-carry-cue-signed controls	4.108276	4.087478	20068
+--local-pairing switch context 16050 0 75/50-carry-cue-signed controls	4.184217	4.162196	20068
+--local-pairing switch context 16050 1 75/50-carry-cue-signed controls	4.128419	4.105243	20068
+--local-pairing switch context 16051 0 75/50-carry-cue-signed controls	4.101646	4.087815	20068
+--local-pairing switch context 16051 1 75/50-carry-cue-signed controls	4.161684	4.124483	20068
+--local-pairing switch context 16032 0 75/50-reset-all-signed	3.830529	3.794765	20068
+--local-pairing switch context 16032 1 75/50-reset-all-signed	3.642714	3.622743	20068
+--local-pairing switch context 16033 0 75/50-reset-all-signed	3.771775	3.744771	20068
+--local-pairing switch context 16033 1 75/50-reset-all-signed	4.055953	4.033147	20068
+--local-pairing switch context 16034 0 75/50-reset-all-signed	3.881981	3.848599	20068
+--local-pairing switch context 16034 1 75/50-reset-all-signed	3.793238	3.758849	20068
+--local-pairing switch context 16035 0 75/50-reset-all-signed	3.878419	3.863859	20068
+--local-pairing switch context 16035 1 75/50-reset-all-signed	3.722688	3.706717	20068
+--local-pairing switch context 16036 0 75/50-reset-all-signed	3.754027	3.733617	20068
+--local-pairing switch context 16036 1 75/50-reset-all-signed	3.722071	3.694432	20068
+--local-pairing switch context 16037 0 75/50-reset-all-signed	3.676060	3.658633	20068
+--local-pairing switch context 16037 1 75/50-reset-all-signed	3.771104	3.742143	20068
+--local-pairing switch context 16038 0 75/50-reset-all-signed	3.723068	3.703796	20068
+--local-pairing switch context 16038 1 75/50-reset-all-signed	3.728646	3.711195	20068
+--local-pairing switch context 16039 0 75/50-reset-all-signed	3.743624	3.716812	20068
+--local-pairing switch context 16039 1 75/50-reset-all-signed	3.770144	3.748134	20068
+--local-pairing switch context 16040 0 75/50-reset-all-signed	3.665252	3.644155	20068
+--local-pairing switch context 16040 1 75/50-reset-all-signed	3.670819	3.656547	20068
+--local-pairing switch context 16041 0 75/50-reset-all-signed	3.695801	3.672665	20068
+--local-pairing switch context 16041 1 75/50-reset-all-signed	3.758032	3.728788	20068
+--local-pairing switch context 16042 0 75/50-reset-all-signed	3.699195	3.675389	20068
+--local-pairing switch context 16042 1 75/50-reset-all-signed	3.698565	3.683158	20068
+--local-pairing switch context 16043 0 75/50-reset-all-signed	3.863757	3.834090	20068
+--local-pairing switch context 16043 1 75/50-reset-all-signed	3.734756	3.716436	20068
+--local-pairing switch context 16044 0 75/50-reset-all-signed	3.755307	3.725929	20068
+--local-pairing switch context 16044 1 75/50-reset-all-signed	3.766412	3.740774	20068
+--local-pairing switch context 16045 0 75/50-reset-all-signed	3.765437	3.743620	20068
+--local-pairing switch context 16045 1 75/50-reset-all-signed	3.662030	3.643388	20068
+--local-pairing switch context 16046 0 75/50-reset-all-signed	3.771611	3.750758	20068
+--local-pairing switch context 16046 1 75/50-reset-all-signed	3.811066	3.787678	20068
+--local-pairing switch context 16047 0 75/50-reset-all-signed	3.837270	3.811263	20068
+--local-pairing switch context 16047 1 75/50-reset-all-signed	3.775939	3.750494	20068
+--local-pairing switch context 16048 0 75/50-reset-all-signed	3.760251	3.739044	20068
+--local-pairing switch context 16048 1 75/50-reset-all-signed	3.824131	3.800133	20068
+--local-pairing switch context 16049 0 75/50-reset-all-signed	3.836946	3.814451	20068
+--local-pairing switch context 16049 1 75/50-reset-all-signed	3.871208	3.843028	20068
+--local-pairing switch context 16050 0 75/50-reset-all-signed	3.885226	3.856447	20068
+--local-pairing switch context 16050 1 75/50-reset-all-signed	3.806244	3.774832	20068
+--local-pairing switch context 16051 0 75/50-reset-all-signed	3.866768	3.848980	20068
+--local-pairing switch context 16051 1 75/50-reset-all-signed	3.721365	3.689498	20068
+--local-pairing switch context 16032 0 75/50-reset-rotate-signed	3.181417	3.167602	20068
+--local-pairing switch context 16032 1 75/50-reset-rotate-signed	3.270098	3.249737	20068
+--local-pairing switch context 16033 0 75/50-reset-rotate-signed	3.384805	3.360605	20068
+--local-pairing switch context 16033 1 75/50-reset-rotate-signed	3.221032	3.205889	20068
+--local-pairing switch context 16034 0 75/50-reset-rotate-signed	3.316862	3.294072	20068
+--local-pairing switch context 16034 1 75/50-reset-rotate-signed	3.389557	3.363435	20068
+--local-pairing switch context 16035 0 75/50-reset-rotate-signed	3.378716	3.359578	20068
+--local-pairing switch context 16035 1 75/50-reset-rotate-signed	3.241672	3.229531	20068
+--local-pairing switch context 16036 0 75/50-reset-rotate-signed	3.263539	3.245426	20068
+--local-pairing switch context 16036 1 75/50-reset-rotate-signed	3.263833	3.248545	20068
+--local-pairing switch context 16037 0 75/50-reset-rotate-signed	3.288227	3.268261	20068
+--local-pairing switch context 16037 1 75/50-reset-rotate-signed	3.655143	3.634038	20068
+--local-pairing switch context 16038 0 75/50-reset-rotate-signed	3.404994	3.383800	20068
+--local-pairing switch context 16038 1 75/50-reset-rotate-signed	3.447057	3.423356	20068
+--local-pairing switch context 16039 0 75/50-reset-rotate-signed	3.440629	3.414706	20068
+--local-pairing switch context 16039 1 75/50-reset-rotate-signed	3.336229	3.318424	20068
+--local-pairing switch context 16040 0 75/50-reset-rotate-signed	3.460871	3.411482	20068
+--local-pairing switch context 16040 1 75/50-reset-rotate-signed	3.607926	3.562752	20068
+--local-pairing switch context 16041 0 75/50-reset-rotate-signed	3.607974	3.582124	20068
+--local-pairing switch context 16041 1 75/50-reset-rotate-signed	3.437350	3.422868	20068
+--local-pairing switch context 16042 0 75/50-reset-rotate-signed	3.553128	3.527341	20068
+--local-pairing switch context 16042 1 75/50-reset-rotate-signed	3.449995	3.434535	20068
+--local-pairing switch context 16043 0 75/50-reset-rotate-signed	3.665292	3.627315	20068
+--local-pairing switch context 16043 1 75/50-reset-rotate-signed	3.477315	3.461585	20068
+--local-pairing switch context 16044 0 75/50-reset-rotate-signed	3.620069	3.587175	20068
+--local-pairing switch context 16044 1 75/50-reset-rotate-signed	3.529092	3.514706	20068
+--local-pairing switch context 16045 0 75/50-reset-rotate-signed	3.539447	3.519519	20068
+--local-pairing switch context 16045 1 75/50-reset-rotate-signed	3.793407	3.776022	20068
+--local-pairing switch context 16046 0 75/50-reset-rotate-signed	3.796783	3.778300	20068
+--local-pairing switch context 16046 1 75/50-reset-rotate-signed	3.851477	3.811345	20068
+--local-pairing switch context 16047 0 75/50-reset-rotate-signed	3.809061	3.774528	20068
+--local-pairing switch context 16047 1 75/50-reset-rotate-signed	3.811300	3.777493	20068
+--local-pairing switch context 16048 0 75/50-reset-rotate-signed	3.732585	3.712915	20068
+--local-pairing switch context 16048 1 75/50-reset-rotate-signed	3.793894	3.767284	20068
+--local-pairing switch context 16049 0 75/50-reset-rotate-signed	3.772954	3.736130	20068
+--local-pairing switch context 16049 1 75/50-reset-rotate-signed	3.916088	3.876392	20068
+--local-pairing switch context 16050 0 75/50-reset-rotate-signed	3.939772	3.892124	20068
+--local-pairing switch context 16050 1 75/50-reset-rotate-signed	3.873043	3.851245	20068
+--local-pairing switch context 16051 0 75/50-reset-rotate-signed	3.516144	3.498883	20068
+--local-pairing switch context 16051 1 75/50-reset-rotate-signed	3.808956	3.772371	20068
+--local-pairing switch context 16032 0 75/50-reset-cue-signed	3.758199	3.710637	20068
+--local-pairing switch context 16032 1 75/50-reset-cue-signed	3.776673	3.760101	20068
+--local-pairing switch context 16033 0 75/50-reset-cue-signed	3.516420	3.501332	20068
+--local-pairing switch context 16033 1 75/50-reset-cue-signed	3.574377	3.558232	20068
+--local-pairing switch context 16034 0 75/50-reset-cue-signed	3.733179	3.682484	20068
+--local-pairing switch context 16034 1 75/50-reset-cue-signed	3.771416	3.733973	20068
+--local-pairing switch context 16035 0 75/50-reset-cue-signed	3.472569	3.431180	20068
+--local-pairing switch context 16035 1 75/50-reset-cue-signed	3.338360	3.321003	20068
+--local-pairing switch context 16036 0 75/50-reset-cue-signed	3.291770	3.270363	20068
+--local-pairing switch context 16036 1 75/50-reset-cue-signed	3.278569	3.262747	20068
+--local-pairing switch context 16037 0 75/50-reset-cue-signed	3.365270	3.338040	20068
+--local-pairing switch context 16037 1 75/50-reset-cue-signed	3.343524	3.317440	20068
+--local-pairing switch context 16038 0 75/50-reset-cue-signed	3.365344	3.330040	20068
+--local-pairing switch context 16038 1 75/50-reset-cue-signed	3.350994	3.321345	20068
+--local-pairing switch context 16039 0 75/50-reset-cue-signed	3.240134	3.222408	20068
+--local-pairing switch context 16039 1 75/50-reset-cue-signed	3.349883	3.331326	20068
+--local-pairing switch context 16040 0 75/50-reset-cue-signed	3.267605	3.245884	20068
+--local-pairing switch context 16040 1 75/50-reset-cue-signed	3.303285	3.282476	20068
+--local-pairing switch context 16041 0 75/50-reset-cue-signed	3.268085	3.241221	20068
+--local-pairing switch context 16041 1 75/50-reset-cue-signed	3.302484	3.280297	20068
+--local-pairing switch context 16042 0 75/50-reset-cue-signed	3.514012	3.483081	20068
+--local-pairing switch context 16042 1 75/50-reset-cue-signed	3.463650	3.442995	20068
+--local-pairing switch context 16043 0 75/50-reset-cue-signed	3.346918	3.325163	20068
+--local-pairing switch context 16043 1 75/50-reset-cue-signed	3.390367	3.371815	20068
+--local-pairing switch context 16044 0 75/50-reset-cue-signed	3.595208	3.577942	20068
+--local-pairing switch context 16044 1 75/50-reset-cue-signed	3.281352	3.266033	20068
+--local-pairing switch context 16045 0 75/50-reset-cue-signed	3.272836	3.257962	20068
+--local-pairing switch context 16045 1 75/50-reset-cue-signed	3.439742	3.422608	20068
+--local-pairing switch context 16046 0 75/50-reset-cue-signed	3.320355	3.297796	20068
+--local-pairing switch context 16046 1 75/50-reset-cue-signed	3.305606	3.289444	20068
+--local-pairing switch context 16047 0 75/50-reset-cue-signed	3.349759	3.326675	20068
+--local-pairing switch context 16047 1 75/50-reset-cue-signed	3.394751	3.364839	20068
+--local-pairing switch context 16048 0 75/50-reset-cue-signed	3.389389	3.357772	20068
+--local-pairing switch context 16048 1 75/50-reset-cue-signed	3.355523	3.320521	20068
+--local-pairing switch context 16049 0 75/50-reset-cue-signed	3.408984	3.394151	20068
+--local-pairing switch context 16049 1 75/50-reset-cue-signed	3.398083	3.374330	20068
+--local-pairing switch context 16050 0 75/50-reset-cue-signed	3.362371	3.318683	20068
+--local-pairing switch context 16050 1 75/50-reset-cue-signed	3.326094	3.302638	20068
+--local-pairing switch context 16051 0 75/50-reset-cue-signed	3.349690	3.326938	20068
+--local-pairing switch context 16051 1 75/50-reset-cue-signed	3.318434	3.294239	20068
+--local-pairing switch context 16032 0 75/50-carry-all-signed	3.847206	3.823445	20068
+--local-pairing switch context 16032 1 75/50-carry-all-signed	3.750618	3.729795	20068
+--local-pairing switch context 16033 0 75/50-carry-all-signed	3.850137	3.812147	20068
+--local-pairing switch context 16033 1 75/50-carry-all-signed	3.778375	3.752788	20068
+--local-pairing switch context 16034 0 75/50-carry-all-signed	3.969834	3.931320	20068
+--local-pairing switch context 16034 1 75/50-carry-all-signed	3.835062	3.810090	20068
+--local-pairing switch context 16035 0 75/50-carry-all-signed	3.775616	3.755856	20068
+--local-pairing switch context 16035 1 75/50-carry-all-signed	3.863217	3.833072	20068
+--local-pairing switch context 16036 0 75/50-carry-all-signed	3.824708	3.801880	20068
+--local-pairing switch context 16036 1 75/50-carry-all-signed	3.902005	3.858256	20068
+--local-pairing switch context 16037 0 75/50-carry-all-signed	3.807016	3.786210	20068
+--local-pairing switch context 16037 1 75/50-carry-all-signed	3.881506	3.847339	20068
+--local-pairing switch context 16038 0 75/50-carry-all-signed	3.837965	3.793061	20068
+--local-pairing switch context 16038 1 75/50-carry-all-signed	3.859872	3.827429	20068
+--local-pairing switch context 16039 0 75/50-carry-all-signed	3.879683	3.828977	20068
+--local-pairing switch context 16039 1 75/50-carry-all-signed	3.865641	3.824386	20068
+--local-pairing switch context 16040 0 75/50-carry-all-signed	3.905924	3.856114	20068
+--local-pairing switch context 16040 1 75/50-carry-all-signed	3.823598	3.798746	20068
+--local-pairing switch context 16041 0 75/50-carry-all-signed	3.911652	3.868773	20068
+--local-pairing switch context 16041 1 75/50-carry-all-signed	3.815373	3.793638	20068
+--local-pairing switch context 16042 0 75/50-carry-all-signed	3.935775	3.888545	20068
+--local-pairing switch context 16042 1 75/50-carry-all-signed	3.919461	3.877061	20068
+--local-pairing switch context 16043 0 75/50-carry-all-signed	4.000365	3.961052	20068
+--local-pairing switch context 16043 1 75/50-carry-all-signed	3.939622	3.919217	20068
+--local-pairing switch context 16044 0 75/50-carry-all-signed	3.967406	3.936016	20068
+--local-pairing switch context 16044 1 75/50-carry-all-signed	3.928631	3.903159	20068
+--local-pairing switch context 16045 0 75/50-carry-all-signed	4.045412	3.999609	20068
+--local-pairing switch context 16045 1 75/50-carry-all-signed	3.996503	3.949318	20068
+--local-pairing switch context 16046 0 75/50-carry-all-signed	4.056277	4.021423	20068
+--local-pairing switch context 16046 1 75/50-carry-all-signed	3.991111	3.959038	20068
+--local-pairing switch context 16047 0 75/50-carry-all-signed	4.179544	4.139198	20068
+--local-pairing switch context 16047 1 75/50-carry-all-signed	4.166652	4.117353	20068
+--local-pairing switch context 16048 0 75/50-carry-all-signed	4.121612	4.087948	20068
+--local-pairing switch context 16048 1 75/50-carry-all-signed	4.088923	4.061450	20068
+--local-pairing switch context 16049 0 75/50-carry-all-signed	4.025125	3.989767	20068
+--local-pairing switch context 16049 1 75/50-carry-all-signed	3.962689	3.929971	20068
+--local-pairing switch context 16050 0 75/50-carry-all-signed	3.937344	3.894849	20068
+--local-pairing switch context 16050 1 75/50-carry-all-signed	3.852792	3.824390	20068
+--local-pairing switch context 16051 0 75/50-carry-all-signed	3.955850	3.919167	20068
+--local-pairing switch context 16051 1 75/50-carry-all-signed	3.919932	3.890900	20068
+--local-pairing switch context 16032 0 75/50-carry-rotate-signed	3.439743	3.398669	20068
+--local-pairing switch context 16032 1 75/50-carry-rotate-signed	3.397855	3.365613	20068
+--local-pairing switch context 16033 0 75/50-carry-rotate-signed	3.406659	3.370517	20068
+--local-pairing switch context 16033 1 75/50-carry-rotate-signed	3.411851	3.378779	20068
+--local-pairing switch context 16034 0 75/50-carry-rotate-signed	3.399020	3.361373	20068
+--local-pairing switch context 16034 1 75/50-carry-rotate-signed	3.374905	3.347097	20068
+--local-pairing switch context 16035 0 75/50-carry-rotate-signed	3.317910	3.298751	20068
+--local-pairing switch context 16035 1 75/50-carry-rotate-signed	3.391866	3.356037	20068
+--local-pairing switch context 16036 0 75/50-carry-rotate-signed	3.353432	3.334204	20068
+--local-pairing switch context 16036 1 75/50-carry-rotate-signed	3.421842	3.389579	20068
+--local-pairing switch context 16037 0 75/50-carry-rotate-signed	3.381925	3.355302	20068
+--local-pairing switch context 16037 1 75/50-carry-rotate-signed	3.361718	3.342892	20068
+--local-pairing switch context 16038 0 75/50-carry-rotate-signed	3.425836	3.390016	20068
+--local-pairing switch context 16038 1 75/50-carry-rotate-signed	3.411575	3.380765	20068
+--local-pairing switch context 16039 0 75/50-carry-rotate-signed	3.321504	3.305813	20068
+--local-pairing switch context 16039 1 75/50-carry-rotate-signed	3.387908	3.350572	20068
+--local-pairing switch context 16040 0 75/50-carry-rotate-signed	3.329042	3.314944	20068
+--local-pairing switch context 16040 1 75/50-carry-rotate-signed	3.383473	3.328825	20068
+--local-pairing switch context 16041 0 75/50-carry-rotate-signed	3.301317	3.260213	20068
+--local-pairing switch context 16041 1 75/50-carry-rotate-signed	3.302081	3.267180	20068
+--local-pairing switch context 16042 0 75/50-carry-rotate-signed	3.352484	3.331348	20068
+--local-pairing switch context 16042 1 75/50-carry-rotate-signed	3.288341	3.259742	20068
+--local-pairing switch context 16043 0 75/50-carry-rotate-signed	3.372108	3.308052	20068
+--local-pairing switch context 16043 1 75/50-carry-rotate-signed	3.297507	3.275841	20068
+--local-pairing switch context 16044 0 75/50-carry-rotate-signed	3.303992	3.272226	20068
+--local-pairing switch context 16044 1 75/50-carry-rotate-signed	3.381709	3.347729	20068
+--local-pairing switch context 16045 0 75/50-carry-rotate-signed	3.299469	3.281955	20068
+--local-pairing switch context 16045 1 75/50-carry-rotate-signed	3.378311	3.339637	20068
+--local-pairing switch context 16046 0 75/50-carry-rotate-signed	3.264074	3.249241	20068
+--local-pairing switch context 16046 1 75/50-carry-rotate-signed	3.453743	3.405507	20068
+--local-pairing switch context 16047 0 75/50-carry-rotate-signed	3.341775	3.312385	20068
+--local-pairing switch context 16047 1 75/50-carry-rotate-signed	3.351117	3.323172	20068
+--local-pairing switch context 16048 0 75/50-carry-rotate-signed	3.323892	3.293092	20068
+--local-pairing switch context 16048 1 75/50-carry-rotate-signed	3.255954	3.243288	20068
+--local-pairing switch context 16049 0 75/50-carry-rotate-signed	3.305211	3.289035	20068
+--local-pairing switch context 16049 1 75/50-carry-rotate-signed	3.339645	3.307488	20068
+--local-pairing switch context 16050 0 75/50-carry-rotate-signed	3.415514	3.375889	20068
+--local-pairing switch context 16050 1 75/50-carry-rotate-signed	3.361406	3.332222	20068
+--local-pairing switch context 16051 0 75/50-carry-rotate-signed	3.346997	3.323985	20068
+--local-pairing switch context 16051 1 75/50-carry-rotate-signed	3.688791	3.652400	20068
+--local-pairing switch context 16032 0 75/50-carry-cue-old	3.507651	3.485105	20068
+--local-pairing switch context 16032 1 75/50-carry-cue-old	3.619097	3.570561	20068
+--local-pairing switch context 16033 0 75/50-carry-cue-old	3.334859	3.322117	20068
+--local-pairing switch context 16033 1 75/50-carry-cue-old	3.365765	3.351670	20068
+--local-pairing switch context 16034 0 75/50-carry-cue-old	3.480068	3.450898	20068
+--local-pairing switch context 16034 1 75/50-carry-cue-old	3.447036	3.415965	20068
+--local-pairing switch context 16035 0 75/50-carry-cue-old	3.314882	3.300369	20068
+--local-pairing switch context 16035 1 75/50-carry-cue-old	3.368570	3.338732	20068
+--local-pairing switch context 16036 0 75/50-carry-cue-old	3.340143	3.317638	20068
+--local-pairing switch context 16036 1 75/50-carry-cue-old	3.324952	3.308200	20068
+--local-pairing switch context 16037 0 75/50-carry-cue-old	3.364472	3.343182	20068
+--local-pairing switch context 16037 1 75/50-carry-cue-old	3.284638	3.265872	20068
+--local-pairing switch context 16038 0 75/50-carry-cue-old	3.432798	3.411716	20068
+--local-pairing switch context 16038 1 75/50-carry-cue-old	3.459860	3.431147	20068
+--local-pairing switch context 16039 0 75/50-carry-cue-old	3.357125	3.336821	20068
+--local-pairing switch context 16039 1 75/50-carry-cue-old	3.385918	3.362330	20068
+--local-pairing switch context 16040 0 75/50-carry-cue-old	3.503070	3.465211	20068
+--local-pairing switch context 16040 1 75/50-carry-cue-old	3.460076	3.428462	20068
+--local-pairing switch context 16041 0 75/50-carry-cue-old	3.477678	3.443851	20068
+--local-pairing switch context 16041 1 75/50-carry-cue-old	3.388084	3.360482	20068
+--local-pairing switch context 16042 0 75/50-carry-cue-old	3.590940	3.557982	20068
+--local-pairing switch context 16042 1 75/50-carry-cue-old	3.434019	3.396954	20068
+--local-pairing switch context 16043 0 75/50-carry-cue-old	3.346108	3.331219	20068
+--local-pairing switch context 16043 1 75/50-carry-cue-old	3.459182	3.417836	20068
+--local-pairing switch context 16044 0 75/50-carry-cue-old	3.489210	3.452941	20068
+--local-pairing switch context 16044 1 75/50-carry-cue-old	3.409863	3.392693	20068
+--local-pairing switch context 16045 0 75/50-carry-cue-old	3.408340	3.376383	20068
+--local-pairing switch context 16045 1 75/50-carry-cue-old	3.321858	3.306075	20068
+--local-pairing switch context 16046 0 75/50-carry-cue-old	3.402466	3.372068	20068
+--local-pairing switch context 16046 1 75/50-carry-cue-old	3.426814	3.397972	20068
+--local-pairing switch context 16047 0 75/50-carry-cue-old	3.472139	3.449979	20068
+--local-pairing switch context 16047 1 75/50-carry-cue-old	3.484198	3.461747	20068
+--local-pairing switch context 16048 0 75/50-carry-cue-old	3.486065	3.448219	20068
+--local-pairing switch context 16048 1 75/50-carry-cue-old	3.368492	3.351333	20068
+--local-pairing switch context 16049 0 75/50-carry-cue-old	3.428464	3.403741	20068
+--local-pairing switch context 16049 1 75/50-carry-cue-old	3.442348	3.425987	20068
+--local-pairing switch context 16050 0 75/50-carry-cue-old	3.369974	3.343794	20068
+--local-pairing switch context 16050 1 75/50-carry-cue-old	3.415102	3.391324	20068
+--local-pairing switch context 16051 0 75/50-carry-cue-old	3.386728	3.358436	20068
+--local-pairing switch context 16051 1 75/50-carry-cue-old	3.408721	3.373810	20068
+--local-pairing switch context 16032 0 75/50-reset-all-old	3.723013	3.703665	20068
+--local-pairing switch context 16032 1 75/50-reset-all-old	3.830168	3.805662	20068
+--local-pairing switch context 16033 0 75/50-reset-all-old	3.773193	3.748504	20068
+--local-pairing switch context 16033 1 75/50-reset-all-old	3.817918	3.778846	20068
+--local-pairing switch context 16034 0 75/50-reset-all-old	3.779946	3.763979	20068
+--local-pairing switch context 16034 1 75/50-reset-all-old	3.856858	3.820888	20068
+--local-pairing switch context 16035 0 75/50-reset-all-old	3.832120	3.805495	20068
+--local-pairing switch context 16035 1 75/50-reset-all-old	3.883584	3.854701	20068
+--local-pairing switch context 16036 0 75/50-reset-all-old	3.970049	3.926847	20068
+--local-pairing switch context 16036 1 75/50-reset-all-old	3.776271	3.755910	20068
+--local-pairing switch context 16037 0 75/50-reset-all-old	3.962263	3.942157	20068
+--local-pairing switch context 16037 1 75/50-reset-all-old	4.031179	4.000194	20068
+--local-pairing switch context 16038 0 75/50-reset-all-old	4.167199	4.139942	20068
+--local-pairing switch context 16038 1 75/50-reset-all-old	3.909262	3.879562	20068
+--local-pairing switch context 16039 0 75/50-reset-all-old	3.787820	3.758755	20068
+--local-pairing switch context 16039 1 75/50-reset-all-old	3.866272	3.820376	20068
+--local-pairing switch context 16040 0 75/50-reset-all-old	3.868911	3.832632	20068
+--local-pairing switch context 16040 1 75/50-reset-all-old	3.828862	3.792678	20068
+--local-pairing switch context 16041 0 75/50-reset-all-old	3.727398	3.711073	20068
+--local-pairing switch context 16041 1 75/50-reset-all-old	3.781041	3.748796	20068
+--local-pairing switch context 16042 0 75/50-reset-all-old	3.778414	3.744108	20068
+--local-pairing switch context 16042 1 75/50-reset-all-old	3.892645	3.877503	20068
+--local-pairing switch context 16043 0 75/50-reset-all-old	3.686106	3.663911	20068
+--local-pairing switch context 16043 1 75/50-reset-all-old	3.793632	3.759857	20068
+--local-pairing switch context 16044 0 75/50-reset-all-old	3.831156	3.801481	20068
+--local-pairing switch context 16044 1 75/50-reset-all-old	3.743715	3.717015	20068
+--local-pairing switch context 16045 0 75/50-reset-all-old	3.825467	3.790634	20068
+--local-pairing switch context 16045 1 75/50-reset-all-old	3.681716	3.662327	20068
+--local-pairing switch context 16046 0 75/50-reset-all-old	3.835375	3.812071	20068
+--local-pairing switch context 16046 1 75/50-reset-all-old	3.747995	3.722678	20068
+--local-pairing switch context 16047 0 75/50-reset-all-old	3.965290	3.941983	20068
+--local-pairing switch context 16047 1 75/50-reset-all-old	3.718256	3.693489	20068
+--local-pairing switch context 16048 0 75/50-reset-all-old	3.805050	3.781762	20068
+--local-pairing switch context 16048 1 75/50-reset-all-old	3.720858	3.700565	20068
+--local-pairing switch context 16049 0 75/50-reset-all-old	3.711404	3.684395	20068
+--local-pairing switch context 16049 1 75/50-reset-all-old	3.802563	3.773156	20068
+--local-pairing switch context 16050 0 75/50-reset-all-old	3.781158	3.750332	20068
+--local-pairing switch context 16050 1 75/50-reset-all-old	3.767550	3.736455	20068
+--local-pairing switch context 16051 0 75/50-reset-all-old	3.768098	3.741211	20068
+--local-pairing switch context 16051 1 75/50-reset-all-old	3.762503	3.746922	20068
+--local-pairing switch context 16032 0 60/50-reset-all-old	3.776141	3.753334	20068
+--local-pairing switch context 16032 1 60/50-reset-all-old	3.788666	3.757684	20068
+--local-pairing switch context 16033 0 60/50-reset-all-old	3.813943	3.777380	20068
+--local-pairing switch context 16033 1 60/50-reset-all-old	3.809538	3.786378	20068
+--local-pairing switch context 16034 0 60/50-reset-all-old	3.856080	3.828615	20068
+--local-pairing switch context 16034 1 60/50-reset-all-old	3.831676	3.808230	20068
+--local-pairing switch context 16035 0 60/50-reset-all-old	3.717164	3.691364	20068
+--local-pairing switch context 16035 1 60/50-reset-all-old	3.774247	3.744110	20068
+--local-pairing switch context 16036 0 60/50-reset-all-old	3.739054	3.717927	20068
+--local-pairing switch context 16036 1 60/50-reset-all-old	3.926460	3.898527	20068
+--local-pairing switch context 16037 0 60/50-reset-all-old	4.023525	3.998261	20068
+--local-pairing switch context 16037 1 60/50-reset-all-old	3.942452	3.918537	20068
+--local-pairing switch context 16038 0 60/50-reset-all-old	3.939055	3.913841	20068
+--local-pairing switch context 16038 1 60/50-reset-all-old	4.017720	3.989383	20068
+--local-pairing switch context 16039 0 60/50-reset-all-old	4.061294	4.039687	20068
+--local-pairing switch context 16039 1 60/50-reset-all-old	3.938790	3.917695	20068
+--local-pairing switch context 16040 0 60/50-reset-all-old	3.803994	3.777613	20068
+--local-pairing switch context 16040 1 60/50-reset-all-old	3.796923	3.767696	20068
+--local-pairing switch context 16041 0 60/50-reset-all-old	3.772720	3.749920	20068
+--local-pairing switch context 16041 1 60/50-reset-all-old	3.834463	3.809173	20068
+--local-pairing switch context 16042 0 60/50-reset-all-old	3.889417	3.858870	20068
+--local-pairing switch context 16042 1 60/50-reset-all-old	3.752167	3.731403	20068
+--local-pairing switch context 16043 0 60/50-reset-all-old	3.877906	3.834809	20068
+--local-pairing switch context 16043 1 60/50-reset-all-old	3.813822	3.779931	20068
+--local-pairing switch context 16044 0 60/50-reset-all-old	3.858511	3.823610	20068
+--local-pairing switch context 16044 1 60/50-reset-all-old	3.772593	3.750684	20068
+--local-pairing switch context 16045 0 60/50-reset-all-old	3.785464	3.755035	20068
+--local-pairing switch context 16045 1 60/50-reset-all-old	3.820717	3.781239	20068
+--local-pairing switch context 16046 0 60/50-reset-all-old	3.764606	3.740131	20068
+--local-pairing switch context 16046 1 60/50-reset-all-old	3.755222	3.736513	20068
+--local-pairing switch context 16047 0 60/50-reset-all-old	3.862960	3.837962	20068
+--local-pairing switch context 16047 1 60/50-reset-all-old	3.804037	3.769344	20068
+--local-pairing switch context 16048 0 60/50-reset-all-old	3.777548	3.750412	20068
+--local-pairing switch context 16048 1 60/50-reset-all-old	3.735496	3.715126	20068
+--local-pairing switch context 16049 0 60/50-reset-all-old	3.899021	3.868553	20068
+--local-pairing switch context 16049 1 60/50-reset-all-old	3.729539	3.711857	20068
+--local-pairing switch context 16050 0 60/50-reset-all-old	3.824271	3.801599	20068
+--local-pairing switch context 16050 1 60/50-reset-all-old	3.653526	3.630981	20068
+--local-pairing switch context 16051 0 60/50-reset-all-old	3.658434	3.635083	20068
+--local-pairing switch context 16051 1 60/50-reset-all-old	3.633170	3.614234	20068

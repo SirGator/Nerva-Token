@@ -80,8 +80,12 @@ def verify(links):
     for a in TRAINED:
         for i in range(0,80,16):
             assert links[a].get(i, (None,))[0] == links[LOCAL].get(i, (None,))[0]
+    interventions(links, LOCAL)
+
+
+def interventions(links, original_key):
     for a in ("block-e", "block-i", *SWAPS):
-        altered, original = links[a], links[LOCAL]
+        altered, original = links[a], links[original_key]
         assert altered.keys() == original.keys()
         mapping = {}
         for i,(x,j,p,w) in original.items():

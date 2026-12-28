@@ -53,7 +53,16 @@ fn contacts(model: &NeuralTokenModel) -> String {
         .join(",")
 }
 
-fn evaluate(cfg: Config, mut model: NeuralTokenModel, arm: &str) -> TokenResult<()> {
+fn evaluate(cfg: Config, model: NeuralTokenModel, arm: &str) -> TokenResult<()> {
+    measure(cfg, model, arm, false)
+}
+
+pub(super) fn measure(
+    cfg: Config,
+    mut model: NeuralTokenModel,
+    arm: &str,
+    clear: bool,
+) -> TokenResult<()> {
     let edges = contacts(&model);
     let mut stream = model.activity_stream(&[1.], crate::signed_trace()?)?;
     let inputs = cases(cfg.shift);
@@ -62,16 +71,16 @@ fn evaluate(cfg: Config, mut model: NeuralTokenModel, arm: &str) -> TokenResult<
     'sequence: for code in order(cfg.seed) {
         let case = &inputs[code / 4];
         order_log.push(char::from_digit(code as u32, 16).unwrap());
-        advance(&mut stream, Some(case[0]), T, false, None)?;
-        advance(&mut stream, None, GAPS[code % 4], false, None)?;
-        advance(&mut stream, Some(case[1]), T, false, None)?;
+        advance(&mut stream, Some(case[0]), T, clear, None)?;
+        advance(&mut stream, None, GAPS[code % 4], clear, None)?;
+        advance(&mut stream, Some(case[1]), T, clear, None)?;
         for _ in 0..2 {
             let y = winner(&stream.observe()?.logits);
             choices.push(char::from(b'0' + y as u8));
             if y == WIDTH {
                 break 'sequence;
             }
-            advance(&mut stream, Some(y), T, false, None)?;
+            advance(&mut stream, Some(y), T, clear, None)?;
         }
     }
     println!(

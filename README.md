@@ -177,6 +177,12 @@ und CUDA von 0,10108 auf 0,00005639 bei gleicher Antwortqualität.
 [Stille Schritte zwischen den Hinweisen](docs/benchmarks/direct-local-delay.md)
 zeigen einen Zielkonflikt. Eine längere Nachwirkung erhöht die Treffer
 bei vier Schritten Pause, erzeugt ohne Pause aber häufig zu frühe Punkte.
+[Mehrere neue Kontakte auf einmal](docs/benchmarks/direct-local-complementary.md)
+bringen hier weniger als bei Sensory. Beim [Lernen über vier aufeinanderfolgende
+Sätze](docs/benchmarks/direct-local-context.md) steigen die korrekten
+Antwortpaare bei wechselnden Wartezeiten von 8.756 auf 9.989 von 10.240.
+Auch ein aufgabenunabhängiger Zeitplan erreicht 9.961. Das betrifft
+vier bekannte Eingaben unter beiden Zuordnungen.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
