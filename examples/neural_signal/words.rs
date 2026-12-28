@@ -20,11 +20,7 @@ impl Demo {
     fn open(path: &Path) -> TokenResult<Self> {
         let (graph, vocab) =
             NeuralTokenCheckpoint::read_with_vocabulary(BufReader::new(File::open(path)?))?;
-        if vocab.get(corpus::BOS).map(String::as_str) != Some("<s>")
-            || vocab.get(corpus::EOS).map(String::as_str) != Some("</s>")
-        {
-            return Err("this demo requires the story boundary symbols".into());
-        }
+        has_boundaries(&vocab)?;
         Ok(Self {
             model: NeuralTokenInference::from_checkpoint(&graph)?,
             vocab,
@@ -32,8 +28,26 @@ impl Demo {
     }
 }
 
+/// The original story graphs reserve two ports. Direct word graphs can
+/// instead start at their first stimulus with every port available to words.
+fn has_boundaries(vocab: &[String]) -> TokenResult<bool> {
+    if vocab.get(corpus::BOS).map(String::as_str) == Some("<s>")
+        && vocab.get(corpus::EOS).map(String::as_str) == Some("</s>")
+    {
+        return Ok(true);
+    }
+    if vocab.iter().any(|w| matches!(w.as_str(), "<s>" | "</s>")) {
+        return Err("invalid or incomplete story boundary symbols".into());
+    }
+    Ok(false)
+}
+
 fn encode(vocab: &[String], prompt: &str) -> TokenResult<Vec<usize>> {
-    let mut ids = vec![corpus::BOS];
+    let boundaries = has_boundaries(vocab)?;
+    let mut ids = Vec::new();
+    if boundaries {
+        ids.push(corpus::BOS);
+    }
     for word in prompt
         .replace('.', " . ")
         .replace('!', " ! ")
@@ -42,11 +56,14 @@ fn encode(vocab: &[String], prompt: &str) -> TokenResult<Vec<usize>> {
         let id = vocab
             .iter()
             .position(|v| v == word)
-            .filter(|&id| id > corpus::EOS)
+            .filter(|&id| !boundaries || id > corpus::EOS)
             .ok_or_else(|| {
-                format!("unknown story word {word:?} (case sensitive), use --vocabulary FILE")
+                format!("unknown word {word:?} (case sensitive), use --vocabulary FILE")
             })?;
         ids.push(id);
+    }
+    if ids.is_empty() {
+        return Err("a word graph without a start symbol needs a nonempty prompt".into());
     }
     Ok(ids)
 }
@@ -65,6 +82,7 @@ pub fn complete(backend: &Backend, path: &Path, prompt: &str, rest: &[String]) -
         [] => (32, None),
         [n, options @ ..] => (n.parse()?, sampling(options)?),
     };
+    let boundaries = has_boundaries(&demo.vocab)?;
     let mut tokens = input;
     let mut session = backend.session(&mut demo.model, trace()?)?;
     tokens.extend(generate(
@@ -72,14 +90,14 @@ pub fn complete(backend: &Backend, path: &Path, prompt: &str, rest: &[String]) -
         &tokens,
         limit,
         draw,
-        Some(corpus::EOS),
+        boundaries.then_some(corpus::EOS),
     )?);
-    if tokens.last() == Some(&corpus::EOS) {
+    if boundaries && tokens.last() == Some(&corpus::EOS) {
         tokens.pop();
     }
     println!(
         "{}",
-        text(&demo.vocab, &tokens[1..])
+        text(&demo.vocab, &tokens[usize::from(boundaries)..])
             .replace(" .", ".")
             .replace(" !", "!")
     );
@@ -87,7 +105,9 @@ pub fn complete(backend: &Backend, path: &Path, prompt: &str, rest: &[String]) -
 }
 
 pub fn vocabulary(path: &Path) -> TokenResult<()> {
-    println!("{}", Demo::open(path)?.vocab[2..].join(" "));
+    let vocab = Demo::open(path)?.vocab;
+    let first = if has_boundaries(&vocab)? { 2 } else { 0 };
+    println!("{}", vocab[first..].join(" "));
     Ok(())
 }
 
@@ -154,5 +174,17 @@ fn prompts_keep_token_identity_and_unknown_words_fail() -> TokenResult<()> {
     assert!(encode(&data.vocab, "</s>").is_err());
     assert!(encode(&data.vocab, "Dinosaurier").is_err());
     assert_eq!(encode(&data.vocab, "")?, [corpus::BOS]);
+    Ok(())
+}
+
+#[test]
+fn words_without_story_boundaries_use_the_first_two_ports() -> TokenResult<()> {
+    let words = ["Hunde", "Katzen", "."].map(str::to_owned);
+    assert_eq!(encode(&words, "Hunde Katzen.")?, [0, 1, 2]);
+    assert!(encode(&words, " ").is_err());
+    assert!(encode(&words, "Mäuse").is_err());
+    for corrupt in [["<s>", "Wort"], ["Wort", "</s>"], ["</s>", "<s>"]] {
+        assert!(encode(&corrupt.map(str::to_owned), "Wort").is_err());
+    }
     Ok(())
 }

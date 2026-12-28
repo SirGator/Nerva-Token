@@ -1,5 +1,7 @@
 //! Unseen combinations and counterfactual inhibitory source permutations.
 use super::*;
+#[path = "distribution.rs"]
+mod distribution;
 
 const WIDTH: usize = 21;
 const STOP: usize = 20;
@@ -139,6 +141,11 @@ fn evaluate(
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    if let [cmd, tail @ ..] = args
+        && matches!(cmd.as_str(), "distribution" | "save" | "sample")
+    {
+        return distribution::run(cmd, tail);
+    }
     let (seed, shift, width, signal, mode, epochs) = match args {
         [seed, shift] => (seed, shift, POOL, 1.0, "controls", 256),
         [seed, shift, width, signal, mode, epochs] => (

@@ -1,0 +1,11 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing transfer distribution 15696 0	4.991557	4.926840	17604
+--local-pairing transfer distribution 15696 3	5.093923	5.018584	17604
+--local-pairing transfer distribution 15697 0	5.055363	4.993481	17604
+--local-pairing transfer distribution 15697 3	5.167998	5.113953	17604
+--local-pairing transfer distribution 15698 0	4.977194	4.937761	17604
+--local-pairing transfer distribution 15698 3	5.020476	4.973092	17796
+--local-pairing transfer distribution 15699 0	4.944115	4.892132	18372
+--local-pairing transfer distribution 15699 3	4.963918	4.919746	18564
+--local-pairing transfer distribution 15700 0	4.953993	4.900057	18948
+--local-pairing transfer distribution 15700 3	4.967125	4.920392	19332
