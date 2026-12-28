@@ -3,6 +3,8 @@
 use super::*;
 #[path = "duration.rs"]
 mod duration;
+#[path = "joint.rs"]
+mod joint;
 #[path = "level.rs"]
 mod level;
 #[path = "rest.rs"]
@@ -61,6 +63,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             "rest" => return rest::run(tail),
             "timescales" => return timescales::run(tail),
             "level" => return level::run(tail),
+            "joint" => return joint::run(tail),
             "duration" => return duration::run(tail),
             _ => {}
         }

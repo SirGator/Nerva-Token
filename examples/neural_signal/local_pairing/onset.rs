@@ -102,6 +102,16 @@ fn measurements(
     quiet: u32,
 ) -> TokenResult<String> {
     let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+    measure_frozen(cfg, &mut frozen, arm, held, quiet)
+}
+
+fn measure_frozen(
+    cfg: Config,
+    frozen: &mut NeuralTokenInference,
+    arm: &str,
+    held: bool,
+    quiet: u32,
+) -> TokenResult<String> {
     let mut session = frozen.session(crate::signed_trace()?)?;
     let free = shuffled(940000 + cfg.seed, 8);
     let paired = free.iter().map(|x| x + 8).collect::<Vec<_>>();
@@ -124,12 +134,13 @@ fn measurements(
         )?;
         log.push_str(&format!("\t{tasks}\t{events}\t{ticks}"));
     }
+    drop(session);
     Ok(format!(
         "{}\t{}\t{arm}\t{}{log}\t{}",
         cfg.seed,
         cfg.shift,
         u8::from(held),
-        trainer::contacts(&model)
+        trainer::graph_contacts(frozen.execution().network())
     ))
 }
 

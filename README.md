@@ -210,6 +210,15 @@ Bei [vier Schritten je Wort](docs/benchmarks/direct-local-duration.md)
 gelingen 211 von 320 freien Starts, zugleich scheitern alle
 10.240 Fortsetzungen ab ungeübtem Wortpaar im Strom.
 
+Die [Zerlegung der Wortantworten](docs/benchmarks/direct-local-contrast.md)
+findet bei vier Schritten einen starken Gegeneffekt der Modalverben.
+[Unterschiedliche Zeitkonstanten](docs/benchmarks/direct-local-timescales.md)
+und [die Gewichtung der mittleren Antwort](docs/benchmarks/direct-local-level.md)
+sind einzeln geprüft. Beim [gemeinsamen Training nach lokalem Wachstum](docs/benchmarks/direct-local-joint.md)
+gelingen 10.231 von 10.240 freien Fortsetzungen im Strom und 257
+von 320 aus Ruhe. Der Vorteil der lokalen Quellwahl vor dem
+gemeinsamen Training ist im Strom nur auf sechs von 20 Graphen positiv.
+
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 

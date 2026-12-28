@@ -59,7 +59,7 @@ def inspect(row, order):
     return out
 
 
-def graph(row, polarities, width=5):
+def graph(row, polarities, width=5, cap=.5):
     edges, seen = {}, set()
     for item in row["edges"].split(","):
         if not item:
@@ -67,7 +67,7 @@ def graph(row, polarities, width=5):
         slot, x, j, p, w, active = item.split(":")
         slot, x, j, w = int(slot), int(x), int(j), float(w)
         assert slot not in edges and 0 <= slot < 16 * width and slot//16 + width == j
-        assert (x, j) not in seen and 2 * width <= x < 256 and 0. <= w <= .5
+        assert (x, j) not in seen and 2 * width <= x < 256 and 0. <= w <= cap
         assert p in ("E","I") and polarities.setdefault(x,p) == p
         assert active == str(int(row["arm"] != f"block-{p.lower()}"))
         seen.add((x,j))

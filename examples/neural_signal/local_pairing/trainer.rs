@@ -68,7 +68,7 @@ pub(super) struct Development {
     /// Fraction of tonic evidence retained when ranking missing contacts.
     pub(super) recruitment_level: f32,
     pub(super) offsets: Vec<f32>,
-    rows: Vec<Vec<usize>>,
+    pub(super) rows: Vec<Vec<usize>>,
     count: usize,
     pub(super) paired_gain: f32,
     pub(super) use_release: bool,
@@ -239,12 +239,21 @@ impl Development {
     }
 
     pub(super) fn with_graph(&self, graph: Network) -> TokenResult<NeuralTokenModel> {
+        self.build(graph, NeuralTokenConfig::default().learning_rate)
+    }
+
+    pub(super) fn build(
+        &self,
+        graph: Network,
+        learning_rate: f32,
+    ) -> TokenResult<NeuralTokenModel> {
         let mut net = NeuralTokenModel::from_network_with_routing(
             graph,
             self.input.clone(),
             self.output.clone(),
             NeuralTokenConfig {
                 seed: self.cfg.seed,
+                learning_rate,
                 ..Default::default()
             },
             self.ticks,
@@ -616,7 +625,10 @@ impl Development {
 
 /// Stable wire format for auditing each recruited contact, including lesions.
 pub(super) fn contacts(model: &NeuralTokenModel) -> String {
-    let g = model.execution().network();
+    graph_contacts(model.execution().network())
+}
+
+pub(super) fn graph_contacts(g: &Network) -> String {
     g.synapses()
         .filter(|e| e.id().get() >= FIRST)
         .map(|e| {
