@@ -43,21 +43,12 @@ impl Setting {
             None
         };
         for n in 0..LONG {
-            let signs = advance(&mut local, n, self.interval)?;
+            let signs = local.scheduled_epoch(n, self.interval)?;
             if let Some(other) = random.as_mut() {
                 assert_eq!(other.epoch(0, Some(&signs))?, signs);
             }
         }
         Ok((local, random))
-    }
-}
-
-fn advance(net: &mut Development, n: usize, interval: usize) -> TokenResult<Vec<Option<Polarity>>> {
-    // An empty proposal schedule keeps every observation and weight update.
-    if n.is_multiple_of(interval) {
-        net.epoch(0, None)
-    } else {
-        net.epoch(0, Some(&[None; WIDTH]))
     }
 }
 
@@ -130,7 +121,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
 fn skipped_birth_still_updates_existing_weights_and_intrinsic_currents() -> TokenResult<()> {
     let params = Setting::new("4", "1", "0.5")?;
     let mut net = params.start(config("15721", "0")?)?;
-    assert!(advance(&mut net, 0, 4)?.iter().any(Option::is_some));
+    assert!(net.scheduled_epoch(0, 4)?.iter().any(Option::is_some));
     let weights = |n: &Development| {
         n.graph
             .synapses()
@@ -141,14 +132,14 @@ fn skipped_birth_still_updates_existing_weights_and_intrinsic_currents() -> Toke
     let old = weights(&net);
     let bias = net.offsets.clone();
     for n in 1..4 {
-        assert!(advance(&mut net, n, 4)?.iter().all(Option::is_none));
+        assert!(net.scheduled_epoch(n, 4)?.iter().all(Option::is_none));
     }
     let next = weights(&net);
     assert_eq!(next.len(), old.len());
     assert!(old.iter().zip(&next).all(|(a, b)| a.0 == b.0));
     assert_ne!(old, next);
     assert_ne!(bias, net.offsets);
-    assert!(advance(&mut net, 4, 4)?.iter().any(Option::is_some));
+    assert!(net.scheduled_epoch(4, 4)?.iter().any(Option::is_some));
     assert!(weights(&net).len() > old.len());
     assert!(Setting::new("0", "1", "0.5").is_err());
     Ok(())

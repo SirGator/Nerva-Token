@@ -220,6 +220,23 @@ impl Development {
         Ok(window)
     }
 
+    /// Keep observations and weight updates active even on epochs without
+    /// recruitment. Epoch zero is the first opportunity for formation.
+    pub(super) fn scheduled_epoch(
+        &mut self,
+        n: usize,
+        interval: usize,
+    ) -> TokenResult<Vec<Option<Polarity>>> {
+        if interval == 0 {
+            return Err("zero growth interval".into());
+        }
+        if n.is_multiple_of(interval) {
+            self.epoch(0, None)
+        } else {
+            self.epoch(0, Some(&vec![None; self.output.len()]))
+        }
+    }
+
     /// Replay *only* the recipient, epoch and polarity in the random arm.
     /// Source IDs, strengths and observations belong to the current graph.
     pub(super) fn epoch(

@@ -27,7 +27,7 @@ fn learning(cfg: Config, width: usize, signal: f32) -> TokenResult<Development> 
 /// One cycle through the complete set of inhibitory cell IDs. Apply
 /// this bijection only to the new contacts, preserving the post, ID,
 /// weight and the within-source grouping of all those contacts.
-fn permute(net: &Development, index: u64) -> TokenResult<(Network, Vec<NeuronId>)> {
+pub(super) fn permute(net: &Development, index: u64) -> TokenResult<(Network, Vec<NeuronId>)> {
     let mut graph = net.graph.clone();
     let mut inhibitory: Vec<_> = graph
         .neuron_ids()

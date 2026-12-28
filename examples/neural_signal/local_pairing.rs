@@ -18,6 +18,8 @@ fn corpus(shift: usize) -> [[usize; 4]; 8] {
     std::array::from_fn(|i| [i, 16, 8 + (i + shift) % 8, 17])
 }
 
+#[path = "local_pairing/switching.rs"]
+mod switching;
 #[path = "local_pairing/trainer.rs"]
 mod trainer;
 #[path = "local_pairing/transfer.rs"]
@@ -211,6 +213,11 @@ fn offset_trial(seed: u64, shift: usize, mode: &str, scale: &str) -> TokenResult
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [option, tail @ ..] = args
+        && option == "switch"
+    {
+        return switching::run(tail);
+    }
     if let [option, tail @ ..] = args
         && option == "transfer"
     {
