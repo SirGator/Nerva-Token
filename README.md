@@ -160,7 +160,9 @@ Ruhe. [Direkt aufeinanderfolgende Aufgaben](docs/benchmarks/direct-local-continu
 scheitern damit fast immer. Bei [geänderter innerer Erregung, Eingangsstärke
 und Dauer](docs/benchmarks/direct-local-stability.md) gelingen auf
 20 neuen Graphen 640 von 640 Paaren ohne Neustart. Das sind fünf
-Tokens und vier bekannte Eingaben in neuen Folgen.
+Tokens und vier bekannte Eingaben in neuen Folgen. Auf
+[längeren Serien](docs/benchmarks/direct-local-series.md) scheitert
+die Einstellung mit den bisherigen Kurzzeitspuren nach einigen Sätzen.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

@@ -11,6 +11,8 @@ mod maturation;
 mod mixing;
 #[path = "release.rs"]
 mod release;
+#[path = "series.rs"]
+mod series;
 #[path = "stability.rs"]
 mod stability;
 
@@ -147,6 +149,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             "mixing" => return mixing::run(tail),
             "release" => return release::run(tail),
             "maturation" => return maturation::run(tail),
+            "series" => return series::run(tail),
             "stability" => return stability::run(tail),
             "continuity" => return continuity::run(tail),
             _ => {}
