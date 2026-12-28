@@ -125,6 +125,8 @@ verändert den mittleren Verlust nur um 0,0067 Nats, wenn die letzten
 drei Tokens erhalten bleiben. Bei [gekreuzten Texteingaben](docs/benchmarks/direct-interaction.md)
 ändert sich die erste Wahl in 62 von 6.912 Fällen, wenn die Wechselwirkung
 zwischen jüngstem Token und Vorgeschichte rechnerisch entfernt wird.
+Eine [Übertragung mit Maximum im positiven Aktivitätsbereich](docs/benchmarks/direct-source-peak.md)
+verfehlt in 27 Läufen das Kriterium für die weitere Prüfung.
 Die [Studie zu Ortsblöcken](docs/benchmarks/direct-binding-blocks.md)
 und der [Spurentausch](docs/benchmarks/direct-binding-swap.md)
 prüfen gezielt, wovon längere Zuordnungen in den synthetischen
