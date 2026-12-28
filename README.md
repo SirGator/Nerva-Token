@@ -218,6 +218,11 @@ sind einzeln geprüft. Beim [gemeinsamen Training nach lokalem Wachstum](docs/be
 gelingen 10.231 von 10.240 freien Fortsetzungen im Strom und 257
 von 320 aus Ruhe. Der Vorteil der lokalen Quellwahl vor dem
 gemeinsamen Training ist im Strom nur auf sechs von 20 Graphen positiv.
+Mit [zwei Sätzen pro Trainingsverlauf](docs/benchmarks/direct-local-starts.md)
+lösen alle 20 neuen Graphen alle vier kleinen Aufgaben bei Auswahl
+der stärksten Aktivität. Aus Ruhe liegen im Mittel 67,92 % der
+Wahrscheinlichkeit auf vollständigen gültigen Sätzen, bei
+Zufallsquellen gleicher Polarität 47,63 %.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

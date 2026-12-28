@@ -1,6 +1,8 @@
 //! Local structure acquisition followed by ordinary next-token training on
 //! the same graph. Evaluation always uses an independent frozen checkpoint.
 use super::*;
+#[path = "starts.rs"]
+mod starts;
 use nerva::training::{PhaseBudgets, PhaseScheduler, TrainingPhase, TransitionConfig};
 
 const STAGES: [usize; 3] = [64, 192, 256];
@@ -10,11 +12,24 @@ struct Plan {
     profile: Profile,
     rate: f32,
     history: Exposure,
+    first: u32,
 }
 
 impl Plan {
     fn parse(name: &str) -> TokenResult<Self> {
         let parts = name.split('/').collect::<Vec<_>>();
+        if let [
+            "starts",
+            group @ ("1" | "2" | "4"),
+            first @ ("1" | "2" | "4"),
+        ] = parts[..]
+        {
+            return Ok(Self {
+                history: Exposure::Fixed(group.parse()?),
+                first: first.parse()?,
+                ..Self::parse("steep/4/4")?
+            });
+        }
         let [kind, rate @ ("1" | "4"), history @ ("4" | "mix2")] = parts[..] else {
             return Err("expected PROFILE/RATE/GROUP".into());
         };
@@ -27,6 +42,7 @@ impl Plan {
             profile,
             rate: rate.parse::<f32>()? / 1000.,
             history: Exposure::parse(history)?,
+            first: 1,
         })
     }
 
@@ -63,13 +79,17 @@ struct Batch {
     weights: Vec<Vec<u32>>,
 }
 
-fn batch(rows: &[Vec<usize>], span: usize) -> Batch {
+fn batch(rows: &[Vec<usize>], span: usize, first: u32) -> Batch {
     let words: Vec<_> = rows.chunks(span).map(|g| g.concat()).collect();
     // A sentence boundary is an externally supplied next prompt, not
     // a scored transition. The final period still reaches the next word.
     let weights = words
         .iter()
-        .map(|x| (1..x.len()).map(|i| u32::from(i % 4 != 0)).collect())
+        .map(|x| {
+            (1..x.len())
+                .map(|i| if i == 1 { first } else { u32::from(i % 4 != 0) })
+                .collect()
+        })
         .collect();
     Batch { words, weights }
 }
@@ -108,8 +128,13 @@ fn advance(model: &mut NeuralTokenModel, cfg: Config, target: TrainingPhase) -> 
     Ok(())
 }
 
-fn train(model: &mut NeuralTokenModel, rows: &[Vec<usize>], span: usize) -> TokenResult<()> {
-    let b = batch(rows, span);
+fn train(
+    model: &mut NeuralTokenModel,
+    rows: &[Vec<usize>],
+    span: usize,
+    first: u32,
+) -> TokenResult<()> {
+    let b = batch(rows, span, first);
     let r = model.train_activity_language_weighted(crate::signed_trace()?, &b.words, &b.weights)?;
     assert_eq!(r.tokens, 96 - b.words.len());
     assert!(r.loss.is_finite());
@@ -122,6 +147,7 @@ fn checkpoint(
     label: &str,
     held: bool,
     stage: usize,
+    probabilities: bool,
 ) -> TokenResult<()> {
     let state = model.inference_checkpoint()?;
     let mut frozen = match label {
@@ -161,7 +187,17 @@ fn checkpoint(
     assert!((losses.iter().sum::<f64>() / 72. - f64::from(report.loss)).abs() < 1e-4);
     let line = measure_frozen(cfg, &mut frozen, label, held, 0)?;
     let [a, b, c] = losses.map(|x| x / 24.);
-    println!("{line}\t{stage}\t{a}\t{b}\t{c}");
+    let detail = if !probabilities {
+        String::new()
+    } else if held && stage == 256 {
+        format!(
+            "\t{}",
+            starts::distributions(cfg, &mut frozen, label != "no-write")?
+        )
+    } else {
+        "\t-".to_owned()
+    };
+    println!("{line}\t{stage}\t{a}\t{b}\t{c}{detail}");
     Ok(())
 }
 
@@ -173,13 +209,15 @@ fn execute(
     save: Option<&String>,
 ) -> TokenResult<()> {
     let plan = Plan::parse(name)?;
+    let probabilities = name.starts_with("starts/");
     let (mut net, mut rng) = plan.local(cfg, arm == "random")?;
     let pure = arm == "local";
     let label = if arm == "joint" { name } else { arm };
     let mut model = init(&net, plan.rate, arm == "structure")?;
     if save.is_none() {
-        println!("{}\tepochs\tmodal_nll\tverb_nll\tend_nll", fields());
-        checkpoint(cfg, &model, label, held, 64)?;
+        let column = if probabilities { "\tcold_logits" } else { "" };
+        println!("{}\tepochs\tmodal_nll\tverb_nll\tend_nll{column}", fields());
+        checkpoint(cfg, &model, label, held, 64, probabilities)?;
     }
     for (stage, phase) in [
         (1, TrainingPhase::Consolidation),
@@ -193,14 +231,14 @@ fn execute(
                 local_epoch(&mut net, &mut rng, n)?;
             } else {
                 net.shuffle_rows(&mut rng);
-                train(&mut model, &net.rows, plan.history.width(n))?;
+                train(&mut model, &net.rows, plan.history.width(n), plan.first)?;
             }
         }
         if pure {
             model = net.model(None)?;
         }
         if save.is_none() {
-            checkpoint(cfg, &model, label, held, STAGES[stage])?;
+            checkpoint(cfg, &model, label, held, STAGES[stage], probabilities)?;
         }
     }
     if let Some(file) = save {
@@ -208,7 +246,7 @@ fn execute(
     }
     if held && arm == "joint" {
         for control in ["no-write", "block-e", "block-i"] {
-            checkpoint(cfg, &model, control, true, 256)?;
+            checkpoint(cfg, &model, control, true, 256, probabilities)?;
         }
     }
     Ok(())
@@ -219,12 +257,17 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         return Err("expected joint SEED SHIFT PROFILE/RATE/GROUP ARM [save FILE]".into());
     };
     let cfg = config(s, d)?;
-    let held = (16344..=16363).contains(&cfg.seed);
+    let (screen, test) = if profile.starts_with("starts/") {
+        (16364..=16369, 16370..=16389)
+    } else {
+        (16338..=16343, 16344..=16363)
+    };
+    let held = test.contains(&cfg.seed);
     if !matches!(arm.as_str(), "joint" | "structure" | "random" | "local") {
         return Err("unknown joint arm".into());
     }
     let file = match opts {
-        [] if held || (16338..=16343).contains(&cfg.seed) && arm == "joint" => None,
+        [] if held || screen.contains(&cfg.seed) && arm == "joint" => None,
         [flag, file] if flag == "save" => Some(file),
         _ => return Err("invalid joint split or mode".into()),
     };
@@ -236,7 +279,7 @@ fn grouping_preserves_the_three_targets_and_phase_advance() -> TokenResult<()> {
     let cfg = config("15071", "3")?;
     let rows = sentences(cfg, false);
     for span in [1, 4, 24] {
-        let b = batch(&rows, span);
+        let b = batch(&rows, span, 1);
         assert_eq!(b.words.concat(), rows.concat());
         let targets: Vec<_> = b
             .words
@@ -263,9 +306,9 @@ fn grouping_preserves_the_three_targets_and_phase_advance() -> TokenResult<()> {
     assert_eq!(m.input_ids(), net.input);
     assert_eq!(m.output_ids(), net.output);
     advance(&mut m, cfg, TrainingPhase::Consolidation)?;
-    train(&mut m, &rows, 4)?;
+    train(&mut m, &rows, 4, 1)?;
     advance(&mut m, cfg, TrainingPhase::FineTuning)?;
-    train(&mut m, &rows, 24)?;
+    train(&mut m, &rows, 24, 1)?;
     assert_eq!(
         m.execution().network().synapse_count(),
         net.graph.synapse_count()
