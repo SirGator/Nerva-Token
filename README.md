@@ -171,6 +171,9 @@ Im [fortlaufenden Wortbetrieb](docs/benchmarks/direct-local-live.md)
 lösen 40 gespeicherte Modelle je 8.192 zufällig angeordnete Aufgaben.
 Die Anleitung zeigt die direkte Texteingabe auf CPU und CUDA sowie
 die Wirkung vertauschter hemmender Quellen.
+Mit der [lokal begrenzten Rückwirkung der Spur](docs/benchmarks/direct-local-bounds.md)
+sinkt auf 20 neuen Graphen die größte beobachtete Logitabweichung zwischen CPU
+und CUDA von 0,10108 auf 0,00005639 bei gleicher Antwortqualität.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

@@ -194,11 +194,12 @@ fn words_without_story_boundaries_use_the_first_two_ports() -> TokenResult<()> {
 /// their original independent-story driver.
 pub fn stream(backend: &Backend, args: &[String]) -> TokenResult<()> {
     let [path, profile, count, opts @ ..] = args else {
-        return Err("expected --stream-words FILE reference|damped COUNT [--logits]".into());
+        return Err("expected --stream-words FILE reference|damped|signed COUNT [--logits]".into());
     };
     let rule = match profile.as_str() {
         "reference" => trace()?,
         "damped" => super::damped_trace()?,
+        "signed" => super::signed_trace()?,
         _ => return Err("unknown local writing profile".into()),
     };
     let log = match opts {

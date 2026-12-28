@@ -1,0 +1,13 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing switch bounds extend 15954 0 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.135254	12.089803	20796
+--local-pairing switch bounds extend 15954 1 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.096916	12.050291	20796
+--local-pairing switch bounds extend 15955 0 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.121831	12.078514	20796
+--local-pairing switch bounds extend 15955 1 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.227471	12.186500	20796
+--local-pairing switch bounds extend 15956 0 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.144837	12.100227	20796
+--local-pairing switch bounds extend 15956 1 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.166942	12.124959	20796
+--local-pairing switch bounds extend 15957 0 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.282654	12.243272	20988
+--local-pairing switch bounds extend 15957 1 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.242335	12.200665	20988
+--local-pairing switch bounds extend 15958 0 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.310563	12.266299	21372
+--local-pairing switch bounds extend 15958 1 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.287422	12.247625	21564
+--local-pairing switch bounds extend 15959 0 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.545166	12.504822	21564
+--local-pairing switch bounds extend 15959 1 0-2,0-4,0-6,4-2,4-4,4-6,8-2,8-4,12-2,12-4	12.367461	12.324451	21756

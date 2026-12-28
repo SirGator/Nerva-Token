@@ -1,0 +1,13 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing switch bounds screen 15954 0	5.614068	5.595006	19076
+--local-pairing switch bounds screen 15954 1	5.536628	5.515865	19076
+--local-pairing switch bounds screen 15955 0	5.569491	5.548065	19076
+--local-pairing switch bounds screen 15955 1	5.578431	5.559190	19076
+--local-pairing switch bounds screen 15956 0	5.582675	5.564093	19076
+--local-pairing switch bounds screen 15956 1	5.546894	5.525917	19076
+--local-pairing switch bounds screen 15957 0	5.654601	5.634026	19076
+--local-pairing switch bounds screen 15957 1	5.657950	5.635702	19076
+--local-pairing switch bounds screen 15958 0	5.712088	5.693649	19076
+--local-pairing switch bounds screen 15958 1	5.580388	5.554946	19076
+--local-pairing switch bounds screen 15959 0	5.650857	5.628769	19076
+--local-pairing switch bounds screen 15959 1	5.617595	5.594878	19268

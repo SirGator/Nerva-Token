@@ -76,6 +76,17 @@ fn damped_trace() -> TokenResult<ActivityTrace> {
     })
 }
 
+/// At equal bounded evidence a real-valued write cannot increase the
+/// distance between two traces (Token/Memory/WriteStability.lean).
+#[cfg(feature = "checkpoint")]
+fn signed_trace() -> TokenResult<ActivityTrace> {
+    Ok(ActivityTrace {
+        scale: 0.002,
+        gate: SynapticWriteGate::new([-0.5, 12., 0., -16.])?,
+        ..trace()?
+    })
+}
+
 fn top(logits: &[f32]) -> usize {
     assert_eq!(logits.len(), VOCAB);
     assert!(logits.iter().all(|x| x.is_finite()));

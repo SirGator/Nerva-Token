@@ -150,6 +150,8 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             "release" => return release::run(tail),
             "maturation" => return maturation::run(tail),
             #[cfg(feature = "cuda")]
+            "bounds" => return series::bounds::run(tail),
+            #[cfg(feature = "cuda")]
             "drift" => return series::drift::run(tail),
             "traces" => return series::traces::run(tail),
             "export-stream" => return series::export(tail),

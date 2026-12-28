@@ -2,6 +2,9 @@
 //! models with the same learned graph and the same sequence of prompts.
 use super::*;
 #[cfg(feature = "cuda")]
+#[path = "bounds.rs"]
+pub(super) mod bounds;
+#[cfg(feature = "cuda")]
 #[path = "drift.rs"]
 pub(super) mod drift;
 #[path = "traces.rs"]

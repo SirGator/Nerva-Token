@@ -51,7 +51,7 @@ Die letzte Zeile lässt die Freisetzungen und die Wirkung der Spuren
 auf die Signalübertragung aktiv. Nur m und a werden auf null gesetzt.
 Das isoliert einen Zusammenhang mit der Rückwirkung auf den Zuwachs.
 Es belegt weder einen Backend-Fehler noch eine Instabilität aller
-Graphen. Der [Folgeversuch](direct-local-bounds-protocol.md)
+Graphen. Der [Folgeversuch](direct-local-bounds.md)
 untersucht eine rechnerisch begrenzte Alternative.
 
 ## Reproduktion

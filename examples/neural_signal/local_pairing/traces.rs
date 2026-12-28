@@ -11,7 +11,7 @@ pub(super) struct Meter {
 }
 
 impl Meter {
-    fn new(stream: &EventStream<'_>) -> Self {
+    pub(super) fn new(stream: &EventStream<'_>) -> Self {
         let lane = stream.execution();
         let edges = lane.edges();
         let groups = edges
@@ -49,6 +49,9 @@ impl Meter {
         if !matches!(step, 1 | 4 | 16 | 64 | 256 | 512 | 1024 | 2048) {
             return "\t".to_owned();
         }
+        self.snapshot(stream)
+    }
+    pub(super) fn snapshot(&mut self, stream: &EventStream<'_>) -> String {
         let trace = stream.execution().synaptic_trace();
         assert!(trace.is_empty() || trace.len() == self.groups.len());
         let mut stats = [(0usize, 0f64, 0f32, 0usize, 0usize); 6];
