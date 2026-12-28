@@ -487,6 +487,49 @@ impl Development {
         self.adjust(window)
     }
 
+    /// Diagnostic selection on two disjoint parts of one measured epoch.
+    /// Only birth scores see this partition. Weights and baseline currents
+    /// use every sample with the original joint centering.
+    pub(super) fn split_epoch(
+        &mut self,
+        group: std::ops::Range<usize>,
+        center_source: bool,
+        inhibitory_only: bool,
+    ) -> TokenResult<()> {
+        if group.start > group.end || group.end > self.count {
+            return Err("invalid subgroup of measured pairs".into());
+        }
+        let window = self.observe(0, true)?;
+        let history = window.history.as_ref().unwrap();
+        for j in 0..self.output.len() {
+            let pool = &self.pools[j];
+            if pool.iter().filter(|p| p.edge.is_some()).count() >= CAPACITY {
+                continue;
+            }
+            let mut candidates = Vec::new();
+            for (p, original) in pool.iter().zip(&window.contacts[j]) {
+                if p.edge.is_some() {
+                    continue;
+                }
+                let observation = if inhibitory_only && p.sign == Polarity::Excitatory {
+                    original.evidence()
+                } else {
+                    let mut groups = [CenteredPairing::default(); 2];
+                    let source = &history.x[p.source.get() as usize];
+                    for (i, (&x, &(f, z))) in source.iter().zip(&history.responses[j]).enumerate() {
+                        groups[usize::from(group.contains(&i))].observe(x, f, z)?;
+                    }
+                    groups[0].within_groups(&groups[1], center_source)?
+                };
+                candidates.push((p.source, p.sign, observation));
+            }
+            if let Some(id) = self.rule.select(candidates) {
+                self.attach(j, id)?;
+            }
+        }
+        self.adjust(window)
+    }
+
     /// All proposals come from the same pre-growth trajectory. Only
     /// recruitment sees the temporary response residual; each weight
     /// update uses the original observed pair, exactly as with one birth.

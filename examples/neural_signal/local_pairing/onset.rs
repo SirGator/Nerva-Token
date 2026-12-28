@@ -5,6 +5,8 @@ use super::*;
 mod balance;
 #[path = "flow.rs"]
 mod flow;
+#[path = "ranking.rs"]
+mod ranking;
 
 #[derive(Clone, Copy)]
 enum Exposure {
@@ -126,6 +128,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         match cmd.as_str() {
             "flow" => return flow::run(tail),
             "balance" => return balance::run(tail),
+            "ranking" => return ranking::run(tail),
             _ => {}
         }
     }
