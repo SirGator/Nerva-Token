@@ -15,9 +15,10 @@ fn sentences(cfg: Config, unseen: bool) -> Vec<Vec<usize>> {
         .collect()
 }
 
-fn learning(cfg: Config) -> TokenResult<Development> {
-    let mut trained = Development::from_examples(cfg, WIDTH, sentences(cfg, false))?;
+fn learning(cfg: Config, width: usize, signal: f32) -> TokenResult<Development> {
+    let mut trained = Development::with_pool(cfg, WIDTH, sentences(cfg, false), width)?;
     trained.scale = Some(0.1);
+    trained.paired_gain = signal;
     Ok(trained)
 }
 
@@ -138,9 +139,24 @@ fn evaluate(
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
-    let [seed, shift] = args else {
-        return Err("expected transfer SEED SHIFT".into());
+    let (seed, shift, width, signal, mode, epochs) = match args {
+        [seed, shift] => (seed, shift, POOL, 1.0, "controls", 256),
+        [seed, shift, width, signal, mode, epochs] => (
+            seed,
+            shift,
+            width.parse()?,
+            signal.parse()?,
+            mode.as_str(),
+            epochs.parse()?,
+        ),
+        _ => return Err("expected transfer SEED SHIFT [WIDTH SIGNAL MODE EPOCHS]".into()),
     };
+    if !matches!(mode, "controls" | "grid" | "single")
+        || !matches!(epochs, 16 | 64 | 256)
+        || !(0.0..=1.0).contains(&signal)
+    {
+        return Err("invalid transfer parameters".into());
+    }
     let cfg = Config {
         seed: seed.parse()?,
         gain: 3,
@@ -150,15 +166,25 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     if !matches!(cfg.shift, 0 | 3) {
         return Err("invalid transfer dictionary".into());
     }
-    let mut local = learning(cfg)?;
-    let mut random = learning(cfg)?;
-    for _ in 0..256 {
-        let signs = local.epoch(0, None)?;
-        assert_eq!(random.epoch(0, Some(&signs))?, signs);
-    }
     println!(
         "seed\tshift\tarm\tunseen\trow\tmodal\ttarget\tnoun\taux\tword\tverb\tstop\te\ti\tlive_e\tlive_i\tcycle\tlogits"
     );
+    let mut local = learning(cfg, width, signal)?;
+    if mode != "controls" {
+        for epoch in 1..=epochs {
+            local.epoch(0, None)?;
+            if epoch == epochs || (mode == "grid" && matches!(epoch, 16 | 64)) {
+                let name = format!("{width}/{signal}/{epoch}");
+                evaluate(&local, &name, local.model(None)?, &[])?;
+            }
+        }
+        return Ok(());
+    }
+    let mut random = learning(cfg, width, signal)?;
+    for _ in 0..epochs {
+        let signs = local.epoch(0, None)?;
+        assert_eq!(random.epoch(0, Some(&signs))?, signs);
+    }
     for (arm, block) in [
         ("local", None),
         ("no-write", None),
@@ -197,7 +223,22 @@ fn transfer_split_and_intervention_are_specific() -> TokenResult<()> {
         assert_eq!(train.iter().filter(|r| r[0] == row[0]).count(), 3);
         assert_eq!(train.iter().filter(|r| r[1] == row[1]).count(), 6);
     }
-    let mut net = learning(cfg)?;
+    let mut net = learning(cfg, POOL, 1.)?;
+    let mid = learning(cfg, 128, 1.)?;
+    let full = learning(cfg, 214, 1.)?;
+    for j in 0..WIDTH {
+        let ids = |n: &Development| n.pools[j].iter().map(|p| p.source).collect::<Vec<_>>();
+        assert_eq!(ids(&net), ids(&mid)[..64]);
+        assert_eq!(ids(&mid), ids(&full)[..128]);
+        let mut all = ids(&full);
+        all.sort();
+        assert_eq!(
+            all,
+            (2 * WIDTH..N)
+                .map(|id| NeuronId(id as u64))
+                .collect::<Vec<_>>()
+        );
+    }
     for _ in 0..4 {
         net.epoch(0, None)?;
     }

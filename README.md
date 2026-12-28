@@ -130,6 +130,18 @@ und der [Spurentausch](docs/benchmarks/direct-binding-swap.md)
 prüfen gezielt, wovon längere Zuordnungen in den synthetischen
 Geschichten abhängen.
 
+In einer [lokalen Lernstudie](docs/benchmarks/direct-local-pairing.md)
+bilden die Ausgabezellen ihre anfangs fehlenden Kontakte aus der
+Aktivität bei aufeinanderfolgenden Wörtern. Die
+[Regulation des Grundstroms](docs/benchmarks/direct-local-offset.md)
+verbessert die Fortsetzung ab dem Tiernamen. Im
+[Transfertest](docs/benchmarks/direct-local-transfer.md) fehlt
+jeweils eine Kombination aus Tier und Modalverb beim Lernen.
+Mit [mehr möglichen Quellen](docs/benchmarks/direct-local-pool.md)
+erzeugen 159 von 160 neuen Anfängen das erwartete Verb und den Punkt
+in beiden Zuordnungen. Dabei bleiben höchstens 16 neue Verbindungen
+je Ausgang erlaubt. Diese Aufgabe hat 21 Wörter und ein festes Satzmuster.
+
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 

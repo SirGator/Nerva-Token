@@ -29,6 +29,7 @@ pub(super) struct Development {
     pub(super) offsets: Vec<f32>,
     rows: Vec<Vec<usize>>,
     count: usize,
+    pub(super) paired_gain: f32,
 }
 
 pub(super) struct Window {
@@ -42,11 +43,21 @@ impl Development {
         vocab: usize,
         rows: Vec<Vec<usize>>,
     ) -> TokenResult<Self> {
+        Self::with_pool(cfg, vocab, rows, POOL)
+    }
+
+    pub(super) fn with_pool(
+        cfg: Config,
+        vocab: usize,
+        rows: Vec<Vec<usize>>,
+        width: usize,
+    ) -> TokenResult<Self> {
         if rows.is_empty()
             || rows
                 .iter()
                 .any(|r| r.len() < 2 || r.iter().any(|&t| t >= vocab))
-            || vocab > (N - POOL) / 2
+            || !(POOL..=N).contains(&width)
+            || vocab > (N - width) / 2
         {
             return Err("invalid training window or port count".into());
         }
@@ -65,13 +76,20 @@ impl Development {
         }
         let mut rng = SplitMix64::new(cfg.seed ^ 0x243f6a8885a308d3);
         let pools = (0..vocab)
-            .map(|_| {
+            .map(|j| {
                 let mut ids: Vec<_> = (2 * vocab..N).map(|i| NeuronId(i as u64)).collect();
                 for i in 0..POOL {
                     let j = i + (rng.next_u64() % (ids.len() - i) as u64) as usize;
                     ids.swap(i, j);
                 }
-                ids[..POOL]
+                // Keep the 64 original samples and the control RNG unchanged.
+                // A separate stream extends each individual permutation.
+                let mut more = SplitMix64::new(cfg.seed ^ (j as u64) << 32 ^ 0x72946d83e35f01a5);
+                for i in POOL..width {
+                    let k = i + (more.next_u64() % (ids.len() - i) as u64) as usize;
+                    ids.swap(i, k);
+                }
+                ids[..width]
                     .iter()
                     .map(|&source| Proposal {
                         source,
@@ -94,6 +112,7 @@ impl Development {
             offsets: vec![0.; vocab],
             rows,
             count,
+            paired_gain: 1.,
         })
     }
 
@@ -138,7 +157,7 @@ impl Development {
                 window.deviations[j].observe(&[], scale * z[j] - f[j])?;
             }
             for (p, e) in pool.iter().zip(&mut window.contacts[j]) {
-                e.observe(x[p.source.get() as usize], f[j], z[j])?;
+                e.observe(x[p.source.get() as usize], f[j], self.paired_gain * z[j])?;
             }
         }
         Ok(())
