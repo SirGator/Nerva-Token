@@ -36,3 +36,12 @@ class Boundaries(unittest.TestCase):
                     "0:12:5:E:0.1:0", "0:12:5:E:nan:1"):
             with self.assertRaises(AssertionError):
                 graph(dict(self.row, edges=bad), signs)
+
+    def test_birth_times_preserve_each_receivers_sign_order(self):
+        from direct_local_imprint import births
+        trace = "E-----I---" + "-" * 150
+        edges = {0: (12, 5, "E", 0.1), 16: (46, 6, "I", 0.1)}
+        births(trace, edges)
+        for malformed in (trace[:-1], trace.replace("I", "E"), "E"*160, trace[::-1]):
+            with self.assertRaises(AssertionError):
+                births(malformed, edges)

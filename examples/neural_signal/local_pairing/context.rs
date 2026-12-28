@@ -3,6 +3,8 @@
 use super::*;
 use complementary::measure;
 use trainer::History;
+#[path = "imprint.rs"]
+mod imprint;
 
 struct Plan<'a> {
     setting: Setting,
@@ -68,10 +70,12 @@ impl<'a> Plan<'a> {
 }
 
 pub(in super::super::super) fn run(args: &[String]) -> TokenResult<()> {
-    if let [cmd, tail @ ..] = args
-        && cmd == "boundary"
-    {
-        return boundary(tail);
+    if let [cmd, tail @ ..] = args {
+        match cmd.as_str() {
+            "boundary" => return boundary(tail),
+            "imprint" => return imprint::run(tail),
+            _ => {}
+        }
     }
     let [s, d, name, opts @ ..] = args else {
         return Err("expected context SEED SHIFT PLAN [controls]".into());

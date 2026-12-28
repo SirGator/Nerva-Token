@@ -189,6 +189,10 @@ und 8.314, wenn nur die schnellen Synapsenspuren weiterwirken.
 Ohne Pause verfehlt das fortlaufende Modell hier die 95-%-Grenze.
 Die Wortdemo unterstützt `--gap TICKS` zwischen den Eingabewörtern.
 
+[Getrennte Übernahme der Verbindungen](docs/benchmarks/direct-local-imprint.md)
+zeigt, dass sowohl die Quellwahl als auch die Parameteranpassung vom
+Erhalt der Aktivität beim Lernen profitieren.
+
 Bei [21 Wörtern im fortlaufenden Betrieb](docs/benchmarks/direct-local-stories.md)
 steigt die Zahl richtiger Sätze von 1.305 auf 9.645 von 10.240.
 Ohne neu gewachsene hemmende Kontakte bleiben 816 richtige Sätze.

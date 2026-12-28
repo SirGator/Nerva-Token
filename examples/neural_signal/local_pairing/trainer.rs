@@ -411,6 +411,39 @@ impl Development {
         Ok(growth)
     }
 
+    /// Control intervention for one-contact epochs. Match the template's
+    /// growth after observing the recipient's unchanged graph, never copying
+    /// any activity, learned weights, offsets or evidence.
+    pub(super) fn matched_epoch(&mut self, template: &Self) -> TokenResult<()> {
+        let window = self.collect(0)?;
+        if self.output != template.output || self.cfg.seed != template.cfg.seed {
+            return Err("unmatched growth template".into());
+        }
+        let mut births = Vec::new();
+        for (j, (ours, theirs)) in self.pools.iter().zip(&template.pools).enumerate() {
+            if ours.len() != theirs.len() {
+                return Err("unmatched candidate count".into());
+            }
+            let mut next = None;
+            for (p, q) in ours.iter().zip(theirs) {
+                if p.source != q.source || p.sign != q.sign {
+                    return Err("unmatched sources".into());
+                }
+                if p.edge != q.edge {
+                    if p.edge.is_some() || next.is_some() {
+                        return Err("unmatched growth history".into());
+                    }
+                    next = Some((j, q.source));
+                }
+            }
+            births.extend(next);
+        }
+        for (j, source) in births {
+            self.attach(j, source)?;
+        }
+        self.adjust(window)
+    }
+
     /// All proposals come from the same pre-growth trajectory. Only
     /// recruitment sees the temporary response residual; each weight
     /// update uses the original observed pair, exactly as with one birth.
