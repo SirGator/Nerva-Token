@@ -4,6 +4,8 @@
 use super::*;
 #[path = "spacing.rs"]
 mod spacing;
+#[path = "stories.rs"]
+mod stories;
 use nerva_token::NeuralTokenCheckpoint;
 use std::{fs::File, io::BufReader, path::Path};
 
@@ -162,6 +164,7 @@ fn sample(file: &Path, count: usize, temperature: f32, seed: u64) -> TokenResult
 pub(super) fn run(cmd: &str, args: &[String]) -> TokenResult<()> {
     match (cmd, args) {
         ("spacing", tail) => spacing::run(tail),
+        ("stories", tail) => stories::run(tail),
         ("distribution", [s, d]) => distribution(config(s, d)?),
         ("save", [s, d, c, n, path]) => {
             save(config(s, d)?, c.parse()?, n.parse()?, path.as_ref())

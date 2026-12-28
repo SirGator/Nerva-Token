@@ -1,6 +1,7 @@
 //! Test the same complementary source selection used in the spiking model.
 //! Interventions affect only real graph edges; outputs remain direct.
 use super::*;
+use trainer::contacts;
 
 const GAIN: f32 = 1. / 16.;
 
@@ -28,29 +29,6 @@ fn order(seed: u64) -> Vec<usize> {
         cases.swap(i, n);
     }
     cases
-}
-
-fn contacts(model: &NeuralTokenModel) -> String {
-    let g = model.execution().network();
-    g.synapses()
-        .filter(|e| e.id().get() >= FIRST)
-        .map(|e| {
-            let sign = if g.neuron(e.pre()).unwrap().polarity() == Polarity::Excitatory {
-                "E"
-            } else {
-                "I"
-            };
-            format!(
-                "{}:{}:{}:{sign}:{}:{}",
-                e.id().get() - FIRST,
-                e.pre().get(),
-                e.post().get(),
-                e.weight().get(),
-                u8::from(e.is_enabled())
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",")
 }
 
 fn evaluate(cfg: Config, model: NeuralTokenModel, arm: &str) -> TokenResult<()> {

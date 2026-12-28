@@ -1,0 +1,34 @@
+"""Audit controls for the continuous direct-port transfer."""
+import unittest
+
+from direct_local_stories import inspect, schedule
+
+
+class Stories(unittest.TestCase):
+    def setUp(self):
+        self.order = schedule(16072, offset=930000)
+        alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
+        def events(k):
+            noun = k % 8
+            modal = 16 + (16072 + noun) % 4 if k >= 8 else 16
+            return "".join(alphabet[i] for i in (noun, modal, 8 + (noun + 3) % 8, 20))
+        self.row = dict(seed="16072", shift="3", order="".join(f"{n:x}" for n in self.order),
+                        events="".join(map(events, self.order)), ticks="3072")
+
+    def test_answers_are_reconstructed_from_every_live_event(self):
+        good = inspect(self.row, self.order)
+        self.assertEqual((good["free"], good["held"]), (128, 128))
+        self.assertEqual(inspect(dict(self.row, shift="0"), self.order)["wrong_animal"], 256)
+        with self.assertRaises(AssertionError):
+            inspect(dict(self.row, ticks="3069"), self.order)
+
+    def test_corrupt_prompt_and_early_tie_are_rejected(self):
+        i = self.order.index(8) * 4 + 1
+        events = self.row["events"]
+        for replacement in ("h", "l"):
+            with self.assertRaises(AssertionError):
+                inspect(dict(self.row, events=events[:i]+replacement+events[i+1:]), self.order)
+        tied = dict(self.row, order=self.row["order"][:1], events=events[:2]+"l", ticks="6")
+        self.assertEqual(inspect(tied, self.order)["ties"], 1)
+        with self.assertRaises(AssertionError):
+            inspect(dict(tied, events=events[:2]+"k"), self.order)

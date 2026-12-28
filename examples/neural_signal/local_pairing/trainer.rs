@@ -14,6 +14,7 @@ pub(super) enum History {
     Activity,
     Trace,
     Erase,
+    Window(std::num::NonZeroUsize),
 }
 
 impl History {
@@ -24,7 +25,8 @@ impl History {
             match self {
                 Self::Activity => stream.clear_synaptic_trace(),
                 Self::Trace => stream.reset_activity_keep_trace()?,
-                Self::Reset | Self::Full | Self::Erase => {}
+                Self::Window(n) if row.is_multiple_of(n.get()) => stream.reset_sequence()?,
+                Self::Reset | Self::Full | Self::Erase | Self::Window(_) => {}
             }
         }
         Ok(())
@@ -472,4 +474,28 @@ impl Development {
         }
         Ok(())
     }
+}
+
+/// Stable wire format for auditing each recruited contact, including lesions.
+pub(super) fn contacts(model: &NeuralTokenModel) -> String {
+    let g = model.execution().network();
+    g.synapses()
+        .filter(|e| e.id().get() >= FIRST)
+        .map(|e| {
+            let sign = if g.neuron(e.pre()).unwrap().polarity() == Polarity::Excitatory {
+                "E"
+            } else {
+                "I"
+            };
+            format!(
+                "{}:{}:{}:{sign}:{}:{}",
+                e.id().get() - FIRST,
+                e.pre().get(),
+                e.post().get(),
+                e.weight().get(),
+                u8::from(e.is_enabled())
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
