@@ -1,6 +1,8 @@
 //! Test the first sentence from rest independently of long unassisted
 //! trajectories. No held-out pair is supplied during profile selection.
 use super::*;
+#[path = "flow.rs"]
+mod flow;
 
 #[derive(Clone, Copy)]
 enum Exposure {
@@ -47,10 +49,19 @@ fn fit(cfg: Config, arm: &str, controls: bool) -> TokenResult<(Development, Opti
         };
         Ok(net)
     };
+    develop(cfg.seed, schedule, controls, init)
+}
+
+fn develop(
+    seed: u64,
+    schedule: Exposure,
+    controls: bool,
+    init: impl Fn() -> TokenResult<Development>,
+) -> TokenResult<(Development, Option<Development>)> {
     let mut net = init()?;
     let mut random = controls.then(init).transpose()?;
-    let mut rng = SplitMix64::new(920000 + cfg.seed);
-    let mut other_rng = SplitMix64::new(920000 + cfg.seed);
+    let mut rng = SplitMix64::new(920000 + seed);
+    let mut other_rng = SplitMix64::new(920000 + seed);
     for n in 0..LONG {
         net.history = History::Window(std::num::NonZeroUsize::new(schedule.width(n)).unwrap());
         net.shuffle_rows(&mut rng);
@@ -98,6 +109,11 @@ fn evaluate(cfg: Config, model: NeuralTokenModel, arm: &str, held: bool) -> Toke
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    if let [cmd, tail @ ..] = args
+        && cmd == "flow"
+    {
+        return flow::run(tail);
+    }
     let [s, d, arm, opts @ ..] = args else {
         return Err("expected onset SEED SHIFT GROUP-signed|old [controls|save FILE]".into());
     };
@@ -114,6 +130,16 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     if let Some(path) = file {
         return crate::words::save(path.as_ref(), &net.model(None)?, &vocabulary());
     }
+    output(&net, random, arm, held)
+}
+
+fn output(
+    net: &Development,
+    random: Option<Development>,
+    arm: &str,
+    held: bool,
+) -> TokenResult<()> {
+    let cfg = net.cfg;
     let header = ["single", "pair", "free", "given", "mixed"]
         .iter()
         .map(|v| format!("\t{v}_order\t{v}_events\t{v}_ticks"))
@@ -126,7 +152,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         evaluate(cfg, net.model(Some(Polarity::Excitatory))?, "block-e", true)?;
         evaluate(cfg, net.model(Some(Polarity::Inhibitory))?, "block-i", true)?;
         for i in 0..4 {
-            let (g, _) = permute(&net, i)?;
+            let (g, _) = permute(net, i)?;
             evaluate(cfg, net.with_graph(g)?, &format!("permuted-{i}"), true)?;
         }
     }

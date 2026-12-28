@@ -184,6 +184,42 @@ impl Development {
         })
     }
 
+    /// Common regional source gains for both token tasks. Apply to a
+    /// newly seeded graph before the first local update.
+    pub(super) fn scale_regions(
+        &mut self,
+        input: u32,
+        excitation: u32,
+        inhibition: u32,
+        feedback: u32,
+    ) -> TokenResult<()> {
+        if self.cfg.gain != 1 || self.pools.iter().flatten().any(|p| p.edge.is_some()) {
+            return Err("region gains require an unscaled seed graph".into());
+        }
+        let width = self.input.len();
+        let gains: Vec<_> = (0..N)
+            .map(|id| {
+                if id < width {
+                    return input;
+                }
+                if id < 2 * width {
+                    return feedback;
+                }
+                let sign = self.graph.neuron(NeuronId(id as u64)).unwrap().polarity();
+                if sign == Polarity::Inhibitory {
+                    inhibition
+                } else {
+                    excitation
+                }
+            })
+            .collect();
+        for syn in self.graph.synapses_mut() {
+            let k = gains[syn.pre().get() as usize] as f32;
+            syn.set_weight(Weight::new(k * syn.weight().get())?)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn model(&self, blocked: Option<Polarity>) -> TokenResult<NeuralTokenModel> {
         let mut graph = self.graph.clone();
         if let Some(sign) = blocked {

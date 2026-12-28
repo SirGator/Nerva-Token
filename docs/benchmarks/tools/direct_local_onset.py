@@ -63,8 +63,8 @@ def audit(row, held):
     return scores
 
 
-def load(root, seeds, arms, selected=None, jobs=None):
-    tasks = commands(seeds, arms, selected)
+def load(root, seeds, arms, selected=None, jobs=None, build=commands):
+    tasks = build(seeds, arms, selected)
     if jobs:
         collect(root, tasks, jobs)
     rows = read(root, tasks)

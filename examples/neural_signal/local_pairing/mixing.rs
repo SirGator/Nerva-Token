@@ -72,26 +72,7 @@ impl Setting {
             gain: 1,
             rate,
         })?;
-        let gains: Vec<_> = (0..N)
-            .map(|id| {
-                if id < WIDTH {
-                    return input;
-                }
-                if id < 2 * WIDTH {
-                    return feedback;
-                }
-                let sign = net.graph.neuron(NeuronId(id as u64)).unwrap().polarity();
-                if sign == Polarity::Inhibitory {
-                    self.i
-                } else {
-                    self.e
-                }
-            })
-            .collect();
-        for syn in net.graph.synapses_mut() {
-            let k = gains[syn.pre().get() as usize] as f32;
-            syn.set_weight(Weight::new(k * syn.weight().get())?)?;
-        }
+        net.scale_regions(input, self.e, self.i, feedback)?;
         net.ticks = self.ticks;
         let (bias, gain) = GATES[self.gate];
         net.routing = RoutingConfig::soft(bias, gain);

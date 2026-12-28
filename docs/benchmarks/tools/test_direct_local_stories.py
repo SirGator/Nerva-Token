@@ -47,3 +47,15 @@ class Stories(unittest.TestCase):
         self.assertEqual(inspect(row, [8], False)["correct"], 1)
         with self.assertRaises(AssertionError):
             inspect(row, [8], True)
+
+    def test_gain_controls_collapse_a_duplicate_candidate_without_dropping_factors(self):
+        from direct_local_flow import ARMS, comparisons, flip
+        self.assertEqual(len(set(ARMS)), 64)
+        for choice in ARMS:
+            baseline, arms = comparisons(choice)
+            self.assertIn(baseline, arms)
+            self.assertEqual(len(set(arms)), len(arms))
+            self.assertEqual(arms[0], choice)
+            for i in range(5):
+                self.assertIn(flip(choice, i), arms)
+                self.assertEqual(flip(flip(choice, i), i), choice)
