@@ -149,11 +149,13 @@ def compare_contacts(rows, runs):
         if k not in nets or i in nets[k] or not 135 <= i < 270:
             raise ValueError("invalid receiver or duplicate contact list")
         nets[k][i] = decode(r)
+    if any(sorted(ports) != list(range(135, 270)) for ports in nets.values()):
+        raise ValueError("missing output cells")
     counts = {}
     for (arm, seed), ports in nets.items():
-        if sorted(ports) != list(range(135, 270)):
-            raise ValueError("missing output cells")
         if arm in MATCH:
+            if (MATCH[arm], seed) not in nets:
+                raise ValueError("missing matching control")
             control = nets[MATCH[arm], seed]
             for i, (_, edges) in ports.items():
                 if [(t, p) for t, _, p, _ in edges] != [(t, p) for t, _, p, _ in control[i][1]]:
