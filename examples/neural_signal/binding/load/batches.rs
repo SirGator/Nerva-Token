@@ -57,7 +57,7 @@ pub(super) fn schedule(
     schedule_steps(rows, size, order, STEPS)
 }
 
-fn schedule_steps(
+pub(super) fn schedule_steps(
     rows: &[Vec<usize>],
     size: usize,
     order: &str,

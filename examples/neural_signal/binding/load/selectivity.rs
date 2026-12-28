@@ -106,14 +106,19 @@ impl Incoming {
     }
 }
 
-pub(super) fn run(path: &Path, raw: &Path) -> TokenResult<()> {
+pub(super) fn run(path: &Path, raw: &Path, split: Split) -> TokenResult<()> {
     let (checkpoint, vocab) =
         NeuralTokenCheckpoint::read_with_vocabulary(BufReader::new(File::open(path)?))?;
     let mut model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
     if vocab != data::vocabulary() || model.ticks_per_token() != 3 {
         return Err("expected the three-step location graph with the original ports".into());
     }
-    let examples = scenes(&vocab, 12, Split::Test, None);
+    let examples = scenes(&vocab, 12, split, None);
+    let stage = if split == Split::Test {
+        "test"
+    } else {
+        "validation"
+    };
     let at = super::super::verb_indices(examples[0].len())[0];
     assert_eq!((examples.len(), at), (96, 16));
     let mut out = BufWriter::new(File::create_new(raw)?);
@@ -121,7 +126,7 @@ pub(super) fn run(path: &Path, raw: &Path) -> TokenResult<()> {
     let rule = trace()?;
     println!("stage\trow\ttarget_id\ttarget\tprediction_id\tprediction");
     for (stage, rule) in [
-        ("test", rule),
+        (stage, rule),
         ("no-write", ActivityTrace { scale: 0., ..rule }),
     ] {
         let mut stream = model.tick_stream(rule)?;

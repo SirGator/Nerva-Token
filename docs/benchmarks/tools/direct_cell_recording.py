@@ -34,13 +34,16 @@ def archives():
 
 def verify_predictions(path, key):
     old = [r for r in read(TEST / "free.tsv") if (int(r["seed"]), r["arm"]) == key]
-    rows = read(path)
+    return compare(key, old, read(path), STAGES)
+
+
+def compare(key, old, rows, stages):
     if len(old) != 192 or len(rows) != 192:
         raise ValueError("incomplete prediction table")
     labels, choices = [], []
     names = {}
     for i, (r, ref) in enumerate(zip(rows, old)):
-        k = STAGES[i//96], str(i % 96)
+        k = stages[i//96], str(i % 96)
         if ((ref["stage"], ref["row"]) != k or (r["stage"], r["row"]) != k
                 or r["target"] != ref["target"].split()[0]
                 or r["prediction"] != ref["continuation"].split()[0]):

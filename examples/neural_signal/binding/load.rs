@@ -7,6 +7,8 @@ mod lengths;
 mod selectivity;
 #[path = "load/swap.rs"]
 mod swap;
+#[path = "load/tail.rs"]
+mod tail;
 #[path = "load/windows.rs"]
 mod windows;
 use super::{
@@ -112,10 +114,20 @@ fn replay(part: &str, archive: &str, detail: &str) -> TokenResult<()> {
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
-    if let [flag, model, raw] = args
-        && flag == "--selectivity"
+    if let [flag, rest @ ..] = args
+        && flag == "--tail"
     {
-        return selectivity::run(Path::new(model), Path::new(raw));
+        return tail::run(rest);
+    }
+    if let [flag, model, raw] = args
+        && matches!(flag.as_str(), "--selectivity" | "--selectivity-validation")
+    {
+        let split = if flag == "--selectivity" {
+            Split::Test
+        } else {
+            Split::Validation
+        };
+        return selectivity::run(Path::new(model), Path::new(raw), split);
     }
     if let [flag, rest @ ..] = args
         && flag == "--lengths"
@@ -142,6 +154,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     {
         return replay(part, archive, detail);
     }
+    let (prefix, args) = match args {
+        [flag, rest @ ..] if flag == "--save-prefix" => (true, rest),
+        _ => (false, args),
+    };
     let (order, args) = match args {
         [flag, arm, duration, rest @ ..] if flag == "--order" => (Some((arm, duration)), rest),
         _ => (None, args),
@@ -164,6 +180,13 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         || Path::new(archive).try_exists()?
     {
         return Err("invalid scale, timing, or output files".into());
+    }
+    if prefix
+        && (size != 12
+            || mode != "short"
+            || !order.is_some_and(|(a, d)| a == "gate27" && d == "interval"))
+    {
+        return Err("the shared prefix requires the 12-animal gate27 interval run".into());
     }
     let frame = (mode == "long").then_some(0);
     let vocab = data::vocabulary();
@@ -220,7 +243,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         "seed\tanimals\tframe{columns}\tvocab\tstage\tphase\tupdates\ttrain_targets\trows\tnll\tverb_nll\tteacher1\tteacher2\tfree1\tfree2\texact\tboth_queries\tall_orders\ttrain_seconds"
     );
     trial.score_grouped("fit", &train, rule, false, 2)?;
-    for section in batches.chunks_exact(total / 4) {
+    for section in batches
+        .chunks_exact(total / 4)
+        .take(if prefix { 3 } else { 4 })
+    {
         for indices in section {
             let input: Vec<_> = indices.iter().map(|&i| train[i].clone()).collect();
             let start = Instant::now();
@@ -241,6 +267,13 @@ pub fn run(args: &[String]) -> TokenResult<()> {
                     .is_some()
             );
         }
+    }
+    if prefix {
+        let checkpoint = trial.model.training_checkpoint()?;
+        let mut writer = BufWriter::new(File::create_new(archive)?);
+        checkpoint.write_with_vocabulary(&trial.vocab, &mut writer)?;
+        writer.flush()?;
+        return Ok(());
     }
     words::save(Path::new(archive), &trial.model, &trial.vocab)?;
     trial.score_grouped(
