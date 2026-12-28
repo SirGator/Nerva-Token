@@ -9,6 +9,9 @@ pub(crate) const TEST: [u32; 4] = [1497, 3207, 1232, 5827];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Plan {
     Both,
+    PruneI,
+    RefillE,
+    PruneE,
     Excitatory,
     Inhibitory,
     Neither,
@@ -21,6 +24,9 @@ impl Plan {
     pub(crate) fn parse(s: &str) -> TokenResult<Self> {
         [
             Self::Both,
+            Self::PruneI,
+            Self::RefillE,
+            Self::PruneE,
             Self::Excitatory,
             Self::Inhibitory,
             Self::Neither,
@@ -36,6 +42,9 @@ impl Plan {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Both => "both",
+            Self::PruneI => "prune-i",
+            Self::RefillE => "refill-e",
+            Self::PruneE => "prune-e",
             Self::Excitatory => "excitatory",
             Self::Inhibitory => "inhibitory",
             Self::Neither => "neither",
@@ -59,10 +68,52 @@ impl Plan {
     fn keep(self, sign: Polarity) -> bool {
         matches!(
             (self, sign),
-            (Self::Both, _)
+            (Self::Both | Self::PruneI | Self::RefillE | Self::PruneE, _)
                 | (Self::Excitatory, Polarity::Excitatory)
                 | (Self::Inhibitory, Polarity::Inhibitory)
         )
+    }
+
+    /// Rewire only this receiver's projection before joint training.
+    /// Use a separate stream so changing one row cannot affect the others.
+    fn retrain(self, g: &Network, seed: u64, row: &mut Vec<Synapse>) -> TokenResult<()> {
+        if row.is_empty() || !matches!(self, Self::PruneI | Self::PruneE | Self::RefillE) {
+            return Ok(());
+        }
+        let mut rng = SplitMix64::new(seed ^ 0x6a37_82e4_b736_15ad ^ (row[0].post().get() << 32));
+        let excited = |id| g.neuron(id).unwrap().polarity() == Polarity::Excitatory;
+        let mut retained: BTreeSet<_> = row
+            .iter()
+            .map(Synapse::pre)
+            .filter(|&x| excited(x))
+            .collect();
+        let inhibitory = row.len() - retained.len();
+        if self == Self::RefillE {
+            let mut free = (2 * V..2 * V + CORE)
+                .map(|x| NeuronId(x as u64))
+                .filter(|&x| excited(x) && !retained.contains(&x))
+                .collect::<Vec<_>>();
+            if free.len() < inhibitory {
+                return Err("not enough unused E sources".into());
+            }
+            for syn in row.iter_mut().filter(|s| !excited(s.pre())) {
+                let x = free.swap_remove((rng.next_u64() % free.len() as u64) as usize);
+                *syn = Synapse::new(syn.id(), x, syn.post(), Weight::ZERO, 1, true)?;
+            }
+        } else if self == Self::PruneI {
+            row.retain(|s| excited(s.pre()));
+        } else {
+            if retained.len() < inhibitory {
+                return Err("cannot remove as many E contacts as I contacts".into());
+            }
+            for _ in 0..inhibitory {
+                let index = (rng.next_u64() % retained.len() as u64) as usize;
+                let x = *retained.iter().nth(index).unwrap();
+                retained.remove(&x);
+            }
+            row.retain(|s| !excited(s.pre()) || retained.contains(&s.pre()));
+        }
+        Ok(())
     }
 
     /// Draw both candidate lists even when an experimental arm uses only one
@@ -97,6 +148,7 @@ impl Plan {
             if history.is_empty() {
                 continue;
             }
+            let mut row = Vec::new();
             for (slot, field) in history.split(',').enumerate() {
                 let pieces = field.split(':').collect::<Vec<_>>();
                 let [time, src, tag, _strength] = pieces.as_slice() else {
@@ -119,7 +171,7 @@ impl Plan {
                 }
                 let index = (rng.next_u64() % free[i].len() as u64) as usize;
                 let random = free[i].swap_remove(index);
-                contacts.push(Synapse::new(
+                row.push(Synapse::new(
                     SynapseId(FIRST_NEW + (j * WINDOWS + slot) as u64),
                     if self.keep(sign) { local } else { random },
                     NeuronId(receiver as u64),
@@ -128,6 +180,8 @@ impl Plan {
                     true,
                 )?);
             }
+            self.retrain(g, seed, &mut row)?;
+            contacts.extend(row);
         }
         if lines.next().is_some() {
             return Err("extra receivers".into());
@@ -212,6 +266,51 @@ fn is_output(id: NeuronId) -> bool {
 mod tests {
     use super::*;
     use crate::density::Density;
+
+    #[test]
+    fn surgery_preserves_slots_and_zero_weight_on_an_unseen_receiver() -> TokenResult<()> {
+        let mut history = "receiver\toffset\tcontacts\n".to_string();
+        for j in V..V * 2 {
+            history += &format!("{j}\t0\t1:270:E:0.1,2:274:I:0.01,4:278:E:0.4\n");
+        }
+        let base = Density::new(526, 2)?.build(17)?.0;
+        for arm in [Plan::PruneI, Plan::RefillE, Plan::PruneE] {
+            let mut g = base.clone();
+            arm.apply(17, &mut g, &history)?;
+            for j in V..V * 2 {
+                let mut row = g
+                    .incoming_synapses(NeuronId(j as u64))?
+                    .map(|s| {
+                        assert_eq!(s.weight(), Weight::ZERO);
+                        let start = FIRST_NEW + ((j - V) * WINDOWS) as u64;
+                        (s.id().get() - start, s.pre().get())
+                    })
+                    .collect::<Vec<_>>();
+                row.sort_unstable();
+                match arm {
+                    Plan::PruneI => assert_eq!(row, [(0, 270), (2, 278)]),
+                    Plan::RefillE => {
+                        assert_eq!(row.len(), 3);
+                        assert_eq!((row[0], row[2]), ((0, 270), (2, 278)));
+                        assert_eq!(row[1].0, 1);
+                        let x = row[1].1;
+                        assert!(![270, 278].contains(&x));
+                        assert_eq!(
+                            g.neuron(NeuronId(x)).unwrap().polarity(),
+                            Polarity::Excitatory
+                        );
+                    }
+                    Plan::PruneE => {
+                        assert_eq!(row.len(), 2);
+                        assert!(row.contains(&(1, 274)));
+                        assert!(row.contains(&(0, 270)) || row.contains(&(2, 278)));
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn choice_is_by_sender_polarity_at_fixed_slots() -> TokenResult<()> {

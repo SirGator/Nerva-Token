@@ -181,30 +181,34 @@ def uniform_validation_nll():
     return c_float(total / 5632).value
 
 
-def validate(rows, seeds, formation):
+def validate(rows, seeds, formation, *, projections=None):
     uniform = uniform_validation_nll()
     expected = [("validation", k, b) for k, b in product(STEPS, lib.VALID)]
     expected.extend((a, 1024, b) for a, b in product(("test", "no-write"), TEST))
-    curves = {k: {} for k in product(seeds, ARMS)}
+    tasks = product(seeds, ARMS) if projections is None else projections.keys()
+    curves = {k: {} for k in tasks}
     metadata = {}
     starts = {}
     for r in rows:
         key = s, a = int(r["seed"]), r["arm"]
         idx = stage, k, b = r["stage"], int(r["updates"]), int(r["book"])
         phase = "Development" if k <= 256 else "Consolidation" if k <= 512 else "FineTuning"
+        local = projections is not None or a in CROSS
+        edges = (projections.get(key) if projections is not None
+                 else int(formation[s]["edges"]) if key in curves and a in CROSS else 32000)
         skip = 80 if a == "late" else 0
         count = 5632 if stage == "validation" else 11264
         if (key not in curves or idx not in expected or idx in curves[key] or r["phase"] != phase
                 or (int(r["cells"]), int(r["k"]), r["scale"]) != GRAPH or r["strategy"] != STRATEGY
                 or int(r["unique"]) != 16384 or int(r["train_targets"]) != (k - skip)*352
-                or int(r["local_steps"]) != (80 if a in CROSS else 0) or float(r["growth_seconds"]) != 0
-                or int(r["edges"]) != (int(formation[s]["edges"]) if a in CROSS else 32000)
+                or int(r["local_steps"]) != (80 if local else 0) or float(r["growth_seconds"]) != 0
+                or int(r["edges"]) != edges
                 or int(r["scored"]) != count or not 0 <= int(r["hits"]) <= count or not 0 <= float(r["nll"]) < math.inf
                 or not 0 <= float(r["train_seconds"]) <= float(r["elapsed_seconds"]) < math.inf
                 or int(r["samples"]) < 1 or int(r["peak_rss_kib"]) <= 0 or int(r["sampled_peak_mib"]) <= 0
                 or r["backend"] != "cuda" or int(r["model_bytes"]) <= 0 or len(bytes.fromhex(r["sha256"])) != 32):
             raise ValueError(f"bad measurement {key} {idx}")
-        if k == 80 and (a in CROSS or a == "late"):
+        if k == 80 and (local or a == "late"):
             initial = r["nll"], r["hits"]
             if (float(r["train_seconds"]) != 0 or abs(float(r["nll"]) - uniform) > .000001
                     or initial != starts.setdefault((s, b), initial)):
