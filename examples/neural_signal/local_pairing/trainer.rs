@@ -31,6 +31,7 @@ pub(super) struct Development {
     rows: Vec<Vec<usize>>,
     count: usize,
     pub(super) paired_gain: f32,
+    pub(super) use_release: bool,
     pub(super) ticks: u32,
     pub(super) routing: RoutingConfig,
 }
@@ -116,6 +117,7 @@ impl Development {
             rows,
             count,
             paired_gain: 1.,
+            use_release: false,
             ticks: TICKS,
             routing: RoutingConfig::soft(0., 0.5),
         })
@@ -208,6 +210,17 @@ impl Development {
                     }
                 }
                 x.copy_from_slice(lane.state().previous_outputs());
+                if self.use_release {
+                    // Same soft gate as in the graph, before individual contact
+                    // weights, signs and fast traces. Apply once per source.
+                    let (b, k) = self
+                        .routing
+                        .soft_source_parameters()
+                        .ok_or("source gate required")?;
+                    for value in &mut x {
+                        *value *= nerva::runtime::iterative::logistic(b + k * *value);
+                    }
+                }
                 f.copy_from_slice(&lane.outputs()[v..2 * v]);
             }
         }

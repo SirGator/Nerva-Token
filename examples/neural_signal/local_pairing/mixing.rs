@@ -8,7 +8,7 @@ const PERIODS: [u32; 4] = [2, 3, 4, 6];
 const GATES: [(f32, f32); 5] = [(0., 0.5), (0., 4.), (-1., 8.), (-2., 16.), (-4., 32.)];
 
 #[derive(Clone, Copy)]
-struct Setting {
+pub(super) struct Setting {
     e: u32,
     i: u32,
     gate: usize,
@@ -16,7 +16,7 @@ struct Setting {
 }
 
 impl Setting {
-    fn parse(name: &str) -> TokenResult<Self> {
+    pub(super) fn parse(name: &str) -> TokenResult<Self> {
         let fields = name.split('/').collect::<Vec<_>>();
         let [e, i, gate, ticks] = fields.as_slice() else {
             return Err("expected E/I/GATE/TICKS".into());
@@ -42,11 +42,15 @@ impl Setting {
     }
 
     fn build(self, seed: u64, shift: usize) -> TokenResult<Development> {
+        self.with_rate(seed, shift, 0.003)
+    }
+
+    pub(super) fn with_rate(self, seed: u64, shift: usize, rate: f32) -> TokenResult<Development> {
         let mut net = learning(Config {
             seed,
             shift,
             gain: 1,
-            rate: 0.003,
+            rate,
         })?;
         let gains: Vec<_> = (0..N)
             .map(|id| {
