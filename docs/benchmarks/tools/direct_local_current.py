@@ -24,18 +24,18 @@ ACTIONS = ("live", "drop_i", "drop_ep", "drop_en", "drop_ip", "drop_in",
 MASS = ("ep", "en", "ip", "in")
 
 
-def sources():
+def sources(root=cross.ROOT):
     digests = {}
-    for r in read(cross.ROOT / "results.tsv"):
+    for r in read(root / "results.tsv"):
         key = int(r["seed"]), r["arm"]
         if digests.setdefault(key, r["sha256"]) != r["sha256"]:
             raise ValueError(f"inconsistent source for {key}")
     return digests
 
 
-def collect(directory, books, models, jobs):
+def collect(directory, books, models, jobs, *, root=cross.ROOT, tasks=TASKS):
     cross.verify_files(books, True)
-    digests = sources()
+    digests = sources(root)
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "checkpoint"], check=True)
     directory.mkdir()
@@ -55,17 +55,17 @@ def collect(directory, books, models, jobs):
         return dict(seed=seed, arm=arm, sha256=digests[key], **meta)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        write(directory / "resources.tsv", list(pool.map(assess, TASKS)))
-    cross.pack(directory / "results.tsv.gz", (dict(seed=s, arm=a, **r) for s, a in TASKS
+        write(directory / "resources.tsv", list(pool.map(assess, tasks)))
+    cross.pack(directory / "results.tsv.gz", (dict(seed=s, arm=a, **r) for s, a in tasks
                                               for r in read(directory / f"{s}-{a}.tsv")))
 
 
-def wiring():
+def wiring(root=cross.ROOT, tasks=TASKS):
     contacts = defaultdict(list)
-    with gzip.open(cross.ROOT / "channels.tsv.gz", "rt") as f:
+    with gzip.open(root / "channels.tsv.gz", "rt") as f:
         for r in csv.DictReader(f, delimiter="\t"):
             key = int(r["seed"]), r["arm"]
-            if key in TASKS:
+            if key in tasks:
                 contacts[key].extend(cross.parse_contacts(r).values())
     return {k: (len(v), sum((x-270) % 5 == 4 for x in v)) for k, v in contacts.items()}
 
@@ -92,21 +92,21 @@ def fraction(records, a, b):
     return left / (left + right)
 
 
-def audit(directory):
-    digests = sources()
-    projections = wiring()
+def audit(directory, *, root=cross.ROOT, tasks=TASKS):
+    digests = sources(root)
+    projections = wiring(root,tasks)
     engine = (directory / "engine.sha256").read_text().strip()
     if len(engine) != 64 or len(bytes.fromhex(engine)) != 32:
         raise ValueError("invalid build ID")
     resources = read(directory / "resources.tsv")
-    for k, r in zip(TASKS, resources, strict=True):
+    for k, r in zip(tasks, resources, strict=True):
         if (k != (int(r["seed"]), r["arm"]) or digests[k] != r["sha256"]
                 or not all(0 < float(r[v]) < math.inf for v in ("cpu_seconds", "seconds", "peak_rss_kib"))):
             raise ValueError("invalid resource or checkpoint data")
     data = defaultdict(list)
     with gzip.open(directory / "results.tsv.gz", "rt") as f:
         rows = csv.DictReader(f, delimiter="\t")
-        for (key, b, j), r in zip(product(TASKS, cross.TEST, range(0, 512, 4)), rows, strict=True):
+        for (key, b, j), r in zip(product(tasks, cross.TEST, range(0, 512, 4)), rows, strict=True):
             if key != (int(r["seed"]), r["arm"]) or b != int(r["book"]) or j != int(r["row"]):
                 raise ValueError("unexpected checkpoint, book, or subsample")
             validate(r, projections[key])
@@ -127,6 +127,9 @@ def summarize(rows):
     for k in MASS:
         print(k, "sum absolute currents per target", math.fsum(float(r[k]) for r in rows)/(len(rows)*22))
     for a, b in (("en", "ep"), ("ip", "in")):
+        if all(float(r[a]) == float(r[b]) == 0 for r in rows):
+            print(a, "absent")
+            continue
         ratios = [fraction(z, a, b) for z in by_seed]
         total = fraction(rows, a, b)
         count = sum(x >= .10 for x in ratios)

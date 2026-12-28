@@ -245,6 +245,10 @@ entfallen 44,95 % des absoluten I-Stroms auf positive Beiträge.
 Das Sperren der I-Projektion über den ganzen Block kostet im
 lokal entwickelten Modell 0,0288 Nats, bei zufälliger Quellwahl
 mit gleicher Polarität 0,1065 Nats.
+Lässt man [dieselben I-Kontakte vor dem gemeinsamen Lernen weg](docs/benchmarks/direct-local-retrain.md),
+liegt die NLL auf exakt diesen Stellen nur 0,0000115 Nats höher.
+Negative Ströme über E-Kontakte nehmen zu. Die I-Kontakte
+innerhalb des Kerns bleiben aktiv.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.

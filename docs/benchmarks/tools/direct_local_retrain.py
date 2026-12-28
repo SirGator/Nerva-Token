@@ -122,6 +122,8 @@ def audit(directory):
     print("removed I contacts", sum(counts[s,"refill-e"]-counts[s,"prune-i"] for s in SEEDS))
     curves = cross.validate(read(directory/"results.tsv"), SEEDS, formation, projections=counts)
     check_replay(curves[REPLAY].values())
+    if (directory / "pilot.tsv").exists():
+        check_replay(read(directory / "pilot.tsv"))
     last = [list(r.values())[-1] for r in curves.values()]
     print("total seconds incl replay", sum(float(r["elapsed_seconds"]) for r in last),
           "peak KiB", max(int(r["peak_rss_kib"]) for r in last),
