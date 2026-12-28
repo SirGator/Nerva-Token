@@ -50,7 +50,7 @@ das Modell weder weitere Vergleichstexte noch eine zusätzliche Matrix.
 Die Messung begrenzt die Aussage auf diese Graphen und Präfixgruppen.
 Weder die Ursache der kleinen Wechselwirkung noch die Wirkung einer
 beliebigen Verstärkung ist dadurch geklärt. Im
-[nächsten Versuch](direct-drive-protocol.md) werden Reizstärke,
+[nächsten Versuch](direct-drive.md) werden Reizstärke,
 Schrittzahl und Temperatur getrennt variiert.
 
 ## Reproduktion
