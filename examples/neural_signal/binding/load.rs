@@ -3,6 +3,8 @@
 mod batches;
 #[path = "load/lengths.rs"]
 mod lengths;
+#[path = "load/selectivity.rs"]
+mod selectivity;
 #[path = "load/swap.rs"]
 mod swap;
 #[path = "load/windows.rs"]
@@ -110,6 +112,11 @@ fn replay(part: &str, archive: &str, detail: &str) -> TokenResult<()> {
 }
 
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [flag, model, raw] = args
+        && flag == "--selectivity"
+    {
+        return selectivity::run(Path::new(model), Path::new(raw));
+    }
     if let [flag, rest @ ..] = args
         && flag == "--lengths"
     {

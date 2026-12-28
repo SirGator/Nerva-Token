@@ -58,6 +58,14 @@ impl NeuralTokenInference {
         self.0.session(rule)
     }
 
+    /// CPU diagnostics at the resolution of an individual neural transition.
+    /// Keep this stream across the sequence. A normal direct token consists
+    /// of `ticks_per_token()` successive calls to `tick(Some(token))`.
+    /// Observing between ticks does not advance the local write clock.
+    pub fn tick_stream(&mut self, rule: ActivityTrace) -> TokenResult<EventStream<'_>> {
+        self.0.activity_stream(&[1.], rule)
+    }
+
     /// Start a new independent device stream at rest. The frozen host graph
     /// and its activity remain unchanged. Keep this stream across tokens.
     #[cfg(feature = "cuda")]
@@ -170,6 +178,39 @@ impl NeuralTokenCheckpoint {
 mod tests {
     use super::super::tests::rule;
     use super::*;
+
+    #[test]
+    fn observing_every_tick_reproduces_whole_tokens_and_live_traces() -> TokenResult<()> {
+        let model = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        let checkpoint = model.inference_checkpoint()?;
+        let mut a = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+        let mut b = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+        let period = a.ticks_per_token();
+        {
+            let mut session = a.session(rule()?)?;
+            let mut stream = b.tick_stream(rule()?)?;
+            for _ in 0..2 {
+                session.reset_sequence()?;
+                stream.reset_sequence()?;
+                for token in [3, 1, 4, 0, 3, 2, 6, 7] {
+                    session.advance_token(token)?;
+                    let expected = session.observe()?;
+                    for _ in 0..period {
+                        stream.tick(Some(token))?;
+                        let now = stream.observe()?;
+                        assert_eq!(stream.observe()?, now);
+                    }
+                    assert_eq!(session.ticks(), stream.ticks());
+                    assert_eq!(stream.observe()?, expected);
+                }
+            }
+        }
+        assert_eq!(a.execution().outputs(), b.execution().outputs());
+        let traces = a.execution().synaptic_trace();
+        assert!(traces.iter().any(|&x| x != 0.));
+        assert_eq!(traces, b.execution().synaptic_trace());
+        Ok(())
+    }
 
     #[test]
     fn frozen_forward_matches_training_and_feedback_replays_exactly() -> TokenResult<()> {
