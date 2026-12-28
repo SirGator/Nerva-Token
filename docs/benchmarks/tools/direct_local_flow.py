@@ -45,16 +45,21 @@ def comparisons(selected):
 
 def confirmation(root, selected, jobs=None):
     main, arms = comparisons(selected)
-    data = load(root / "test", TEST, arms, selected, jobs, build=commands)
-    scores = {a: summary(data, TEST, a) for a in [*arms, "random", *CONTROLS]}
+    compare(root, selected, jobs, main, arms, TEST, commands)
+
+
+def compare(root, selected, jobs, main, arms, seeds, build):
+    assert len(seeds) == 20
+    data = load(root / "test", seeds, arms, selected, jobs, build=build)
+    scores = {a: summary(data, seeds, a) for a in [*arms, "random", *CONTROLS]}
 
     def pair(s, a, key):
         return data[a, s, 0][key] + data[a, s, 3][key]
 
     diff = [sum((pair(s, selected, k) - pair(s, main, k))*(256//n)
-                for k, n in zip(MEASURES[:4], SIZES)) for s in TEST]
+                for k, n in zip(MEASURES[:4], SIZES)) for s in seeds]
     wins = sum(d > 0 for d in diff)
-    differences = [sum(pair(s, selected, k) - pair(s, main, k) for s in TEST)/(40*n)
+    differences = [sum(pair(s, selected, k) - pair(s, main, k) for s in seeds)/(40*n)
                    for k, n in zip(MEASURES[:4], SIZES)]
     gain = (scores[selected][0] - scores[main][0]) / (40 * 256)
     print("main", main, "minimum gain", gain, "mean change", interval(diff, 2048), wins,
@@ -63,14 +68,14 @@ def confirmation(root, selected, jobs=None):
     def series(s, a):
         return pair(s, a, "free") + pair(s, a, "given")
     for refs in (["random"], SWAPS, ["no-write"]):
-        effect = [series(s, selected) - mean(series(s, a) for a in refs) for s in TEST]
+        effect = [series(s, selected) - mean(series(s, a) for a in refs) for s in seeds]
         wins = sum(d > 0 for d in effect)
         print("control", refs[0], sum(effect), interval(effect, 1024), wins,
               sum(effect) >= 512 and wins >= 14)
     for a in dict.fromkeys((selected, main)):
         for name in MEASURES:
             print(a, name, "modal early verb early end", *(sum(
-                pair(s, a, (name, k)) for s in TEST)
+                pair(s, a, (name, k)) for s in seeds)
                 for k in ("modal", "early_first", "verb", "early_second", "end")))
 
 

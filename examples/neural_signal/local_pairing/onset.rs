@@ -1,6 +1,8 @@
 //! Test the first sentence from rest independently of long unassisted
 //! trajectories. No held-out pair is supplied during profile selection.
 use super::*;
+#[path = "balance.rs"]
+mod balance;
 #[path = "flow.rs"]
 mod flow;
 
@@ -109,10 +111,12 @@ fn evaluate(cfg: Config, model: NeuralTokenModel, arm: &str, held: bool) -> Toke
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
-    if let [cmd, tail @ ..] = args
-        && cmd == "flow"
-    {
-        return flow::run(tail);
+    if let [cmd, tail @ ..] = args {
+        match cmd.as_str() {
+            "flow" => return flow::run(tail),
+            "balance" => return balance::run(tail),
+            _ => {}
+        }
     }
     let [s, d, arm, opts @ ..] = args else {
         return Err("expected onset SEED SHIFT GROUP-signed|old [controls|save FILE]".into());
