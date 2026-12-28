@@ -84,7 +84,7 @@ auf einer anderen Aufgabe.
 Auf der RTX 3060 wurden beide Wörterbücher von 15934 nochmals über
 je 8.192 Aufgaben durchlaufen. Alle 32.768 gewählten Tokens stimmen
 mit den CPU-Läufen überein. Maximale absolute Logitabweichung 0,030518
-und 0,034363. Die numerische Übereinstimmung ist folglich begrenzt.
+und 0,034363. Die [Diagnose der Abweichungen](direct-local-drift.md) prüft auch den lokalen Zeitgeber.
 
 | Prozessgruppe | Summe Laufzeiten in s | CPU-Sekunden | Höchstes RSS in KiB |
 |---|---:|---:|---:|

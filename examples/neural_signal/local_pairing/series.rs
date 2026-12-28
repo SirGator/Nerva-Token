@@ -1,6 +1,9 @@
 //! No restart between tasks. Interventions are evaluated on independent
 //! models with the same learned graph and the same sequence of prompts.
 use super::*;
+#[cfg(feature = "cuda")]
+#[path = "drift.rs"]
+pub(super) mod drift;
 #[path = "traces.rs"]
 pub(super) mod traces;
 use nerva_token::EventStream;

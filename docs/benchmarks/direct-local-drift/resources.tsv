@@ -1,0 +1,3 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing switch drift 0 0	4.985751	4.943373	269284
+--local-pairing switch drift 0 1	4.892174	4.877360	269880
