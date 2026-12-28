@@ -91,12 +91,15 @@ def assess(losses, hits, winner=None):
     return selected, gains, min(gains) > 0 and mean(gains) >= .02
 
 
+def profile(r):
+    return int(r["ticks"]), float(r["temperature"]), int(r["input_gain"])
+
+
 def audit(directory, winner=None):
     seeds, drives = plan(winner)
     groups = defaultdict(list)
     for r in read(directory / "results.tsv"):
-        d = int(r["ticks"]), float(r["temperature"]), int(r["input_gain"])
-        groups[int(r["seed"]), d].append(r)
+        groups[int(r["seed"]), profile(r)].append(r)
     if set(groups) != set(product(seeds, drives)):
         raise ValueError("wrong comparison")
     hashes, losses, hits = set(), {}, {}

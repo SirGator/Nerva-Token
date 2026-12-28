@@ -50,6 +50,11 @@ def summarize(rows):
     ref = previous()
     conditions = [(seed, 0, mode) for seed, mode in product(SEEDS, MODES)]
     conditions += [(0, i, "counts") for i in range(1, 5)]
+    return check_projections(rows, ref, conditions)
+
+
+def check_projections(rows, ref, conditions):
+    """Match intervention rows to the exact frozen graphs and requested controls."""
     expected = {(s, o, m, b, t) for (s, o, m), b, t in product(conditions, BOOKS, POSITIONS)}
     data, resources = {}, {}
     for r in rows:

@@ -44,11 +44,15 @@ def assess(losses, hits, winner=None):
     return selected, gains, min(gains) > 0 and mean(gains) >= .02
 
 
+def profile(r):
+    return (r["bias_rule"], r["memory_rule"])
+
+
 def audit(directory, winner=None):
     seeds, arms = plan(winner)
     grouped = defaultdict(list)
     for r in read(directory / "results.tsv"):
-        grouped[int(r["seed"]), (r["bias_rule"], r["memory_rule"])].append(r)
+        grouped[int(r["seed"]), profile(r)].append(r)
     if set(grouped) != set(product(seeds, arms)):
         raise ValueError("missing or duplicate cell profiles")
     hashes, losses, hits, starts, budgets = set(), {}, {}, {}, {}
