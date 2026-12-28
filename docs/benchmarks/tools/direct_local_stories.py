@@ -18,7 +18,7 @@ PREFIX = (EXAMPLE, "--local-pairing", "transfer", "stories")
 COMMANDS = [(*PREFIX, s, d, arm) for s, d, arm in CASES]
 
 
-def inspect(row, order):
+def inspect(row, order, held=True):
     seed, shift = int(row["seed"]), int(row["shift"])
     codes = [int(c, 16) for c in row["order"]]
     stream = [int(c, 36) for c in row["events"]]
@@ -29,7 +29,7 @@ def inspect(row, order):
     if tied:
         assert 4 * (len(codes) - 1) < len(stream) <= 4 * len(codes)
     else:
-        assert len(stream) == 1024 and len(codes) == 256
+        assert len(stream) == 4 * len(order) and len(codes) == len(order)
 
     stats = Counter(ties=int(tied))
     for n, code in enumerate(codes):
@@ -37,7 +37,8 @@ def inspect(row, order):
         events = stream[n*4:(n+1)*4]
         assert len(events) >= 2 + prompted and events[0] == noun
         if prompted:
-            assert events[1] == 16 + (noun + seed) % 4
+            excluded = (noun + seed) % 4
+            assert events[1] == 16 + (excluded if held else int(excluded == 0))
         if events[-1] == 21:
             assert tied and n == len(codes) - 1
             break

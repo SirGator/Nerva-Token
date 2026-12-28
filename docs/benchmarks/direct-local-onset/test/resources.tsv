@@ -1,0 +1,161 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing transfer stories onset 16118 0 mix2-old controls	7.638801	7.600424	20348
+--local-pairing transfer stories onset 16118 0 24-signed	2.995490	2.968572	20348
+--local-pairing transfer stories onset 16118 0 24-old	3.082015	3.067825	20348
+--local-pairing transfer stories onset 16118 0 1-old	2.883832	2.870817	20348
+--local-pairing transfer stories onset 16118 3 mix2-old controls	7.463352	7.417767	20348
+--local-pairing transfer stories onset 16118 3 24-signed	3.073504	3.053791	20348
+--local-pairing transfer stories onset 16118 3 24-old	3.070653	3.037790	20348
+--local-pairing transfer stories onset 16118 3 1-old	2.669794	2.653772	20348
+--local-pairing transfer stories onset 16119 0 mix2-old controls	7.352940	7.295363	20348
+--local-pairing transfer stories onset 16119 0 24-signed	2.789062	2.776373	20348
+--local-pairing transfer stories onset 16119 0 24-old	2.742952	2.734049	20348
+--local-pairing transfer stories onset 16119 0 1-old	2.688240	2.672980	20348
+--local-pairing transfer stories onset 16119 3 mix2-old controls	7.375362	7.341056	20348
+--local-pairing transfer stories onset 16119 3 24-signed	2.834492	2.800913	20348
+--local-pairing transfer stories onset 16119 3 24-old	2.777655	2.766988	20348
+--local-pairing transfer stories onset 16119 3 1-old	2.719567	2.703260	20348
+--local-pairing transfer stories onset 16120 0 mix2-old controls	7.428786	7.390022	20540
+--local-pairing transfer stories onset 16120 0 24-signed	2.831098	2.812414	20924
+--local-pairing transfer stories onset 16120 0 24-old	2.820457	2.804730	20924
+--local-pairing transfer stories onset 16120 0 1-old	2.697430	2.685516	20924
+--local-pairing transfer stories onset 16120 3 mix2-old controls	7.349925	7.315868	20924
+--local-pairing transfer stories onset 16120 3 24-signed	2.823892	2.806133	21308
+--local-pairing transfer stories onset 16120 3 24-old	2.811348	2.795116	21308
+--local-pairing transfer stories onset 16120 3 1-old	2.735806	2.725291	21308
+--local-pairing transfer stories onset 16121 0 mix2-old controls	7.499029	7.457741	21308
+--local-pairing transfer stories onset 16121 0 24-signed	2.815017	2.802812	21500
+--local-pairing transfer stories onset 16121 0 24-old	2.882498	2.861498	21500
+--local-pairing transfer stories onset 16121 0 1-old	2.763512	2.749601	21500
+--local-pairing transfer stories onset 16121 3 mix2-old controls	7.306434	7.277182	21500
+--local-pairing transfer stories onset 16121 3 24-signed	2.807599	2.786478	21500
+--local-pairing transfer stories onset 16121 3 24-old	2.787789	2.773320	21500
+--local-pairing transfer stories onset 16121 3 1-old	2.703180	2.683947	21692
+--local-pairing transfer stories onset 16122 0 mix2-old controls	7.408175	7.372687	21692
+--local-pairing transfer stories onset 16122 0 24-signed	2.774156	2.763986	21692
+--local-pairing transfer stories onset 16122 0 24-old	2.872168	2.852871	21692
+--local-pairing transfer stories onset 16122 0 1-old	2.684493	2.674265	21692
+--local-pairing transfer stories onset 16122 3 mix2-old controls	7.757355	7.717798	21692
+--local-pairing transfer stories onset 16122 3 24-signed	2.814383	2.798598	21692
+--local-pairing transfer stories onset 16122 3 24-old	2.833620	2.820422	21692
+--local-pairing transfer stories onset 16122 3 1-old	2.739674	2.726005	21692
+--local-pairing transfer stories onset 16123 0 mix2-old controls	7.387269	7.350810	21692
+--local-pairing transfer stories onset 16123 0 24-signed	3.105357	3.086538	21692
+--local-pairing transfer stories onset 16123 0 24-old	2.871260	2.860343	21692
+--local-pairing transfer stories onset 16123 0 1-old	2.772348	2.759912	21692
+--local-pairing transfer stories onset 16123 3 mix2-old controls	7.457901	7.422100	21692
+--local-pairing transfer stories onset 16123 3 24-signed	3.031891	3.016392	21692
+--local-pairing transfer stories onset 16123 3 24-old	2.950961	2.931857	21692
+--local-pairing transfer stories onset 16123 3 1-old	2.782559	2.764660	21692
+--local-pairing transfer stories onset 16124 0 mix2-old controls	7.408585	7.372830	21692
+--local-pairing transfer stories onset 16124 0 24-signed	2.806700	2.793666	21692
+--local-pairing transfer stories onset 16124 0 24-old	2.907607	2.896730	21692
+--local-pairing transfer stories onset 16124 0 1-old	2.694976	2.680063	21692
+--local-pairing transfer stories onset 16124 3 mix2-old controls	7.348049	7.311108	21692
+--local-pairing transfer stories onset 16124 3 24-signed	2.876133	2.859797	21692
+--local-pairing transfer stories onset 16124 3 24-old	2.851323	2.840367	21884
+--local-pairing transfer stories onset 16124 3 1-old	2.727107	2.714689	21884
+--local-pairing transfer stories onset 16125 0 mix2-old controls	7.400973	7.359212	21884
+--local-pairing transfer stories onset 16125 0 24-signed	2.787817	2.776408	21884
+--local-pairing transfer stories onset 16125 0 24-old	2.903658	2.887477	21884
+--local-pairing transfer stories onset 16125 0 1-old	2.720052	2.702659	21884
+--local-pairing transfer stories onset 16125 3 mix2-old controls	7.364195	7.333210	21884
+--local-pairing transfer stories onset 16125 3 24-signed	2.846234	2.830060	21884
+--local-pairing transfer stories onset 16125 3 24-old	2.835571	2.820907	21884
+--local-pairing transfer stories onset 16125 3 1-old	2.740558	2.721078	21884
+--local-pairing transfer stories onset 16126 0 mix2-old controls	7.433584	7.388168	21884
+--local-pairing transfer stories onset 16126 0 24-signed	2.796593	2.778223	21884
+--local-pairing transfer stories onset 16126 0 24-old	2.777326	2.764511	21884
+--local-pairing transfer stories onset 16126 0 1-old	2.716005	2.698612	21884
+--local-pairing transfer stories onset 16126 3 mix2-old controls	7.335989	7.300622	21884
+--local-pairing transfer stories onset 16126 3 24-signed	2.826228	2.806068	21884
+--local-pairing transfer stories onset 16126 3 24-old	2.803628	2.788984	21884
+--local-pairing transfer stories onset 16126 3 1-old	2.695877	2.679620	21884
+--local-pairing transfer stories onset 16127 0 mix2-old controls	7.382543	7.340546	21884
+--local-pairing transfer stories onset 16127 0 24-signed	2.801059	2.784798	21884
+--local-pairing transfer stories onset 16127 0 24-old	2.780749	2.771797	21884
+--local-pairing transfer stories onset 16127 0 1-old	2.715447	2.703932	21884
+--local-pairing transfer stories onset 16127 3 mix2-old controls	7.483797	7.447199	21884
+--local-pairing transfer stories onset 16127 3 24-signed	2.834828	2.816189	21884
+--local-pairing transfer stories onset 16127 3 24-old	2.828311	2.819150	21884
+--local-pairing transfer stories onset 16127 3 1-old	2.725070	2.708589	21884
+--local-pairing transfer stories onset 16128 0 mix2-old controls	7.644395	7.609254	21884
+--local-pairing transfer stories onset 16128 0 24-signed	2.990767	2.970002	21884
+--local-pairing transfer stories onset 16128 0 24-old	3.192358	3.171896	22076
+--local-pairing transfer stories onset 16128 0 1-old	2.773386	2.757277	22076
+--local-pairing transfer stories onset 16128 3 mix2-old controls	7.420137	7.372999	22076
+--local-pairing transfer stories onset 16128 3 24-signed	2.847546	2.824109	22076
+--local-pairing transfer stories onset 16128 3 24-old	2.819784	2.802937	22076
+--local-pairing transfer stories onset 16128 3 1-old	2.680014	2.662779	22076
+--local-pairing transfer stories onset 16129 0 mix2-old controls	7.483054	7.452074	22076
+--local-pairing transfer stories onset 16129 0 24-signed	2.802588	2.784071	22076
+--local-pairing transfer stories onset 16129 0 24-old	2.825807	2.806165	22076
+--local-pairing transfer stories onset 16129 0 1-old	2.718761	2.703953	22076
+--local-pairing transfer stories onset 16129 3 mix2-old controls	7.285093	7.259048	22076
+--local-pairing transfer stories onset 16129 3 24-signed	2.784747	2.767205	22076
+--local-pairing transfer stories onset 16129 3 24-old	2.842665	2.821060	22076
+--local-pairing transfer stories onset 16129 3 1-old	2.697522	2.684649	22076
+--local-pairing transfer stories onset 16130 0 mix2-old controls	7.412607	7.359655	22076
+--local-pairing transfer stories onset 16130 0 24-signed	2.831230	2.809591	22076
+--local-pairing transfer stories onset 16130 0 24-old	2.769556	2.760257	22076
+--local-pairing transfer stories onset 16130 0 1-old	2.748690	2.721606	22076
+--local-pairing transfer stories onset 16130 3 mix2-old controls	7.372749	7.333085	22076
+--local-pairing transfer stories onset 16130 3 24-signed	2.812688	2.791440	22076
+--local-pairing transfer stories onset 16130 3 24-old	2.826576	2.807586	22076
+--local-pairing transfer stories onset 16130 3 1-old	2.713275	2.692729	22076
+--local-pairing transfer stories onset 16131 0 mix2-old controls	7.449504	7.401719	22076
+--local-pairing transfer stories onset 16131 0 24-signed	2.832678	2.823392	22076
+--local-pairing transfer stories onset 16131 0 24-old	2.823622	2.812557	22076
+--local-pairing transfer stories onset 16131 0 1-old	2.765502	2.740827	22076
+--local-pairing transfer stories onset 16131 3 mix2-old controls	7.451648	7.414341	22076
+--local-pairing transfer stories onset 16131 3 24-signed	2.899966	2.871931	22076
+--local-pairing transfer stories onset 16131 3 24-old	2.835289	2.825210	22076
+--local-pairing transfer stories onset 16131 3 1-old	2.764547	2.739987	22076
+--local-pairing transfer stories onset 16132 0 mix2-old controls	7.382495	7.336695	22076
+--local-pairing transfer stories onset 16132 0 24-signed	2.840427	2.829113	22076
+--local-pairing transfer stories onset 16132 0 24-old	2.826147	2.804162	22076
+--local-pairing transfer stories onset 16132 0 1-old	2.690052	2.680673	22076
+--local-pairing transfer stories onset 16132 3 mix2-old controls	7.424654	7.391464	22076
+--local-pairing transfer stories onset 16132 3 24-signed	2.853885	2.822917	22076
+--local-pairing transfer stories onset 16132 3 24-old	2.892992	2.864688	22076
+--local-pairing transfer stories onset 16132 3 1-old	2.868697	2.858795	22076
+--local-pairing transfer stories onset 16133 0 mix2-old controls	7.481415	7.444451	22076
+--local-pairing transfer stories onset 16133 0 24-signed	2.964308	2.939368	22076
+--local-pairing transfer stories onset 16133 0 24-old	2.918287	2.903979	22076
+--local-pairing transfer stories onset 16133 0 1-old	2.795209	2.773921	22076
+--local-pairing transfer stories onset 16133 3 mix2-old controls	7.475395	7.412579	22076
+--local-pairing transfer stories onset 16133 3 24-signed	3.012483	2.992969	22076
+--local-pairing transfer stories onset 16133 3 24-old	2.839658	2.816342	22076
+--local-pairing transfer stories onset 16133 3 1-old	2.683669	2.671073	22076
+--local-pairing transfer stories onset 16134 0 mix2-old controls	7.437953	7.388141	22076
+--local-pairing transfer stories onset 16134 0 24-signed	2.823672	2.810402	22076
+--local-pairing transfer stories onset 16134 0 24-old	2.912992	2.891655	22076
+--local-pairing transfer stories onset 16134 0 1-old	2.802119	2.787754	22076
+--local-pairing transfer stories onset 16134 3 mix2-old controls	7.425740	7.381824	22076
+--local-pairing transfer stories onset 16134 3 24-signed	2.831132	2.820310	22076
+--local-pairing transfer stories onset 16134 3 24-old	2.888093	2.870729	22076
+--local-pairing transfer stories onset 16134 3 1-old	2.734894	2.710068	22076
+--local-pairing transfer stories onset 16135 0 mix2-old controls	7.328538	7.288530	22076
+--local-pairing transfer stories onset 16135 0 24-signed	2.839035	2.810703	22076
+--local-pairing transfer stories onset 16135 0 24-old	2.798280	2.783018	22076
+--local-pairing transfer stories onset 16135 0 1-old	2.726060	2.704700	22076
+--local-pairing transfer stories onset 16135 3 mix2-old controls	7.345842	7.295735	22076
+--local-pairing transfer stories onset 16135 3 24-signed	2.833411	2.809906	22076
+--local-pairing transfer stories onset 16135 3 24-old	2.766687	2.756693	22076
+--local-pairing transfer stories onset 16135 3 1-old	2.700967	2.687498	22076
+--local-pairing transfer stories onset 16136 0 mix2-old controls	7.347515	7.318580	22076
+--local-pairing transfer stories onset 16136 0 24-signed	2.783676	2.773548	22076
+--local-pairing transfer stories onset 16136 0 24-old	2.877505	2.858444	22076
+--local-pairing transfer stories onset 16136 0 1-old	2.727204	2.709754	22076
+--local-pairing transfer stories onset 16136 3 mix2-old controls	7.354462	7.304548	22076
+--local-pairing transfer stories onset 16136 3 24-signed	2.783501	2.773606	22076
+--local-pairing transfer stories onset 16136 3 24-old	2.761073	2.749996	22076
+--local-pairing transfer stories onset 16136 3 1-old	2.713203	2.697317	22076
+--local-pairing transfer stories onset 16137 0 mix2-old controls	7.226692	7.201047	22076
+--local-pairing transfer stories onset 16137 0 24-signed	2.855096	2.831049	22076
+--local-pairing transfer stories onset 16137 0 24-old	2.887146	2.852963	22076
+--local-pairing transfer stories onset 16137 0 1-old	2.640781	2.631610	22076
+--local-pairing transfer stories onset 16137 3 mix2-old controls	7.267825	7.222081	22076
+--local-pairing transfer stories onset 16137 3 24-signed	2.779144	2.755354	22076
+--local-pairing transfer stories onset 16137 3 24-old	2.843172	2.827509	22076
+--local-pairing transfer stories onset 16137 3 1-old	2.708452	2.696068	22076

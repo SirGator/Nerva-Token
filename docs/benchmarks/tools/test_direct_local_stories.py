@@ -32,3 +32,18 @@ class Stories(unittest.TestCase):
         self.assertEqual(inspect(tied, self.order)["ties"], 1)
         with self.assertRaises(AssertionError):
             inspect(dict(tied, events=events[:2]+"k"), self.order)
+
+    def test_cold_tie_ends_only_its_own_example(self):
+        from direct_local_onset import cold
+        row = dict(seed="16072", shift="0", order="01", events="0l--1g9k", ticks="15")
+        out = cold(row, [0, 1], True)
+        self.assertEqual((out["correct"], out["ties"]), (1, 1))
+        for bad in ("0k--1g9k", "0l--1g9l", "0lg-1g9k"):
+            with self.assertRaises(AssertionError):
+                cold(dict(row, events=bad), [0, 1], True)
+
+    def test_development_prompt_cannot_be_a_held_out_pair(self):
+        row = dict(seed="16072", shift="0", order="8", events="0h8k", ticks="12")
+        self.assertEqual(inspect(row, [8], False)["correct"], 1)
+        with self.assertRaises(AssertionError):
+            inspect(row, [8], True)

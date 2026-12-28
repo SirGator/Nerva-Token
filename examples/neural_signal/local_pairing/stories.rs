@@ -2,6 +2,8 @@
 //! The observer logs actual inputs and responses. No answer lookup in the loop.
 use super::*;
 use trainer::History;
+#[path = "onset.rs"]
+mod onset;
 
 fn train(cfg: Config, arm: &str) -> TokenResult<Development> {
     let mut net = learning(cfg, N - 2 * WIDTH, 1.)?;
@@ -26,8 +28,12 @@ fn train(cfg: Config, arm: &str) -> TokenResult<Development> {
 }
 
 fn order(seed: u64) -> Vec<usize> {
-    let mut tasks = (0..16).cycle().take(256).collect::<Vec<_>>();
-    let mut rng = SplitMix64::new(930000 + seed);
+    shuffled(930000 + seed, 16)
+}
+
+fn shuffled(state: u64, size: usize) -> Vec<usize> {
+    let mut tasks = (0..size).cycle().take(256).collect::<Vec<_>>();
+    let mut rng = SplitMix64::new(state);
     for n in (1..tasks.len()).rev() {
         let i = (rng.next_u64() % (n as u64 + 1)) as usize;
         tasks.swap(i, n);
@@ -35,43 +41,87 @@ fn order(seed: u64) -> Vec<usize> {
     tasks
 }
 
-fn play(cfg: Config, model: NeuralTokenModel, arm: &str) -> TokenResult<()> {
-    let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
-    let mut session = frozen.session(crate::signed_trace()?)?;
+fn modal(seed: u64, noun: usize, held: bool) -> usize {
+    let excluded = (seed as usize + noun) % 4;
+    16 + if held {
+        excluded
+    } else {
+        usize::from(excluded == 0)
+    }
+}
+
+fn trajectory(
+    session: &mut NeuralTokenSession<'_>,
+    seed: u64,
+    codes: &[usize],
+    held: bool,
+    cold: bool,
+    no_write: bool,
+) -> TokenResult<(String, String, u64)> {
+    let mut elapsed = 0;
+    session.reset_sequence()?;
     let mut events = String::new();
     let mut tasks = String::new();
-    'run: for code in order(cfg.seed) {
+    'run: for &code in codes {
+        if cold {
+            elapsed += session.ticks();
+            session.reset_sequence()?;
+        }
         tasks.push(char::from_digit(code as u32, 16).unwrap());
         let noun = code % 8;
         let prompted = code >= 8;
         for pos in 0..4 {
             let id = match pos {
                 0 => noun,
-                1 if prompted => 16 + (cfg.seed as usize + noun) % 4,
+                1 if prompted => modal(seed, noun, held),
                 _ => winner(&session.observe()?.logits),
             };
             events.push(char::from_digit(id as u32, 36).unwrap());
             if id == WIDTH {
+                if cold {
+                    // Padding marks unissued responses, never physical events.
+                    events.extend(std::iter::repeat_n('-', 3 - pos));
+                    continue 'run;
+                }
                 break 'run;
             }
-            if arm == "no-write" {
+            if no_write {
                 session.advance_without_trace_writes(id)?;
             } else {
                 session.advance_token(id)?;
             }
         }
     }
+    Ok((tasks, events, elapsed + session.ticks()))
+}
+
+fn play(cfg: Config, model: NeuralTokenModel, arm: &str) -> TokenResult<()> {
+    let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+    let mut session = frozen.session(crate::signed_trace()?)?;
+    let (tasks, events, ticks) = trajectory(
+        &mut session,
+        cfg.seed,
+        &order(cfg.seed),
+        true,
+        false,
+        arm == "no-write",
+    )?;
     println!(
         "{}\t{}\t{arm}\t{tasks}\t{events}\t{}\t{}",
         cfg.seed,
         cfg.shift,
-        session.ticks(),
+        ticks,
         trainer::contacts(&model)
     );
     Ok(())
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    if let [cmd, tail @ ..] = args
+        && cmd == "onset"
+    {
+        return onset::run(tail);
+    }
     let [s, d, arm, opts @ ..] = args else {
         return Err("expected stories SEED SHIFT ARM [save FILE]".into());
     };

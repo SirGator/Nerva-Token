@@ -19,9 +19,9 @@ GAPS = (0, 1, 2, 4)
 COMMANDS = [(*PREFIX, "complementary", s, d) for s,d in product(TEST, range(2))]
 
 
-def schedule(seed, offset=910000):
+def schedule(seed, offset=910000, width=16):
     state = offset + seed
-    order = list(range(16))*16
+    order = list(range(width)) * (256 // width)
     for n in range(len(order)-1, 0, -1):
         state = (state + 0x9e3779b97f4a7c15) & MASK
         z = (state ^ state >> 30) * 0xbf58476d1ce4e5b9 & MASK
