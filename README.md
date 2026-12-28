@@ -229,6 +229,12 @@ erreicht die lokale Variante auf allen 20 weiteren Graphen die
 Zufallskontrolle bei 67,17 %. Die Zahl unterschiedlicher Übungssätze
 bleibt in allen Fällen bei 24.
 
+Auf [vier weiteren Büchern](docs/benchmarks/direct-local-books.md)
+erreicht die lokal entwickelte Struktur 19,23 % richtige Folgetokens,
+die Zufallskontrolle 19,20 % und die feste Struktur 18,06 %. Nur
+gegenüber der festen Struktur erreicht der NLL-Vorteil die vorab
+gewählte Schwelle. Ein Viergramm erreicht 30,62 %.
+
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 

@@ -1,0 +1,13 @@
+strategy	stage	book	order	train_targets	scored	nll	hits
+interleaved	validation	12	1	360448	5632	4.571870078	215
+interleaved	validation	12	2	360448	5632	3.350966614	755
+interleaved	validation	12	3	360448	5632	2.816006835	1590
+interleaved	validation	12	4	360448	5632	2.700141374	1884
+interleaved	validation	45	1	360448	5632	4.503590718	226
+interleaved	validation	45	2	360448	5632	3.413868977	760
+interleaved	validation	45	3	360448	5632	2.959809116	1453
+interleaved	validation	45	4	360448	5632	2.879091749	1736
+interleaved	validation	36	1	360448	5632	4.448030900	296
+interleaved	validation	36	2	360448	5632	3.392158959	773
+interleaved	validation	36	3	360448	5632	2.912096456	1394
+interleaved	validation	36	4	360448	5632	2.812572603	1694
