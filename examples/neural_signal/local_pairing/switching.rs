@@ -3,6 +3,8 @@
 use super::*;
 #[path = "carriers.rs"]
 mod carriers;
+#[path = "maturation.rs"]
+mod maturation;
 #[path = "mixing.rs"]
 mod mixing;
 #[path = "release.rs"]
@@ -44,6 +46,15 @@ fn evaluate(
     model: NeuralTokenModel,
     cycle: &[NeuronId],
 ) -> TokenResult<()> {
+    let ids = cycle
+        .iter()
+        .map(|n| n.get().to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    evaluate_record(cfg, arm, model, &ids)
+}
+
+fn evaluate_record(cfg: Config, arm: &str, model: NeuralTokenModel, ids: &str) -> TokenResult<()> {
     let graph = model.execution().network();
     let mut counts = [0usize; 4];
     for syn in graph.synapses().filter(|s| s.id().get() >= FIRST) {
@@ -56,11 +67,6 @@ fn evaluate(
         .map(usize::to_string)
         .collect::<Vec<_>>()
         .join("\t");
-    let ids = cycle
-        .iter()
-        .map(|n| n.get().to_string())
-        .collect::<Vec<_>>()
-        .join(",");
     let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
     let mut session = frozen.session(trace()?)?;
     for row in cases(cfg.shift) {
@@ -145,6 +151,11 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         && cmd == "release"
     {
         return release::run(tail);
+    }
+    if let [cmd, tail @ ..] = args
+        && cmd == "maturation"
+    {
+        return maturation::run(tail);
     }
     let [seed, d] = args else {
         return Err("expected switch SEED SHIFT".into());
