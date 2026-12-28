@@ -72,6 +72,8 @@ pub(super) struct Development {
     pub(super) use_release: bool,
     /// Optional common receptor and interior coefficients on prior activity.
     pub(super) memory: Option<[f32; 2]>,
+    /// Per-cell coefficients for heterogeneous time scale experiments.
+    pub(super) cell_memory: Option<Vec<f32>>,
     /// Optional per-row, per-transition external stimulus schedule.
     /// The local plasticity rule observes none of this metadata.
     pub(super) spacing: Option<Vec<Vec<u32>>>,
@@ -175,6 +177,7 @@ impl Development {
             paired_gain: 1.,
             use_release: false,
             memory: None,
+            cell_memory: None,
             spacing: None,
             history: History::Reset,
             writing: trace()?,
@@ -253,7 +256,12 @@ impl Development {
                     .collect(),
             )?;
         }
-        if let Some([receptor, interior]) = self.memory {
+        if let Some(values) = &self.cell_memory {
+            if self.memory.is_some() || values.len() != N {
+                return Err("unmatched or ambiguous memory profile".into());
+            }
+            net.set_trainable_cell_memory(|id| values[id.get() as usize])?;
+        } else if let Some([receptor, interior]) = self.memory {
             let v = self.input.len();
             let default = net.execution().continuous_params().unwrap().memory;
             net.set_trainable_cell_memory(|id| {

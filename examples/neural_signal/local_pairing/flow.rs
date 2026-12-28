@@ -5,6 +5,8 @@ use super::*;
 mod duration;
 #[path = "rest.rs"]
 mod rest;
+#[path = "timescales.rs"]
+mod timescales;
 use nerva::runtime::iterative::RoutingConfig;
 
 #[derive(Clone, Copy)]
@@ -55,6 +57,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     if let [cmd, tail @ ..] = args {
         match cmd.as_str() {
             "rest" => return rest::run(tail),
+            "timescales" => return timescales::run(tail),
             "duration" => return duration::run(tail),
             _ => {}
         }
