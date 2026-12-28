@@ -65,6 +65,8 @@ pub(super) struct Development {
     pub(super) rule: PairingRule,
     rng: SplitMix64,
     pub(super) scale: Option<f32>,
+    /// Fraction of tonic evidence retained when ranking missing contacts.
+    pub(super) recruitment_level: f32,
     pub(super) offsets: Vec<f32>,
     rows: Vec<Vec<usize>>,
     count: usize,
@@ -171,6 +173,7 @@ impl Development {
             rule,
             rng,
             scale: None,
+            recruitment_level: 0.,
             offsets: vec![0.; vocab],
             rows,
             count,
@@ -432,6 +435,9 @@ impl Development {
         offset: usize,
         replay: Option<&[Option<Polarity>]>,
     ) -> TokenResult<Vec<Option<Polarity>>> {
+        if !(0.0..=1.0).contains(&self.recruitment_level) {
+            return Err("invalid level for recruitment".into());
+        }
         let window = self.collect(offset)?;
         let mut growth = vec![None; self.output.len()];
         for j in 0..self.pools.len() {
@@ -449,7 +455,12 @@ impl Development {
                     pool.iter()
                         .zip(&window.contacts[j])
                         .filter(|(p, _)| p.edge.is_none())
-                        .map(|(p, e)| (p.source, p.sign, e.evidence())),
+                        .map(|(p, e)| {
+                            let evidence = e
+                                .evidence_with_level(self.recruitment_level)
+                                .expect("validated level");
+                            (p.source, p.sign, evidence)
+                        }),
                 )
             } else {
                 None

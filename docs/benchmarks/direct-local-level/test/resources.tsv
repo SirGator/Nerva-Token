@@ -1,0 +1,161 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing transfer stories onset flow level 16318 0 steep/0	3.275118	3.263828	19844
+--local-pairing transfer stories onset flow level 16318 0 steep/32	2.982680	2.951216	19844
+--local-pairing transfer stories onset flow level 16318 0 uniform/0	2.840285	2.827839	19844
+--local-pairing transfer stories onset flow level 16318 0 uniform/32 controls	7.644846	7.602468	19844
+--local-pairing transfer stories onset flow level 16318 3 steep/0	2.971571	2.956051	19844
+--local-pairing transfer stories onset flow level 16318 3 steep/32	2.988800	2.978518	19844
+--local-pairing transfer stories onset flow level 16318 3 uniform/0	3.428651	3.412367	20036
+--local-pairing transfer stories onset flow level 16318 3 uniform/32 controls	8.493223	8.433502	20036
+--local-pairing transfer stories onset flow level 16319 0 steep/0	2.886741	2.875904	20036
+--local-pairing transfer stories onset flow level 16319 0 steep/32	2.953507	2.933021	20036
+--local-pairing transfer stories onset flow level 16319 0 uniform/0	2.887265	2.874545	20036
+--local-pairing transfer stories onset flow level 16319 0 uniform/32 controls	8.125995	8.091446	20036
+--local-pairing transfer stories onset flow level 16319 3 steep/0	3.745662	3.730059	20228
+--local-pairing transfer stories onset flow level 16319 3 steep/32	3.504802	3.486777	20228
+--local-pairing transfer stories onset flow level 16319 3 uniform/0	3.121744	3.103315	20228
+--local-pairing transfer stories onset flow level 16319 3 uniform/32 controls	8.536348	8.500664	20228
+--local-pairing transfer stories onset flow level 16320 0 steep/0	3.384765	3.368458	20228
+--local-pairing transfer stories onset flow level 16320 0 steep/32	3.004140	2.991254	20420
+--local-pairing transfer stories onset flow level 16320 0 uniform/0	3.609760	3.594273	20420
+--local-pairing transfer stories onset flow level 16320 0 uniform/32 controls	8.056160	8.027458	20420
+--local-pairing transfer stories onset flow level 16320 3 steep/0	3.146038	3.130538	20420
+--local-pairing transfer stories onset flow level 16320 3 steep/32	3.893557	3.869687	20420
+--local-pairing transfer stories onset flow level 16320 3 uniform/0	3.445273	3.414892	20804
+--local-pairing transfer stories onset flow level 16320 3 uniform/32 controls	8.026535	7.993558	21188
+--local-pairing transfer stories onset flow level 16321 0 steep/0	3.348793	3.314694	21188
+--local-pairing transfer stories onset flow level 16321 0 steep/32	2.936857	2.924750	21188
+--local-pairing transfer stories onset flow level 16321 0 uniform/0	2.928082	2.917682	21188
+--local-pairing transfer stories onset flow level 16321 0 uniform/32 controls	9.059276	9.016084	21188
+--local-pairing transfer stories onset flow level 16321 3 steep/0	2.936641	2.925615	21188
+--local-pairing transfer stories onset flow level 16321 3 steep/32	3.256990	3.242229	21188
+--local-pairing transfer stories onset flow level 16321 3 uniform/0	2.913197	2.901597	21188
+--local-pairing transfer stories onset flow level 16321 3 uniform/32 controls	8.351128	8.274544	21188
+--local-pairing transfer stories onset flow level 16322 0 steep/0	2.971602	2.960777	21380
+--local-pairing transfer stories onset flow level 16322 0 steep/32	3.159765	3.146972	21380
+--local-pairing transfer stories onset flow level 16322 0 uniform/0	3.038805	3.024082	21380
+--local-pairing transfer stories onset flow level 16322 0 uniform/32 controls	7.643003	7.616866	21380
+--local-pairing transfer stories onset flow level 16322 3 steep/0	3.004843	2.990024	21380
+--local-pairing transfer stories onset flow level 16322 3 steep/32	3.033041	3.019494	21380
+--local-pairing transfer stories onset flow level 16322 3 uniform/0	3.693751	3.654395	21380
+--local-pairing transfer stories onset flow level 16322 3 uniform/32 controls	8.098835	8.057771	21380
+--local-pairing transfer stories onset flow level 16323 0 steep/0	2.913516	2.901292	21380
+--local-pairing transfer stories onset flow level 16323 0 steep/32	2.920894	2.903720	21380
+--local-pairing transfer stories onset flow level 16323 0 uniform/0	3.000394	2.986415	21380
+--local-pairing transfer stories onset flow level 16323 0 uniform/32 controls	8.183642	8.155043	21380
+--local-pairing transfer stories onset flow level 16323 3 steep/0	3.170612	3.148643	21380
+--local-pairing transfer stories onset flow level 16323 3 steep/32	3.742810	3.725606	21380
+--local-pairing transfer stories onset flow level 16323 3 uniform/0	3.343289	3.325367	21380
+--local-pairing transfer stories onset flow level 16323 3 uniform/32 controls	8.260291	8.226158	21380
+--local-pairing transfer stories onset flow level 16324 0 steep/0	3.268691	3.256244	21380
+--local-pairing transfer stories onset flow level 16324 0 steep/32	4.076841	4.037296	21380
+--local-pairing transfer stories onset flow level 16324 0 uniform/0	2.866970	2.857197	21380
+--local-pairing transfer stories onset flow level 16324 0 uniform/32 controls	9.676087	9.600775	21380
+--local-pairing transfer stories onset flow level 16324 3 steep/0	3.040012	3.029699	21380
+--local-pairing transfer stories onset flow level 16324 3 steep/32	2.987446	2.972736	21572
+--local-pairing transfer stories onset flow level 16324 3 uniform/0	3.095702	3.084788	21572
+--local-pairing transfer stories onset flow level 16324 3 uniform/32 controls	7.731136	7.702071	21572
+--local-pairing transfer stories onset flow level 16325 0 steep/0	3.083118	3.062209	21572
+--local-pairing transfer stories onset flow level 16325 0 steep/32	2.981456	2.954711	21572
+--local-pairing transfer stories onset flow level 16325 0 uniform/0	4.087355	4.068910	21572
+--local-pairing transfer stories onset flow level 16325 0 uniform/32 controls	7.799661	7.757866	21764
+--local-pairing transfer stories onset flow level 16325 3 steep/0	3.200704	3.167423	21956
+--local-pairing transfer stories onset flow level 16325 3 steep/32	3.099135	3.087040	21956
+--local-pairing transfer stories onset flow level 16325 3 uniform/0	2.903551	2.892636	21956
+--local-pairing transfer stories onset flow level 16325 3 uniform/32 controls	8.599371	8.533196	21956
+--local-pairing transfer stories onset flow level 16326 0 steep/0	2.910620	2.899039	21956
+--local-pairing transfer stories onset flow level 16326 0 steep/32	2.957756	2.930452	21956
+--local-pairing transfer stories onset flow level 16326 0 uniform/0	3.819150	3.803136	21956
+--local-pairing transfer stories onset flow level 16326 0 uniform/32 controls	7.590148	7.546227	21956
+--local-pairing transfer stories onset flow level 16326 3 steep/0	3.001766	2.990772	21956
+--local-pairing transfer stories onset flow level 16326 3 steep/32	2.994482	2.973363	21956
+--local-pairing transfer stories onset flow level 16326 3 uniform/0	2.962157	2.941043	21956
+--local-pairing transfer stories onset flow level 16326 3 uniform/32 controls	7.817682	7.788848	21956
+--local-pairing transfer stories onset flow level 16327 0 steep/0	2.973336	2.962074	21956
+--local-pairing transfer stories onset flow level 16327 0 steep/32	3.076694	3.063477	21956
+--local-pairing transfer stories onset flow level 16327 0 uniform/0	2.873034	2.862922	21956
+--local-pairing transfer stories onset flow level 16327 0 uniform/32 controls	7.913011	7.875892	21956
+--local-pairing transfer stories onset flow level 16327 3 steep/0	3.692691	3.679663	21956
+--local-pairing transfer stories onset flow level 16327 3 steep/32	3.001828	2.989952	21956
+--local-pairing transfer stories onset flow level 16327 3 uniform/0	3.042763	3.029347	21956
+--local-pairing transfer stories onset flow level 16327 3 uniform/32 controls	8.164592	8.114181	21956
+--local-pairing transfer stories onset flow level 16328 0 steep/0	2.949577	2.937983	21956
+--local-pairing transfer stories onset flow level 16328 0 steep/32	2.943629	2.926075	21956
+--local-pairing transfer stories onset flow level 16328 0 uniform/0	2.915139	2.900300	21956
+--local-pairing transfer stories onset flow level 16328 0 uniform/32 controls	8.057743	8.031152	21956
+--local-pairing transfer stories onset flow level 16328 3 steep/0	3.337561	3.317956	21956
+--local-pairing transfer stories onset flow level 16328 3 steep/32	3.060140	3.048603	21956
+--local-pairing transfer stories onset flow level 16328 3 uniform/0	3.279596	3.267939	22148
+--local-pairing transfer stories onset flow level 16328 3 uniform/32 controls	8.190602	8.152406	22148
+--local-pairing transfer stories onset flow level 16329 0 steep/0	3.308820	3.297533	22148
+--local-pairing transfer stories onset flow level 16329 0 steep/32	3.533212	3.469631	22148
+--local-pairing transfer stories onset flow level 16329 0 uniform/0	3.155327	3.142131	22148
+--local-pairing transfer stories onset flow level 16329 0 uniform/32 controls	7.721414	7.678140	22148
+--local-pairing transfer stories onset flow level 16329 3 steep/0	2.910705	2.891715	22148
+--local-pairing transfer stories onset flow level 16329 3 steep/32	3.547093	3.506361	22148
+--local-pairing transfer stories onset flow level 16329 3 uniform/0	2.854595	2.844472	22148
+--local-pairing transfer stories onset flow level 16329 3 uniform/32 controls	8.319873	8.290832	22148
+--local-pairing transfer stories onset flow level 16330 0 steep/0	3.042846	3.032250	22148
+--local-pairing transfer stories onset flow level 16330 0 steep/32	3.439010	3.399614	22148
+--local-pairing transfer stories onset flow level 16330 0 uniform/0	3.141076	3.123203	22148
+--local-pairing transfer stories onset flow level 16330 0 uniform/32 controls	7.654253	7.616917	22148
+--local-pairing transfer stories onset flow level 16330 3 steep/0	3.226054	3.214889	22148
+--local-pairing transfer stories onset flow level 16330 3 steep/32	3.150921	3.139290	22148
+--local-pairing transfer stories onset flow level 16330 3 uniform/0	2.973304	2.951065	22148
+--local-pairing transfer stories onset flow level 16330 3 uniform/32 controls	8.836708	8.803820	22148
+--local-pairing transfer stories onset flow level 16331 0 steep/0	3.678676	3.663608	22148
+--local-pairing transfer stories onset flow level 16331 0 steep/32	3.451558	3.438184	22148
+--local-pairing transfer stories onset flow level 16331 0 uniform/0	2.850189	2.840808	22148
+--local-pairing transfer stories onset flow level 16331 0 uniform/32 controls	8.108279	8.061757	22148
+--local-pairing transfer stories onset flow level 16331 3 steep/0	3.476466	3.446788	22148
+--local-pairing transfer stories onset flow level 16331 3 steep/32	3.096731	3.084853	22148
+--local-pairing transfer stories onset flow level 16331 3 uniform/0	3.066600	3.050835	22148
+--local-pairing transfer stories onset flow level 16331 3 uniform/32 controls	8.140817	8.112974	22148
+--local-pairing transfer stories onset flow level 16332 0 steep/0	3.265410	3.246985	22148
+--local-pairing transfer stories onset flow level 16332 0 steep/32	3.273199	3.262068	22148
+--local-pairing transfer stories onset flow level 16332 0 uniform/0	3.261266	3.249471	22148
+--local-pairing transfer stories onset flow level 16332 0 uniform/32 controls	9.436106	9.390897	22148
+--local-pairing transfer stories onset flow level 16332 3 steep/0	4.694424	4.626414	22148
+--local-pairing transfer stories onset flow level 16332 3 steep/32	3.181006	3.166774	22148
+--local-pairing transfer stories onset flow level 16332 3 uniform/0	3.054216	3.043130	22148
+--local-pairing transfer stories onset flow level 16332 3 uniform/32 controls	7.771559	7.728434	22148
+--local-pairing transfer stories onset flow level 16333 0 steep/0	3.044657	3.030607	22148
+--local-pairing transfer stories onset flow level 16333 0 steep/32	2.941328	2.930026	22148
+--local-pairing transfer stories onset flow level 16333 0 uniform/0	3.078563	3.065601	22148
+--local-pairing transfer stories onset flow level 16333 0 uniform/32 controls	8.606448	8.571815	22148
+--local-pairing transfer stories onset flow level 16333 3 steep/0	2.965850	2.955830	22148
+--local-pairing transfer stories onset flow level 16333 3 steep/32	3.620130	3.603689	22148
+--local-pairing transfer stories onset flow level 16333 3 uniform/0	3.555857	3.529868	22148
+--local-pairing transfer stories onset flow level 16333 3 uniform/32 controls	7.747298	7.710839	22148
+--local-pairing transfer stories onset flow level 16334 0 steep/0	3.323951	3.300525	22148
+--local-pairing transfer stories onset flow level 16334 0 steep/32	3.445832	3.404383	22148
+--local-pairing transfer stories onset flow level 16334 0 uniform/0	3.696953	3.679591	22148
+--local-pairing transfer stories onset flow level 16334 0 uniform/32 controls	8.605857	8.574649	22148
+--local-pairing transfer stories onset flow level 16334 3 steep/0	3.019421	3.003839	22148
+--local-pairing transfer stories onset flow level 16334 3 steep/32	3.243988	3.233010	22148
+--local-pairing transfer stories onset flow level 16334 3 uniform/0	3.051780	3.041684	22148
+--local-pairing transfer stories onset flow level 16334 3 uniform/32 controls	8.417595	8.374037	22148
+--local-pairing transfer stories onset flow level 16335 0 steep/0	3.063086	3.047889	22148
+--local-pairing transfer stories onset flow level 16335 0 steep/32	3.469381	3.420402	22148
+--local-pairing transfer stories onset flow level 16335 0 uniform/0	2.948627	2.930388	22148
+--local-pairing transfer stories onset flow level 16335 0 uniform/32 controls	8.069789	8.035346	22148
+--local-pairing transfer stories onset flow level 16335 3 steep/0	3.015318	3.004174	22148
+--local-pairing transfer stories onset flow level 16335 3 steep/32	2.985482	2.966564	22148
+--local-pairing transfer stories onset flow level 16335 3 uniform/0	2.982447	2.968824	22148
+--local-pairing transfer stories onset flow level 16335 3 uniform/32 controls	8.354536	8.296256	22148
+--local-pairing transfer stories onset flow level 16336 0 steep/0	3.463186	3.447092	22148
+--local-pairing transfer stories onset flow level 16336 0 steep/32	3.021734	2.995551	22148
+--local-pairing transfer stories onset flow level 16336 0 uniform/0	3.194438	3.179115	22148
+--local-pairing transfer stories onset flow level 16336 0 uniform/32 controls	8.092325	8.064209	22148
+--local-pairing transfer stories onset flow level 16336 3 steep/0	3.257164	3.242531	22148
+--local-pairing transfer stories onset flow level 16336 3 steep/32	3.774140	3.757650	22148
+--local-pairing transfer stories onset flow level 16336 3 uniform/0	3.175808	3.159002	22148
+--local-pairing transfer stories onset flow level 16336 3 uniform/32 controls	7.738165	7.705401	22148
+--local-pairing transfer stories onset flow level 16337 0 steep/0	2.973904	2.963446	22148
+--local-pairing transfer stories onset flow level 16337 0 steep/32	2.898443	2.887989	22148
+--local-pairing transfer stories onset flow level 16337 0 uniform/0	3.013590	2.997991	22148
+--local-pairing transfer stories onset flow level 16337 0 uniform/32 controls	7.532723	7.493167	22148
+--local-pairing transfer stories onset flow level 16337 3 steep/0	2.888555	2.870471	22148
+--local-pairing transfer stories onset flow level 16337 3 steep/32	2.976850	2.961748	22148
+--local-pairing transfer stories onset flow level 16337 3 uniform/0	2.910464	2.899730	22148
+--local-pairing transfer stories onset flow level 16337 3 uniform/32 controls	7.348526	7.315432	22148
