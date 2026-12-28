@@ -3,6 +3,42 @@
 use super::*;
 use nerva::development::{CenteredPairing, LocalResponse, PairingRule};
 use nerva::runtime::iterative::RoutingConfig;
+use nerva_token::EventStream;
+
+/// External training interventions. The plasticity rule observes only
+/// physical responses within rows. It receives no row or boundary IDs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum History {
+    Reset,
+    Full,
+    Activity,
+    Trace,
+    Erase,
+}
+
+impl History {
+    pub(super) fn before(self, stream: &mut EventStream<'_>, row: usize) -> TokenResult<()> {
+        if row == 0 || self == Self::Reset {
+            stream.reset_sequence()?;
+        } else {
+            match self {
+                Self::Activity => stream.clear_synaptic_trace(),
+                Self::Trace => stream.reset_activity_keep_trace()?,
+                Self::Reset | Self::Full | Self::Erase => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn tick(self, stream: &mut EventStream<'_>, token: Option<usize>) -> TokenResult<()> {
+        stream.tick(token)?;
+        if self == Self::Erase {
+            stream.clear_synaptic_trace();
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Proposal {
     pub(super) source: NeuronId,
@@ -37,7 +73,7 @@ pub(super) struct Development {
     /// Optional per-row, per-transition external stimulus schedule.
     /// The local plasticity rule observes none of this metadata.
     pub(super) spacing: Option<Vec<Vec<u32>>>,
-    pub(super) carry: bool,
+    pub(super) history: History,
     pub(super) writing: nerva_token::ActivityTrace,
     /// Default quiet ticks between pairs of training events in this epoch.
     pub(super) pause: u32,
@@ -138,7 +174,7 @@ impl Development {
             use_release: false,
             memory: None,
             spacing: None,
-            carry: false,
+            history: History::Reset,
             writing: trace()?,
             pause: 0,
             ticks: TICKS,
@@ -257,9 +293,7 @@ impl Development {
             return Err("training schedule does not match the examples".into());
         }
         for (row, sentence) in self.rows.iter().enumerate() {
-            if !self.carry || row == 0 {
-                stream.reset_sequence()?;
-            }
+            self.history.before(&mut stream, row)?;
             for (position, &token) in sentence.iter().enumerate() {
                 if position > 0 {
                     let pause = self
@@ -267,11 +301,11 @@ impl Development {
                         .as_ref()
                         .map_or(self.pause, |gaps| gaps[row][position - 1]);
                     for _ in 0..pause {
-                        stream.tick(None)?;
+                        self.history.tick(&mut stream, None)?;
                     }
                 }
                 for _ in 0..self.ticks {
-                    stream.tick(Some(token))?;
+                    self.history.tick(&mut stream, Some(token))?;
                 }
                 let lane = stream.execution();
                 if position > 0 {

@@ -194,7 +194,10 @@ fn words_without_story_boundaries_use_the_first_two_ports() -> TokenResult<()> {
 /// their original independent-story driver.
 pub fn stream(backend: &Backend, args: &[String]) -> TokenResult<()> {
     let [path, profile, count, opts @ ..] = args else {
-        return Err("expected --stream-words FILE reference|damped|signed COUNT [--logits]".into());
+        return Err(
+            "expected --stream-words FILE reference|damped|signed COUNT [--gap TICKS] [--logits]"
+                .into(),
+        );
     };
     let rule = match profile.as_str() {
         "reference" => trace()?,
@@ -202,11 +205,7 @@ pub fn stream(backend: &Backend, args: &[String]) -> TokenResult<()> {
         "signed" => super::signed_trace()?,
         _ => return Err("unknown local writing profile".into()),
     };
-    let log = match opts {
-        [] => false,
-        [flag] if flag == "--logits" => true,
-        _ => return Err("expected optional --logits".into()),
-    };
+    let (gap, log) = stream_options(opts)?;
     let count = count.parse::<usize>()?;
     let mut demo = Demo::open(path.as_ref())?;
     if has_boundaries(&demo.vocab)? || count == 0 {
@@ -217,16 +216,30 @@ pub fn stream(backend: &Backend, args: &[String]) -> TokenResult<()> {
         &mut session,
         &demo.vocab,
         count,
+        gap,
         log,
         std::io::stdin().lock(),
         std::io::stdout().lock(),
     )
 }
 
+fn stream_options(opts: &[String]) -> TokenResult<(u32, bool)> {
+    let (log, rest) = match opts {
+        [rest @ .., flag] if flag == "--logits" => (true, rest),
+        _ => (false, opts),
+    };
+    match rest {
+        [] => Ok((0, log)),
+        [flag, ticks] if flag == "--gap" => Ok((ticks.parse()?, log)),
+        _ => Err("expected [--gap TICKS] [--logits]".into()),
+    }
+}
+
 fn lines(
     session: &mut nerva_token::NeuralTokenSession<'_>,
     vocab: &[String],
     count: usize,
+    gap: u32,
     log: bool,
     input: impl std::io::BufRead,
     mut output: impl std::io::Write,
@@ -237,7 +250,14 @@ fn lines(
     for (n, line) in input.lines().enumerate() {
         let prompt = line?;
         let ids = encode(vocab, &prompt)?;
-        for id in ids {
+        // Quiet physical ticks only between input events of the same
+        // prompt. Keep generated words and consecutive lines adjacent.
+        for (index, id) in ids.into_iter().enumerate() {
+            if index != 0 {
+                for _ in 0..gap {
+                    session.tick_without_input()?;
+                }
+            }
             session.advance_token(id)?;
         }
         let mut generated = Vec::new();
@@ -286,6 +306,7 @@ fn continuous_word_lines_keep_the_feedback_and_clock() -> TokenResult<()> {
         &mut a,
         &vocab,
         2,
+        0,
         true,
         "rot gleich\nblau anders\n".as_bytes(),
         &mut output,
@@ -319,6 +340,7 @@ fn continuous_word_lines_keep_the_feedback_and_clock() -> TokenResult<()> {
             &mut a,
             &vocab,
             2,
+            3,
             false,
             "blau unbekannt\n".as_bytes(),
             &mut output
@@ -326,5 +348,49 @@ fn continuous_word_lines_keep_the_feedback_and_clock() -> TokenResult<()> {
         .is_err()
     );
     assert_eq!(a.ticks(), b.ticks());
+    lines(
+        &mut a,
+        &vocab,
+        2,
+        3,
+        false,
+        "rot gleich\nblau\n".as_bytes(),
+        &mut output,
+    )?;
+    b.advance_token(0)?;
+    for _ in 0..3 {
+        b.tick_without_input()?;
+    }
+    b.advance_token(2)?;
+    for _ in 0..2 {
+        b.greedy_next()?;
+    }
+    b.advance_token(1)?;
+    for _ in 0..2 {
+        b.greedy_next()?;
+    }
+    assert_eq!(a.ticks(), 15 * step + 3);
+    assert_eq!(a.ticks(), b.ticks());
+    assert_eq!(a.observe()?.logits, b.observe()?.logits);
+    Ok(())
+}
+
+#[test]
+fn command_options_preserve_default_timing_and_reject_invalid_delays() -> TokenResult<()> {
+    let parse =
+        |s: &str| stream_options(&s.split_whitespace().map(str::to_string).collect::<Vec<_>>());
+    assert_eq!(parse("")?, (0, false));
+    assert_eq!(parse("--logits")?, (0, true));
+    assert_eq!(parse("--gap 2")?, (2, false));
+    assert_eq!(parse("--gap 4 --logits")?, (4, true));
+    for opts in [
+        "--gap",
+        "--gap -1",
+        "--gap 0.1",
+        "--logits --logits",
+        "--gap 2 xyz",
+    ] {
+        assert!(parse(opts).is_err());
+    }
     Ok(())
 }

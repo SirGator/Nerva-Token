@@ -183,6 +183,11 @@ Sätze](docs/benchmarks/direct-local-context.md) steigen die korrekten
 Antwortpaare bei wechselnden Wartezeiten von 8.756 auf 9.989 von 10.240.
 Auch ein aufgabenunabhängiger Zeitplan erreicht 9.961. Das betrifft
 vier bekannte Eingaben unter beiden Zuordnungen.
+[Getrennte Eingriffe an Satzgrenzen](docs/benchmarks/direct-local-boundary.md)
+ergeben auf weiteren 20 Graphen 9.945 Folgen mit erhaltener Aktivität
+und 8.314, wenn nur die schnellen Synapsenspuren weiterwirken.
+Ohne Pause verfehlt das fortlaufende Modell hier die 95-%-Grenze.
+Die Wortdemo unterstützt `--gap TICKS` zwischen den Eingabewörtern.
 
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
