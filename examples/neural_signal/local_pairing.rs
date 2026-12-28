@@ -1,7 +1,7 @@
 //! Can direct output cells grow their afferents using delayed input responses?
 use super::{NeuralTokenConfig, NeuralTokenModel, SplitMix64, TokenResult, Weight, trace};
 use nerva::core::{Network, NeuronId, Polarity, Synapse, SynapseId};
-use nerva::development::{CenteredPairing, PairingRule};
+use nerva::development::{CenteredPairing, LocalResponse, PairingRule};
 use nerva_token::{NeuralTokenInference, NeuralTokenSession};
 
 const N: usize = 256;
@@ -42,6 +42,13 @@ struct Development {
     pools: Vec<Vec<Proposal>>,
     rule: PairingRule,
     rng: SplitMix64,
+    scale: Option<f32>,
+    offsets: [f32; V],
+}
+
+struct Window {
+    contacts: Vec<Vec<CenteredPairing>>,
+    deviations: [LocalResponse<0>; V],
 }
 
 impl Development {
@@ -85,6 +92,8 @@ impl Development {
             pools,
             rule,
             rng,
+            scale: None,
+            offsets: [0.; V],
         })
     }
 
@@ -97,7 +106,7 @@ impl Development {
                 }
             }
         }
-        NeuralTokenModel::from_network_with_period(
+        let mut net = NeuralTokenModel::from_network_with_period(
             graph,
             self.input.clone(),
             self.output.clone(),
@@ -106,10 +115,14 @@ impl Development {
                 ..Default::default()
             },
             TICKS,
-        )
+        )?;
+        if self.scale.is_some() {
+            net.initialize_cell_biases(self.output.iter().copied().zip(self.offsets).collect())?;
+        }
+        Ok(net)
     }
 
-    fn collect(&self, offset: usize) -> TokenResult<Vec<Vec<CenteredPairing>>> {
+    fn collect(&self, offset: usize) -> TokenResult<Window> {
         let mut net = self.model(None)?;
         // This graph's port and interior IDs are contiguous. Check before
         // using them to index the step state.
@@ -142,15 +155,22 @@ impl Development {
         // The negative control rotates later receptor samples between
         // sentences. All contemporaneous pairs (x,f) remain intact.
         let mut evidence = vec![vec![CenteredPairing::default(); POOL]; V];
+        let mut deviations = [LocalResponse::default(); V];
         for (i, (x, f, _)) in cases.iter().enumerate() {
             let z = &cases[(i + 3 * offset) % cases.len()].2;
             for (j, pool) in self.pools.iter().enumerate() {
+                if let Some(scale) = self.scale {
+                    deviations[j].observe(&[], scale * z[j] - f[j])?;
+                }
                 for (p, e) in pool.iter().zip(&mut evidence[j]) {
                     e.observe(x[p.source.get() as usize], f[j], z[j])?;
                 }
             }
         }
-        Ok(evidence)
+        Ok(Window {
+            contacts: evidence,
+            deviations,
+        })
     }
 
     /// Replay *only* the recipient, epoch and polarity in the random arm.
@@ -160,7 +180,16 @@ impl Development {
         offset: usize,
         replay: Option<&[Option<Polarity>; V]>,
     ) -> TokenResult<[Option<Polarity>; V]> {
-        let evidence = self.collect(offset)?;
+        let Window {
+            contacts: evidence,
+            deviations,
+        } = self.collect(offset)?;
+        if self.scale.is_some() {
+            for (b, w) in self.offsets.iter_mut().zip(deviations) {
+                assert_eq!(w.samples(), 24);
+                *b = w.adjusted_baseline(*b, 0.1, 0.5)?;
+            }
+        }
         let mut growth = [None; V];
         for (j, pool) in self.pools.iter_mut().enumerate() {
             let count = pool.iter().filter(|p| p.edge.is_some()).count();
@@ -207,6 +236,24 @@ impl Development {
     }
 
     fn score(&self, epoch: usize, arm: &str) -> TokenResult<()> {
+        self.score_columns(epoch, arm, false)
+    }
+
+    fn score_columns(&self, epoch: usize, arm: &str, currents: bool) -> TokenResult<()> {
+        let extra = if currents {
+            let offsets = self
+                .offsets
+                .iter()
+                .map(f32::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                "\t{}\t{offsets}",
+                self.scale.map_or_else(|| "off".into(), |a| a.to_string())
+            )
+        } else {
+            String::new()
+        };
         let block = match arm {
             "block-e" => Some(Polarity::Excitatory),
             "block-i" => Some(Polarity::Inhibitory),
@@ -282,7 +329,7 @@ impl Development {
                 .collect::<Vec<_>>()
                 .join(",");
             println!(
-                "{}\t{}\t{}\t{}\t{epoch}\t{arm}\t{row}\t{}\t{target}\t{}\t{fields}\t{raw}",
+                "{}\t{}\t{}\t{}\t{epoch}\t{arm}\t{row}\t{}\t{target}\t{}\t{fields}\t{raw}{extra}",
                 cfg.seed, cfg.gain, cfg.rate, cfg.shift, WORDS[row], WORDS[target]
             );
         }
@@ -299,7 +346,74 @@ fn winner(row: &[f32]) -> usize {
     if ids.next().is_some() { V } else { first }
 }
 
+const HEADER: &str = "seed\tgain\trate\tshift\tepoch\tarm\trow\tnoun\ttarget\tword\tmodal\tverb\tstop\tfree_m\tfree_v\tfree_p\tafter_v\tafter_p\te\ti\tlive_e\tlive_i\tlogits";
+
+/// Compare the existing intrinsic current with pure contact learning.
+fn offset_trial(seed: u64, shift: usize, mode: &str, scale: &str) -> TokenResult<()> {
+    let epochs = 256;
+    let cfg = Config {
+        seed,
+        gain: 3,
+        rate: 0.003,
+        shift,
+    };
+    let mut local = Development::new(cfg)?;
+    if scale != "off" {
+        let a: f32 = scale.parse()?;
+        if !(0.0..=1.0).contains(&a) {
+            return Err("invalid offset scale".into());
+        }
+        local.scale = Some(a);
+    }
+    if !matches!(mode, "development" | "confirmation")
+        || shift >= 8
+        || (mode == "confirmation" && local.scale.is_none())
+    {
+        return Err("invalid local offset trial".into());
+    }
+    println!("{HEADER}\tscale\toffsets");
+    let mut schedule = Vec::new();
+    for _ in 0..epochs {
+        schedule.push(local.epoch(0, None)?);
+    }
+    local.score_columns(
+        epochs,
+        if local.scale.is_some() {
+            "local"
+        } else {
+            "fixed"
+        },
+        true,
+    )?;
+    if mode == "confirmation" {
+        for arm in ["block-e", "block-i", "no-write"] {
+            local.score_columns(epochs, arm, true)?;
+        }
+        local.offsets.fill(0.);
+        local.score_columns(epochs, "zeroed", true)?;
+        let mut random = Development::new(cfg)?;
+        let mut independent = Development::new(cfg)?;
+        let mut fixed = Development::new(cfg)?;
+        random.scale = local.scale;
+        independent.scale = local.scale;
+        for (t, signs) in schedule.iter().enumerate() {
+            assert_eq!(random.epoch(0, Some(signs))?, *signs);
+            independent.epoch((t + 1) % 8, None)?;
+            fixed.epoch(0, None)?;
+        }
+        random.score_columns(epochs, "random", true)?;
+        independent.score_columns(epochs, "independent", true)?;
+        fixed.score_columns(epochs, "fixed", true)?;
+    }
+    Ok(())
+}
+
 pub fn run(args: &[String]) -> TokenResult<()> {
+    if let [option, seed, shift, mode, scale] = args
+        && option == "offset"
+    {
+        return offset_trial(seed.parse()?, shift.parse()?, mode, scale);
+    }
     let [seed, gain, rate, shift, arm] = args else {
         return Err("expected --local-pairing SEED GAIN RATE SHIFT (grid|EPOCHS)".into());
     };
@@ -314,9 +428,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     if cfg.shift >= 8 || !matches!(cfg.gain, 1..=3) || epochs == 0 {
         return Err("invalid experiment".into());
     }
-    println!(
-        "seed\tgain\trate\tshift\tepoch\tarm\trow\tnoun\ttarget\tword\tmodal\tverb\tstop\tfree_m\tfree_v\tfree_p\tafter_v\tafter_p\te\ti\tlive_e\tlive_i\tlogits"
-    );
+    println!("{HEADER}");
     let mut local = Development::new(cfg)?;
     let mut schedule = Vec::new();
     for epoch in 1..=epochs {
@@ -404,8 +516,8 @@ mod tests {
     fn stable_identity_ties_and_cue_control() -> TokenResult<()> {
         assert_eq!(winner(&[0.; V]), V);
         let dev = Development::new(config())?;
-        let windows = dev.collect(0)?;
-        let rotated = dev.collect(1)?;
+        let windows = dev.collect(0)?.contacts;
+        let rotated = dev.collect(1)?.contacts;
         assert!(
             windows
                 .iter()

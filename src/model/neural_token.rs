@@ -323,6 +323,17 @@ impl NeuralTokenModel {
         self.inner.use_trainable_bias_offsets(offsets)
     }
 
+    /// Initialize intrinsic currents by stable neuron identity before
+    /// optimization. Each offset acts at every tick before activation,
+    /// including on feedback paths. Unlisted cells retain the shared bias.
+    /// This replaces any previous offsets and allocates no output matrix.
+    pub fn initialize_cell_biases(&mut self, offsets: BTreeMap<NeuronId, f32>) -> TokenResult<()> {
+        if self.inner.graph_optimizer.steps() != 0 {
+            return Err("cannot replace cell biases with active optimizer history".into());
+        }
+        self.inner.use_trainable_bias_offsets(offsets)
+    }
+
     /// Set each cell's own coefficient on its previous activity, before tanh.
     /// The common coefficient is then frozen. The offsets train with the
     /// graph learning rate and newborn cells start at the common coefficient.

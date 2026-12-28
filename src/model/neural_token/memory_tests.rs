@@ -304,3 +304,29 @@ fn cell_training_files_resume_moments_and_omit_them_from_all_frozen_exports() ->
     }
     Ok(())
 }
+
+#[test]
+fn initialized_currents_reach_the_interior_and_survive_freezing() -> TokenResult<()> {
+    let mut model = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+    let output = model.output_ids()[3];
+    let offsets = BTreeMap::from([(output, 0.125)]);
+    model.initialize_cell_biases(offsets.clone())?;
+    for bad in [
+        BTreeMap::from([(NeuronId(64), 0.1)]),
+        BTreeMap::from([(output, f32::NAN)]),
+    ] {
+        assert!(model.initialize_cell_biases(bad).is_err());
+        assert_eq!(model.execution().continuous_bias_offsets(), &offsets);
+    }
+    let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+    assert_eq!(frozen.execution().continuous_bias_offsets(), &offsets);
+    let mut stream = frozen.tick_stream(rule()?)?;
+    stream.tick(None)?;
+    assert!((stream.execution().outputs()[output.get() as usize] - 0.125f32.tanh()).abs() < 1e-6);
+    assert!(stream.execution().outputs()[16..].iter().all(|&x| x == 0.));
+    stream.tick(None)?;
+    assert!(stream.execution().outputs()[16..].iter().any(|&x| x != 0.));
+    model.train_activity_language(rule()?, &[vec![0, 3, 5]])?;
+    assert!(model.initialize_cell_biases(offsets).is_err());
+    Ok(())
+}
