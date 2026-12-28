@@ -46,6 +46,26 @@ impl Setting {
     }
 
     pub(super) fn with_rate(self, seed: u64, shift: usize, rate: f32) -> TokenResult<Development> {
+        self.regional(seed, shift, rate, self.e, self.e)
+    }
+
+    pub(super) fn core(e: u32, i: u32, ticks: u32) -> Self {
+        Self {
+            e,
+            i,
+            gate: 3,
+            ticks,
+        }
+    }
+
+    pub(super) fn regional(
+        self,
+        seed: u64,
+        shift: usize,
+        rate: f32,
+        input: u32,
+        feedback: u32,
+    ) -> TokenResult<Development> {
         let mut net = learning(Config {
             seed,
             shift,
@@ -54,6 +74,12 @@ impl Setting {
         })?;
         let gains: Vec<_> = (0..N)
             .map(|id| {
+                if id < WIDTH {
+                    return input;
+                }
+                if id < 2 * WIDTH {
+                    return feedback;
+                }
                 let sign = net.graph.neuron(NeuronId(id as u64)).unwrap().polarity();
                 if sign == Polarity::Inhibitory {
                     self.i

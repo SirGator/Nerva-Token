@@ -1,7 +1,7 @@
 //! Measure two free continuations. A wrong first answer is never repaired.
 use super::*;
 
-const CONDITIONS: [&str; 9] = [
+pub(super) const CONDITIONS: [&str; 9] = [
     "stream", "reset", "gap-1", "gap-6", "gap-24", "gap-96", "clear", "cells", "no-write",
 ];
 
@@ -57,19 +57,25 @@ fn probe(
     Ok((generated.join(","), trace.join("|")))
 }
 
+pub(super) const COLUMNS: &str = "seed\tshift\tarm\tfirst\tsecond\tticks\tgenerated\tlogits";
+
 pub(super) fn evaluate_pairs(local: &Development) -> TokenResult<()> {
+    println!("{COLUMNS}");
+    evaluate_arms(local, &CONDITIONS, "")
+}
+
+pub(super) fn evaluate_arms(local: &Development, arms: &[&str], prefix: &str) -> TokenResult<()> {
     let model = local.model(None)?;
     let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
     let mut session = frozen.session(trace()?)?;
     let Config { seed, shift, .. } = local.cfg;
     let inputs = cases(shift);
-    println!("seed\tshift\tarm\tfirst\tsecond\tticks\tgenerated\tlogits");
-    for arm in CONDITIONS {
+    for &arm in arms {
         for (i, left) in inputs.iter().enumerate() {
             for (j, right) in inputs.iter().enumerate() {
                 let (out, logits) = probe(&mut session, arm, left, right)?;
                 println!(
-                    "{seed}\t{shift}\t{arm}\t{i}\t{j}\t{}\t{out}\t{logits}",
+                    "{prefix}{seed}\t{shift}\t{arm}\t{i}\t{j}\t{}\t{out}\t{logits}",
                     session.ticks()
                 );
             }

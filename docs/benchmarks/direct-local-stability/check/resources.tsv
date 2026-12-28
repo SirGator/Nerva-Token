@@ -1,0 +1,13 @@
+command	seconds	cpu_seconds	peak_rss_kib
+--local-pairing switch stability check 15862 17/1/17/4/1	0.037186	0.019052	20144
+--local-pairing switch stability check 15862 7/7/17/6/7	0.031016	0.024786	20144
+--local-pairing switch stability check 15863 17/1/17/4/1	0.019731	0.017440	20144
+--local-pairing switch stability check 15863 7/7/17/6/7	0.041371	0.021963	20144
+--local-pairing switch stability check 15864 17/1/17/4/1	0.036788	0.016953	20144
+--local-pairing switch stability check 15864 7/7/17/6/7	0.048647	0.022552	20336
+--local-pairing switch stability check 15865 17/1/17/4/1	0.036131	0.017864	20720
+--local-pairing switch stability check 15865 7/7/17/6/7	0.051974	0.022851	20720
+--local-pairing switch stability check 15866 17/1/17/4/1	0.056296	0.017816	20720
+--local-pairing switch stability check 15866 7/7/17/6/7	0.046958	0.023623	20912
+--local-pairing switch stability check 15867 17/1/17/4/1	0.026498	0.017786	20912
+--local-pairing switch stability check 15867 7/7/17/6/7	0.024339	0.023252	20912

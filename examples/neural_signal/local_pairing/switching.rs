@@ -11,6 +11,8 @@ mod maturation;
 mod mixing;
 #[path = "release.rs"]
 mod release;
+#[path = "stability.rs"]
+mod stability;
 
 const SYMBOLS: [&str; 5] = ["weiß", "schwarz", "gleich", "anders", "."];
 const WIDTH: usize = SYMBOLS.len();
@@ -145,6 +147,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             "mixing" => return mixing::run(tail),
             "release" => return release::run(tail),
             "maturation" => return maturation::run(tail),
+            "stability" => return stability::run(tail),
             "continuity" => return continuity::run(tail),
             _ => {}
         }

@@ -150,6 +150,18 @@ Temperaturfaktor 0,09375 gelingen 95,88 % von 40.960 kurzen Folgen.
 Ohne Temperaturanpassung liegt die berechnete Wahrscheinlichkeit
 nur bei 1,56 %.
 
+Bei [zwei gemeinsam nötigen Hinweisen](docs/benchmarks/direct-local-switch.md)
+scheitert die Regel zunächst. Die [Quellmessung](docs/benchmarks/direct-local-carriers.md)
+und [veränderte Übertragung](docs/benchmarks/direct-local-mixing.md)
+führen zum [Lernen an der übertragenen Aktivität](docs/benchmarks/direct-local-release.md).
+Mit [Zeit zur Anpassung zwischen neuen Kontakten](docs/benchmarks/direct-local-maturation.md)
+lösen 20 von 20 Netzen alle vier Eingaben unter beiden Zuordnungen ab
+Ruhe. [Direkt aufeinanderfolgende Aufgaben](docs/benchmarks/direct-local-continuity.md)
+scheitern damit fast immer. Bei [geänderter innerer Erregung, Eingangsstärke
+und Dauer](docs/benchmarks/direct-local-stability.md) gelingen auf
+20 neuen Graphen 640 von 640 Paaren ohne Neustart. Das sind fünf
+Tokens und vier bekannte Eingaben in neuen Folgen.
+
 Die bisherige Matrixarchitektur
 dient als Referenz für die folgenden Messreihen.
 
