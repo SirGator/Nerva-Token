@@ -166,20 +166,29 @@ def main():
     parser.add_argument("--confirm", type=Path, help="directory with all validation runs")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--export-dir", type=Path, help="new directory for the trained models and curves")
+    parser.add_argument("--binary", type=Path, help="reuse the archived executable from selection")
     args = parser.parse_args()
+    if args.binary and (not args.confirm or args.report):
+        parser.error("--binary requires --confirm without --report")
     winner = audit(args.confirm) if args.confirm else None
     if args.report:
         audit(args.report, winner)
         return
     verify_files(args.books, bool(winner))
-    subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
-                    "--features", "cuda,checkpoint"], check=True)
+    if args.binary:
+        expected = (args.confirm / "engine.sha256").read_text().strip()
+        if hashlib.sha256(args.binary.read_bytes()).hexdigest() != expected:
+            parser.error("executable differs from the selection run")
+    else:
+        subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
+                        "--features", "cuda,checkpoint"], check=True)
     directory = args.export_dir.resolve() if args.export_dir else Path(tempfile.mkdtemp(prefix="nerva-passes-"))
     if args.export_dir:
         directory.mkdir()
     print(directory, flush=True)
     binary = directory / "neural_signal"
-    shutil.copy("target/release/examples/neural_signal", binary)
+    shutil.copy(args.binary or "target/release/examples/neural_signal", binary)
+    (directory / "engine.sha256").write_text(hashlib.sha256(binary.read_bytes()).hexdigest() + "\n")
     configs, seeds, books, stage = plan(winner)
     with (directory / "frequencies.tsv").open("x") as f:
         subprocess.run([binary, "--library", "--passes", "1", "4", "--frequencies", STRATEGY,
