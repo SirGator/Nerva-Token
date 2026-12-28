@@ -25,6 +25,30 @@ impl NeuralTokenInference {
         Ok(Self(NeuralTokenModel { inner }))
     }
 
+    /// Reconstruct a fresh diagnostic session with selected synapses
+    /// disabled by stable ID. Neither the checkpoint nor the training graph
+    /// is changed. All intrinsic cell parameters and contact weights are
+    /// those of the checkpoint. An unknown ID invalidates the intervention.
+    pub fn from_checkpoint_blocking(
+        checkpoint: &NeuralTokenCheckpoint,
+        blocked: &[SynapseId],
+    ) -> TokenResult<Self> {
+        let mut frozen = Self::from_checkpoint(checkpoint)?;
+        if !blocked.is_empty() {
+            let execution = &mut frozen.0.inner.execution;
+            let graph = execution.network_mut();
+            for &id in blocked {
+                graph
+                    .synapse_mut(id)
+                    .ok_or("unknown synapse for diagnostic block")?
+                    .set_enabled(false);
+            }
+            execution.refresh_edges()?;
+            execution.reset()?;
+        }
+        Ok(frozen)
+    }
+
     /// The immutable graph view also exposes current transient activity.
     pub fn execution(&self) -> &IterativeExecution {
         self.0.execution()
@@ -178,6 +202,62 @@ impl NeuralTokenCheckpoint {
 mod tests {
     use super::super::tests::rule;
     use super::*;
+
+    #[test]
+    fn diagnostic_block_only_affects_the_new_branch() -> TokenResult<()> {
+        let mut model = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        model.enable_trainable_cell_biases()?;
+        model.set_trainable_cell_memory(|id| if id.get() % 2 == 0 { 0.6 } else { 0.3 })?;
+        model.train_activity_language(rule()?, &[vec![1, 2, 3, 4], vec![7, 2, 6, 4]])?;
+        let checkpoint = model.inference_checkpoint()?;
+        let mut original = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+        let ids = original
+            .execution()
+            .network()
+            .synapses()
+            .filter(|s| original.output_ids().contains(&s.post()))
+            .map(|s| s.id())
+            .collect::<Vec<_>>();
+        assert!(!ids.is_empty());
+        let mut blocked = NeuralTokenInference::from_checkpoint_blocking(&checkpoint, &ids)?;
+        assert!(
+            NeuralTokenInference::from_checkpoint_blocking(
+                &checkpoint,
+                &[ids[0], SynapseId(u64::MAX)]
+            )
+            .is_err()
+        );
+        let mut copy = NeuralTokenInference::from_checkpoint_blocking(&checkpoint, &[])?;
+        assert_eq!(blocked.input_ids(), original.input_ids());
+        assert_eq!(blocked.output_ids(), original.output_ids());
+        assert_eq!(
+            blocked.execution().continuous_bias_offsets(),
+            original.execution().continuous_bias_offsets()
+        );
+        assert_eq!(
+            blocked.execution().continuous_memory_offsets(),
+            original.execution().continuous_memory_offsets()
+        );
+        for id in ids {
+            let edge = |g: &NeuralTokenInference| {
+                let s = g.execution().network().synapse(id).unwrap();
+                (s.weight(), s.is_enabled())
+            };
+            assert_eq!(edge(&copy), edge(&original));
+            assert_eq!(edge(&blocked), (edge(&original).0, false));
+        }
+        let mut a = original.session(rule()?)?;
+        let mut b = copy.session(rule()?)?;
+        let mut c = blocked.session(rule()?)?;
+        let mut changed = false;
+        for token in [1, 2, 3, 4, 7, 6] {
+            let observed = a.push_token(token)?.logits;
+            assert_eq!(observed, b.push_token(token)?.logits);
+            changed |= observed != c.push_token(token)?.logits;
+        }
+        assert!(changed);
+        Ok(())
+    }
 
     #[test]
     fn observing_every_tick_reproduces_whole_tokens_and_live_traces() -> TokenResult<()> {
