@@ -23,7 +23,7 @@ pub(super) struct Development {
     pub(super) input: Vec<NeuronId>,
     pub(super) output: Vec<NeuronId>,
     pub(super) pools: Vec<Vec<Proposal>>,
-    rule: PairingRule,
+    pub(super) rule: PairingRule,
     rng: SplitMix64,
     pub(super) scale: Option<f32>,
     pub(super) offsets: Vec<f32>,

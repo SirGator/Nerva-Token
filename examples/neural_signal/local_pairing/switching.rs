@@ -1,6 +1,8 @@
 //! Two successive cues are both necessary. The two dictionaries reverse
 //! every decision while leaving the four prefixes and all marginals intact.
 use super::*;
+#[path = "carriers.rs"]
+mod carriers;
 
 const SYMBOLS: [&str; 5] = ["weiß", "schwarz", "gleich", "anders", "."];
 const WIDTH: usize = SYMBOLS.len();
@@ -125,6 +127,11 @@ fn controls(mut local: Development, random: Development) -> TokenResult<()> {
 }
 
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
+    if let [cmd, tail @ ..] = args
+        && cmd == "carriers"
+    {
+        return carriers::run(tail);
+    }
     let [seed, d] = args else {
         return Err("expected switch SEED SHIFT".into());
     };
