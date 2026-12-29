@@ -20,6 +20,12 @@ def one(root,binary,split,kind,seed,m,branches):
             record = behavior(folder,binary,split)
         elif kind == "reconstruction":
             record = reconstruction(folder,binary,split)
+        elif kind == "robustness":
+            from recovery.doses import robustness
+            record = robustness(folder,binary,split)
+        elif kind == "signals":
+            from recovery.signals import physiology
+            record = physiology(folder,binary,split)
         else:
             raise ValueError(f"unknown diagnostic {kind}")
         dialog_roles.write(dest,dict(engine=digest(binary),kind=kind,**record))
