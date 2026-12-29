@@ -112,16 +112,17 @@ def one(root, binary, arm, seed, *, design=prepare):
     path = root / arm / str(seed)
     seq, opts, code, indices = design(seed, arm)
     wait = int(opts[opts.index("--response-wait") + 1]) if "--response-wait" in opts else 0
-    row = w.execute(path, binary, seq, z.EPOCHS, opts, lexicon=indices)
+    epochs = int(opts[0])
+    row = w.execute(path, binary, seq, epochs, opts, lexicon=indices)
     train, names = words(seed)
     info = t.inventory(binary, path, z.ALPHABET, n.MERGES, train + names, code)
     obs = []
     qs = n.probes(names)
-    for epoch in x.STAGES:
+    for epoch in range(1, epochs + 1):
         file, cost = w.freeze(binary, path, epoch)
         obs.append(dict(**t.predict(binary, file, qs, code, wait), freeze=cost))
     run = dict(arm=arm, seed=seed, **row, **info, observations=obs)
-    code.audit(run, seq, z.EPOCHS, opts, indices)
+    code.audit(run, seq, epochs, opts, indices)
     r.write(path / "measurements.json.gz", run)
     return run
 
