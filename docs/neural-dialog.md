@@ -216,6 +216,12 @@ isolierte Rechnung kann die tatsächlichen Zellwerte genau vorhersagen,
 wenn es keine eingehenden Kanten und keine weiteren Reize an diesem
 Port gibt. [Prüfung an den dreisilbigen Namen](benchmarks/dialog-words-pulses.md).
 
+Mit `input-pulse MODELL.nvt 3 --three` folgen auf die acht Metadatenfelder
+die drei Endwerte `early`, `middle` und `late`. Die Zelle wird genau
+einmal in der ersten, zweiten oder dritten von drei Perioden gereizt.
+Alle drei Werte verwenden die individuellen Parameter.
+[Reihenfolge bei wechselndem Takt](benchmarks/dialog-words-order-spacing.md).
+
 ## Langsamer Zustand einer Zelle
 
 Mit `--slow-state 0.95 0.05 -0.75` aktiviert man den zweiten

@@ -245,14 +245,21 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     };
     let trace = writes.rule()?;
     if mode == "input-pulse" {
-        let [n] = args else {
-            return Err("input-pulse requires the initial number of silent ticks".into());
+        let (n, three) = match args {
+            [n] => (n, false),
+            [n, flag] if flag == "--three" => (n, true),
+            _ => return Err("input-pulse requires QUIET [--three]".into()),
         };
         if device.is_some() {
             return Err("input-pulse is a CPU diagnostic".into());
         }
         let model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
-        return input_pulse::run(&model, n.parse()?, io::BufWriter::new(io::stdout().lock()));
+        return input_pulse::run(
+            &model,
+            n.parse()?,
+            three,
+            io::BufWriter::new(io::stdout().lock()),
+        );
     }
     let format = Format::for_inference(mode, vocab)?;
     let (mut model, args) = match args {

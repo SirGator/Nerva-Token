@@ -5,7 +5,12 @@ use super::*;
 use nerva::core::continuous::ContinuousParams;
 use std::collections::HashMap;
 
-fn response(p: ContinuousParams, amplitude: f32, period: u32, quiet: u32) -> TokenResult<[f32; 2]> {
+fn response<const N: usize>(
+    p: ContinuousParams,
+    amplitude: f32,
+    period: u32,
+    quiet: u32,
+) -> TokenResult<[f32; N]> {
     if p.noise.is_some() {
         return Err("isolated pulse probe requires deterministic cells".into());
     }
@@ -17,10 +22,11 @@ fn response(p: ContinuousParams, amplitude: f32, period: u32, quiet: u32) -> Tok
     for _ in 0..quiet {
         baseline = advance(baseline, 0.);
     }
-    let mut values = [0.; 2];
-    for (out, inputs) in values.iter_mut().zip([[amplitude, 0.], [0., amplitude]]) {
+    let mut values = [0.; N];
+    for (at, out) in values.iter_mut().enumerate() {
         let mut state = baseline;
-        for input in inputs {
+        for slot in 0..N {
+            let input = if slot == at { amplitude } else { 0. };
             for _ in 0..period {
                 state = advance(state, input);
             }
@@ -36,6 +42,7 @@ fn response(p: ContinuousParams, amplitude: f32, period: u32, quiet: u32) -> Tok
 pub(super) fn run(
     model: &NeuralTokenInference,
     quiet: u32,
+    three_slots: bool,
     mut out: impl Write,
 ) -> TokenResult<()> {
     let graph = model.execution();
@@ -49,9 +56,14 @@ pub(super) fn run(
         .ok_or("expected continuous cells")?;
     let ticks = model.ticks_per_token();
     let drive = model.input_amplitude();
+    let fields = if three_slots {
+        "early\tmiddle\tlate"
+    } else {
+        "old\tfresh\tbase_memory_old\tbase_memory_fresh\tbase_bias_old\tbase_bias_fresh\tshared_old\tshared_fresh"
+    };
     writeln!(
         out,
-        "port\tid\tincoming\tticks\tquiet\tdrive\tmemory\tbias\told\tfresh\tbase_memory_old\tbase_memory_fresh\tbase_bias_old\tbase_bias_fresh\tshared_old\tshared_fresh"
+        "port\tid\tincoming\tticks\tquiet\tdrive\tmemory\tbias\t{fields}"
     )?;
     for (port, id) in model.input_ids().iter().enumerate() {
         let memory = base.memory
@@ -72,12 +84,18 @@ pub(super) fn run(
             "{port}\t{}\t{n}\t{ticks}\t{quiet}\t{drive}\t{memory}\t{bias}",
             id.get()
         )?;
+        let fitted = ContinuousParams {
+            memory,
+            bias,
+            ..base
+        };
+        if three_slots {
+            let [a, b, c] = response(fitted, drive, ticks, quiet)?;
+            writeln!(out, "\t{a}\t{b}\t{c}")?;
+            continue;
+        }
         for p in [
-            ContinuousParams {
-                memory,
-                bias,
-                ..base
-            },
+            fitted,
             ContinuousParams { bias, ..base },
             ContinuousParams { memory, ..base },
             base,
@@ -126,7 +144,9 @@ mod tests {
             let mut model =
                 NeuralTokenInference::from_checkpoint(&trained.inference_checkpoint()?)?;
             let mut buf = vec![];
-            run(&model, 5, &mut buf)?;
+            let mut spaced = vec![];
+            run(&model, 5, false, &mut buf)?;
+            run(&model, 5, true, &mut spaced)?;
             let mut slot = vec![];
             for id in model.input_ids() {
                 slot.push(
@@ -139,26 +159,28 @@ mod tests {
                 );
             }
             let mut lane = model.tick_stream(rule()?)?;
-            for (i, line) in std::str::from_utf8(&buf)?.lines().skip(1).enumerate() {
-                let v: Vec<_> = line.split('\t').collect();
-                assert_eq!(v.len(), 16);
-                assert_eq!(v[0].parse::<usize>()?, i);
-                assert_eq!(v[2], "0");
-                for j in 0..2 {
-                    lane.reset_sequence()?;
-                    for _ in 0..5 {
-                        lane.tick(None)?;
-                    }
-                    for k in 0..2 {
-                        for _ in 0..t {
-                            lane.tick(Some(if j == k { i } else { (i + 1) % 4 }))?;
+            for (buf, n, columns) in [(&buf, 2, 16), (&spaced, 3, 11)] {
+                for (i, line) in std::str::from_utf8(buf)?.lines().skip(1).enumerate() {
+                    let v: Vec<_> = line.split('\t').collect();
+                    assert_eq!(v.len(), columns);
+                    assert_eq!(v[0].parse::<usize>()?, i);
+                    assert_eq!(v[2], "0");
+                    for j in 0..n {
+                        lane.reset_sequence()?;
+                        for _ in 0..5 {
+                            lane.tick(None)?;
                         }
+                        for k in 0..n {
+                            for _ in 0..t {
+                                lane.tick(Some(if j == k { i } else { (i + 1) % 4 }))?;
+                            }
+                        }
+                        let actual = lane.execution().outputs()[slot[i]];
+                        assert_eq!(v[8 + j].parse::<f32>()?, actual);
                     }
-                    let actual = lane.execution().outputs()[slot[i]];
-                    assert_eq!(v[8 + j].parse::<f32>()?, actual);
                 }
+                assert_eq!(std::str::from_utf8(buf)?.lines().count(), 5);
             }
-            assert_eq!(std::str::from_utf8(&buf)?.lines().count(), 5);
         }
         Ok(())
     }
