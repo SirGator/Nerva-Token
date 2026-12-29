@@ -704,3 +704,26 @@ die Struktur und das lokale Langzeitlernen nach Oja eingefroren.
 Die Auswahl geht in die Prüfung beim Wiederaufnehmen ein. Ein alter
 Trainingsstand mit `plastic` entspricht der vollständigen Auswahl.
 Der Export für die Inferenz behält das bisherige Format.
+
+## Schreibstärke bei eingefrorenem Graphen prüfen
+
+Die Messmodi `raw` und `batch` akzeptieren direkt nach dem Dateinamen
+`--probe-write-scale S` mit einer endlichen Stärke zwischen null und
+eins. Eine optionale `--response-wait N` folgt dahinter. Das Experiment
+ändert nur den Faktor des lokalen Schreibvorgangs für die Dauer des
+Prozesses. Die übrigen Koeffizienten und die trainierten Parameter
+bleiben unverändert. Ohne die Option gilt die gespeicherte Stärke.
+Der Graph wird nicht neu exportiert. Bei unabhängigen Fragen mit
+Anfangszustand null erzeugt `S=0` keine neue synaptische Spur.
+Bestehende Zeichen dürfen weiterhin über die Zelldynamik nachwirken.
+
+~~~sh
+printf '2\t4142317c4241323f4142\n' | target/release/examples/neural_dialog \
+  raw modell.nvt --probe-write-scale 0 --response-wait 2
+~~~
+
+Das Beispiel fragt `AB1|BA2?AB` ab. Für einen fairen Vergleich müssen
+alle weiteren Einstellungen und die Eingaben identisch bleiben.
+Der [Messcode](benchmarks/tools/dialog_word_trace_swap.py) kontrolliert
+zusätzlich die Prüfsumme des eingefrorenen Graphen und reproduziert
+die ursprünglichen Antworten mit der gespeicherten Stärke.

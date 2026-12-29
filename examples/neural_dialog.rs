@@ -197,6 +197,11 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         [flag, values @ ..] if flag == "--writes" && matches!(mode, "history" | "activity") => {
             (Writes::parse(values)?, &args[..0])
         }
+        [flag, x, rest @ ..]
+            if flag == "--probe-write-scale" && matches!(mode, "raw" | "batch") =>
+        {
+            (stored.probe_scale(x)?, rest)
+        }
         _ => (stored, args),
     };
     let trace = writes.rule()?;

@@ -29,6 +29,14 @@ impl Writes {
         Ok(spec)
     }
 
+    /// Override only the magnitude of the local write for an intervention.
+    /// No coefficient in the loaded checkpoint or the trained graph changes.
+    pub(super) fn probe_scale(mut self, scale: &str) -> TokenResult<Self> {
+        self.0[0] = scale.parse()?;
+        self.rule()?;
+        Ok(self)
+    }
+
     pub(super) fn rule(self) -> TokenResult<ActivityTrace> {
         let [scale, bias, drive, magnitude, agreement] = self.0;
         if !(0.0..=1.0).contains(&scale) {
@@ -88,6 +96,18 @@ impl Writes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn change_only_the_probe_write_scale() -> TokenResult<()> {
+        let saved = Writes([0.65, -0.5, 12., -6., -12.]);
+        assert_eq!(saved.probe_scale("0")?.0, [0., -0.5, 12., -6., -12.]);
+        assert_eq!(saved.probe_scale("0.65")?, saved);
+        assert_eq!(saved.0[0], 0.65);
+        for bad in ["-0.1", "1.1", "nan", "inf", ""] {
+            assert!(saved.probe_scale(bad).is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn reject_invalid_write_controls() {
         for text in [

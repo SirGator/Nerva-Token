@@ -212,7 +212,7 @@ def freeze(binary, root, epoch):
     return path, stats
 
 
-def predict(binary, path, cases, alphabet=SYMBOLS, *, wait=0):
+def predict(binary, path, cases, alphabet=SYMBOLS, *, wait=0, probe_write_scale=None):
     opts = SimpleNamespace(
         binary=binary,
         checkpoint=path,
@@ -220,6 +220,7 @@ def predict(binary, path, cases, alphabet=SYMBOLS, *, wait=0):
         device=None,
         label="sequence",
         response_wait=wait,
+        probe_write_scale=probe_write_scale,
     )
     d = engines.direct(opts, cases)
     values = []

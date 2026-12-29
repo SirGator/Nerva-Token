@@ -53,8 +53,10 @@ def direct(args,cases=CASES):
     mode = "raw" if args.plain else "batch"
     settings = [] if args.device is None else ["--device",str(args.device)]
     options=[]
+    if getattr(args,"probe_write_scale",None) is not None:
+        options.extend(["--probe-write-scale",str(args.probe_write_scale)])
     if getattr(args,"response_wait",0):
-        options=["--response-wait",str(args.response_wait)]
+        options.extend(["--response-wait",str(args.response_wait)])
     command = [args.binary,*settings,mode,args.checkpoint,*options]
     result = dict(model=args.label,engine_sha256=digest(args.binary),
                   sha256=digest(args.checkpoint),bytes=args.checkpoint.stat().st_size,
