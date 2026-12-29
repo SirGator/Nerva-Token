@@ -109,3 +109,5 @@ die Übertragung der Kopierregel auf neue Zweierfolgen.
 Der [Vergleich von Reizdauer und Antwortzeit](dialog-words-timing.md)
 trennt die Wirkung der letzten Eingabe von der gemeinsamen Übung
 und dem strukturellen Wachstum.
+Die [Prüfung der Eigenschaftsbindung](dialog-words-binding.md)
+zeigt die Wirkung früher Konfliktbeispiele bei Namen aus einem Zeichen.
