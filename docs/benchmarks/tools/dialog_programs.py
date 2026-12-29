@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 import hashlib
 import itertools
+import re
 import tokenize
 from io import StringIO
 
@@ -176,6 +177,13 @@ def parts(text):
     return None
 
 
+def markdown_only(text):
+    """Secondary diagnosis only. Remove one complete Markdown wrapper, never statements."""
+    s=text.strip()
+    m=re.fullmatch(r"`([^`\r\n]+)`|```(?:python|py)?[ \t]*\r?\n([^`]+)\r?\n```",s,re.IGNORECASE)
+    return parts(m.group(1) or m.group(2)) if m else None
+
+
 def grade(case,row):
     if (row["key"],row["prompt"])!=(case.key,case.prompt) or not 1<=row["tokens"]<=case.limit:
         raise ValueError("wrong test case or output length")
@@ -187,5 +195,7 @@ def grade(case,row):
         result.update(parsed=1,name=int(actual[0]==case.name),op=int(actual[1]==case.op),
                       number=int(actual[2]==case.n),exact=int(row["text"]==case.answer),
                       correct=int(actual==(case.name,case.op,case.n)))
+    elif row["stop"]=="stop" and markdown_only(row["text"])==(case.name,case.op,case.n):
+        result.update(format_only=1)
     result.update([row["stop"]])
     return result

@@ -31,7 +31,7 @@ waren mit derselben lokalen Schreibhemmung nur vier Antworten richtig.
 
 ## Was kostet die Robustheit?
 
-| Lauf | Neue Kombinationen / 786 | Anderer Wortlaut / 738 | Python-Ausdruck / 96, bekannte Form | Andere Form / 36 | Trainingsverlust, letzte Epoche |
+| Lauf | Neue Kombinationen / 786 | Anderer Wortlaut / 738 | Python-Ausdruck / 96, bekannte Form | Andere Form / 36 | Trainingsverlust, letzte 288 Updates |
 |---|---:|---:|---:|---:|---:|
 | plain |538|43|87|0|0,333|
 | local |520|56|81|0|0,359|

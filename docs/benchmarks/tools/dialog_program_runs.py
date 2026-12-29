@@ -71,6 +71,8 @@ def score(raw):
               "nll",last["train_nll"],"neurons/edges",last["neurons"],last["edges"],
               "s,KiB,MiB",meta["elapsed_s"],meta["peak_rss_kib"],meta["sampled_peak_mib"])
     shared={c.key for c in sample}
+    styles={hint:Counter() for _,hint in programs.FRAMES}
+    styles["Nur ein Python-Ausdruck, bitte."]=Counter()
     rows={group:Counter() for group in programs.GROUPS}
     part={group:Counter() for group in programs.GROUPS}
     for c,r in zip(cases,raw["records"],strict=True):
@@ -78,12 +80,16 @@ def score(raw):
         rows[c.group]+=result
         if c.key in shared:
             part[c.group]+=result
-    print("group n correct exact parsed name op number invalid limit common_correct common_n")
+            hint,=[s for s in styles if s in c.prompt]
+            styles[hint]+=result
+    print("group n correct exact parsed name op number invalid limit common_correct common_n markdown_only common_markdown_only")
     for g,v in rows.items():
         print(g,*(v[k] for k in ("total","correct","exact","parsed","name","op","number","invalid","length")),
-              part[g]["correct"],part[g]["total"])
+              part[g]["correct"],part[g]["total"],v["format_only"],part[g]["format_only"])
     print("all",sum(x["correct"] for x in rows.values()),len(cases),
           "common",sum(x["correct"] for x in part.values()),len(sample))
+    for hint,values in styles.items():
+        print(hint,"shared n/strict/format",values["total"],values["correct"],values["format_only"])
     return rows,part
 
 

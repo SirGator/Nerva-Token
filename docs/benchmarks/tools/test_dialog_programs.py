@@ -32,6 +32,16 @@ class Programs(unittest.TestCase):
             self.assertNotIn(x.answer,seen)
             self.assertEqual(p.parts(x.answer),(x.name,x.op,x.n))
 
+    def test_markdown_is_never_an_official_hit(self):
+        case=next(p.panel())
+        for wrapped in ["`"+case.answer+"`","```python\n"+case.answer+"\n```"]:
+            row=dict(key=case.key,prompt=case.prompt,text=wrapped,tokens=12,stop="stop")
+            self.assertEqual(p.grade(case,row)["correct"],0)
+            self.assertEqual(p.grade(case,row)["format_only"],1)
+            self.assertEqual(p.grade(case,dict(row,stop="length"))["format_only"],0)
+        for text in ["`x + 2`\nexplanation","`x` + `2`","```py\nx += 2\n```","`print(x+2)`"]:
+            self.assertIsNone(p.markdown_only(text))
+
     def test_only_bounded_syntax_counts(self):
         for s in ("print(x + 2)","x + 2 # code","x + 2; 3","x[1:3]","x + True","x > 3 < 4",
                   "data[1+2]","x + 2.0","1 - x","x + (","x or x","x = 2","x // x",
