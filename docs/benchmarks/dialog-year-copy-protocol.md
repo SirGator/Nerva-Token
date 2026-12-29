@@ -59,3 +59,14 @@ do
   python3 -B docs/benchmarks/tools/dialog_year_copy.py "/tmp/$v.json.gz"
 done
 ~~~
+
+## Folgelauf mit dreifachem Budget
+
+Der erste gemischte Lauf erreicht nach 16 Epochen 139 von 220 am
+Ende und 64 von 220 bei der Frage. Der Trainingsverlust sinkt noch.
+Wir wiederholen `mixed` mit `--epochs 48` ab demselben Startgraphen.
+Alle drei Phasen werden entsprechend länger. Das verändert auch die
+Zeitpunkte struktureller Eingriffe. Die beiden Entwicklungshürden
+bleiben bestehen. Wir berichten alle sechs Gruppen neuer Zahlen.
+Diese Entscheidung folgt der Einsicht in den ersten Lauf und dient
+der Entwicklung.

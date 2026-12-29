@@ -80,15 +80,17 @@ def corpus(variant):
     return "".join(practice.escape(c.prompt)+"\t"+c.year+"\n" for c in examples(variant))
 
 
-def recipe(variant,seed):
+def recipe(variant,seed,epochs=16):
+    if variant not in HASHES or epochs not in (16,48):
+        raise ValueError("unexpected copy recipe")
     args=programs.recipe(seed)
-    args[0]=16
+    args[0]=epochs
     args[6]=0.005
     return args+["--cuda-pad",16]
 
 
 def fit(directory,variant,args):
-    settings=recipe(variant,args.seed)
+    settings=recipe(variant,args.seed,args.epochs)
     text=corpus(variant)
     if years.data.sha(text)!=HASHES[variant]:
         raise ValueError("unexpected copy corpus")
@@ -98,7 +100,7 @@ def fit(directory,variant,args):
     with checkpoint.with_suffix(".tsv").open() as f:
         curve=list(csv.DictReader(f,delimiter="\t"))
     meta=json.loads(checkpoint.with_suffix(".meta").read_text())
-    return checkpoint,dict(variant=variant,seed=args.seed,metadata=meta,curve=curve)
+    return checkpoint,dict(variant=variant,seed=args.seed,epochs=args.epochs,metadata=meta,curve=curve)
 
 
 def grade(c,r):
@@ -117,7 +119,7 @@ def report(run):
     meta=run["training"]["metadata"]
     v=run["training"]["variant"]
     seed=run["training"]["seed"]
-    settings=recipe(v,seed)
+    settings=recipe(v,seed,run["training"].get("epochs",16))
     data=[(c.prompt,c.year) for c in examples(v)]
     curve=run["training"]["curve"]
     audit.inspect_run(meta,curve,[],data,[],"practice")
@@ -148,6 +150,7 @@ def main():
     cli.add_argument("--binary",type=Path,default=Path("target/release/examples/neural_dialog"))
     cli.add_argument("--device",type=int,default=0)
     cli.add_argument("--seed",type=int,default=16461)
+    cli.add_argument("--epochs",type=int,default=16,choices=(16,48))
     args=cli.parse_args()
     if args.train:
         if args.archive.exists():
