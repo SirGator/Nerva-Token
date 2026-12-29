@@ -27,6 +27,8 @@ def train(root, binary, jobs, arms=ARMS, seeds=m.z.SEEDS):
 
 def verify(data):
     groups = set(data["arms"])
+    if groups != set(ARMS):
+        raise ValueError("incomplete input parameter comparison")
     rows = m.n.verify_design(data, prepare, m.words, groups, full=True)
     for seed in data["seeds"]:
         for plan in PLANS:
@@ -50,4 +52,12 @@ if __name__ == "__main__":
             cli.error("specify --binary and a fresh destination")
         d = train(args.train, args.binary, args.jobs)
         r.write(args.archive, d)
-    m.describe(r.read(args.archive), audit=verify)
+    data = r.read(args.archive)
+    checked = verify(data)
+    m.describe(data, audit=lambda _: checked)
+    for arm in data["arms"]:
+        print(
+            arm,
+            "deviations from initial and bag",
+            *(checked[s, arm][-1][1]["suffix_error"] for s in data["seeds"]),
+        )
