@@ -21,6 +21,9 @@ use std::time::Instant;
 mod inspection;
 #[path = "lessons.rs"]
 mod lessons;
+#[path = "plasticity.rs"]
+mod plasticity;
+use plasticity::Plasticity;
 #[path = "roles.rs"]
 pub(super) mod roles;
 #[path = "snapshot.rs"]
@@ -308,6 +311,7 @@ impl Recipe {
         if (self.cuda_padding > 0 || options.cuda_interleave) && device.is_none() {
             return Err("CUDA training options require --device".into());
         }
+        let profile = Plasticity::resolve(self.plastic, options.plasticity)?;
         let begin = Instant::now();
         #[cfg(feature = "cuda")]
         let gpu = device
@@ -387,7 +391,7 @@ impl Recipe {
         let stride = steps.div_ceil(128);
         let trace = self.writes.rule()?;
         eprintln!(
-            "{self:?} device={device:?} pairs={} vocab={} initial={} edges={} total_steps={steps}",
+            "{self:?} profile={profile:?} device={device:?} pairs={} vocab={} initial={} edges={} total_steps={steps}",
             data.len(),
             model.vocab_size(),
             initial,
@@ -425,25 +429,26 @@ impl Recipe {
                 }
                 let phase = model.phase_scheduler().unwrap().phase();
                 let development = phase == TrainingPhase::Development;
-                let editing = self.plastic
-                    && phase != TrainingPhase::FineTuning
-                    && (step - 1).is_multiple_of(stride);
-                let mut observer = editing.then(|| self.observe(&model, step)).transpose()?;
+                let active = profile.at(phase, (step - 1).is_multiple_of(stride));
+                let mut observer = active
+                    .formation
+                    .then(|| self.observe(&model, step))
+                    .transpose()?;
                 let config = NeuralBatchConfig {
                     #[cfg(feature = "cuda")]
                     device: gpu.as_ref(),
                     weights: Some(&weights),
-                    growth: (editing && development).then_some(GradientGrowth {
+                    growth: active.growth.then_some(GradientGrowth {
                         minimum_descent: 0.,
                         max_neurons: initial + 64,
                         initial_weight: Weight::new(0.02)?,
                     }),
-                    pruning: editing.then_some(GradientPruning {
+                    pruning: active.pruning.then_some(GradientPruning {
                         max_weight: Weight::new(if development { 0.01 } else { 0.07 })?,
                         max_importance: if development { 1e-5 } else { 1e-4 },
                         max_removals: if development { 1 } else { 4 },
                     }),
-                    local: self.plastic.then_some(LocalOja {
+                    local: active.oja.then_some(LocalOja {
                         learning_rate: 0.0005,
                     }),
                     formation: observer.as_mut(),
@@ -482,8 +487,9 @@ impl Recipe {
                 }
                 if model.input_ids() != ports.0
                     || model.output_ids() != ports.1
-                    || (!development && !plan.neurons.is_empty())
-                    || (!editing && !plan.is_empty())
+                    || (!active.growth && (!plan.neurons.is_empty() || !plan.synapses.is_empty()))
+                    || (!active.pruning
+                        && (!plan.removed_neurons.is_empty() || !plan.removed_synapses.is_empty()))
                 {
                     return Err("port identity or phase invariant violated".into());
                 }
@@ -573,7 +579,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -651,6 +657,10 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                 if arg == "--response-wait" && snapshots.response_wait.is_none() =>
             {
                 snapshots.response_wait = Some(n.parse()?);
+                remaining = rest;
+            }
+            [arg, list, rest @ ..] if arg == "--plasticity" && snapshots.plasticity.is_none() => {
+                snapshots.plasticity = Some(Plasticity::parse(list)?);
                 remaining = rest;
             }
             [arg, rest @ ..] if arg == "--ordered" && !snapshots.ordered => {

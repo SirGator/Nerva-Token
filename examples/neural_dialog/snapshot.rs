@@ -20,6 +20,7 @@ pub(super) struct Options {
     pub lexicon: Option<Vec<usize>>,
     pub alphabet: Option<String>,
     pub ordered: bool,
+    pub plasticity: Option<Plasticity>,
     pub response_wait: Option<u32>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
@@ -112,6 +113,14 @@ impl Plan {
         }
         let data = if options.resume.is_some() || options.every.is_some() {
             let mut inputs = lessons.bind(digest(rows, positions, history));
+            // The original policy and an explicit full selection are identical.
+            if let Some(profile) = options.plasticity.filter(|p| *p != Plasticity::FULL) {
+                let mut sha = Sha256::new();
+                sha.update(b"dialog-plasticity-v1");
+                sha.update(inputs);
+                sha.update(profile.key());
+                inputs = sha.finalize().into();
+            }
             if let Some(ticks) = options.response_wait {
                 let mut sha = Sha256::new();
                 sha.update(b"response-wait-v1");
@@ -466,6 +475,13 @@ mod tests {
             fs::write(dir.join(src), original)?;
         }
         assert!(launch("result", &["--resume", &first, "--initial-memory", "0.9"]).is_err());
+        assert!(
+            launch(
+                "result",
+                &["--resume", &first, "--plasticity", "growth,oja"]
+            )
+            .is_err()
+        );
         for factor in ["0.5", "0", "NaN", "-1"] {
             assert!(launch("result", &["--resume", &first, "--bias-adam", factor]).is_err());
         }
@@ -506,7 +522,15 @@ mod tests {
             expected == fs::read(dir.join("result"))?,
             "resumed graph differs"
         );
-        launch("export", &["--resume", &path("progress/epoch-000007.nvs")])?;
+        launch(
+            "export",
+            &[
+                "--resume",
+                &path("progress/epoch-000007.nvs"),
+                "--plasticity",
+                "formation,pruning,oja,growth",
+            ],
+        )?;
         assert!(
             expected == fs::read(dir.join("export"))?,
             "final export differs"
@@ -620,6 +644,51 @@ mod tests {
         assert!(continued != expected);
         assert!(continued == fs::read(dir.join("tail/step-00000018.nvt"))?);
         assert!(continued == fs::read(dir.join("lesson-control"))?);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn partial_plasticity_resume_checks_the_set_including_local_learning() -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-plasticity-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let path = |s: &str| dir.join(s).display().to_string();
+        fs::write(path("train.tsv"), "AB?\tA.\nAB!\tB.\nBA?\tB.\nBA!\tA.\n")?;
+        let launch = |name: &str, policy: &str, mechanisms: &str, options: &[&str]| {
+            let mut args = vec![path("train.tsv"), path(name)];
+            args.extend(
+                "4 2 0 16 12 3 0.005 16530"
+                    .split_whitespace()
+                    .map(str::to_owned),
+            );
+            args.extend(
+                [policy, "--alphabet", "AB?!.", "--plasticity", mechanisms].map(str::to_owned),
+            );
+            args.extend(options.iter().map(|s| s.to_string()));
+            run(&args, None)
+        };
+        let root = path("progress");
+        let first = path("progress/epoch-000001.nvs");
+        assert!(launch("bad", "fixed", "oja", &[]).is_err());
+        assert!(launch("bad", "plastic", "oja", &["--plasticity", "growth"]).is_err());
+        launch("control", "plastic", "oja,formation", &[])?;
+        launch(
+            "result",
+            "plastic",
+            "formation,oja",
+            &["--save-every", "1", &root, "--stop-at", "1"],
+        )?;
+        for incompatible in ["growth,oja", "formation", "oja,formation,pruning"] {
+            assert!(launch("bad", "plastic", incompatible, &["--resume", &first]).is_err());
+        }
+        launch("result", "plastic", "oja,formation", &["--resume", &first])?;
+        assert!(fs::read(path("control"))? == fs::read(path("result"))?);
         fs::remove_dir_all(dir)?;
         Ok(())
     }

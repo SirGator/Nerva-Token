@@ -660,3 +660,26 @@ die synaptischen Spuren, `cells` setzt die Zellaktivität zurück und
 zusätzliche Störung kann das Suffix leer bleiben. Die Beobachtung
 liefert die Taktzahl und die Logits aller Ausgangszellen in
 Portreihenfolge.
+
+## Einzelne Lernverfahren vergleichen
+
+Die Option `--plasticity` wählt bei `plastic` eine nichtleere,
+kommagetrennte Teilmenge von `oja,growth,formation,pruning` aus.
+Ohne Angabe sind bei `plastic` weiterhin alle vier aktiviert. Bei
+`fixed` entfällt die Option. Das gemeinsame Training der Gewichte
+und die kurzfristigen Spuren bleiben separat geregelt.
+
+| Auswahl | Wirkung innerhalb der freigegebenen Phasen |
+|---|---|
+|`oja`|Lokale Gewichtsänderung nach Oja, in der Stabilisierung reduziert|
+|`growth`|Neue Relaiszellen mit zwei Verbindungen während der Entwicklung|
+|`formation`|Aktivitätsabhängige neue Synapsen zwischen vorhandenen Zellen|
+|`pruning`|Entfernung schwacher Verbindungen mit geringer Wichtigkeit|
+
+`--plasticity formation,oja` erlaubt beispielsweise neue Verbindungen
+bei gleichbleibender Neuronenzahl und ohne Pruning. Die Phasen des
+Frameworks begrenzen die Verfahren weiterhin. Im Fine-Tuning bleiben
+die Struktur und das lokale Langzeitlernen nach Oja eingefroren.
+Die Auswahl geht in die Prüfung beim Wiederaufnehmen ein. Ein alter
+Trainingsstand mit `plastic` entspricht der vollständigen Auswahl.
+Der Export für die Inferenz behält das bisherige Format.
