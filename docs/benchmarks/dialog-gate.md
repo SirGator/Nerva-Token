@@ -45,3 +45,44 @@ cargo build --locked --release --example neural_dialog --features checkpoint,cud
 python3 -Bu "$tools/dialog_gate.py" vorversuch.gz --train vorversuch
 python3 -Bu "$tools/dialog_gate.py" neue-graphen.gz --train neue-graphen --confirm
 ~~~
+
+## Bestätigung auf sechs zusätzlichen Startgraphen
+
+Die [festgelegte Prüfung](dialog-gate-protocol.md) ist abgeschlossen.
+Jeweils links ohne Zellregel, rechts mit Startwerten (−1, 4, −0,5).
+Die Zielfragen sind in allen Durchgängen gleich. Die sechs Graphen
+bilden die Einheiten für die Beurteilung der Reproduzierbarkeit.
+
+| Seed | Python-Ausdruck /96 | Kombinationen /786 | Neuer Wortlaut /738 | Limit oder ungültig /1.524 |
+|---|---:|---:|---:|---:|
+| 16453 | 0 → 57 | 393 → 515 | 88 → 56 | 0 → 110 |
+| 16454 | 3 → 68 | 392 → 523 | 106 → 52 | 2 → 128 |
+| 16455 | 2 → 90 | 387 → 509 | 165 → 52 | 1 → 52 |
+| 16456 | 1 → 56 | 381 → 544 | 114 → 84 | 8 → 192 |
+| 16457 | 7 → 93 | 380 → 549 | 132 → 33 | 2 → 176 |
+| 16458 | 5 → 64 | 370 → 506 | 140 → 84 | 0 → 66 |
+| Summe | 18 → 428 | 2.303 → 3.146 | 745 → 361 | 13 → 724 |
+
+Der durchschnittliche Gewinn bei den Ausdrücken ist **68,33 von
+96 je Graph**. Alle sechs Unterschiede sind positiv. Damit ist das
+primäre Kriterium erfüllt. Die für diese Aufgaben getrennt geforderte
+Übertragung auf andere Formulierungen scheitert mit **0 von 216**
+in beiden Gruppen.
+
+Bei neuem Wortlaut gehen allein in den Wortaufgaben 443 Treffer verloren
+(627 → 184). Bei Änderungen eines Sachverhalts steigt die Zahl dagegen
+von 13 auf 76. In den 9.144 Prüfantworten pro Gruppe zählen wir 7 → 678
+Längenlimits sowie 6 → 46 ungültige Ausgaben. Die getestete Zellregel
+hat damit eine reproduzierbare Stärke und erhebliche Nachteile für
+den allgemeinen Einsatz.
+
+Im [Archiv](dialog-confirm.json.gz) liegen alle Antworten,
+Prüfsummen, Lernkurven und Einzelkosten. Das Training dauerte
+zusammen 2.811,78 s mit maximal 380.432 KiB RSS und beobachteten
+330 MiB GPU-Speicher pro Prozess. Ein Teil der CPU-Zeit fiel mit dem
+[Lesetest](german-reading.md) zusammen. Keiner der sechs Graphen
+ging in die vorherige Auswahl der Startwerte ein.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_gate.py docs/benchmarks/dialog-confirm.json.gz --confirm
+~~~
