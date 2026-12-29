@@ -1,9 +1,10 @@
 //! Trains a tiny character-level model and generates a continuation.
 
-use nerva_token::{ModelSize, TokenConfig, TokenModel, TokenResult, Tokenizer, greedy, sample};
+use nerva_token::{TokenConfig, TokenModel, TokenResult, Tokenizer, greedy, sample};
 
 #[cfg(feature = "checkpoint")]
 mod generate_cli;
+mod size_cli;
 
 /// Small enough to overfit on a CPU within seconds.
 const CORPUS: &[&str] = &[
@@ -18,7 +19,7 @@ fn main() -> TokenResult<()> {
     let mut args = std::env::args().skip(1);
     let command = args.next();
     if command.as_deref() == Some("size") {
-        return report_size(args);
+        return size_cli::run(&args.collect::<Vec<_>>());
     }
     #[cfg(feature = "checkpoint")]
     match command.as_deref() {
@@ -91,40 +92,6 @@ fn main() -> TokenResult<()> {
     println!("prompt    {PROMPT:?}");
     println!("greedy    {:?}", tokenizer.decode(&greedy_tokens)?);
     println!("sampled   {:?}", tokenizer.decode(&sampled_tokens)?);
-    Ok(())
-}
-
-fn report_size(mut args: impl Iterator<Item = String>) -> TokenResult<()> {
-    const USAGE: &str = "size requires N L d K C V [max_parameters max_edge_visits_per_token]";
-    let mut next = || -> TokenResult<u64> { Ok(args.next().ok_or(USAGE)?.parse()?) };
-    let mut size = ModelSize {
-        neurons: next()?,
-        layers: next()?,
-        degree: next()?,
-        steps: next()?,
-        context_length: next()?,
-        vocabulary_size: next()?,
-    };
-    if let Some(max_parameters) = args.next() {
-        let max_visits = args.next().ok_or(USAGE)?.parse()?;
-        if args.next().is_some() {
-            return Err(USAGE.into());
-        }
-        size = size.fit_neuron_budget(max_parameters.parse()?, max_visits)
-            .ok_or("no valid model size fits both budgets")?;
-    }
-    let parameters = size.parameter_count().ok_or("invalid model size")?;
-    let cost = size.backbone_cost().ok_or("backbone costs overflowed")?;
-    println!(
-        "neurons={} layers={} degree={} steps={} context={} vocabulary={}",
-        size.neurons, size.layers, size.degree, size.steps, size.context_length, size.vocabulary_size,
-    );
-    println!("parameters={parameters}");
-    println!("synapses={}", cost.synapse_weights);
-    println!("edge_visits_per_token={}", cost.edge_visits_per_token);
-    println!("neuron_updates_per_token={}", cost.neuron_updates_per_token);
-    println!("fp32_synapse_bytes={}", cost.fp32_weight_bytes);
-    println!("fp16_synapse_bytes={}", cost.fp16_weight_bytes);
     Ok(())
 }
 

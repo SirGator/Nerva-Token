@@ -53,3 +53,59 @@ fn rejects_incomplete_and_infeasible_budgets_without_printing_a_model() {
         );
     }
 }
+
+#[test]
+fn direct_size_matches_the_million_cell_seed_and_individual_bias_limit() {
+    for (flags, n, parameters, biases) in [
+        ("", 1_000_000, 4_000_002, false),
+        ("4000002 16000000", 1_000_000, 4_000_002, false),
+        ("4000002 16000000 --cell-bias", 800_000, 4_000_001, true),
+        ("4000002 12800000", 800_000, 3_200_002, false),
+        ("--cell-bias", 1_000_000, 5_000_001, true),
+    ] {
+        let output = size(&format!("direct 1000000 32768 4 {flags}"));
+        assert!(output.status.success(), "{flags}: {output:?}");
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            format!(
+                "neurons={n} vocabulary=32768 degree=4 steps=4 cell_biases={biases}\n\
+                     minimum_neurons=75775\n\
+                     parameters={parameters}\n\
+                     synapses={}\n\
+                     edge_visits_per_token={}\n\
+                     neuron_updates_per_token={}\n\
+                     fp32_synapse_bytes={}\n\
+                     fp16_synapse_bytes={}\n",
+                4 * n,
+                16 * n,
+                4 * n,
+                16 * n,
+                8 * n
+            )
+        );
+    }
+}
+
+#[test]
+fn direct_size_checks_ports_and_flags_before_reporting() {
+    for args in [
+        "direct 23 9 2",
+        "direct 24 9 2 49 192",
+        "direct 24 9 2 50 191",
+        "direct 24 9 2 50 192 --cell-bias",
+        "direct 24 9 2 --cell-bias --cell-bias",
+        "direct 24 9 2 --unknown",
+        "direct 24 9 2 50",
+        "direct 24 9 0",
+        "direct 24 0 2",
+        "direct 24 9",
+    ] {
+        let output = size(args);
+        assert!(!output.status.success(), "{args}");
+        assert!(output.stdout.is_empty(), "{args}");
+        assert!(!output.stderr.is_empty(), "{args}");
+    }
+    let minimum = size("direct 24 9 2 50 192");
+    assert!(minimum.status.success());
+    assert!(String::from_utf8_lossy(&minimum.stdout).contains("minimum_neurons=24\n"));
+}

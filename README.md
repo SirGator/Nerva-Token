@@ -14,6 +14,38 @@ cargo run --release --features checkpoint --example train_neural -- train train.
 cargo run --release --features checkpoint --example train_neural -- generate model.bin 'der hund' 32
 ~~~
 
+### Größe des direkten Startgraphen
+
+`size direct N V d` berechnet die Kosten ohne Graphaufbau. Es gelten
+die gleichen Regeln wie bei `NeuralTokenModel::from_size`. Die Argumente
+sind Neuronenzahl, Vokabulargröße und ausgehender Grad. Zwei optionale
+Budgets begrenzen die trainierbaren Parameter und die Kantenbesuche
+pro Token. Dann dient `N` als Obergrenze.
+
+~~~bash
+cargo run -- size direct 1000000 32768 4
+cargo run -- size direct 1000000 32768 4 4000002 16000000 --cell-bias
+~~~
+
+Bei 32.768 Tokens und Grad vier sind mindestens 75.775 Neuronen nötig.
+Die 65.536 Portzellen brauchen verschiedene Ziele im Inneren. Dort ist
+jede fünfte Zelle hemmend. Um jeden Ausgang mit mindestens einer
+erregenden Verbindung zu versorgen, genügen 8.192 erregende Zellen
+in einem Kern aus 10.239 Zellen.
+
+| Bias | Neuronen | Trainierbare Parameter | Kantenbesuche pro Token |
+|---|---:|---:|---:|
+| Gemeinsam | 1.000.000 | 4.000.002 | 16.000.000 |
+| Pro Zelle bei gleichem Budget | 800.000 | 4.000.001 | 12.800.000 |
+
+Die gemeinsame Rückkopplung bleibt trainierbar. Mit `--cell-bias`
+lernt jede Zelle ihren Bias und der gemeinsame Bias bleibt fest.
+Gezählt werden vier Schritte pro Token. Die Byteangaben betreffen
+nur Synapsengewichte. Wachstum und Pruning können die Kosten ändern.
+`NeuralTokenModel::backbone_cost` zählt den aktuellen Graphen.
+Für die Vergleichsarchitektur mit Embedding und Readout gibt es
+`size N L d K C V`.
+
 ### Überwachtes Training mit Frage und Antwort
 
 [Direktes Dialogtraining](docs/neural-dialog.md) unterstützt
