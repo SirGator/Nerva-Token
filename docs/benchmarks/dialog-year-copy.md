@@ -73,3 +73,6 @@ do
     "docs/benchmarks/dialog-year-copy/$graph.json.gz"
 done
 ~~~
+
+Der [Vergleich der Trainingsreihenfolge](dialog-year-order.md)
+verwendet 48 Epochen und hält die Häufigkeit jeder Zeile konstant.
