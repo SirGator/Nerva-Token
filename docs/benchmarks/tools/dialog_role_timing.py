@@ -32,12 +32,12 @@ def train(root, binary, jobs):
         return dict(version=1, runs=[f.result() for f in futures])
 
 
-def freeze(data, references, configs=CONFIGS, seeds=r.SEEDS):
+def freeze(data, references, configs=CONFIGS, seeds=r.SEEDS, recipe=options):
     """Archive every strict decision, not just averages or winners of a search."""
     original = {x["seed"]: x for x in references["runs"] if x["command"][-1] == "original"}
     records = []
     for (config, seed), run in zip(r.product(configs, seeds), data["runs"], strict=True):
-        mode, flags = options(config)
+        mode, flags = recipe(config)
         assert run["command"] == ["roles", str(seed), "balanced", mode, "square", "2040", "original", *flags]
         tables = r.controls(run, order.LONG)
         if config == (3, 0.65, "positive"):
@@ -53,14 +53,19 @@ def freeze(data, references, configs=CONFIGS, seeds=r.SEEDS):
     return dict(version=1, runs=records)
 
 
-def check(record, config, seed):
-    mode, flags = options(config)
+def check(record, config, seed, recipe=options):
+    mode, flags = recipe(config)
     assert record["command"] == ["roles", str(seed), "balanced", mode, "square", "2040", "original", *flags]
     assert tuple(record["settings"]) == config and record["seed"] == seed and record["mode"] == mode
+    n, k = (32,12)
+    if "--core" in flags:
+        start = flags.index("--core")+1
+        n,k = map(int, flags[start:start+2])
+    expected_edges = 16*k + n*((k+1)//2) + 8*((k+7)//8)
     for step, row in zip(range(30, 2041, 30), record["curve"], strict=True):
         assert row["update"] == step and row["targets"] == step*12
         assert row["transitions"] == 24*step + 12*max(0, step-120)
-        assert row["cells"] == 48 and row["edges"] == 400
+        assert row["cells"] == n+16 and row["edges"] == expected_edges
         assert row["phase"] == ("Development" if step<=120 else "Consolidation" if step<=240 else "FineTuning")
     assert 0 <= record["identical"] <= 30
     if config[0] == 2:
@@ -90,11 +95,11 @@ def count_first(answers, step):
     return sum(answers[step,"intact",q] == q[0] for q in r.orientations(r.HELD))
 
 
-def rows(data, configs=CONFIGS, seeds=r.SEEDS):
+def rows(data, configs=CONFIGS, seeds=r.SEEDS, recipe=options):
     assert len(data["runs"]) == len(configs)*len(seeds)
     for i, config in enumerate(configs):
         runs = data["runs"][i*len(seeds):(i+1)*len(seeds)]
-        t = [check(run,config,seed) for run, seed in zip(runs, seeds, strict=True)]
+        t = [check(run,config,seed,recipe) for run, seed in zip(runs, seeds, strict=True)]
         correct, full = zip(*(grade(a) for a in t))
         yield dict(config=config, known=sum(grade(a,pairs=r.BALANCED)[0] for a in t),
                    strict=sum(correct), complete=sum(full), byseed=full,
@@ -109,9 +114,9 @@ def rank(row):
     return (row["complete"], row["strict"], row["retained"], -row["config"][0])
 
 
-def describe(data):
-    results = list(rows(data))
-    print("ticks memory gate known strict 4/4 first retained J cpu_s 4/4-per-seed")
+def describe(data, configs=CONFIGS, recipe=options, header="ticks memory gate"):
+    results = list(rows(data, configs, recipe=recipe))
+    print(header,"known strict 4/4 first retained J cpu_s 4/4-per-seed")
     for row in results:
         print(*row["config"], row["known"], row["strict"], row["complete"], row["first"], row["retained"],
               round(row["J"],2), round(row["cpu"],2), *row["byseed"])

@@ -93,3 +93,16 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(len(results), 7)
         for key, n in [((3,0.65,"full"),10), ((4,0.3,"full"),23), ((4,0.3,"trace"),3)]:
             self.assertEqual(sum(r["held"]["complete"] for r in results[key]), n)
+
+    def test_sweep_reports_and_coverage_repetition(self):
+        import dialog_role_density as density
+        import dialog_role_sweeps as search
+        root = Path(__file__).resolve().parents[1] / "dialog-roles"
+        for study, count in (("gate",30), ("size",22)):
+            tables = list(search.timing.rows(task.read(root/(study+".json.gz")),
+                          search.STUDIES[study], recipe=search.settings(study)))
+            self.assertEqual(len(tables), count)
+        results = density.verify(task.read(root/"density.json.gz"))
+        self.assertEqual(density.compare(results["A"],results["B"]), (17,45,True,True))
+        self.assertEqual(sum(r["held"]["strict"] for r in results["B"]), 470)
+        self.assertEqual(sum(r["cuts"]["wait24"]["complete"] for r in results["B"]), 0)

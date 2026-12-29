@@ -138,6 +138,11 @@ fn configure(mut setup: Recipe, mut args: &[String]) -> TokenResult<Recipe> {
         }
         args =
             match (flag.as_str(), rest) {
+                ("--core", [count, degree, tail @ ..]) => {
+                    setup.core = count.parse()?;
+                    setup.degree = degree.parse()?;
+                    tail
+                }
                 ("--ticks", [x, tail @ ..]) => {
                     setup.ticks = x.parse()?;
                     tail
@@ -155,7 +160,7 @@ fn configure(mut setup: Recipe, mut args: &[String]) -> TokenResult<Recipe> {
                     tail
                 }
                 _ => return Err(
-                    "expected --ticks N, --initial-memory M or --cell-gate R I B on a gated cell"
+                    "expected --core N DEGREE, --ticks N, --initial-memory M or --cell-gate R I B on a gated cell"
                         .into(),
                 ),
             };
@@ -314,7 +319,7 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
                 weights: Some(&weights),
                 growth: (edit && grow).then_some(GradientGrowth {
                     minimum_descent: 0.,
-                    max_neurons: 52,
+                    max_neurons: setup.core + 2 * ALPHABET.len() + 4,
                     initial_weight: Weight::new(0.02)?,
                 }),
                 pruning: edit.then_some(GradientPruning {
