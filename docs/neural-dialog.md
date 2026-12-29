@@ -198,7 +198,8 @@ direktes Vorhersageziel. Das Modell lernt aus den Antworten über die
 ganze zeitliche Folge. Das Trainingsvokabular bleibt unabhängig vom
 Hintergrund. Bei der Generierung wird keine Hintergrunddatei benötigt.
 Der [Versuchsplan](benchmarks/dialog-background-protocol.md) beschreibt
-die Kontrollen.
+die Kontrollen. Die [Ergebnisse](benchmarks/dialog-background.md) trennen
+Robustheit gegen einen Vorspann von der [Nutzung früherer Angaben](benchmarks/dialog-interruption.md).
 
 Mit `--cutpoints offsets.txt` lässt sich für jedes Trainingsbeispiel
 festlegen, wo der zusätzliche Text eingefügt werden darf. Die Datei

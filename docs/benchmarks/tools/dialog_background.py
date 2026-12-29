@@ -82,6 +82,7 @@ def report(package):
     if set(plans_by_name)!=package["histories"].keys() or len(index)!=len(plans_by_name):
         raise ValueError("wrong number of trials")
     costs={}
+    primary={}
     print("model pair wording expression-pair expression-wording fresh fact-256 fact-1024 prose-16 prose-256 prose-1024")
     for name,args in plans_by_name.items():
         trial=package["histories"][name]
@@ -98,6 +99,10 @@ def report(package):
             raise ValueError("the answer budget or background token count changed")
         with contextlib.redirect_stdout(io.StringIO()):
             summaries=history.summarize(trial)
+        long=next(t for t in trial["trials"] if (t["source"],t["length"],t["mode"])==("prose",1024,"intact"))
+        primary[name]={i for i,((_,_,a),(reason,_,raw,_)) in
+                       enumerate(zip(history.panel(),long["rows"],strict=True))
+                       if reason=="stop" and bytes.fromhex(raw)==a.encode()}
         def right(source,n):
             return summaries[source,n,"intact"][0]
         expr,lang_expr,pair,wording,*_=gate.metrics(model["answers"])
@@ -105,7 +110,13 @@ def report(package):
               right("prose",16),right("prose",256),right("prose",1024))
         print("resources",costs[name],curve["train_nll"],meta["elapsed_s"],meta["peak_rss_kib"],
               meta["sampled_peak_mib"],trial["elapsed_s"],trial["peak_rss_kib"])
-    if costs["plain"]!=951144 or costs["local"]!=costs["plain"] or costs["history"]!=costs["combined"]:
+        for text in history.TEXT:
+            for n in (16,64,256,1024):
+                print(name,text,n,*summaries[text,n,"intact"])
+    for other in ("plain","local","history"):
+        a,b=primary[other],primary["combined"]
+        print("combined vs",other,"gained",len(b-a),"lost",len(a-b),"both",len(a&b))
+    if costs!={"plain":951144,"local":951144,"history":1503376,"combined":1503376}:
         raise ValueError("unequal transition budget inside a contrast")
 
 

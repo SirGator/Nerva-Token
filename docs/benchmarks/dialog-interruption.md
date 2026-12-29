@@ -52,3 +52,35 @@ Antwortvorgabe für das Modell.
 python3 -B docs/benchmarks/tools/dialog_interruption.py /tmp/trial.json.gz --model "$MIXED"
 python3 -B docs/benchmarks/tools/dialog_interruption.py docs/benchmarks/dialog-interruption/mixed.json.gz
 ~~~
+
+## Trainingsvarianten mit Hemmung und verschiedenen Vorspännen
+
+Auf dem gleichen Startgraphen ergeben die drei weiteren
+[Trainingsvarianten](dialog-background.md) folgende Zahlen vollständiger
+Paare von je 16 in der Reihenfolge **Nummer / Früher / Jetzt**.
+
+| Sätze | [Nur lokale Hemmung](dialog-interruption/local.json.gz) | [Nur Vorspanntraining](dialog-interruption/history.json.gz) | [Beides](dialog-interruption/combined.json.gz) |
+|---:|---:|---:|---:|
+| 0 |16 / 1 / 14|16 / 2 / 14|16 / 1 / 15|
+| 1 |10 / 0 / 16|0 / 0 / 16|0 / 0 / 16|
+| 2 |0 / 0 / 0|0 / 0 / 16|0 / 0 / 16|
+| 4 |0 / 0 / 10|0 / 0 / 16|0 / 0 / 16|
+| 8 |0 / 0 / 0|0 / 0 / 16|0 / 0 / 16|
+
+Die beiden Läufe mit Vorspanntraining lösen nach jedem Abstand
+alle 16 Paare für den aktuell genannten Namen. Für den frühen Namen
+und die frühe Ziffer gelingt nach jedem dieser Abstände kein
+vollständiges Paar. Ohne Vorspanntraining hilft die lokale Hemmung
+beim ersten Zwischensatz der Nummernaufgabe, bei zwei Sätzen scheitern
+alle Paare. Das legt nahe, die [Position der Unterbrechung im
+Training](dialog-cutpoints-protocol.md) gesondert zu prüfen.
+
+Je 480 CPU-Antworten mit regulärem Stopp in 36,31 / 40,05 / 33,45 s.
+Spitzenwerte des RSS in derselben Reihenfolge 67.404 / 67.520 / 66.952 KiB.
+
+~~~sh
+for graph in local history combined
+do
+  python3 -B docs/benchmarks/tools/dialog_interruption.py "docs/benchmarks/dialog-interruption/$graph.json.gz"
+done
+~~~
