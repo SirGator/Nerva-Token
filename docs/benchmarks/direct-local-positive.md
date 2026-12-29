@@ -75,3 +75,6 @@ Prozess an. Das Abtasten alle 500 ms kann Spitzen übersehen.
 
 Der [Anschlussversuch](direct-local-interaction.md) trennt den
 Beitrag jedes einzelnen Reizes vom Beitrag ihrer Kombination.
+
+Bei [gleicher Verdrahtung](direct-local-response.md) lässt sich
+der Effekt der Signalstärke nach der Kontaktbildung isolieren.

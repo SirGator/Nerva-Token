@@ -50,7 +50,7 @@ def pack(path, records):
                 writer.writerow(row)
 
 
-def prepare(directory, books, jobs, *, routing=()):
+def prepare(directory, books, jobs, *, routing=(), seeds=SEEDS):
     verify_files(books, False)
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "cuda,checkpoint"], check=True)
@@ -67,8 +67,8 @@ def prepare(directory, books, jobs, *, routing=()):
         return dict(**row, elapsed_seconds=meta["seconds"], cpu_seconds=meta["cpu_seconds"],
                     peak_rss_kib=meta["peak_rss_kib"], sha256=digest)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        write(directory / "formation.tsv", list(pool.map(develop, SEEDS)))
-    pack(directory / "growth.tsv.gz", (dict(seed=s, **r) for s in SEEDS for r in read(directory / f"{s}.growth")))
+        write(directory / "formation.tsv", list(pool.map(develop, seeds)))
+    pack(directory / "growth.tsv.gz", (dict(seed=s, **r) for s in seeds for r in read(directory / f"{s}.growth")))
 
 
 def collect(directory, books, *, routing=()):
@@ -181,10 +181,10 @@ def uniform_validation_nll():
     return c_float(total / 5632).value
 
 
-def validate(rows, seeds, formation, *, projections=None):
+def validate(rows, seeds, formation, *, projections=None, held=TEST):
     uniform = uniform_validation_nll()
     expected = [("validation", k, b) for k, b in product(STEPS, lib.VALID)]
-    expected.extend((a, 1024, b) for a, b in product(("test", "no-write"), TEST))
+    expected.extend((a, 1024, b) for a, b in product(("test", "no-write"), held))
     tasks = product(seeds, ARMS) if projections is None else projections.keys()
     curves = {k: {} for k in tasks}
     metadata = {}
