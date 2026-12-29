@@ -2,6 +2,7 @@ from dataclasses import replace
 import unittest
 
 import german_years as y
+import german_year_train as training
 
 
 class GermanYears(unittest.TestCase):
@@ -12,6 +13,22 @@ class GermanYears(unittest.TestCase):
         row=dict(key=self.item.key,prompt=self.item.case().prompt,stop=stop,
                  prompt_tokens=41,tokens=5,text=ans)
         return y.grade(self.item,dict(row,**new),"1999")
+
+    def test_pilot_checks_intermediate_training_and_export(self):
+        def pilot():
+            return [dict(meta=dict(sha256="same"),
+                         curve=[dict(seconds=n,formed=3),dict(seconds=n+1,formed=4)])
+                    for n in range(4)]
+        runs=pilot()
+        self.assertTrue(training.identical(runs))
+        self.assertFalse(training.identical(runs[:2]))
+        runs[3]["curve"][0]["formed"]=2
+        self.assertFalse(training.identical(runs))
+        runs=pilot()
+        runs[2]["meta"]["sha256"]="different"
+        self.assertFalse(training.identical(runs))
+        with self.assertRaises(ValueError):
+            training.report(runs,require_identical=True)
 
     def test_strict_answer_and_distinct_causes(self):
         for ans,flags in [(" 1999\n",(True,True,True)),("1981",(True,True,False)),

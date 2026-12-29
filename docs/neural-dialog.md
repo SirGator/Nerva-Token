@@ -308,5 +308,5 @@ prüfen den Umgang mit Masken und lokaler Plastizität. In der
 Sprachprüfung mit fünf Folgen, elf echten Übergängen und Grenzen
 von 0, 1 und 3 lag die größte absolute Abweichung gegenüber der CPU
 über die gemessenen Verlustwerte, Zellparameter, Kantengewichte und
-Momente bei 1,49 · 10⁻⁸. Die [Zeitmessung an ganzen Absätzen](benchmarks/german-years-protocol.md)
-verwendet ein separates Programm.
+Momente bei 1,49 · 10⁻⁸. Die [Zeitmessung an ganzen Absätzen](benchmarks/german-padding.md)
+vergleicht Durchsatz, Speicher und Identität der Exporte.

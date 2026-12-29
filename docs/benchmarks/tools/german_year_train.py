@@ -37,7 +37,17 @@ def run(root,rows,binary,device,limit):
     return dict(meta=meta,curve=curve)
 
 
-def report(runs):
+def identical(runs):
+    # Timing varies across processes. Check all other recorded fields at every update.
+    def history(run):
+        return [{k:v for k,v in x.items() if k!="seconds"} for x in run["curve"]]
+    return (len(runs)==4 and len({r["meta"]["sha256"] for r in runs})==1
+            and all(history(r)==history(runs[0]) for r in runs[1:]))
+
+
+def report(runs,require_identical=False):
+    if require_identical and not identical(runs):
+        raise ValueError("padded training changed the graph or learning curve")
     n=32 if len(runs)==4 else 421
     limits=[0,128,128,0] if n==32 else [128]
     if len({r["meta"]["engine_sha256"] for r in runs})!=1:
@@ -58,6 +68,7 @@ def report(runs):
             raise ValueError("padded steps were counted")
         t=[r["meta"]["elapsed_s"] for r in runs]
         print("speed ratio",(t[0]+t[3])/(t[1]+t[2]))
+        print("identical curves and exports",identical(runs))
         print("matching repeats",*[runs[i]["meta"]["sha256"]==runs[3-i]["meta"]["sha256"] for i in [0,1]])
         print("largest window loss gap",max(abs(float(x["train_nll"])-float(y["train_nll"]))
               for x,y in zip(runs[0]["curve"],runs[1]["curve"],strict=True)))
@@ -81,7 +92,7 @@ def main():
                   for i,p in enumerate([0,128,128,0])]
         else:
             runs=[run(args.train,rows,args.binary,args.device,128)]
-        report(runs)
+        report(runs,require_identical=args.pilot)
         with args.archive.open("x") as f:
             print(json.dumps(runs,indent=2,sort_keys=True),file=f)
     else:
