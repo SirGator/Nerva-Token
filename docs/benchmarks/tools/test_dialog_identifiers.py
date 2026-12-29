@@ -1,6 +1,7 @@
 from collections import Counter
 import unittest
 
+import dialog_identifier_probe as probe
 import dialog_identifiers as task
 import dialog_identifier_runs as runs
 
@@ -20,6 +21,17 @@ class Identifiers(unittest.TestCase):
             names={e.name for e in task.samples(v)}
             self.assertTrue(set(task.ascii_lowercase)<=names)
             self.assertTrue(names.isdisjoint(e.name for e in task.panel()))
+
+    def test_move_keeps_all_input_bytes(self):
+        items=list(probe.questions())
+        self.assertEqual(Counter(k for k,_,_ in items),Counter(original=512,last=512,alone=64))
+        last=[(q,x) for k,q,x in items if k=="last"]
+        alone=[q for k,q,_ in items if k=="alone"]
+        self.assertEqual(len(set(alone)),64)
+        for t,(q,name) in zip(task.panel(),last,strict=True):
+            self.assertEqual(Counter(probe.codes(q)),Counter(probe.codes(t.prompt)))
+            self.assertEqual(t.name,name)
+            self.assertTrue(q.endswith(name))
 
     def test_pairing(self):
         tasks=runs.prompts()[-512:]

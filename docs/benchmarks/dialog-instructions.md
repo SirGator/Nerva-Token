@@ -110,5 +110,5 @@ python3 -B "$tools/dialog_instruction_case.py" "$a" "$d/case-e18.json.gz" \
   --check-ports "$WORDING/crossed-16463/train.tsv"
 ~~~
 
-Der [Buchstabenversuch](dialog-identifiers-protocol.md) prüft
+Der [Buchstabenversuch](dialog-identifiers.md) prüft
 separat, ob sich neue Namen aus einzeln trainierten Zeichen bilden lassen.
