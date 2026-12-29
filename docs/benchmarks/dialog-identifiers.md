@@ -101,3 +101,6 @@ dem Antwortbeginn als die Modelle mit Wortstücken. Auch die Zahl
 der Zellen, die Zuordnung der Graphkanten und der Antwortumfang
 ändern sich. Für Aussagen über die Ursache müssen diese Faktoren
 gesondert variiert werden.
+
+Die [Wiederholung mit identischem Wortschatz für beide Varianten](dialog-lexicon.md)
+verfolgt die erste und zweite Stelle während des Lernens.

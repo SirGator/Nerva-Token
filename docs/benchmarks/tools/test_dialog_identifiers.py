@@ -4,6 +4,7 @@ import unittest
 import dialog_identifier_probe as probe
 import dialog_identifiers as task
 import dialog_identifier_runs as runs
+import dialog_lexicon as lex
 
 
 class Identifiers(unittest.TestCase):
@@ -21,6 +22,14 @@ class Identifiers(unittest.TestCase):
             names={e.name for e in task.samples(v)}
             self.assertTrue(set(task.ascii_lowercase)<=names)
             self.assertTrue(names.isdisjoint(e.name for e in task.panel()))
+
+    def test_shared_lexicon_excludes_every_exchange(self):
+        rows = [runs.corpus(v).splitlines() for v in task.VARIANTS]
+        ids = list(map(int, lex.selection().splitlines()))
+        self.assertEqual(len(ids), 5376)
+        self.assertEqual(ids, [i for i,(a,b) in enumerate(zip(*rows, strict=True)) if a==b])
+        self.assertEqual(sum(q.name not in lex.SINGLE and q.name[::-1] not in lex.SINGLE
+                             for q in task.panel()), 448)
 
     def test_move_keeps_all_input_bytes(self):
         items=list(probe.questions())
