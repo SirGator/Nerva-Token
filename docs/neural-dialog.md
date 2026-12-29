@@ -152,6 +152,26 @@ Fortsetzung der Optimierung dient der Trainingscheckpoint der
 Bibliothek. Das Beispiel schreibt ein Inferenzmodell mit
 eingefrorenen Koeffizienten.
 
+## Zeitverhalten der Eingabezellen
+
+`neural_dialog input-pulse MODELL.nvt 3` betrachtet jede Eingabezelle
+einzeln am CPU-Modell. Die Zahl am Ende ist die Anzahl stiller Takte
+vor dem Reiz. Nach dieser Vorlaufzeit erhält die Zelle einmal die
+gespeicherte Eingabestärke für eine Tokenperiode und während der
+anderen Periode keinen Reiz. `old` bezeichnet den Endwert bei Reiz
+in der ersten Periode, `fresh` den bei Reiz in der zweiten. Alle
+Läufe verwenden den vorhandenen Zellübergang samt optionalem langsamem
+Zustand. Stochastische Zellen werden abgelehnt.
+
+Die Ausgabe enthält pro Port die stabile Zell-ID, Anzahl eingehender
+Kanten, Takte, Reizstärke, Gedächtnisfaktor und Bias. Die letzten
+sechs Spalten zeigen die gleiche Rechnung mit gemeinsamer
+Gedächtniskomponente, gemeinsamem Bias und beiden gemeinsamen Werten.
+Dabei entfällt jeweils die zellspezifische Abweichung. Diese
+isolierte Rechnung kann die tatsächlichen Zellwerte genau vorhersagen,
+wenn es keine eingehenden Kanten und keine weiteren Reize an diesem
+Port gibt. [Prüfung an den dreisilbigen Namen](benchmarks/dialog-words-pulses.md).
+
 ## Langsamer Zustand einer Zelle
 
 Mit `--slow-state 0.95 0.05 -0.75` aktiviert man den zweiten

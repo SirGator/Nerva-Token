@@ -13,6 +13,8 @@ mod background;
 mod corpus;
 #[path = "neural_dialog/history.rs"]
 mod history;
+#[path = "neural_dialog/input_pulse.rs"]
+mod input_pulse;
 #[path = "neural_dialog/probe.rs"]
 mod probe;
 #[cfg(feature = "cuda")]
@@ -233,6 +235,16 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         _ => (stored, args),
     };
     let trace = writes.rule()?;
+    if mode == "input-pulse" {
+        let [n] = args else {
+            return Err("input-pulse requires the initial number of silent ticks".into());
+        };
+        if device.is_some() {
+            return Err("input-pulse is a CPU diagnostic".into());
+        }
+        let model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+        return input_pulse::run(&model, n.parse()?, io::BufWriter::new(io::stdout().lock()));
+    }
     let format = Format::for_inference(mode, vocab)?;
     let (mut model, args) = match args {
         [flag, retention, gain, coupling, rest @ ..]
@@ -378,12 +390,12 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "complete" | "raw" | "timeline" | "separation" | "transfer" | "transfer-dialog" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
+                "ask" | "complete" | "raw" | "timeline" | "separation" | "transfer" | "transfer-dialog" | "input-pulse" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|transfer|transfer-dialog|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|transfer|transfer-dialog|input-pulse|probe|teacher|history|activity|gradient".into()),
     }
 }
 
