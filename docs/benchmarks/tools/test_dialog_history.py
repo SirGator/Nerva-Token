@@ -5,6 +5,8 @@ import gzip
 import json
 from pathlib import Path
 import dialog_activity as activity
+import dialog_interruption as interruption
+import dialog_background as background
 import io
 import unittest
 
@@ -12,6 +14,18 @@ import dialog_history as h
 
 
 class History(unittest.TestCase):
+    def test_interruption_changes_only_one_relevant_fact(self):
+        rows=list(interruption.panel())
+        self.assertEqual(len(set(case.prompt for case,*_ in rows)),480)
+        for (c,g,n,a),(d,g2,n2,b) in zip(rows[::2],rows[1::2],strict=True):
+            self.assertEqual((g,n),(g2,n2))
+            self.assertNotEqual(a,b)
+            self.assertEqual(sum(u!=v for u,v in zip(c.prompt.split(),d.prompt.split(),strict=True)),1)
+        plan=dict(background.plans(16452))
+        self.assertEqual(plan["combined"],plan["history"]+background.WRITES)
+        self.assertEqual(plan["local"],plan["plain"]+background.WRITES)
+        self.assertEqual(plan["history"],plan["plain"]+["--background","background.txt",32])
+
     def test_strata_and_no_answer_column(self):
         queries=list(h.panel())
         self.assertEqual(len(set(q for _,q,_ in queries)),160)
