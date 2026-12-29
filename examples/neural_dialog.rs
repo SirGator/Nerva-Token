@@ -1,0 +1,199 @@
+//! Train and run a direct neural graph on prompt/answer pairs.
+use nerva_token::{
+    ActivityTrace, DialogTokenizer, NeuralTokenCheckpoint, NeuralTokenInference,
+    NeuralTokenSession, SynapticWriteGate, TokenResult, Tokenizer,
+};
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::Path;
+
+#[path = "neural_dialog/train.rs"]
+mod train;
+
+fn rule() -> TokenResult<ActivityTrace> {
+    Ok(ActivityTrace {
+        gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
+        scale: 0.65,
+        peak_retention: 0.5,
+        release_fraction: 0.5,
+        delayed: false,
+        threshold: 1e-5,
+    })
+}
+
+enum Format {
+    Plain(Tokenizer),
+    Dialog(DialogTokenizer),
+}
+
+struct Reply {
+    reason: &'static str,
+    prefix: usize,
+    ids: Vec<usize>,
+    bytes: Vec<u8>,
+}
+
+impl Format {
+    fn generate(
+        &self,
+        stream: &mut NeuralTokenSession<'_>,
+        text: &str,
+        limit: usize,
+    ) -> TokenResult<Reply> {
+        if limit == 0 || text.is_empty() {
+            return Err("a prompt and positive limit are required".into());
+        }
+        let input = match self {
+            Self::Dialog(t) => t.prompt(text)?,
+            Self::Plain(t) => match t.encode(text) {
+                Ok(tokens) => tokens,
+                Err(_) => {
+                    return Ok(Reply {
+                        reason: "unsupported",
+                        prefix: 0,
+                        ids: vec![],
+                        bytes: vec![],
+                    });
+                }
+            },
+        };
+        stream.reset_sequence()?;
+        for &id in &input {
+            stream.advance_token(id)?;
+        }
+        let mut ids = Vec::new();
+        let mut reason = "length";
+        for _ in 0..limit {
+            let id = stream.greedy_next()?;
+            ids.push(id);
+            if matches!(self, Self::Dialog(_)) && id <= DialogTokenizer::END {
+                reason = if id == DialogTokenizer::END {
+                    "stop"
+                } else {
+                    "invalid"
+                };
+                break;
+            }
+        }
+        let bytes = match self {
+            Self::Plain(t) => t.decode(&ids)?.into_bytes(),
+            Self::Dialog(t) => {
+                t.decode_bytes(&ids[..ids.len() - usize::from(reason != "length")])?
+            }
+        };
+        if std::str::from_utf8(&bytes).is_err() {
+            reason = "invalid";
+        }
+        Ok(Reply {
+            reason,
+            prefix: input.len(),
+            ids,
+            bytes,
+        })
+    }
+}
+
+fn from_hex(raw: &str) -> TokenResult<String> {
+    if !raw.len().is_multiple_of(2) || !raw.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("expected hex-encoded UTF-8".into());
+    }
+    let bytes = (0..raw.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&raw[i..i + 2], 16))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(String::from_utf8(bytes)?)
+}
+
+// One line per independent request. Hex framing preserves embedded tabs,
+// newlines and invalid model output without turning them into commands.
+fn batch(format: &Format, stream: &mut NeuralTokenSession<'_>) -> TokenResult<()> {
+    let mut out = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let (limit, raw) = line
+            .split_once('\t')
+            .ok_or("expected limit and hex prompt")?;
+        let reply = format.generate(stream, &from_hex(raw)?, limit.parse()?)?;
+        write!(
+            out,
+            "{}\t{}\t{}\t",
+            reply.reason,
+            reply.prefix,
+            reply.ids.len()
+        )?;
+        for b in reply.bytes {
+            write!(out, "{b:02x}")?;
+        }
+        write!(out, "\t")?;
+        for (i, id) in reply.ids.iter().enumerate() {
+            if i > 0 {
+                write!(out, ",")?;
+            }
+            write!(out, "{id}")?;
+        }
+        writeln!(out)?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) -> TokenResult<()> {
+    let (checkpoint, vocab) =
+        NeuralTokenCheckpoint::read_with_tokenizer(BufReader::new(File::open(path)?))?;
+    let format = if mode == "raw" {
+        Format::Plain(vocab)
+    } else {
+        Format::Dialog(DialogTokenizer::from_tokenizer(vocab)?)
+    };
+    let mut model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+    drop(checkpoint);
+    #[cfg(feature = "cuda")]
+    let gpu = device.map(nerva::compute::CudaCompute::new).transpose()?;
+    #[cfg(not(feature = "cuda"))]
+    if device.is_some() {
+        return Err("build with cuda for GPU inference".into());
+    }
+    let mut stream = match () {
+        #[cfg(feature = "cuda")]
+        _ if gpu.is_some() => model.cuda_session(gpu.as_ref().unwrap(), rule()?)?,
+        _ => model.session(rule()?)?,
+    };
+    if mode == "ask" {
+        let [prompt, count] = args else {
+            return Err("expected ask CHECKPOINT PROMPT LIMIT".into());
+        };
+        let reply = format.generate(&mut stream, prompt, count.parse()?)?;
+        let answer = String::from_utf8(reply.bytes)?;
+        for c in answer.chars() {
+            if c.is_control() && !matches!(c, '\n' | '\t') {
+                print!("{}", c.escape_default());
+            } else {
+                print!("{c}");
+            }
+        }
+        println!();
+        if reply.reason != "stop" {
+            eprintln!("finish={}", reply.reason);
+        }
+        return Ok(());
+    }
+    if !args.is_empty() {
+        return Err("batch mode reads requests from standard input".into());
+    }
+    batch(&format, &mut stream)
+}
+
+fn main() -> TokenResult<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let (device, args) = match &args[..] {
+        [flag, d, rest @ ..] if flag == "--device" => (Some(d.parse()?), rest),
+        other => (None, other),
+    };
+    match args {
+        [mode, rest @ ..] if mode == "train" => train::run(rest, device),
+        [mode, path, rest @ ..] if matches!(mode.as_str(), "ask" | "raw" | "batch") => {
+            inference(Path::new(path), mode, rest, device)
+        }
+        _ => Err("expected [--device ORDINAL] train|ask|batch|raw".into()),
+    }
+}

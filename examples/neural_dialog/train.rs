@@ -1,0 +1,442 @@
+//! Prompt loss masking, development and frozen export share the ordinary
+//! direct graph implementation with the prose experiments.
+use super::*;
+use nerva::development::{ActivityFormation, ActivityFormationConfig};
+use nerva::framework::contacts::{Balance, sample_contacts};
+use nerva::primitives::Weight;
+use nerva::runtime::iterative::RoutingConfig;
+use nerva::training::{
+    GradientGrowth, GradientPruning, LocalOja, PhaseBudgets, PhaseScheduler, TrainingPhase,
+    TransitionConfig,
+};
+use nerva_token::{
+    NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, RegionalContacts, SplitMix64,
+};
+use std::io::BufWriter;
+use std::time::Instant;
+
+#[derive(Clone, Copy, Debug)]
+struct Recipe {
+    epochs: usize,
+    batch: usize,
+    merges: usize,
+    core: usize,
+    degree: usize,
+    ticks: u32,
+    rate: f32,
+    seed: u64,
+    plastic: bool,
+}
+
+fn unescape(raw: &str) -> TokenResult<String> {
+    let mut chars = raw.chars();
+    let mut text = String::new();
+    while let Some(c) = chars.next() {
+        text.push(if c == '\\' {
+            match chars.next() {
+                Some('n') => '\n',
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some('\\') => '\\',
+                _ => return Err("unknown escape in training pair".into()),
+            }
+        } else {
+            c
+        });
+    }
+    if text.is_empty() {
+        return Err("empty training field".into());
+    }
+    Ok(text)
+}
+
+fn pairs(input: impl BufRead) -> TokenResult<Vec<(String, String)>> {
+    let mut rows = Vec::new();
+    for line in input.lines() {
+        let line = line?;
+        let (q, a) = line
+            .split_once('\t')
+            .ok_or("expected question and answer separated by a tab")?;
+        if a.contains('\t') {
+            return Err("unexpected extra column".into());
+        }
+        rows.push((unescape(q)?, unescape(a)?));
+    }
+    if rows.is_empty() {
+        return Err("no training data".into());
+    }
+    Ok(rows)
+}
+
+fn shuffle<T>(rng: &mut SplitMix64, rows: &mut [T]) {
+    for i in (1..rows.len()).rev() {
+        let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+        rows.swap(i, j);
+    }
+}
+
+type Example = (Vec<usize>, Vec<u32>);
+
+// Consecutive rows of equal length share a GPU trajectory recording.
+// Shuffle both within length groups and across batches. No padding
+// transitions can influence local learning or the structural observer.
+fn batches(rng: &mut SplitMix64, data: &[Example], count: usize) -> Vec<Vec<usize>> {
+    let mut ids = (0..data.len()).collect::<Vec<_>>();
+    shuffle(rng, &mut ids);
+    ids.sort_by_key(|&i| data[i].0.len());
+    let mut batches = ids.chunks(count).map(<[_]>::to_vec).collect::<Vec<_>>();
+    shuffle(rng, &mut batches);
+    batches
+}
+
+impl Recipe {
+    fn build(self, v: usize) -> TokenResult<NeuralTokenModel> {
+        let n = self
+            .core
+            .checked_add(v.checked_mul(2).ok_or("too many ports")?)
+            .ok_or("too many neurons")?;
+        if self.degree == 0
+            || self.degree > self.core
+            || self.core < 4
+            || self.ticks < 3
+            || n > u32::MAX as usize
+        {
+            return Err("invalid size, degree or propagation period".into());
+        }
+        let contacts = RegionalContacts {
+            input_to_core: v * self.degree,
+            core_to_output: v * self.degree,
+            core_to_core: self.core * self.degree.div_ceil(2),
+            output_to_core: v * self.degree.div_ceil(8),
+        };
+        let (mut graph, inputs, outputs) =
+            NeuralTokenModel::regional_graph(n, v, contacts, self.seed)?;
+        for syn in graph.synapses_mut() {
+            let from = syn.pre().get() as usize;
+            let factor = if from < v {
+                4.0
+            } else if from < 2 * v {
+                0.125
+            } else {
+                1.0
+            };
+            syn.set_weight(Weight::new((factor * syn.weight().get()).min(1.0))?)?;
+        }
+        let mut model = NeuralTokenModel::from_network_with_routing(
+            graph,
+            inputs,
+            outputs,
+            NeuralTokenConfig {
+                temperature: 0.02,
+                learning_rate: self.rate,
+                seed: self.seed,
+                ..Default::default()
+            },
+            self.ticks,
+            RoutingConfig::sparse(0., 16., 0.50000006),
+        )?;
+        model.enable_trainable_cell_biases()?;
+        model.set_trainable_cell_memory(|_| 0.3)?;
+        model.use_cell_adam(None, Some(1.))?;
+        model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
+            stability_windows: u32::MAX,
+            yield_windows: u32::MAX,
+            max_development_evaluations: 1,
+            max_consolidation_evaluations: 1,
+            ..Default::default()
+        })?);
+        Ok(model)
+    }
+
+    fn observe(self, model: &NeuralTokenModel, step: usize) -> TokenResult<ActivityFormation> {
+        let lane = model.execution();
+        let core = &lane.neuron_ids()[2 * model.vocab_size()..];
+        let k = core.len().min(12);
+        let candidates = sample_contacts(
+            core,
+            model.output_ids(),
+            k * model.vocab_size(),
+            Balance::Incoming,
+            self.seed ^ (step as u64).rotate_left(32),
+        )?;
+        Ok(ActivityFormation::from_candidates(
+            lane,
+            candidates,
+            ActivityFormationConfig {
+                radius: 2048.,
+                candidates_per_target: k,
+                min_samples: 2,
+                min_covariance: 1e-8,
+                max_new_synapses: 16,
+                initial_weight: Weight::new(0.02)?,
+                delay_us: 1,
+            },
+        )?)
+    }
+
+    fn train(
+        self,
+        rows: &[(String, String)],
+        out: &Path,
+        device: Option<usize>,
+    ) -> TokenResult<()> {
+        if out.try_exists()? || self.batch == 0 || self.epochs == 0 {
+            return Err("expected a fresh path and positive batch size and epochs".into());
+        }
+        let begin = Instant::now();
+        #[cfg(feature = "cuda")]
+        let gpu = device
+            .map(nerva::compute::CudaCompute::new)
+            .transpose()?
+            .map(|d| d.with_activity_index_reuse());
+        #[cfg(not(feature = "cuda"))]
+        if device.is_some() {
+            return Err("build with cuda for GPU recording".into());
+        }
+        let enc = DialogTokenizer::train(
+            rows.iter().flat_map(|(q, a)| [q.as_str(), a.as_str()]),
+            self.merges,
+        )?;
+        let data = rows
+            .iter()
+            .map(|(q, a)| enc.example(q, a))
+            .collect::<TokenResult<Vec<_>>>()?;
+        let steps = data
+            .len()
+            .div_ceil(self.batch)
+            .checked_mul(self.epochs)
+            .ok_or("too many updates")?;
+        if steps < 4 {
+            return Err("require at least four updates for the three phases".into());
+        }
+        let mut model = self.build(enc.tokenizer().vocab_size())?;
+        let ports = (model.input_ids().to_vec(), model.output_ids().to_vec());
+        let initial = model.execution().edges().rows();
+        let mut rng = SplitMix64::new(self.seed ^ 0x8feb_a5c4_107e_3135);
+        let mut step = 0usize;
+        let mut transitions = 0u64;
+        let mut targets = 0u64;
+        let (mut births, mut relays, mut formed, mut removed, mut retired) = (0, 0, 0, 0, 0);
+        let mut loss = 0.;
+        let mut mass = 0u64;
+        let stride = steps.div_ceil(128);
+        let trace = rule()?;
+        eprintln!(
+            "{self:?} device={device:?} pairs={} vocab={} initial={} edges={} total_steps={steps}",
+            data.len(),
+            model.vocab_size(),
+            initial,
+            model.execution().edges().len()
+        );
+        println!(
+            "epoch\tupdate\tphase\ttransitions\ttargets\ttrain_nll\tneurons\tedges\tborn\trelays\tformed\tpruned\tretired\tseconds"
+        );
+        for epoch in 1..=self.epochs {
+            for ids in batches(&mut rng, &data, self.batch) {
+                step += 1;
+                let (seq, weights): (Vec<_>, Vec<_>) = ids.iter().map(|&i| data[i].clone()).unzip();
+                let phase = model.phase_scheduler().unwrap().phase();
+                let development = phase == TrainingPhase::Development;
+                let editing = self.plastic
+                    && phase != TrainingPhase::FineTuning
+                    && (step - 1).is_multiple_of(stride);
+                let mut observer = editing.then(|| self.observe(&model, step)).transpose()?;
+                let (report, plan) = model.train_activity_language_batch(
+                    trace,
+                    &seq,
+                    NeuralBatchConfig {
+                        #[cfg(feature = "cuda")]
+                        device: gpu.as_ref(),
+                        weights: Some(&weights),
+                        growth: (editing && development).then_some(GradientGrowth {
+                            minimum_descent: 0.,
+                            max_neurons: initial + 64,
+                            initial_weight: Weight::new(0.02)?,
+                        }),
+                        pruning: editing.then_some(GradientPruning {
+                            max_weight: Weight::new(if development { 0.01 } else { 0.07 })?,
+                            max_importance: if development { 1e-5 } else { 1e-4 },
+                            max_removals: if development { 1 } else { 4 },
+                        }),
+                        local: self.plastic.then_some(LocalOja {
+                            learning_rate: 0.0005,
+                        }),
+                        formation: observer.as_mut(),
+                    },
+                )?;
+                let n = weights.iter().flatten().map(|&w| u64::from(w)).sum::<u64>();
+                loss += report.loss as f64 * n as f64;
+                mass += n;
+                transitions += report.tokens as u64;
+                targets += n;
+                births += plan.neurons.len();
+                relays += plan.synapses.len();
+                removed += plan.removed_synapses.len();
+                retired += plan.removed_neurons.len();
+                if let Some(mut window) = observer {
+                    formed += model.form_activity_synapses(&mut window)?;
+                }
+                if model.input_ids() != ports.0
+                    || model.output_ids() != ports.1
+                    || (!development && !plan.neurons.is_empty())
+                    || (!editing && !plan.is_empty())
+                {
+                    return Err("port identity or phase invariant violated".into());
+                }
+                let boundary = step == steps / 4 || step == steps / 2;
+                if boundary || step == steps || step.is_multiple_of(steps.div_ceil(16)) {
+                    let avg = loss / mass as f64;
+                    println!(
+                        "{epoch}\t{step}\t{phase:?}\t{transitions}\t{targets}\t{avg:.7}\t{}\t{}\t{births}\t{relays}\t{formed}\t{removed}\t{retired}\t{:.5}",
+                        model.execution().edges().rows(),
+                        model.execution().edges().len(),
+                        begin.elapsed().as_secs_f64()
+                    );
+                    if boundary {
+                        model.observe_training_quality(-avg as f32, PhaseBudgets::default())?;
+                    }
+                    loss = 0.;
+                    mass = 0;
+                }
+            }
+        }
+        if model.phase_scheduler().unwrap().phase() != TrainingPhase::FineTuning {
+            return Err("incomplete schedule".into());
+        }
+        model
+            .inference_checkpoint()?
+            .write_with_tokenizer(enc.tokenizer(), BufWriter::new(File::create_new(out)?))
+    }
+}
+
+pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
+    let [
+        path,
+        out,
+        epochs,
+        batch,
+        merges,
+        core,
+        degree,
+        ticks,
+        rate,
+        seed,
+        policy,
+    ] = args
+    else {
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed".into());
+    };
+    let recipe = Recipe {
+        epochs: epochs.parse()?,
+        batch: batch.parse()?,
+        merges: merges.parse()?,
+        core: core.parse()?,
+        degree: degree.parse()?,
+        ticks: ticks.parse()?,
+        rate: rate.parse()?,
+        seed: seed.parse()?,
+        plastic: match policy.as_str() {
+            "plastic" => true,
+            "fixed" => false,
+            _ => return Err("expected plastic or fixed".into()),
+        },
+    };
+    let examples = pairs(BufReader::new(File::open(path)?))?;
+    recipe.train(&examples, Path::new(out), device)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn framing_and_bucketing_preserve_every_sample() -> TokenResult<()> {
+        assert_eq!(
+            pairs("A\\nB\tC\\tD\\\\\n".as_bytes())?,
+            vec![("A\nB".into(), "C\tD\\".into())]
+        );
+        for invalid in ["", "abc\n", "x\t\n", "\tA\n", "x\ty\tz\n", "\\x\ty"] {
+            assert!(pairs(invalid.as_bytes()).is_err());
+        }
+        assert_eq!(from_hex("c3a40a00")?, "ä\n\0");
+        for invalid in ["0", "zz", "💭", "+2", "ff"] {
+            assert!(from_hex(invalid).is_err());
+        }
+        let data = vec![(vec![0, 1], vec![1]); 17];
+        let mut ids = batches(&mut SplitMix64::new(1), &data, 4).concat();
+        ids.sort();
+        assert_eq!(ids, (0..17).collect::<Vec<_>>());
+        Ok(())
+    }
+
+    fn round_trip(device: Option<usize>) -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-dialog-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let rows = pairs("Haus\tgrün\nBär\tgroß\nÖl\tja\nHütte\tnein\n🇩🇪\t🙂\n".as_bytes())?;
+        for plastic in [false, true] {
+            let r = Recipe {
+                epochs: 2,
+                batch: 2,
+                merges: 12,
+                core: 16,
+                degree: 6,
+                ticks: 3,
+                rate: 0.002,
+                seed: 16342,
+                plastic,
+            };
+            let path = dir.join(format!("graph-{plastic}"));
+            r.train(&rows, &path, device)?;
+            let bytes = fs::read(&path)?;
+            assert!(r.train(&rows, &path, device).is_err());
+            assert_eq!(fs::read(&path)?, bytes);
+            let (archive, t) = NeuralTokenCheckpoint::read_with_tokenizer(bytes.as_slice())?;
+            let vocab = t.vocab_size();
+            let format = Format::Dialog(DialogTokenizer::from_tokenizer(t)?);
+            let mut model = NeuralTokenInference::from_checkpoint(&archive)?;
+            assert_eq!(model.input_ids().len(), vocab);
+            assert_eq!(model.output_ids().len(), vocab);
+            assert_eq!(model.execution().edges().rows() > vocab * 2 + 16, plastic);
+            let query = "Bär 🌲?";
+            let mut stream = model.session(rule()?)?;
+            let before = format.generate(&mut stream, query, 6)?;
+            assert_eq!(
+                stream.ticks(),
+                3 * (before.prefix + before.ids.len()) as u64
+            );
+            format.generate(&mut stream, "Fremde Frage", 4)?;
+            let after = format.generate(&mut stream, query, 6)?;
+            assert_eq!(after.ids, before.ids);
+            assert_eq!(stream.ticks(), 3 * (after.prefix + after.ids.len()) as u64);
+            drop(stream);
+            #[cfg(feature = "cuda")]
+            if let Some(n) = device {
+                let gpu = nerva::compute::CudaCompute::new(n)?;
+                let mut stream = model.cuda_session(&gpu, rule()?)?;
+                let accelerated = format.generate(&mut stream, query, 6)?;
+                assert_eq!(after.ids, accelerated.ids);
+            }
+        }
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn cpu_dialogue_is_continuous_and_restarts_at_new_questions() -> TokenResult<()> {
+        round_trip(None)
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires CUDA"]
+    fn same_greedy_answers_on_cpu_after_cuda_training() -> TokenResult<()> {
+        round_trip(Some(0))
+    }
+}

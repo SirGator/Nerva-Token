@@ -1,0 +1,100 @@
+# Fragen und Antworten im direkten neuronalen Graphen
+
+`neural_dialog` ist ein Trainingsprogramm für überwachte Beispiele.
+Es enthält kein vortrainiertes allgemeines Sprachmodell. Es trainiert
+den vorhandenen NERVA-Graphen auf vollständigen Frage-Antwort-Folgen
+und kann dessen Antworten selbständig fortsetzen.
+
+## Einen ersten Graphen trainieren
+
+Vom Stammverzeichnis des Token-Repositories aus erzeugt dieser Versuch
+kurze deutsche Fragen zur Wortposition. Wähle ein freies Verzeichnis.
+Der erste Befehl erzeugt es bei Bedarf.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_position.py versuch
+cargo build --locked --release --example neural_dialog --features checkpoint,cuda
+programm=target/release/examples/neural_dialog
+"$programm" --device 0 train versuch/train.tsv versuch/position.nvt 16 16 256 128 32 4 0.008 16451 plastic
+"$programm" ask versuch/position.nvt 'Nenne das letzte Wort. Dose Sand' 8
+python3 -B docs/benchmarks/tools/dialog_position.py versuch --model versuch/position.nvt
+~~~
+
+Für die CPU reichen `--features checkpoint` und der Aufruf ohne
+`--device 0`. Bei CUDA zeichnet die GPU Vorwärtslauf und Ableitungen
+auf. Die CPU führt unter anderem die strukturellen Eingriffe durch.
+Die angegebene Frage ist ein Testfall. Der kleine Versuch kann
+falsche Antworten liefern.
+
+## Eigene Trainingsdaten
+
+Eine Zeile pro Beispiel, UTF-8 ohne Kopfzeile. Frage und Antwort
+trennt ein echter Tabulator. Innerhalb der Felder stehen `\n`, `\r`,
+`\t` und `\\` für Zeilenumbruch, Wagenrücklauf, Tabulator und
+Rückstrich. Vermeide identische Fragen in Training und Prüfung.
+Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
+verweigert das Überschreiben des Ziels.
+
+~~~text
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed
+ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
+~~~
+
+| Argument | Bedeutung |
+|---|---|
+| EPOCHEN | Zahl vollständiger Durchgänge, zusammen mindestens vier Updates |
+| BATCH | Maximale Zahl unabhängiger Folgen je Update |
+| MERGES | Obergrenze für zusammengefügte Bytepaare im Trainingsvokabular |
+| KERN | Anfängliche Zahl innerer Neuronen |
+| GRAD | Kontakte pro Eingabe in den Kern und pro Ausgabe aus dem Kern |
+| TAKTE | Mindestens drei neuronale Schritte pro Token |
+| LERNRATE | Anfangsrate für die langfristige Optimierung |
+| SEED | Reproduzierbare Initialisierung und Durchmischung |
+| plastic | Lokale Oja-Regel, Neurogenese, neue Kontakte und Pruning gemäß Phase |
+| fixed | Kontrollbedingung mit unveränderter Topologie und ohne lokale Oja-Regel |
+
+## Laufzeit und Lernen
+
+Der [Dialogtokenizer](../src/tokenizer/dialog.rs) ordnet jedes
+UTF-8-Byte einem Basistoken zu. Häufige Wortteile aus dem Training
+können weitere Tokens erhalten. Die beiden Ereignisse für Antwortbeginn
+und Antwortende lassen sich durch Nutzereingaben nicht auslösen.
+Der gespeicherte Graph enthält das Vokabular und beide Listen der
+Port-IDs. Zu jedem Token gibt es ein eigenes Eingabe- und
+Ausgabeneuron. Alle trainierbaren Verbindungen liegen im Graphen.
+
+Die Folge besteht aus der Frage, einem Antwortbeginn, der Antwort und
+einem Endereignis. Der Sprachverlust gewichtet nur die vorherzusagenden
+Antworttokens einschließlich Ende. Die Ableitungen reichen durch die
+Frage zurück. Die lokale Plastizität sieht auch die Frage. Es gibt
+keine Rücksetzung am Antwortbeginn oder bei der Ausgabe. Jede
+unabhängige Frage startet mit einem frischen Zustand. Ein
+fehlender Abschluss nach der vorgegebenen Anzahl wird gemeldet.
+
+Im ersten Viertel der Updates kann das Netz wachsen. Bei einem
+Strukturschritt wählt das Framework unter anderem fehlende Kontakte
+vom Kern zu den Ausgängen anhand zeitversetzter Aktivitätskovarianz.
+Im zweiten Viertel endet die Neurogenese, Kontakte können bei
+reduzierter Rate hinzukommen und schwache Verbindungen entfallen.
+In der zweiten Hälfte ist die Topologie fest. Die drei
+Lernratenfaktoren sind 1, 0,5 und 0,2. Der Export enthält eingefrorene
+Langzeitparameter. Bei der Generierung bleiben die [lokal ausgelösten
+synaptischen Spuren](../src/model/event_stream/activity.rs) aktiv.
+Für den Start verwenden wir die [geprüfte Zellkonfiguration](benchmarks/direct-local-cell.md)
+mit stärkerer positiver Übertragung. Die Eignung für Dialoge ist offen.
+
+## Stapelauswertung
+
+`batch MODELL.nvt` liest von der Standardeingabe zeilenweise das
+Tokenlimit und die hexadezimal kodierten UTF-8-Bytes der Frage,
+getrennt durch einen Tabulator. Es antwortet mit Abschlussgrund,
+Präfixlänge, Anzahl erzeugter Tokens, Antwortbytes in Hex und einer
+kommagetrennten Liste der Token-IDs. Auch das vorhergesagte Endereignis
+zählt als Schritt. Ungültige UTF-8-Folgen oder ein unerwarteter
+Antwortbeginn erhalten die Kennzeichnung `invalid`. Der getrennte
+Modus `raw` dient ausschließlich der Kontrolle von älteren
+Prosamodellen ohne Grenzsymbole.
+
+Die [unabhängige Prüfung](benchmarks/assistant-protocol.md) ist vom
+Übungsdatensatz getrennt. Zur Beurteilung einer neuen Einstellung
+zuerst deren eigene Validierungsdaten verwenden.

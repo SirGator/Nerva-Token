@@ -44,7 +44,7 @@ pub use nerva::runtime::iterative::{
 pub use rng::SplitMix64;
 pub use model::{RecallCondition, RecallProbe, RecallScores};
 pub use scaling::{BackboneCost, Measurement, ModelSize};
-pub use tokenizer::Tokenizer;
+pub use tokenizer::{DialogTokenizer, Tokenizer};
 
 /// Result type of the token model.
 pub type TokenResult<T> = Result<T, Box<dyn std::error::Error>>;

@@ -4,6 +4,9 @@ use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::TokenResult;
 
+mod dialog;
+pub use dialog::DialogTokenizer;
+
 /// Ordered character vocabulary and optional subword merge rules.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tokenizer {

@@ -14,6 +14,12 @@ cargo run --release --features checkpoint --example train_neural -- train train.
 cargo run --release --features checkpoint --example train_neural -- generate model.bin 'der hund' 32
 ~~~
 
+### Überwachtes Training mit Frage und Antwort
+
+[Direktes Dialogtraining](docs/neural-dialog.md) unterstützt
+UTF-8, getrennte Verlustgewichte für Frage und Antwort und einen
+eingefrorenen Export. Ein kleiner Wortwahlversuch dient als Einstieg.
+
 ### Trainieren und fortsetzen auf CUDA
 
 ~~~bash
