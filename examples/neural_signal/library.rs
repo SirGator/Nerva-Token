@@ -292,6 +292,11 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         return interaction::run(Path::new(dir), file, mode, flag);
     }
     if let [flag, dir, file] = args
+        && flag == "--exchange-history"
+    {
+        return history::exchange::run(Path::new(dir), file);
+    }
+    if let [flag, dir, file] = args
         && flag == "--history"
     {
         return history::run(Path::new(dir), file);

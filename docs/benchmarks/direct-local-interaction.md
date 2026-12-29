@@ -59,7 +59,7 @@ Bei P bleiben nach Abschalten des Schreibens 0,05001 Nats
 Beitrag übrig. Das genügt als Hinweis auf die Nutzung anderer
 Zustände. Die Vorgeschichte enthält auch den direkt vorletzten
 Reiz. Den Einfluss älterer Reize prüft der
-[geplante Tausch von Zustandsanteilen](direct-local-history-protocol.md)
+[Tausch von Zustandsanteilen](direct-local-history.md)
 mit identischen letzten Tokens.
 
 ## Reproduktion

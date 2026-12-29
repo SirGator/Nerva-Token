@@ -1,5 +1,7 @@
 //! Replace the older prefix with another passage of equal length from the
 //! same book. All suffix lengths are scored on the same target positions.
+#[path = "exchange.rs"]
+pub(super) mod exchange;
 use super::super::VOCAB;
 use super::{LEN, Library, Path, TokenResult, ngram::Control, trace};
 use nerva_token::{NeuralTokenCheckpoint, NeuralTokenInference};
