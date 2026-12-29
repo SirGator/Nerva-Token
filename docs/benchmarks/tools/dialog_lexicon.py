@@ -37,10 +37,20 @@ def inventory(binary, file, variant):
     return digest
 
 
-def recipe(seed, ticks=3):
+CELLS = ("base", "memory", "gate", "both")
+
+
+def recipe(seed, ticks=3, cells="base"):
     if ticks not in (2,3):
         raise ValueError("unexpected stimulus duration")
+    if cells not in CELLS:
+        raise ValueError("unexpected cell initialization")
     settings = base.recipe(seed)
+    if cells in ("memory", "both"):
+        settings[settings.index("--initial-memory")+1] = 0.3
+    if cells in ("gate", "both"):
+        i = settings.index("--cell-gate")+1
+        settings[i:i+3] = [-4, 8, -0.5]
     settings[5] = ticks
     settings[2] = 256
     return settings + ["--lexicon", "words.txt", "--cuda-interleave"]
@@ -53,13 +63,15 @@ def fit(args):
     (directory/"words.txt").write_text(selection(), encoding="ascii")
     ports = inventory(args.binary,directory/"train.tsv",args.variant)
     args.label=f"lexicon-{args.variant}-{args.seed}-t{args.ticks}"
-    args.checkpoint=base.jobs.train(directory,recipe(args.seed,args.ticks),binary=args.binary,device=args.device,checkpoint_every=6)
+    if args.cells!="base":
+        args.label+="-"+args.cells
+    args.checkpoint=base.jobs.train(directory,recipe(args.seed,args.ticks,args.cells),binary=args.binary,device=args.device,checkpoint_every=6)
     with args.checkpoint.with_suffix(".tsv").open() as f:
         curve=list(csv.DictReader(f,delimiter="\t"))
     meta=json.loads(args.checkpoint.with_suffix(".meta").read_text())
     out=base.engines.direct(args,base.prompts())
     out["panel"]=[base.w.base.ALL,base.w.PANEL,base.PANEL]
-    out["lexicon"]=dict(variant=args.variant,seed=args.seed,ticks=args.ticks,metadata=meta,curve=curve,ports=ports)
+    out["lexicon"]=dict(variant=args.variant,seed=args.seed,ticks=args.ticks,cells=args.cells,metadata=meta,curve=curve,ports=ports)
     return out
 
 
@@ -70,7 +82,7 @@ def score(result):
     t,a=COUNTS[run["variant"]]
     if (m["lexicon_sha256"]!=base.p.sha(selection()) or m["sha256"]!=result["sha256"]
             or m["engine_sha256"]!=result["engine_sha256"] or run["ports"]!=PORTS
-            or m["settings"]!=list(map(str,recipe(run["seed"],run.get("ticks",3))))
+            or m["settings"]!=list(map(str,recipe(run["seed"],run.get("ticks",3),run.get("cells","base"))))
             or int(c["transitions"])!=t*18 or int(c["targets"])!=a*18):
         raise ValueError("training or evaluation mismatch")
     pairs=[tuple(s.split("\t")) for s in text.splitlines()]
@@ -98,6 +110,7 @@ if __name__=="__main__":
     cli.add_argument("--seed",type=int,default=16464)
     cli.add_argument("--device",type=int,default=0)
     cli.add_argument("--ticks",type=int,choices=(2,3),default=3)
+    cli.add_argument("--cells",choices=CELLS,default="base")
     cli.add_argument("--binary",type=Path,default=Path("target/release/examples/neural_dialog"))
     cli.set_defaults(plain=False)
     args=cli.parse_args()

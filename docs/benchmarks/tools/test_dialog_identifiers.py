@@ -31,6 +31,23 @@ class Identifiers(unittest.TestCase):
         self.assertEqual(sum(q.name not in lex.SINGLE and q.name[::-1] not in lex.SINGLE
                              for q in task.panel()), 448)
 
+    def test_cell_controls_leave_training_plan_and_vocabulary_fixed(self):
+        default=lex.recipe(16464,2)
+        memory=default.index("--initial-memory")+1
+        gate=default.index("--cell-gate")+1
+        for arm in lex.CELLS:
+            actual=lex.recipe(16464,2,arm)
+            expected=default.copy()
+            if arm in ("memory","both"):
+                expected[memory]=0.3
+            if arm in ("gate","both"):
+                expected[gate:gate+3]=[-4,8,-0.5]
+            self.assertEqual(actual,expected)
+        self.assertEqual(default[memory],0.65)
+        self.assertEqual(default[gate:gate+3],[-1,4,-0.5])
+        with self.assertRaises(ValueError):
+            lex.recipe(16464,2,"new")
+
     def test_move_keeps_all_input_bytes(self):
         items=list(probe.questions())
         self.assertEqual(Counter(k for k,_,_ in items),Counter(original=512,last=512,alone=64))
