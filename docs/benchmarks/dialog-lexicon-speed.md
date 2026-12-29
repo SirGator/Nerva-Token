@@ -94,3 +94,6 @@ done
 
 Für die Wiederholung im [bisherigen Ablauf](dialog-lexicon.md)
 bei `dialog_lexicon.py` zusätzlich `--ticks 2` angeben.
+
+Das [gemeinsame Üben vertauschter Namen](dialog-mirror.md) verbessert
+den vollständigen Paarwert in diesem Versuch ebenfalls nicht.
