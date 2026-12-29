@@ -16,6 +16,8 @@ use nerva_token::{
 use std::io::BufWriter;
 use std::time::Instant;
 
+#[path = "lessons.rs"]
+mod lessons;
 #[path = "snapshot.rs"]
 mod snapshot;
 pub(super) use snapshot::freeze;
@@ -96,8 +98,12 @@ pub(super) type Example = (Vec<usize>, Vec<u32>);
 // Consecutive rows of equal length share a GPU trajectory recording.
 // Shuffle both within length groups and across batches. No padding
 // transitions can influence local learning or the structural observer.
-fn batches(rng: &mut SplitMix64, data: &[Example], count: usize) -> Vec<Vec<usize>> {
-    let mut ids = (0..data.len()).collect::<Vec<_>>();
+fn batches(
+    rng: &mut SplitMix64,
+    data: &[Example],
+    count: usize,
+    mut ids: Vec<usize>,
+) -> Vec<Vec<usize>> {
     shuffle(rng, &mut ids);
     ids.sort_by_key(|&i| data[i].0.len());
     let mut batches = ids.chunks(count).map(<[_]>::to_vec).collect::<Vec<_>>();
@@ -253,20 +259,14 @@ impl Recipe {
         } else {
             None
         };
-        let steps = data
-            .len()
-            .div_ceil(self.batch)
-            .checked_mul(self.epochs)
-            .ok_or("too many updates")?;
+        let lessons = lessons::Lessons::new(options.lessons.as_deref(), data.len(), self)?;
+        let steps = lessons.steps;
         if steps < 4 {
             return Err("require at least four updates for the three phases".into());
         }
-        let snapshots = snapshot::Plan::new(self, options, rows, &positions, history.as_ref())?;
-        let (mut model, mut run) = snapshots.start(
-            enc.tokenizer(),
-            data.len().div_ceil(self.batch),
-            history.as_mut(),
-        )?;
+        let snapshots =
+            snapshot::Plan::new(self, options, rows, &positions, history.as_ref(), &lessons)?;
+        let (mut model, mut run) = snapshots.start(enc.tokenizer(), &lessons, history.as_mut())?;
         let prior_seconds = run.seconds;
         let ports = (model.input_ids().to_vec(), model.output_ids().to_vec());
         // The lifetime growth cap must not increase when loading a larger graph.
@@ -290,7 +290,7 @@ impl Recipe {
         );
         for epoch in run.epoch..self.epochs {
             let epoch = epoch + 1;
-            for ids in batches(&mut run.rng, &data, self.batch) {
+            for ids in batches(&mut run.rng, &data, self.batch, lessons.indices(epoch)?) {
                 run.step += 1;
                 let step = run.step;
                 let (mut seq, mut weights): (Vec<_>, Vec<_>) =
@@ -422,7 +422,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -457,6 +457,13 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, epoch, rest @ ..] if arg == "--stop-at" && snapshots.stop.is_none() => {
                 snapshots.stop = Some(epoch.parse()?);
+                remaining = rest;
+            }
+            [arg, file, rest @ ..] if arg == "--lessons" && snapshots.lessons.is_none() => {
+                let base = Path::new(path)
+                    .parent()
+                    .ok_or("training data path has no parent")?;
+                snapshots.lessons = Some(base.join(file));
                 remaining = rest;
             }
             [arg, file, rest @ ..] if arg == "--cutpoints" && cutpoints.is_none() => {
@@ -547,7 +554,8 @@ mod tests {
             assert!(from_hex(invalid).is_err());
         }
         let data = vec![(vec![0, 1], vec![1]); 17];
-        let mut ids = batches(&mut SplitMix64::new(1), &data, 4).concat();
+        let mut ids =
+            batches(&mut SplitMix64::new(1), &data, 4, (0..data.len()).collect()).concat();
         ids.sort();
         assert_eq!(ids, (0..17).collect::<Vec<_>>());
         Ok(())

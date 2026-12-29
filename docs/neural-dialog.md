@@ -243,6 +243,45 @@ unabhängig. Das [Vergleichsexperiment](benchmarks/dialog-cutpoints-protocol.md)
 verschiebt nur bei ausgewählten Trainingsfragen die Position. Die
 [Auswertung](benchmarks/dialog-cutpoints.md) enthält die Ergebnisse je Abstand.
 
+## Die Auswahl der Beispiele über die Zeit verändern
+
+`--lessons plan.txt` liest eine Zeile pro Epoche. Jede Zeile enthält
+einen oder mehrere durch Leerraum getrennte Bereiche `START..ENDE`.
+Die Zählung beginnt bei 0 und die Obergrenze ist ausgeschlossen.
+Die Datei liegt relativ zur Trainingsdatei. Dieses Beispiel nimmt
+vier Fragen mit Batchgröße zwei an.
+
+~~~text
+0..2 0..2
+2..4 2..4
+0..4
+0..4
+~~~
+
+Die ersten beiden Fragen erscheinen in der ersten Epoche je zweimal,
+die übrigen Fragen in der zweiten Epoche je zweimal. Die letzten
+beiden Epochen enthalten alle vier Fragen. Wie bisher werden die
+ausgewählten Indizes gemischt und nach Länge gebündelt. Die Reihenfolge
+der Bereiche innerhalb einer Zeile erzwingt keine direkte Abfolge der
+Fragen. Jede Frage bleibt ein eigener kontinuierlicher Strom.
+
+Alle Zeilen der Trainingsdatei müssen mindestens einmal vorkommen.
+Der Wortschatz wird einmal aus der gesamten Trainingsdatei erstellt,
+unabhängig von Wiederholungen im Plan. Somit sind auch Wörter späterer
+Lektionen von Anfang an darstellbar. Der Aufbau der Tokenports und die
+Initialisierung bleiben vergleichbar. Die drei Phasen richten sich
+nach der Summe der tatsächlichen Updates einschließlich des letzten
+eventuell kleineren Batches jeder Epoche. Unterschiedlich große
+Epochen können deshalb die Lage der Phasenübergänge verschieben.
+
+Der Trainingsstand bindet die Bereiche einschließlich ihrer Reihenfolge
+und Wiederholungen. Bei der Wiederaufnahme prüft das Programm zusätzlich
+die Zahl der Updates bis zum Ende der letzten vollständigen Epoche.
+Der [Test](../examples/neural_dialog/snapshot.rs) vergleicht den Export
+bei wechselnder Datenmenge, Zusatztexten und Zelloptimierung nach einem
+Neustart bytegenau. Ohne Plan bleiben Auswahl und bisherige
+Prüfsummen für die Wiederaufnahme erhalten.
+
 ## Längeres Training unterbrechen und wiederaufnehmen
 
 `--save-every 2 verzeichnis` erzeugt nach jeder zweiten und nach der

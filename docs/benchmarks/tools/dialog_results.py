@@ -32,9 +32,25 @@ def training(kind):
     raise ValueError(f"unknown dataset {kind}")
 
 
-def inspect_run(meta, log, rows, dataset, expected_rows, kind):
+def lesson_text(lessons,n):
+    if (not lessons or not all(lessons) or any(not 0<=a<b<=n for e in lessons for a,b in e)
+            or len({i for e in lessons for a,b in e for i in range(a,b)})!=n):
+        raise ValueError("invalid or incomplete lesson plan")
+    return "".join(" ".join(f"{a}..{b}" for a,b in epoch)+"\n" for epoch in lessons)
+
+
+def inspect_run(meta, log, rows, dataset, expected_rows, kind,*,lessons=None):
     epochs,batch=map(int,meta["settings"][:2])
-    updates=epochs*math.ceil(len(dataset)/batch)
+    scheduled="--lessons" in meta["settings"]
+    if scheduled!=(lessons is not None):
+        raise ValueError("need matching lesson plan")
+    if scheduled:
+        if (len(lessons)!=epochs or meta["lessons_sha256"]!=hashlib.sha256(
+                lesson_text(lessons,len(dataset)).encode()).hexdigest()):
+            raise ValueError("lesson plan changed")
+        updates=sum(math.ceil(sum(b-a for a,b in epoch)/batch) for epoch in lessons)
+    else:
+        updates=epochs*math.ceil(len(dataset)/batch)
     content="".join(f"{practice.escape(q)}\t{practice.escape(a)}\n" for q,a in dataset)
     if hashlib.sha256(content.encode()).hexdigest()!=meta["training_sha256"]:
         raise ValueError("unmatched training file")

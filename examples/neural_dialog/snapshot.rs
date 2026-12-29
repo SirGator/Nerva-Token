@@ -16,6 +16,7 @@ pub(super) struct Options {
     pub every: Option<(usize, PathBuf)>,
     pub resume: Option<PathBuf>,
     pub stop: Option<usize>,
+    pub lessons: Option<PathBuf>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -94,6 +95,7 @@ impl Plan {
         rows: &[(String, String)],
         positions: &[usize],
         history: Option<&background::Background>,
+        lessons: &lessons::Lessons,
     ) -> TokenResult<Self> {
         if options.every.as_ref().is_some_and(|(k, _)| *k == 0)
             || options
@@ -103,7 +105,7 @@ impl Plan {
             return Err("use a positive snapshot interval and stop before the last epoch".into());
         }
         let data = if options.resume.is_some() || options.every.is_some() {
-            let mut inputs = digest(rows, positions, history);
+            let mut inputs = lessons.bind(digest(rows, positions, history));
             if let Some(factor) = recipe.bias_adam {
                 let mut sha = Sha256::new();
                 sha.update(b"cell-bias-adam-v1");
@@ -142,14 +144,14 @@ impl Plan {
     pub fn start(
         &self,
         tok: &Tokenizer,
-        batches: usize,
+        lessons: &lessons::Lessons,
         history: Option<&mut background::Background>,
     ) -> TokenResult<(NeuralTokenModel, State)> {
         let (model, state) = if let Some(path) = &self.options.resume {
             let (model, mut state) = self.load(path, tok)?;
             if state.epoch == 0
                 || state.epoch > self.recipe.epochs
-                || state.step != state.epoch * batches
+                || state.step != lessons.steps_at(state.epoch)
                 || !state.loss.is_finite()
                 || !state.seconds.is_finite()
                 || state.mass > state.targets
@@ -393,6 +395,36 @@ mod tests {
         let last = dir.join("frozen");
         freeze(&dir.join("progress/epoch-000007.nvs"), &last)?;
         assert!(fs::read(&last)? == expected);
+
+        // A schedule can change the number of examples and batches in
+        // every epoch without changing the tokenizer or input identities.
+        let schedule = dir.join("lessons.txt");
+        fs::write(&schedule, "0..5\n".repeat(7))?;
+        launch("identical", &["--lessons", "lessons.txt"])?;
+        assert!(fs::read(dir.join("identical"))? == expected);
+        let lesson_data = "0..1 0..1\n0..3\n2..5\n0..5\n0..5 0..5\n0..4\n0..5\n";
+        fs::write(&schedule, lesson_data)?;
+        let mut settings = vec!["--lessons", "lessons.txt", "--bias-adam", "1"];
+        if device.is_some() {
+            settings.extend(["--cuda-pad", "4"]);
+        }
+        launch("lesson-control", &settings)?;
+        let dir_path = path("scheduled");
+        let mut begin = settings.clone();
+        begin.extend(["--save-every", "7", &dir_path, "--stop-at", "3"]);
+        launch("lesson-result", &begin)?;
+        let stand = dir.join("scheduled/epoch-000003.nvs");
+        let (_, state, _, _) = read(&stand, None)?;
+        assert_eq!((state.epoch, state.step, state.targets), (3, 5, 16));
+        let id = stand.to_str().unwrap();
+        settings.extend(["--resume", id]);
+        fs::write(&schedule, lesson_data.replace("0..4", "1..5"))?;
+        assert!(launch("lesson-result", &settings).is_err());
+        fs::write(&schedule, lesson_data)?;
+        launch("lesson-result", &settings)?;
+        let continued = fs::read(dir.join("lesson-result"))?;
+        assert!(continued != expected);
+        assert!(continued == fs::read(dir.join("lesson-control"))?);
         fs::remove_dir_all(dir)?;
         Ok(())
     }

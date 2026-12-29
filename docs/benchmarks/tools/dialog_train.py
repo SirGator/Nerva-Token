@@ -36,6 +36,9 @@ def train(directory,recipe,*,source=None,binary=Path("target/release/examples/ne
     if "--cutpoints" in data["settings"]:
         idx=data["settings"].index("--cutpoints")
         data["cutpoints_sha256"]=digest(source.parent/data["settings"][idx+1])
+    if "--lessons" in data["settings"]:
+        idx=data["settings"].index("--lessons")
+        data["lessons_sha256"]=digest(source.parent/data["settings"][idx+1])
     cmd = [binary,"--device",str(device),"train",source,weights,*data["settings"]]
     if checkpoint_every is not None:
         if type(checkpoint_every) is not int or checkpoint_every<1:
