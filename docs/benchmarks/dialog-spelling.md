@@ -115,3 +115,7 @@ do
     --ticks 1 --wait 2 --train "$root/$a-1"
 done
 ~~~
+
+Die [Positionsprüfung](dialog-identifier-distance.md) verschiebt den
+Namen innerhalb desselben Auftrags und prüft nach dem Training alle
+Positionen einschließlich der ursprünglichen Form.

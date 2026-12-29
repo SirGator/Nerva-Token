@@ -76,13 +76,32 @@ def counts(arm):
     return 340747 - (2688 if arm == "terminal" else 0), 53527
 
 
+def recipe(seed, ticks=2, wait=0, cells="base"):
+    if ticks not in (1, 2, 3) or wait not in (0, 1, 2, 3):
+        raise ValueError("unexpected timing")
+    settings = lex.recipe(seed, 2, cells)
+    settings[5] = ticks
+    if wait:
+        settings.extend(["--response-wait", wait])
+    return settings
+
+
 def fit(args):
     root = args.train
     if prepare(root, args.binary, args.arm) != counts(args.arm):
         raise ValueError("the training budget changed")
+    ticks = getattr(args, "ticks", 2)
+    wait = getattr(args, "response_wait", 0)
+    cells = getattr(args, "cells", "base")
     args.label = f"distance-{args.arm}-{args.seed}"
+    if (ticks, wait, cells) != (2, 0, "base"):
+        args.label += f"-t{ticks}w{wait}-{cells}"
     args.checkpoint = base.jobs.train(
-        root, lex.recipe(args.seed, 2), binary=args.binary, device=args.device, checkpoint_every=6
+        root,
+        recipe(args.seed, ticks, wait, cells),
+        binary=args.binary,
+        device=args.device,
+        checkpoint_every=6,
     )
     with args.checkpoint.with_suffix(".tsv").open() as f:
         curve = list(csv.DictReader(f, delimiter="\t"))
@@ -92,6 +111,9 @@ def fit(args):
     out["distance"] = {
         "arm": args.arm,
         "seed": args.seed,
+        "ticks": ticks,
+        "wait": wait,
+        "cells": cells,
         "metadata": meta,
         "curve": curve,
         "ports": lex.PORTS,
@@ -106,17 +128,41 @@ def metrics(qs, rows):
     return [sum(x[k] for x in marks) for k in ("name", "op", "number", "correct", "length")]
 
 
+def by_name(qs, grades):
+    groups = {}
+    for q, g in zip(qs, grades, strict=True):
+        if q.op in groups.setdefault(q.name, {}):
+            raise ValueError("duplicate operation")
+        groups[q.name][q.op] = g["correct"]
+    if len(groups) != 64 or any(
+        set(values) != set(p.OPS) or name[::-1] not in groups for name, values in groups.items()
+    ):
+        raise ValueError("incomplete name coverage")
+    complete = {n for n, values in groups.items() if all(values.values())}
+    return (
+        len(complete),
+        sum(n < n[::-1] and n[::-1] in complete for n in complete),
+        sum(not any(v.values()) for v in groups.values()),
+    )
+
+
 def score(result):
     block = result["distance"]
     name = block["arm"]
     m, c = block["metadata"], block["curve"][-1]
     t, a = counts(name)
+    ticks, wait, cells = block.get("ticks", 2), block.get("wait", 0), block.get("cells", "base")
+    expected = recipe(block["seed"], ticks, wait, cells)
+    options = ["--device", str(m["device"]), "batch"] + (
+        ["--response-wait", str(wait)] if wait else []
+    )
     if (
-        m["lexicon_sha256"] != p.sha(lex.selection())
+        result["options"] != options
+        or m["lexicon_sha256"] != p.sha(lex.selection())
         or m["sha256"] != result["sha256"]
         or m["engine_sha256"] != result["engine_sha256"]
         or block["ports"] != lex.PORTS
-        or m["settings"] != list(map(str, lex.recipe(block["seed"], 2)))
+        or m["settings"] != list(map(str, expected))
         or int(c["transitions"]) != t * 18
         or int(c["targets"]) != a * 18
     ):
@@ -144,7 +190,7 @@ def score(result):
         m["sampled_peak_mib"],
     )
     print(
-        "arm name/operator/number/correct/limit, both-name/both-correct, two-port correct/both-correct"
+        "arm name/operator/number/correct/limit, both-name/both-correct, two-port correct/both-correct, complete names/pairs/failed names"
     )
     print(
         "seen",
@@ -176,6 +222,7 @@ def score(result):
             paired(grades, "correct"),
             sum(q["correct"] for q in separate),
             paired(separate, "correct"),
+            *by_name(part, grades),
         )
     return base.score(result)
 
@@ -187,6 +234,9 @@ if __name__ == "__main__":
     cli.add_argument("--arm", choices=ARMS)
     cli.add_argument("--seed", type=int, default=16464)
     cli.add_argument("--device", type=int, default=0)
+    cli.add_argument("--ticks", type=int, choices=(1, 2, 3), default=2)
+    cli.add_argument("--response-wait", type=int, choices=range(4), default=0)
+    cli.add_argument("--cells", choices=lex.CELLS, default="base")
     cli.add_argument("--binary", type=Path, default=Path("target/release/examples/neural_dialog"))
     cli.set_defaults(plain=False)
     args = cli.parse_args()

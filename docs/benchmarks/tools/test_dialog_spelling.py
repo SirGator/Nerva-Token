@@ -45,6 +45,26 @@ class SpellingTest(unittest.TestCase):
                 self.assertNotEqual(a.prompt, b.prompt)
                 self.assertNotEqual(a.answer, b.answer)
 
+    def test_complete_reversals_require_every_operator(self):
+        questions = list(p.base.task.panel())
+        scores = [{"correct": 1} for _ in questions]
+        self.assertEqual(p.by_name(questions, scores), (64, 32, 0))
+        scores[0]["correct"] = 0
+        self.assertEqual(p.by_name(questions, scores), (63, 31, 0))
+        for i in range(0, 16, 2):
+            scores[i]["correct"] = 0
+        self.assertEqual(p.by_name(questions, scores), (63, 31, 1))
+        with self.assertRaises(ValueError):
+            p.by_name(questions[:-1], scores[:-1])
+
+    def test_distance_graph_timing(self):
+        old = p.lex.recipe(16464, 2)
+        self.assertEqual(p.recipe(16464), old)
+        self.assertEqual(p.recipe(16464, 1, 2), old[:5] + [1] + old[6:] + ["--response-wait", 2])
+        self.assertNotEqual(p.recipe(16464, 2, 0, "both"), old)
+        with self.assertRaises(ValueError):
+            p.recipe(16464, 2, -1)
+
     def test_sentence_swap_and_terminal_period(self):
         for q in d.base.task.panel():
             a, b, c, z = [p.render(q, k) for k in ("early", "middle", "late", "terminal")]
