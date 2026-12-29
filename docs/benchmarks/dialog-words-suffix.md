@@ -5,7 +5,9 @@ mit vertauschten Endsilben gelingen in drei Entwicklungsstarts
 **145 von 288 neuen Fragepaaren**. Die gleichen Batches zufällig
 gemischt ergeben 1/288. Übt der Graph zuerst nur die Vertauschung,
 erreicht er 0/288. Der Vorteil der späten Übung schwankt stark.
-Es bleibt offen, ob er bei neuen Initialisierungen bestehen bleibt.
+Im [Vergleich an 20 neuen Starts](dialog-words-suffix-check.md)
+helfen die späten Übungen 8 Netzen. Die Zuverlässigkeitsgrenze
+wird verfehlt.
 
 ## Gleicher Anfang, anderer Ausgang
 
