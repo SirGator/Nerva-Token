@@ -62,6 +62,8 @@ aber K und erreicht keine vollständige T-Gruppe. Bei L dann R sind
 nach 3.672 Updates noch 382 L-Gruppen richtig, bei R dann L sind es
 382 R-Gruppen. Am Ende sind es für die jeweilige erste Familie null.
 Bei alternierender Übung bleiben beide weitgehend erhalten.
+Die [erneute Messung mit denselben zwölf Graphen](recovery-reference.md)
+verfolgt, welche einzelnen Antworten und Gruppen erhalten bleiben.
 
 ## Wie viel gelingt innerhalb einer T-Gruppe?
 
