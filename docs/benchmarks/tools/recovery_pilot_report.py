@@ -45,7 +45,24 @@ def screen(paths):
     return by_seed
 
 
+def verify_repeat(rows, path):
+    repeated = screen([path])
+    total = 0
+    for key, worlds in repeated.items():
+        for m, r in worlds.items():
+            verify(r)
+            source = rows[key][m]
+            for a, b in zip(source["observations"], r["observations"], strict=True):
+                if any(a[k] != b[k] for k in ("sha256", "questions", "outputs", "options")):
+                    raise ValueError("unmatched repeat")
+                total += len(a["outputs"]) // 2
+    if not total:
+        raise ValueError("empty repeat")
+    print("identical observations", total)
+
+
 def report(rows, every=False):
+    totals = defaultdict(Counter)
     for (style, passes, seed), pair in rows.items():
         counts = [verify(r) for r in pair.values()]
         if any(c != counts[0] for c in counts):
@@ -59,15 +76,23 @@ def report(rows, every=False):
                       *(f"{sum(scores[t].groups.values())}/{len(scores[t].groups)}"
                         f"({scores[t].mean(individual=True):.1%})" for t in TESTS))
         print("  sequences", *(counts[0][k] for k in TESTS[:3]))
+        totals[style, passes, worlds].update({k: sum(scores[k].groups.values()) for k in TESTS})
+    print("total complete", *TESTS)
+    for (style, passes, worlds), c in totals.items():
+        print(style, passes, "+".join(worlds), *(c[k] for k in TESTS))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--all", action="store_true", help="include all four observations")
+    parser.add_argument("--replay", type=Path, help="verify matching exports and predictions")
     args = parser.parse_args()
     print("style passes seed worlds epoch", *TESTS)
-    report(screen(args.files), args.all)
+    rows = screen(args.files)
+    report(rows, args.all)
+    if args.replay:
+        verify_repeat(rows, args.replay)
 
 
 if __name__ == "__main__":
