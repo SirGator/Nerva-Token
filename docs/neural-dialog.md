@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 ~~~
 
@@ -143,3 +143,15 @@ gemeinsamen Koeffizienten zu jedem Messzeitpunkt. Für die
 Fortsetzung der Optimierung dient der Trainingscheckpoint der
 Bibliothek. Das Beispiel schreibt ein Inferenzmodell mit
 eingefrorenen Koeffizienten.
+
+## Wortgrenzen bei der Kodierung
+
+Die ursprüngliche Bytepaar-Regel kann ein vorangehendes Leerzeichen
+mit einem Wort zusammenfassen. Dadurch können der Name in einer
+Frage und der gleiche Name am Anfang der Antwort unterschiedliche
+Token-IDs haben. `--separate-spaces` hält das Leerzeichen beim
+Vokabulartraining getrennt. Das gleiche Wort verwendet dann an
+beiden Stellen dieselben IDs. Das kann die Zahl der Schritte erhöhen
+und die Menge der tatsächlich genutzten Tokens ändern. Alle Bytes
+einschließlich der Leerzeichen bleiben exakt rekonstruierbar.
+Die gespeicherten Zusammenführungen reichen zur Dekodierung aus.

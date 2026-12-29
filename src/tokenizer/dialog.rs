@@ -21,11 +21,11 @@ fn bytes(text: &str) -> String {
 // Bound merges to a single word, optionally including its preceding space.
 // Numbers retain individual digits. A new combination of known numbers,
 // punctuation or words therefore cannot become a single sentence token.
-fn words(text: &str) -> Vec<String> {
+fn words(text: &str, join_space: bool) -> Vec<String> {
     let mut parts = Vec::new();
     let mut indices = text.char_indices().peekable();
     while let Some((start, c)) = indices.next() {
-        if c.is_alphabetic() || c == ' ' {
+        if c.is_alphabetic() || (join_space && c == ' ') {
             while indices.next_if(|(_, next)| next.is_alphabetic()).is_some() {}
         }
         let end = indices.peek().map_or(text.len(), |&(n, _)| n);
@@ -46,7 +46,29 @@ impl DialogTokenizer {
         documents: impl IntoIterator<Item = &'a str>,
         merges: usize,
     ) -> TokenResult<Self> {
-        let docs = documents.into_iter().flat_map(words).collect::<Vec<_>>();
+        Self::train_lexical(documents, merges, true)
+    }
+
+    /// Keep a space on its own input port so a word inside a prompt
+    /// and the same word at the start of an answer share all word IDs.
+    /// No extra decoder state is required. The merge list determines
+    /// exactly which token boundaries can disappear.
+    pub fn train_separate_spaces<'a>(
+        documents: impl IntoIterator<Item = &'a str>,
+        merges: usize,
+    ) -> TokenResult<Self> {
+        Self::train_lexical(documents, merges, false)
+    }
+
+    fn train_lexical<'a>(
+        documents: impl IntoIterator<Item = &'a str>,
+        merges: usize,
+        join_space: bool,
+    ) -> TokenResult<Self> {
+        let docs = documents
+            .into_iter()
+            .flat_map(|s| words(s, join_space))
+            .collect::<Vec<_>>();
         let tokenizer = Tokenizer::train_bpe(&alphabet(), &docs, merges)?;
         Self::from_tokenizer(tokenizer)
     }
@@ -123,6 +145,25 @@ mod tests {
         let mut invalid = t.0;
         invalid.add_merge((0, 2))?;
         assert!(DialogTokenizer::from_tokenizer(invalid).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn separate_spaces_share_word_ids_and_preserve_layout() -> TokenResult<()> {
+        let doc = "Füße Lina Lina 01\nFüße";
+        let t = DialogTokenizer::train_separate_spaces([doc; 4], 256)?;
+        for word in ["Lina", "Füße", "neu"] {
+            let ids = t.encode(word)?;
+            let sequence = t.encode(&format!(" {word}"))?;
+            assert_eq!(sequence[0], t.encode(" ")?[0]);
+            assert_eq!(sequence[1..], ids);
+        }
+        let text = "Lina  Füße\n🦦 01";
+        let saved = t.tokenizer().clone();
+        let recovered = DialogTokenizer::from_tokenizer(saved)?;
+        let ids = recovered.encode(text)?;
+        assert_eq!(t.encode(text)?, ids);
+        assert_eq!(recovered.decode_bytes(&ids)?, text.as_bytes());
         Ok(())
     }
 

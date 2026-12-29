@@ -26,6 +26,7 @@ struct Recipe {
     ticks: u32,
     initial_memory: f32,
     cell_gate: Option<UpdateGate>,
+    separate_spaces: bool,
     rate: f32,
     seed: u64,
     plastic: bool,
@@ -206,10 +207,12 @@ impl Recipe {
         if device.is_some() {
             return Err("build with cuda for GPU recording".into());
         }
-        let enc = DialogTokenizer::train(
-            rows.iter().flat_map(|(q, a)| [q.as_str(), a.as_str()]),
-            self.merges,
-        )?;
+        let documents = rows.iter().flat_map(|(q, a)| [q.as_str(), a.as_str()]);
+        let enc = if self.separate_spaces {
+            DialogTokenizer::train_separate_spaces(documents, self.merges)?
+        } else {
+            DialogTokenizer::train(documents, self.merges)?
+        };
         let data = rows
             .iter()
             .map(|(q, a)| enc.example(q, a))
@@ -350,12 +353,17 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
+    let mut separate_spaces = false;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, rest @ ..] if arg == "--separate-spaces" && !separate_spaces => {
+                separate_spaces = true;
+                remaining = rest;
+            }
             [arg, value, rest @ ..] if arg == "--initial-memory" && initial_memory.is_none() => {
                 initial_memory = Some(value.parse()?);
                 remaining = rest;
@@ -380,6 +388,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         ticks: ticks.parse()?,
         initial_memory: initial_memory.unwrap_or(0.3),
         cell_gate,
+        separate_spaces,
         rate: rate.parse()?,
         seed: seed.parse()?,
         plastic: match policy.as_str() {
@@ -442,6 +451,7 @@ mod tests {
                 ticks: 3,
                 initial_memory: 0.3,
                 cell_gate,
+                separate_spaces: cell_gate.is_some(),
                 rate: 0.002,
                 seed: 16342,
                 plastic,
