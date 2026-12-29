@@ -545,6 +545,24 @@ Die Kalibrierung startet die Optimizer neu. `ModelSize::backbone_cost`
 schätzt die theoretischen Backbone-Kosten, während
 `TokenModel::backbone_cost` den aktuellen Graphen zählt.
 
+Für `TokenModel::from_size` berechnet die CLI die Parameterzahl,
+Kantenbesuche und den Synapsenspeicher vor dem Modellaufbau. Die sechs Argumente sind
+Neuronenzahl, Schichten, Grad, Iterationen, Kontext und
+Vokabular. Mit zwei zusätzlichen Obergrenzen sucht sie die größte
+passende Neuronenzahl bei unveränderten übrigen Größen.
+
+~~~bash
+cargo run --release -- size 1000000 4 64 4 1024 32000
+cargo run --release -- size 384 4 8 4 512 27 4500 12288
+~~~
+
+Der zweite Aufruf findet 206 Neuronen mit 4.485 Parametern
+und 6.592 Kantenbesuchen pro Token. Die Speicherangaben
+beziehen sich auf Synapsenmagnituden. Die Parameterzahl
+enthält auch Embedding, Readout mit Bias und die beiden gemeinsamen
+Zellparameter. Der Schätzwert berücksichtigt weder optionale Erweiterungen
+noch die verfügbare Speichergröße des Rechners.
+
 Mit Cargo-Feature `cuda` und `TokenModel::use_cuda(0)` lassen sich
 Zellübergänge auf der NVIDIA-GPU ausführen. Training und Checkpoint-Restore
 behalten die Geräteauswahl bei. Der Rückwärtslauf verwendet die CPU-Referenz.

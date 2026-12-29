@@ -635,20 +635,14 @@ impl TokenModel {
         let context_length = usize::try_from(size.context_length)?;
         let vocab = usize::try_from(size.vocabulary_size)?;
         let steps = u32::try_from(size.steps)?;
-        if layers < 2 || neurons.checked_sub(layers).is_none_or(|extra| extra < 2)
-            || neurons > u32::MAX as usize || degree == 0 || degree > neurons
-            || context_length == 0 || vocab == 0 || steps == 0
-        {
+        if size.valid_minimum().is_none() {
             return Err("size requires L >= 2, L + 2 <= N <= u32::MAX, 1 <= d <= N and positive K, C, V".into());
         }
         neurons.checked_mul(degree).ok_or("sized graph edge count overflows")?;
-        let mut widths = vec![1; layers];
-        widths[0] += 1;
-        widths[layers - 1] += 1;
-        let extra = neurons - layers - 2;
-        for (index, width) in widths.iter_mut().enumerate() {
-            *width += extra / layers + usize::from(index < extra % layers);
-        }
+        let widths = (0..size.layers).map(|index| {
+            let width = size.layer_width(index).ok_or("invalid sized graph layer")?;
+            Ok(usize::try_from(width)?)
+        }).collect::<TokenResult<Vec<_>>>()?;
         let config = TokenConfig {
             embedding_dim: widths[0],
             hidden_width: widths[1],

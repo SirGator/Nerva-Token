@@ -755,6 +755,17 @@ fn six_variable_constructor_builds_exact_degree_and_bounded_context() -> TokenRe
         assert_eq!(graph.neuron_count() as u64, neurons);
         assert!(graph.neuron_ids().all(|id| graph.outgoing_synapse_ids(id).len() as u64 == degree));
         assert_eq!(model.backbone_cost(), size.backbone_cost());
+        assert_eq!(size.layer_width(0), Some(model.config().embedding_dim as u64));
+        assert_eq!(size.layer_width(layers - 1), Some(model.config().readout_width as u64));
+        assert_eq!(
+            size.parameter_count(),
+            Some((graph.synapse_count()
+                + model.vocab_size() * (model.config().embedding_dim + model.config().readout_width + 1)
+                + 2) as u128),
+        );
+        assert_eq!(ModelSize { steps: steps + 1, context_length: 7, ..size }.parameter_count(), size.parameter_count());
+        assert_eq!(ModelSize { layers: 1, ..size }.parameter_count(), None);
+
         assert_eq!(model.vocab_size(), 6);
         assert_eq!(sized.context_length(), 3);
         let prediction = sized.predict_context(&[1, 2, 3])?;

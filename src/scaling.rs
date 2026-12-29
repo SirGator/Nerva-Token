@@ -166,6 +166,66 @@ pub struct BackboneCost {
 }
 
 impl ModelSize {
+    /// Smallest neuron count for the fixed dimensions of a valid ceiling.
+    /// The allocation-free estimate is independent of host address space.
+    pub(crate) fn valid_minimum(self) -> Option<u64> {
+        let minimum = self.layers.checked_add(2)?.max(self.degree);
+        (self.layers >= 2
+            && (minimum..=u64::from(u32::MAX)).contains(&self.neurons)
+            && self.degree > 0
+            && (1..=u64::from(u32::MAX)).contains(&self.steps)
+            && self.context_length > 0
+            && self.vocabulary_size > 0)
+            .then_some(minimum)
+    }
+
+    /// Counts parameters of the default sized Token model before allocation.
+    /// This includes the graph magnitudes, shared continuous memory and bias,
+    /// token embeddings, and output weights and biases.
+    pub fn parameter_count(self) -> Option<u128> {
+        self.valid_minimum()?;
+        let input = self.layer_width(0)?;
+        let output = self.layer_width(self.layers.checked_sub(1)?)?;
+        let token_parameters = u128::from(input + output + 1) * u128::from(self.vocabulary_size);
+        Some(u128::from(self.neurons) * u128::from(self.degree) + token_parameters + 2)
+    }
+
+    /// Finds the largest neuron count at or below this size that fits both
+    /// budgets, holding layers, degree, steps, context and vocabulary fixed.
+    pub fn fit_neuron_budget(self, max_parameters: u128, max_edge_visits: u128) -> Option<Self> {
+        let mut low = self.valid_minimum()?;
+        let visits_per_neuron = u128::from(self.degree) * u128::from(self.steps);
+        let mut high = u128::from(self.neurons).min(max_edge_visits / visits_per_neuron) as u64;
+        let candidate = |neurons| Self { neurons, ..self };
+        if low > high || candidate(low).parameter_count()? > max_parameters {
+            return None;
+        }
+        // Layer widths and the synapse count are nondecreasing with N.
+        while low < high {
+            let mid = low + (high - low).div_ceil(2);
+            if candidate(mid).parameter_count()? <= max_parameters {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        Some(candidate(low))
+    }
+
+    /// Returns the width assigned to a layer by the sized constructor.
+    pub fn layer_width(self, index: u64) -> Option<u64> {
+        if self.layers < 2 || index >= self.layers {
+            return None;
+        }
+        let remaining = self.neurons.checked_sub(self.layers)?.checked_sub(2)?;
+        let endpoint = index == 0 || index == self.layers - 1;
+        Some(
+            1 + u64::from(endpoint)
+                + remaining / self.layers
+                + u64::from(index < remaining % self.layers),
+        )
+    }
+
     /// Estimates `N × d` edges and up to `K` visits per edge per token.
     /// Returns None if a count overflows. Context, embeddings and the head
     /// are outside these backbone counts.
@@ -189,5 +249,99 @@ impl BackboneCost {
             fp32_weight_bytes: synapses.checked_mul(4)?,
             fp16_weight_bytes: synapses.checked_mul(2)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_estimates_do_not_truncate_or_allocate_a_graph() {
+        let n = u64::from(u32::MAX);
+        let size = ModelSize {
+            neurons: n,
+            layers: 2,
+            degree: n - 1,
+            steps: n,
+            context_length: u64::MAX,
+            vocabulary_size: u64::MAX,
+        };
+        let parameters =
+            u128::from(n) * u128::from(n - 1) + u128::from(n + 1) * u128::from(u64::MAX) + 2;
+        let visits = u128::from(n).pow(2) * u128::from(n - 1);
+        assert_eq!(size.parameter_count(), Some(parameters));
+        assert_eq!(size.fit_neuron_budget(parameters, visits), Some(size));
+        let smaller = ModelSize {
+            neurons: n - 1,
+            ..size
+        };
+        assert_eq!(
+            size.fit_neuron_budget(parameters - 1, visits),
+            Some(smaller)
+        );
+        assert_eq!(
+            size.fit_neuron_budget(parameters, visits - 1),
+            Some(smaller)
+        );
+        for invalid in [
+            ModelSize {
+                neurons: n + 1,
+                ..size
+            },
+            ModelSize {
+                layers: u64::MAX,
+                ..size
+            },
+            ModelSize {
+                steps: n + 1,
+                ..size
+            },
+            ModelSize { degree: 0, ..size },
+            ModelSize {
+                context_length: 0,
+                ..size
+            },
+            ModelSize {
+                vocabulary_size: 0,
+                ..size
+            },
+        ] {
+            assert_eq!(invalid.parameter_count(), None);
+            assert_eq!(invalid.fit_neuron_budget(u128::MAX, u128::MAX), None);
+        }
+    }
+
+    #[test]
+    fn budget_fit_matches_exhaustive_search() {
+        let ceiling = ModelSize {
+            neurons: 34,
+            layers: 4,
+            degree: 7,
+            steps: 3,
+            context_length: 128,
+            vocabulary_size: 27,
+        };
+        for max_parameters in (0..=750).step_by(7) {
+            for max_visits in (0..=750).step_by(11) {
+                let expected = (1..=ceiling.neurons)
+                    .rev()
+                    .map(|neurons| ModelSize { neurons, ..ceiling })
+                    .find(|size| {
+                        size.parameter_count()
+                            .is_some_and(|count| count <= max_parameters)
+                            && size.backbone_cost().unwrap().edge_visits_per_token <= max_visits
+                    });
+                assert_eq!(
+                    ceiling.fit_neuron_budget(max_parameters, max_visits),
+                    expected,
+                );
+            }
+        }
+        let invalid = ModelSize {
+            steps: 0,
+            ..ceiling
+        };
+        assert_eq!(invalid.fit_neuron_budget(u128::MAX, u128::MAX), None);
     }
 }

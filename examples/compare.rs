@@ -992,21 +992,17 @@ fn compare_edge_budget(
     ];
     let mut baseline_parameters = 0;
     for (neurons, degree, steps) in specs {
-        let mut model = TokenModel::from_size_with_seed(
-            ModelSize {
-                neurons, layers: 4, degree, steps,
-                context_length: train[0].len() as u64,
-                vocabulary_size: vocabulary as u64,
-            },
-            seed,
-        )?.into_model();
+        let size = ModelSize {
+            neurons, layers: 4, degree, steps,
+            context_length: train[0].len() as u64,
+            vocabulary_size: vocabulary as u64,
+        };
+        let mut model = TokenModel::from_size_with_seed(size, seed)?.into_model();
         let cost = model.backbone_cost().ok_or("backbone costs overflowed")?;
         if cost.edge_visits_per_token != edge_budget {
             return Err("scaling pair has a different edge budget".into());
         }
-        let config = model.config();
-        let parameters = model.execution().edges().len()
-            + vocabulary * (config.embedding_dim + config.readout_width + 1) + 2;
+        let parameters = usize::try_from(size.parameter_count().ok_or("parameter count unavailable")?)?;
         if steps == 4 {
             baseline_parameters = parameters;
         }
