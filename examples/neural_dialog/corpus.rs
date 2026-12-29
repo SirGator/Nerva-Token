@@ -25,6 +25,37 @@ pub(super) fn selection(source: &str, file: &str) -> TokenResult<Vec<usize>> {
     indices(BufReader::new(File::open(base.join(file))?))
 }
 
+fn parse_limits(reader: impl BufRead, max_merges: usize) -> TokenResult<Vec<usize>> {
+    reader
+        .lines()
+        .map(|line| {
+            let n = line?.parse::<usize>()?;
+            if n > max_merges {
+                return Err("prompt merge limit exceeds requested vocabulary merges".into());
+            }
+            Ok(n)
+        })
+        .collect()
+}
+
+pub(super) fn read_limits(source: &str, file: &str, max_merges: usize) -> TokenResult<Vec<usize>> {
+    let dir = Path::new(source)
+        .parent()
+        .ok_or("training data path has no parent")?;
+    parse_limits(BufReader::new(File::open(dir.join(file))?), max_merges)
+}
+
+/// Limits refer to source rows, before any sorting, shuffling or repetition.
+pub(super) fn input_limits(
+    count: usize,
+    limits: Option<&[usize]>,
+) -> TokenResult<impl Iterator<Item = usize> + '_> {
+    if limits.is_some_and(|s| s.len() != count) {
+        return Err("expected one prompt merge limit per training row".into());
+    }
+    Ok((0..count).map(move |i| limits.map_or(usize::MAX, |m| m[i])))
+}
+
 fn documents<'a>(
     rows: &'a [(String, String)],
     subset: Option<&'a [usize]>,
@@ -89,10 +120,15 @@ pub(super) fn training_format(
     )?))
 }
 
-fn inventory(enc: &Format, rows: &[(String, String)], mut out: impl Write) -> TokenResult<()> {
+fn inventory(
+    enc: &Format,
+    rows: &[(String, String)],
+    limits: Option<&[usize]>,
+    mut out: impl Write,
+) -> TokenResult<()> {
     let mut counts = vec![[0usize; 2]; enc.tokenizer().vocab_size()];
-    for (q, a) in rows {
-        let (tokens, weights) = enc.example(q, a)?;
+    for ((q, a), limit) in rows.iter().zip(input_limits(rows.len(), limits)?) {
+        let (tokens, weights) = enc.example(q, a, limit)?;
         counts[tokens[0]][0] += 1;
         for (&id, weight) in tokens[1..].iter().zip(weights) {
             counts[id][usize::from(weight != 0)] += 1;
@@ -116,12 +152,13 @@ fn inventory(enc: &Format, rows: &[(String, String)], mut out: impl Write) -> To
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [path, merges, opts @ ..] = args else {
         return Err(
-            "expected corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--encode]"
+            "expected corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--encode]"
                 .into(),
         );
     };
     let (mut separate, mut encode, mut lexicon) = (false, false, None);
     let mut alphabet = None;
+    let mut limits = None;
     let mut remaining = opts;
     while !remaining.is_empty() {
         match remaining {
@@ -135,6 +172,10 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
             }
             [a, symbols, rest @ ..] if a == "--alphabet" && alphabet.is_none() => {
                 alphabet = Some(symbols.as_str());
+                remaining = rest;
+            }
+            [a, file, rest @ ..] if a == "--prompt-merges" && limits.is_none() => {
+                limits = Some(read_limits(path, file, merges.parse()?)?);
                 remaining = rest;
             }
             [a, file, rest @ ..] if a == "--lexicon" && lexicon.is_none() => {
@@ -153,7 +194,7 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         alphabet,
     )?;
     let mut out = io::BufWriter::new(io::stdout().lock());
-    inventory(&enc, &rows, &mut out)?;
+    inventory(&enc, &rows, limits.as_deref(), &mut out)?;
     if encode {
         writeln!(out, "--")?;
         for line in io::stdin().lock().lines() {
@@ -191,7 +232,7 @@ mod tests {
         assert_eq!(enc.encode("XYXY")?.len(), 4);
         assert_eq!(enc.encode("Dach")?.len(), 1);
         let mut bytes = Vec::new();
-        inventory(&Format::Dialog(enc), &rows, &mut bytes)?;
+        inventory(&Format::Dialog(enc), &rows, None, &mut bytes)?;
         assert_eq!(String::from_utf8(bytes)?.lines().next(), Some("0\t3\t0\t"));
         assert!(tokenizer(&rows, 20, true, Some(&[1, 3])).is_err());
         assert!(tokenizer(&rows, 20, true, Some(&[4, 0])).is_err());
@@ -213,9 +254,12 @@ mod tests {
         assert_eq!(t.encode("Hase Hase?")?.len(), 4);
         assert_eq!(t.encode("Ärger?")?.len(), 6);
         assert_eq!(t.decode(&t.encode("Ärger? Hase")?)?, "Ärger? Hase");
-        assert_eq!(enc.example("Hase Hase?", "4.")?.1, [0, 0, 0, 1, 1]);
+        assert_eq!(
+            enc.example("Hase Hase?", "4.", usize::MAX)?.1,
+            [0, 0, 0, 1, 1]
+        );
         let mut bytes = Vec::new();
-        inventory(&enc, &rows, &mut bytes)?;
+        inventory(&enc, &rows, None, &mut bytes)?;
         let text = String::from_utf8(bytes)?;
         assert!(text.starts_with("0\t0\t0\t48\n1\t0\t0\t61\n"));
         assert!(text.contains("\t2\t0\t48617365\n"));
@@ -226,11 +270,30 @@ mod tests {
     }
 
     #[test]
+    fn limits_expose_components_and_preserve_every_target() -> TokenResult<()> {
+        let rows = train::pairs("Hase\tHase\nHase\tHase\n".as_bytes())?;
+        let enc = training_format(&rows, 3, false, None, Some("Hase"))?;
+        let limits = parse_limits("0\n3\n".as_bytes(), 3)?;
+        let mut bytes = Vec::new();
+        inventory(&enc, &rows, Some(&limits), &mut bytes)?;
+        let text = String::from_utf8(bytes)?;
+        assert!(text.starts_with("0\t1\t0\t48\n1\t1\t0\t61\n"));
+        assert!(text.contains("\t1\t2\t48617365\n"));
+        for bad in ["-1", "4", "\n", "0\n2 1", "x"] {
+            assert!(parse_limits(bad.as_bytes(), 3).is_err());
+        }
+        for bad in [&[][..], &[0], &[1, 2, 3]] {
+            assert!(inventory(&enc, &rows, Some(bad), io::sink()).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn coverage_separates_inputs_targets_events_and_byte_fallback() -> TokenResult<()> {
         let rows = train::pairs("Aä\\t\tAA\\n\nä\tb\n".as_bytes())?;
         let enc = tokenizer(&rows, 0, true, None)?;
         let mut bytes = Vec::new();
-        inventory(&Format::Dialog(enc), &rows, &mut bytes)?;
+        inventory(&Format::Dialog(enc), &rows, None, &mut bytes)?;
         let data = String::from_utf8(bytes)?;
         let lines = data.lines().collect::<Vec<_>>();
         assert_eq!(lines.len(), 258);

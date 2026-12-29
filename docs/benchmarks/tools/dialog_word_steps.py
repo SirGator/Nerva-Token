@@ -175,7 +175,9 @@ def recipe(
     return list(map(str, args))
 
 
-def execute(root, binary, batches, epochs, settings, save=True, device=None, *, lexicon=None):
+def execute(
+    root, binary, batches, epochs, settings, save=True, device=None, *, lexicon=None, limits=None
+):
     root.mkdir(parents=True)
     corpus, plan = prepare(batches, epochs)
     (root / "train.tsv").write_text(corpus, encoding="utf-8")
@@ -184,6 +186,13 @@ def execute(root, binary, batches, epochs, settings, save=True, device=None, *, 
         if "--lexicon" not in settings or settings[settings.index("--lexicon") + 1] != "vocab.txt":
             raise ValueError("specify --lexicon vocab.txt for plain subword runs")
         (root / "vocab.txt").write_text(lexicon, encoding="ascii")
+    if limits is not None:
+        if (
+            "--prompt-merges" not in settings
+            or settings[settings.index("--prompt-merges") + 1] != "limits.txt"
+        ):
+            raise ValueError("specify --prompt-merges limits.txt for variable prompt segmentation")
+        (root / "limits.txt").write_text(limits, encoding="ascii")
     command = [binary] + ([] if device is None else ["--device", str(device)])
     command += ["train", root / "train.tsv", root / "model.nvt", *settings]
     if save:
@@ -199,6 +208,7 @@ def execute(root, binary, batches, epochs, settings, save=True, device=None, *, 
         "train": sha(corpus),
         "plan": sha(plan),
         **({"lexicon": sha(lexicon)} if lexicon is not None else {}),
+        **({"limits": sha(limits)} if limits is not None else {}),
         "costs": stats,
         "settings": settings,
         "curve": curve,

@@ -10,6 +10,7 @@ pub(super) fn positions(
     enc: &DialogTokenizer,
     rows: &[(String, String)],
     data: &[Example],
+    limits: Option<&[usize]>,
     reader: impl BufRead,
 ) -> TokenResult<Vec<usize>> {
     let offsets = reader
@@ -20,12 +21,18 @@ pub(super) fn positions(
         return Err("expected one background insertion point per question".into());
     }
     let mut result = Vec::with_capacity(rows.len());
-    for (((prompt, _), (seq, _)), offset) in rows.iter().zip(data).zip(offsets) {
+    for ((((prompt, _), (seq, _)), offset), limit) in rows
+        .iter()
+        .zip(data)
+        .zip(offsets)
+        .zip(super::corpus::input_limits(rows.len(), limits)?)
+    {
         let start = prompt
             .get(..offset)
             .ok_or("offset outside a UTF-8 question boundary")?;
-        let prefix = enc.encode(start)?;
-        let suffix = enc.prompt(&prompt[offset..])?;
+        let prefix = enc.encode_with_merge_limit(start, limit)?;
+        let mut suffix = enc.encode_with_merge_limit(&prompt[offset..], limit)?;
+        suffix.push(DialogTokenizer::ANSWER);
         if !seq.starts_with(&prefix) || !seq[prefix.len()..].starts_with(&suffix) {
             return Err("offset would change the question tokenization".into());
         }
@@ -189,11 +196,18 @@ mod tests {
             &t,
             &rows,
             &data,
+            None,
             format!("{}\n", "Bär lebt.".len()).as_bytes(),
         )?;
         for bad in ["", "2", "1", "200", "1\n2", "abc"] {
-            assert!(positions(&t, &rows, &data, bad.as_bytes()).is_err());
+            assert!(positions(&t, &rows, &data, None, bad.as_bytes()).is_err());
         }
+        let base = vec![t.example_with_prompt_limit(&rows[0].0, &rows[0].1, 0)?];
+        assert_eq!(
+            positions(&t, &rows, &base, Some(&[0]), "1".as_bytes())?,
+            [1]
+        );
+        assert!(positions(&t, &rows, &base, Some(&[0]), "2".as_bytes()).is_err());
         let source = "Lange Reise durch den Norden von Europa.".repeat(3);
         let mut a = Background::new(&t, source.as_bytes(), 16, 991)?;
         let mut b = Background::new(&t, source.as_bytes(), 16, 991)?;

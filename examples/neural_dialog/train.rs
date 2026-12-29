@@ -124,14 +124,14 @@ pub(super) fn shuffle<T>(rng: &mut SplitMix64, rows: &mut [T]) {
 pub(super) type Example = (Vec<usize>, Vec<u32>);
 
 impl Format {
-    pub(super) fn example(&self, prompt: &str, answer: &str) -> TokenResult<Example> {
+    pub(super) fn example(&self, prompt: &str, answer: &str, limit: usize) -> TokenResult<Example> {
         match self {
-            Self::Dialog(t) => t.example(prompt, answer),
+            Self::Dialog(t) => t.example_with_prompt_limit(prompt, answer, limit),
             Self::Plain(t) => {
                 if prompt.is_empty() || answer.is_empty() {
                     return Err("plain training needs a nonempty prefix and target".into());
                 }
-                let mut tokens = t.encode(prompt)?;
+                let mut tokens = t.encode_with_merge_limit(prompt, limit)?;
                 let mut weights = vec![0; tokens.len() - 1];
                 tokens.extend(t.encode(answer)?);
                 weights.resize(tokens.len() - 1, 1);
@@ -336,9 +336,11 @@ impl Recipe {
             options.lexicon.as_deref(),
             options.alphabet.as_deref(),
         )?;
+        let limits = options.prompt_merges.as_deref();
         let data = rows
             .iter()
-            .map(|(q, a)| enc.example(q, a))
+            .zip(corpus::input_limits(rows.len(), limits)?)
+            .map(|((q, a), limit)| enc.example(q, a, limit))
             .collect::<TokenResult<Vec<_>>>()?;
         let positions = if let Some(cuts) = cutpoints {
             if background.is_none() {
@@ -348,6 +350,7 @@ impl Recipe {
                 enc.dialog()?,
                 rows,
                 &data,
+                limits,
                 BufReader::new(File::open(cuts)?),
             )?
         } else {
@@ -568,7 +571,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -664,6 +667,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, symbols, rest @ ..] if arg == "--alphabet" && snapshots.alphabet.is_none() => {
                 snapshots.alphabet = Some(symbols.clone());
+                remaining = rest;
+            }
+            [arg, file, rest @ ..]
+                if arg == "--prompt-merges" && snapshots.prompt_merges.is_none() =>
+            {
+                snapshots.prompt_merges = Some(corpus::read_limits(path, file, merges.parse()?)?);
                 remaining = rest;
             }
             [arg, file, rest @ ..] if arg == "--lexicon" && snapshots.lexicon.is_none() => {
@@ -769,12 +778,12 @@ mod tests {
     fn explicit_symbols_only_supervise_the_requested_continuation() -> TokenResult<()> {
         let enc = Format::Plain(Tokenizer::from_text("ABC12.ß"));
         assert_eq!(
-            enc.example("AB1", "A.")?,
+            enc.example("AB1", "A.", usize::MAX)?,
             (vec![0, 1, 3, 0, 5], vec![0, 0, 1, 1])
         );
-        assert_eq!(enc.example("ß", "ß")?, (vec![6, 6], vec![1]));
+        assert_eq!(enc.example("ß", "ß", usize::MAX)?, (vec![6, 6], vec![1]));
         for (q, a) in [("A", ""), ("", "B"), ("AC", "D"), ("EB", "B")] {
-            assert!(enc.example(q, a).is_err());
+            assert!(enc.example(q, a, usize::MAX).is_err());
         }
         assert!(enc.dialog().is_err());
         Ok(())

@@ -130,6 +130,13 @@ impl Tokenizer {
 
     /// Encodes text, rejecting characters outside the vocabulary.
     pub fn encode(&self, text: &str) -> TokenResult<Vec<usize>> {
+        self.encode_with_merge_limit(text, self.merges.len())
+    }
+
+    /// Use a prefix of the learned BPE rules without changing any token IDs.
+    /// Zero emits the base symbols and limits above the rule count use all rules.
+    /// All results decode with this same tokenizer.
+    pub fn encode_with_merge_limit(&self, text: &str, limit: usize) -> TokenResult<Vec<usize>> {
         let mut tokens: Vec<usize> =
             text.chars()
                 .map(|symbol| {
@@ -138,7 +145,7 @@ impl Tokenizer {
                     })
                 })
                 .collect::<TokenResult<_>>()?;
-        for (index, &pair) in self.merges.iter().enumerate() {
+        for (index, &pair) in self.merges.iter().take(limit).enumerate() {
             apply_merge(&mut tokens, pair, self.symbols.len() + index);
         }
         Ok(tokens)
@@ -288,6 +295,28 @@ mod tests {
                 most_frequent_sparse(&sequences)
             );
         }
+    }
+
+    #[test]
+    fn shorter_encodings_share_the_full_vocabulary() {
+        let t = Tokenizer::train_bpe("abö", &["ababö"; 4], 20).unwrap();
+        let size = t.vocab_size();
+        for m in 0..=size {
+            let ids = t.encode_with_merge_limit("ababö", m).unwrap();
+            assert!(ids.iter().all(|i| *i < 3 + m));
+            assert_eq!(t.decode(&ids).unwrap(), "ababö");
+            assert_eq!(t.vocab_size(), size);
+        }
+        assert_eq!(
+            t.encode_with_merge_limit("ababö", 0).unwrap(),
+            [0, 1, 0, 1, 2]
+        );
+        assert_eq!(t.encode_with_merge_limit("ababö", 1).unwrap(), [3, 3, 2]);
+        assert_eq!(
+            t.encode_with_merge_limit("ababö", usize::MAX).unwrap(),
+            t.encode("ababö").unwrap()
+        );
+        assert!(t.encode_with_merge_limit("aZ", 0).is_err());
     }
 
     #[test]

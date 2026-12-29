@@ -42,6 +42,16 @@ class PortTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             t.decode(obs, c, [a], "x", 1)
 
+    def test_limit_is_per_input_and_never_used_for_the_target(self):
+        q = t.w.Case("AB", "AB")
+        code = t.Code("AB", 1, [q])
+        self.assertEqual(code.usage([(q, q)], "1\n0\n"), [[1, 1, 1], [0, 0, 2]])
+        self.assertEqual(code.encode("AB", 0), [0, 1])
+        self.assertEqual(code.encode("AB"), [2])
+        for bad in ("1", "1\n0\n1", "1\n-1"):
+            with self.assertRaises(ValueError):
+                code.usage([(q, q)], bad)
+
     def test_coverage_without_test_words(self):
         seed = 16530
         for arm, wanted in (("double-32-t1", (72, 0, 36, 0)), ("double-75-t1", (24, 0, 26, 12))):

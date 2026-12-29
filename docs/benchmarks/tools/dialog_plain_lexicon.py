@@ -75,48 +75,56 @@ class Code:
             self.rules.append(((a, b), new))
         self.cache = {}
 
-    def unit(self, text):
-        if text not in self.cache:
+    def unit(self, text, limit=None):
+        key = text, limit
+        if key not in self.cache:
+            if limit is not None and (type(limit) is not int or limit < 0):
+                raise ValueError("invalid number of merge rules")
             ids = tuple(self.index[c] for c in text)
             if len(ids) > 1:
-                for pair, token in self.rules:
+                for pair, token in self.rules[:limit]:
                     ids = merge(ids, pair, token)
-            self.cache[text] = ids
-        return self.cache[text]
+            self.cache[key] = ids
+        return self.cache[key]
 
-    def encode(self, text):
-        return list(chain.from_iterable(self.unit(u) for u in pieces(text)))
+    def encode(self, text, limit=None):
+        return list(chain.from_iterable(self.unit(u, limit) for u in pieces(text)))
 
     def decode(self, ids):
         if any(type(j) is not int or j < 0 or j >= len(self.vocab) for j in ids):
             raise ValueError("invalid port")
         return "".join(self.vocab[j] for j in ids)
 
-    def usage(self, batches):
-        docs = Counter(chain.from_iterable(batches))
+    def usage(self, batches, limits=None):
+        seq = chain.from_iterable(batches)
+        if limits is None:
+            docs = Counter((q, None) for q in seq)
+        else:
+            docs = Counter(zip(seq, map(int, limits.splitlines()), strict=True))
         usage = []
         for col in ("prompt", "answer"):
             units = Counter()
-            for q, n in docs.items():
+            for (q, cap), n in docs.items():
                 for word in pieces(getattr(q, col)):
-                    units[word] += n
+                    units[word, cap if col == "prompt" else None] += n
             counts = Counter()
-            for word, n in units.items():
-                for j in self.unit(word):
+            for (word, limit), n in units.items():
+                for j in self.unit(word, limit):
                     counts[j] += n
             usage.append([counts[j] for j in range(len(self.vocab))])
         return usage
 
-    def audit(self, record, batches, epochs, settings, selection_text):
+    def audit(self, record, batches, epochs, settings, selection_text, limits=None):
         corpus, plan = w.prepare(batches, epochs)
         if (
             record["train"] != w.sha(corpus)
             or record["plan"] != w.sha(plan)
+            or record.get("limits") != (w.sha(limits) if limits is not None else None)
             or record.get("lexicon")
             != (w.sha(selection_text) if selection_text is not None else None)
         ):
             raise ValueError("changed texts, lessons or vocabulary rows")
-        counts = self.usage(batches)
+        counts = self.usage(batches, limits)
         if (
             record["settings"] != settings
             or record["vocab"] != self.vocab
@@ -140,7 +148,7 @@ class Code:
             raise ValueError("missing training costs")
 
 
-def inventory(binary, root, alphabet, merges, words, code):
+def inventory(binary, root, alphabet, merges, words, code, *, variable=False):
     command = [
         binary,
         "corpus",
@@ -149,6 +157,7 @@ def inventory(binary, root, alphabet, merges, words, code):
         "--alphabet",
         alphabet,
         *(["--lexicon", "vocab.txt"] if merges else []),
+        *(["--prompt-merges", "limits.txt"] if variable else []),
         "--encode",
     ]
     out = subprocess.run(

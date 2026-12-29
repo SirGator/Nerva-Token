@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 complete MODELL.nvt TEXT ANZAHL_TOKENS [--response-wait N]
 ~~~
@@ -249,7 +249,7 @@ Sie benötigt die Indexdatei und die Trainingspaare nicht.
 
 ## Welche Ausgaben wurden im Training verlangt?
 
-`corpus PAARE MERGES [--separate-spaces|--alphabet SYMBOLE] [--lexicon INDIZES] [--encode]` berechnet vor dem
+`corpus PAARE MERGES [--separate-spaces|--alphabet SYMBOLE] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--encode]` berechnet vor dem
 Training dieselbe Tokenzerlegung aus den Frage-Antwort-Paaren. Der
 Befehl zählt jede Zeile einmal. Er benötigt weder GPU noch
 Modellgewichte. Bei einem individuellen Wiederholungsplan gibt er die
@@ -661,6 +661,40 @@ printf '414242413f\n41413f\n' | target/release/examples/neural_dialog \
 Die beiden Proben ergeben `4,5,2` und `0,0,2`. Auch bei Fortsetzung
 des Trainings aus einem Snapshot bleiben Reihenfolge, Basiszeichen und
 Auswahl der Wortschatzzeilen gebunden.
+
+### Dasselbe Wort in verschiedener Zerlegung üben
+
+Mit `--prompt-merges GRENZEN` erhält jede ursprüngliche Zeile der
+Trainingsdatei eine eigene Obergrenze für die Eingabe. Die Datei enthält
+je Zeile eine ganze Zahl von null bis einschließlich `MERGES`. Sie liegt
+wie die Wortschatzdatei relativ zur Trainingsdatei. Die Zahl legt fest,
+wie viele der **ersten** BPE-Regeln das Programm auf den gesamten
+Fragetext anwendet. Bei null bleiben nur Grundzeichen bzw. Bytes übrig.
+Mehrfach verwendete Zeilen behalten ihre Grenze. Für verschiedene
+Zerlegungen desselben Textes kann man ihn in mehreren Zeilen aufführen.
+Die Lerndaten für die BPE-Regeln ändern sich durch die Grenzen nicht.
+
+~~~sh
+ziel=$(mktemp -d)
+printf 'Hase\tHase\nHase\tHase\n' > "$ziel/train.tsv"
+printf '0\n3\n' > "$ziel/grenzen"
+printf '48617365\n' | target/release/examples/neural_dialog \
+  corpus "$ziel/train.tsv" 3 --alphabet Hase --prompt-merges grenzen --encode
+~~~
+
+Jedes Grundzeichen kommt damit einmal als Eingabe vor, der Wortport
+einmal als Eingabe und zweimal als Ziel. Die Ausgabe hinter `--`
+zeigt die reguläre Zerlegung für die Inferenz. Die Antwort verwendet
+stets den vollständigen Wortschatz. Die Zuordnung der IDs und die
+eindeutige Dekodierung bleiben erhalten. Es gibt keinen zusätzlichen
+Hinweis an den Graphen. Hintergrundtext nutzt seine reguläre Zerlegung,
+ein Einfügepunkt muss zur jeweiligen Zerlegung der Frage passen.
+
+Die Grenzen sind Teil des Trainingsplans. `--resume` prüft ihren
+Inhalt, die eingefrorene Inferenz benötigt diese Datei nicht. Der
+Standard ohne Plan bleibt unverändert.
+
+### Beispiel für neue Namen
 
 Das [Beispiel mit neuen Namen](benchmarks/dialog-words-german.md)
 lässt sich ohne Modell-Download nachtrainieren. Es nutzt die

@@ -18,6 +18,7 @@ pub(super) struct Options {
     pub stop: Option<usize>,
     pub lessons: Option<PathBuf>,
     pub lexicon: Option<Vec<usize>>,
+    pub prompt_merges: Option<Vec<usize>>,
     pub alphabet: Option<String>,
     pub ordered: bool,
     pub plasticity: Option<Plasticity>,
@@ -156,6 +157,15 @@ impl Plan {
                 sha.update([u8::from(options.ordered)]);
                 if let Some(symbols) = &options.alphabet {
                     sha.update(symbols.as_bytes());
+                }
+                inputs = sha.finalize().into();
+            }
+            if let Some(limits) = options.prompt_merges.as_deref() {
+                let mut sha = Sha256::new();
+                sha.update(b"dialog-prompt-merges-v1");
+                sha.update(inputs);
+                for n in limits {
+                    sha.update((*n as u64).to_le_bytes());
                 }
                 inputs = sha.finalize().into();
             }
@@ -451,6 +461,17 @@ mod tests {
 
     #[test]
     fn plain_subwords_survive_resume_and_interactive_completion() -> TokenResult<()> {
+        exercise_subwords(None)
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires CUDA"]
+    fn cuda_subwords_survive_resume_and_interactive_completion() -> TokenResult<()> {
+        exercise_subwords(Some(0))
+    }
+
+    fn exercise_subwords(device: Option<usize>) -> TokenResult<()> {
         let dir = std::env::temp_dir().join(format!(
             "nerva-subwords-{}-{}",
             std::process::id(),
@@ -468,17 +489,24 @@ mod tests {
         let launch = |dest: &str, extra: &[&str]| {
             let mut args = vec![path("words.tsv"), path(dest)];
             args.extend(
-                "4 2 2 16 12 2 0.005 16530 fixed --alphabet AB?. --lexicon select --ordered --response-wait 1"
+                "4 2 2 16 12 2 0.005 16530 fixed --alphabet AB?. --lexicon select --ordered --prompt-merges limits --response-wait 1"
                     .split_whitespace()
                     .map(str::to_owned),
             );
             args.extend(extra.iter().map(|s| s.to_string()));
-            run(&args, None)
+            if device.is_some() {
+                args.extend(["--cuda-pad", "4"].map(str::to_string));
+            }
+            run(&args, device)
         };
         let root = path("saves");
+        fs::write(dir.join("limits"), "0\n2\n2\n1\n")?;
         launch("control", &[])?;
         launch("result", &["--save-every", "2", &root, "--stop-at", "2"])?;
         let resume = path("saves/epoch-000002.nvs");
+        fs::write(dir.join("limits"), "2\n0\n2\n1\n")?;
+        assert!(launch("result", &["--resume", &resume]).is_err());
+        fs::write(dir.join("limits"), "0\n2\n2\n1\n")?;
         // An alternative vocabulary with the same number of ports cannot resume.
         fs::write(dir.join("select"), "0\n1\n2\n3\n")?;
         assert!(launch("result", &["--resume", &resume]).is_err());
@@ -498,7 +526,7 @@ mod tests {
                 &dir.join("end"),
                 "complete",
                 &[word, "2", "--response-wait", "1"].map(str::to_string),
-                None,
+                device,
             )
         };
         complete("ABBA?")?;
