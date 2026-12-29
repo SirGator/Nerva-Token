@@ -131,3 +131,7 @@ do
   python3 -B docs/benchmarks/tools/dialog_program_runs.py "docs/benchmarks/dialog-programs/$variant.json.gz"
 done
 ~~~
+
+Die [Folgeuntersuchung zu anderen Formulierungen](dialog-wording.md)
+vergleicht zwei neue Datenpläne und die Stabilität der Treffer
+während aller drei Trainingsphasen.
