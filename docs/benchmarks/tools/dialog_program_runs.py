@@ -13,7 +13,8 @@ import dialog_programs as programs
 import dialog_results
 import dialog_train as jobs
 
-HASHES={"fixed":"f31db73436038186cd9a8c71c571b249be1858a982e976b645f60b59251825c4",
+HASHES={"width":"4c5b5a39aac57cb8649d16b2ba524dd90ee040d98228a8756af9f06f09dd2eda",
+        "fixed":"f31db73436038186cd9a8c71c571b249be1858a982e976b645f60b59251825c4",
         "varied":"a5cd49a1a5b1c2adb8368c376aa7c44798368e8adee9fda8f1ff7b5a04b58839"}
 ALL="2c82143e8bd900b1e0359a1f8cd59f3ec4fcd0386c1f55854daf53b38da1f7ea"
 SMALL="6fb37b5d0b3963b45a06b25a2e98d100c041b13e2d6fbb90cca8593540dbe1da"
@@ -26,7 +27,7 @@ def recipe(seed):
 
 
 def verify(meta,curve,variant):
-    data=programs.source(variant=="varied")
+    data=programs.corpus(variant)
     if meta["training_sha256"]!=programs.sha(data) or meta["training_sha256"]!=HASHES[variant]:
         raise ValueError("unexpected training data")
     pairs=[tuple(s.split("\t")) for s in data.splitlines()]

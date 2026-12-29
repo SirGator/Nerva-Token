@@ -75,7 +75,14 @@ def render(x,n,operation,style,order):
     return " ".join(sentences[i] for i in order)
 
 
-def samples(varied):
+# All double-digit operands in the original five-group development panel
+# remain absent, including when paired with other names or operators.
+RESERVED_NUMBERS=frozenset({12,13,14,21,22,30,31,39,40,48,49,56,57,58,65,67,74,75,76,83,84,85,92,93})
+
+
+def samples(varied,*,width=False):
+    if width and not varied:
+        raise ValueError("the width study uses sentence rotations")
     for i,x in enumerate(NAMES):
         for n in range(1,10):
             if held(i,n):
@@ -84,8 +91,12 @@ def samples(varied):
                 for style in range(3):
                     for rep in range(3):
                         order=ORDERS[rep if varied else 0]
-                        prompt=render(x,n,j,style,order)
-                        yield Program(f"train-{i}-{n}-{j}-{style}-{rep}",prompt,"train",x,op,n)
+                        operand=n
+                        if width and rep==(i+n+j+style)%3:
+                            candidates=[10*n+u for u in range(10) if 10*n+u not in RESERVED_NUMBERS]
+                            operand=candidates[(i*24+j*3+style)%len(candidates)]
+                        prompt=render(x,operand,j,style,order)
+                        yield Program(f"train-{i}-{n}-{j}-{style}-{rep}",prompt,"train",x,op,operand)
 
 
 def panel():
@@ -122,8 +133,8 @@ def fingerprint(cases):
     return sha("".join(f"{c.key}\t{c.prompt}\t{c.answer}\n" for c in cases))
 
 
-def source(varied):
-    data=list(samples(varied))
+def source(varied,*,width=False):
+    data=list(samples(varied,width=width))
     unseen=list(panel())
     if (len(data)!=8064 or len(set(c.prompt for c in data))!= (8064 if varied else 2688)
             or len(set(c.prompt for c in unseen))!=len(unseen) or len(unseen)!=1280
@@ -133,12 +144,20 @@ def source(varied):
     return "".join(f"{c.prompt}\t{c.answer}\n" for c in data)
 
 
-def write(root,variant):
+def corpus(variant):
+    if variant=="width":
+        return source(True,width=True)
     if variant not in ("fixed","varied"):
+        raise ValueError("unexpected corpus")
+    return source(variant=="varied")
+
+
+def write(root,variant):
+    if variant not in ("fixed","varied","width"):
         raise ValueError("unexpected corpus")
     root.mkdir(exist_ok=True,parents=True)
     file=root/"train.tsv"
-    data=source(variant=="varied")
+    data=corpus(variant)
     with file.open("x",encoding="utf-8") as f:
         f.write(data)
     return sha(data)

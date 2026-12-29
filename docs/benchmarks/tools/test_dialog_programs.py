@@ -21,6 +21,21 @@ class Programs(unittest.TestCase):
                     p.write(root,variant)
         self.assertEqual(runs.recipe(16459)[1:3],[32,256])
 
+    def test_novel_two_digit_operands(self):
+        full,_=runs.panel()
+        reserved={c.n for c in full if c.group=="digits"}
+        self.assertEqual(reserved,p.RESERVED_NUMBERS)
+        counts=Counter()
+        for a,b in zip(p.samples(True),p.samples(True,width=True),strict=True):
+            self.assertEqual((a.key,a.name,a.op),(b.key,b.name,b.op))
+            self.assertNotIn(b.n,reserved)
+            if a!=b:
+                self.assertEqual(b.n//10,a.n)
+                self.assertEqual(a.prompt,b.prompt.replace(str(b.n),str(a.n)))
+                counts[b.n]+=1
+        self.assertEqual(set(counts),set(range(10,100))-reserved)
+        self.assertEqual(sum(counts.values()),2688)
+
     def test_disjoint_panels(self):
         full,subset=runs.panel()
         self.assertEqual(Counter(x.group for x in full),{g:256 for g in p.GROUPS})
