@@ -7,23 +7,34 @@ BATCH = 24
 
 def batches(world, domain, passes, *, style="contrast", reverse=None, split="train"):
     """One pass presents every ordered name pair. Each batch contains 24 sequences."""
-    if style not in ("mixed", "contrast", "staged", "direct") or passes <= 0:
+    if style not in ("mixed", "contrast", "staged", "direct", "separate",
+                     "paced", "even", "twin") or passes <= 0:
         raise ValueError("invalid curriculum")
+    if style == "even" and (passes % 4 or split != "train"):
+        raise ValueError("even requires four equal quarters of training")
+    if style == "twin" and (passes % 8 or split != "train"):
+        raise ValueError("twin requires eight equal parts of training")
     if reverse not in (None, "rule", "fact"):
         raise ValueError("unknown reversal")
     if split not in ("train", "practice"):
         raise ValueError("reserved evaluation set")
     roster = world.pairs(domain, split)
     kinds = ("rule", "alias") if split == "practice" else KINDS
+    if style == "twin":
+        kinds += ("alias-fact",)
     blocks = {}
     for pair in roster:
         row = {}
         for kind in kinds:
             cases = world.block(domain, split, *pair, kind)
-            if (reverse == "fact" and kind == "fact") or (reverse == "rule" and kind != "fact"):
+            is_fact = kind in ("fact", "alias-fact")
+            if (reverse == "fact" and is_fact) or (reverse == "rule" and not is_fact):
                 cases = tuple(replace(q, answer="21"[int(q.answer[0]) - 1] + ".") for q in cases)
             row[kind] = cases
         blocks[pair] = row
+    if style in ("separate", "paced", "even", "twin") and split == "train":
+        yield from interleaved(blocks, passes, world.seed, style)
+        return
     for i in range(passes):
         for j, pair in enumerate(permute(roster, world.seed, f"presentation/{i}")):
             chosen = KINDS
@@ -37,6 +48,41 @@ def batches(world, domain, passes, *, style="contrast", reverse=None, split="tra
             if style != "mixed" and i < passes // 2:
                 x = [group[2:6] * 2 for group in x]
             yield tuple(case for group in x for case in group)
+
+
+def interleaved(blocks, passes, seed, style):
+    """Keep contrast groups intact and vary the name pairs within a batch."""
+    for i in range(passes):
+        order = permute(blocks, seed, f"presentation/{i}")
+        if i < passes // 2:
+            order += permute(blocks, seed, f"repeat/{i}")
+            indices, width = slice(2, 6), 6
+        else:
+            indices, width = slice(None), 3
+        if len(order) % width:
+            raise ValueError("unbalanced name block")
+        for j in range(0, len(order), width):
+            kinds = KINDS if (i + j // width) % 2 == 0 else ("rule", "fact", "alias")
+            if style in ("paced", "even") and i < passes // 4:
+                kinds = ("rule",) * 3
+            elif style in ("paced", "even") and i < passes // 2:
+                kinds = ("fact", "rule", "fact")
+            elif style == "even" and i < 3 * passes // 4:
+                kinds = ("fact", "alias", "fact")
+            elif style == "twin":
+                # Direct facts and rules have identical cumulative exposure
+                # for each pair and cue by the end of the first half.
+                if i < passes // 8:
+                    kinds = ("rule",) * 4
+                elif i < 3 * passes // 8:
+                    kinds = ("fact", "rule", "fact", "fact")
+                elif i < passes // 2:
+                    kinds = kinds[:2] * 2
+                else:
+                    kinds = kinds[:2] + (("alias-fact", "alias") if kinds[0] == "rule"
+                                         else ("alias", "alias-fact"))
+            for k in kinds:
+                yield tuple(case for pair in order[j:j + width] for case in blocks[pair][k][indices])
 
 
 def settings(seed, epochs, *, core=32, rate=0.005, ticks=1, wait=2):

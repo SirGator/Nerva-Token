@@ -3,10 +3,63 @@ from itertools import chain
 from unittest import TestCase
 
 from recovery.schedule import BATCH, batches
+from recovery.score import answers, fields, paired, panel, questions, split_panel
 from recovery.tasks import ALPHABET, DOMAINS, KINDS, WORLDS, World
 
 
 class WorldTaskTest(TestCase):
+    def test_schedules_preserve_exposures(self):
+        env = World(18001, "21")
+        def counts(style, n):
+            return Counter((q.prompt, q.answer) for row in batches(env, "A", n, style=style)
+                           for q in row)
+
+        self.assertEqual(counts("separate", 2), counts("contrast", 2))
+        even = Counter(q.kind for row in batches(env, "A", 4, style="even") for q in row)
+        self.assertEqual(even["fact"], even["rule"])
+        twin = list(batches(env, "A", 8, style="twin"))
+        self.assertEqual(len(twin), 8 * 256)
+        self.assertTrue(all(len(row) == BATCH for row in twin))
+        by_kind = {k: Counter() for k in (*KINDS, "alias-fact")}
+        for q in chain.from_iterable(twin):
+            by_kind[q.kind][q.key[1:]] += 1
+        self.assertEqual(by_kind["rule"], by_kind["fact"])
+        self.assertEqual(by_kind["alias"], by_kind["alias-fact"])
+        for task in ("rule", "fact"):
+            rev = batches(env, "A", 8, style="twin", reverse=task)
+            for a, b in zip(chain.from_iterable(twin), chain.from_iterable(rev), strict=True):
+                if a.answer != b.answer:
+                    self.assertEqual(a.kind in ("fact", "alias-fact"), task == "fact")
+                else:
+                    self.assertNotEqual(a.kind in ("fact", "alias-fact"), task == "fact")
+        for style in ("even", "twin"):
+            with self.assertRaises(ValueError):
+                list(batches(env, "A", 3, style=style))
+
+    def test_raw_validation_requires_all_cases_and_both_worlds(self):
+        rows = {}
+        for m in WORLDS:
+            w = World(18001, m)
+            cases = panel(w, "A", "valid")
+            correct = "".join(q.answer for q in cases)
+            raw = dict(outputs=correct if m == "21" else ".." + correct[2:], questions=questions(cases))
+            rows[m] = split_panel(w, "A", "valid", raw)
+            for bad in (dict(raw, questions="bad"), dict(raw, outputs=correct[:-1]),
+                        dict(raw, outputs=correct[1:] + "_")):
+                with self.assertRaises(ValueError):
+                    answers(bad, cases)
+        result = paired(rows)
+        self.assertEqual(result["fact"].mean(), 15/16)
+        self.assertEqual(result["new-rule"].mean(), 1)
+        self.assertEqual(result["fact"].mean(individual=True), 255/256)
+        self.assertTrue(fields("..", "1.")["early_stop"])
+        self.assertTrue(fields("1A", "1.")["missing_stop"])
+        self.assertFalse(fields("1A", "1.")["correct"])
+        with self.assertRaises(ValueError):
+            paired({"12": rows["12"]})
+        with self.assertRaises(ValueError):
+            paired(dict(rows, **{"12": rows["12"] * 2}))
+
     def test_only_complete_names_carry_a_fact(self):
         for seed in range(18001, 18008):
             env = World(seed, "12")
