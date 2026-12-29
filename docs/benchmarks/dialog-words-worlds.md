@@ -127,3 +127,8 @@ root=$(mktemp -d)
 python3 -B "$tools/dialog_word_worlds.py" "$root/worlds.gz" \
   --binary target/release/examples/neural_dialog --train "$root/run"
 ~~~
+
+Der [Anschlussversuch mit vier Kombinationen](dialog-words-category-pairs.md)
+hält die Häufigkeit jeder Kategorie pro Position und Namenpaar konstant.
+Er trennt das Üben einer Kategorie an beiden Positionen vom gemeinsamen
+Auftreten zweier Kategorien in derselben Frage.

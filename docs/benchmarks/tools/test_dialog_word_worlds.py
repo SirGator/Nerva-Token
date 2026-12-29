@@ -3,6 +3,7 @@ from collections import Counter
 from itertools import chain, product
 
 import dialog_word_binding as b
+import dialog_word_category_bridge as t
 import dialog_word_category_pairs as p
 import dialog_word_german as g
 import dialog_word_worlds as u
@@ -54,6 +55,23 @@ class ContextTest(unittest.TestCase):
         self.assertTrue(
             any(c.prompt[2] in "MN" and c.prompt[6] in "MN" for c in chain.from_iterable(z))
         )
+
+    def test_bridge_has_no_joint_exposure_or_hidden_names(self):
+        items = p.content(16530, "12")
+        plan = t.batches(16530, "third", items)
+        seen = set(chain.from_iterable(plan[2448:]))
+        self.assertEqual(len(seen), 3 * 306 * 8)
+        self.assertFalse(seen.intersection(chain.from_iterable(items["T-train"])))
+        self.assertIn(
+            items["T-train"][0][0], set(chain.from_iterable(t.batches(16530, "complete", items)))
+        )
+        for mode in ("shuffle", "no-write", "early", "late"):
+            self.assertEqual(Counter(t.batches(16530, mode, items)), Counter(plan))
+        paired = t.batches(16530, "paired", items)
+        self.assertEqual(Counter(chain.from_iterable(paired)), Counter(chain.from_iterable(plan)))
+        for block in paired[2448:]:
+            self.assertEqual(len({(q.prompt[:2], q.prompt[4:6]) for q in block}), 1)
+            self.assertEqual(len({q.prompt for q in block}), 24)
 
     def test_ambiguity_and_counterfactual_limits(self):
         for l, r in product(["1.", "2.", "??"], repeat=2):

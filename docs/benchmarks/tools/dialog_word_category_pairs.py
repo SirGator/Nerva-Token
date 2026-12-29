@@ -92,18 +92,21 @@ def train(root, binary, jobs):
 
 
 def verify(data):
+    return verify_plan(data, ARMS, batches, lambda seed, arm: u.settings(seed))
+
+
+def verify_plan(data, arms, schedule, settings):
     take = {}
     early = {}
     examples = {}
-    for (arm, seed, world), run in zip(product(ARMS, b.SEEDS, u.WORLDS), data["runs"], strict=True):
+    for (arm, seed, world), run in zip(product(arms, b.SEEDS, u.WORLDS), data["runs"], strict=True):
         groups = content(seed, world)
         tasks = panel(groups)
-        seq = batches(seed, arm, groups)
-        b.check_run(
-            data, run, arm + "-" + world, seed, seq, u.settings(seed), u.EPOCHS, tasks, u.ALPHABET
-        )
+        seq = schedule(seed, arm, groups)
+        opts = settings(seed, arm)
+        b.check_run(data, run, arm + "-" + world, seed, seq, opts, u.EPOCHS, tasks, u.ALPHABET)
         hashes = tuple(obs["sha256"] for obs in run["observations"][:4])
-        assert early.setdefault(seed, hashes) == hashes
+        assert early.setdefault((seed, tuple(opts)), hashes) == hashes
         if arm in ("cross", "together"):
             counts = Counter(
                 (q.prompt[:2], q.prompt[4:6], q.prompt[-2:], i, q.prompt[i])
@@ -130,10 +133,14 @@ def verify(data):
 
 
 def describe(data):
+    print_metrics(verify(data), data)
+
+
+def print_metrics(verified, data):
     print(
         "arm epoch known T groups, new K/T/L/R groups, new T hits/both/invariant/equal/first/second"
     )
-    for mode, runs in verify(data).items():
+    for mode, runs in verified.items():
         for i in (3, 5, 7):
             a, x = (b.aggregate(runs, k, i) for k in ("T-train", "T-new"))
             print(
