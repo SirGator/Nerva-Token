@@ -1,0 +1,37 @@
+from collections import Counter
+import unittest
+
+import dialog_identifiers as task
+import dialog_identifier_runs as runs
+
+
+class Identifiers(unittest.TestCase):
+    def test_alignment(self):
+        left,right=[runs.corpus(v).splitlines() for v in task.VARIANTS]
+        self.assertEqual(len(left),8064)
+        self.assertEqual(sum(a!=b for a,b in zip(left,right,strict=True)),2688)
+        for k in (0,1):
+            a,b=[[r.split("\t")[k].encode() for r in rows] for rows in (left,right)]
+            self.assertEqual(list(map(len,a)),list(map(len,b)))
+            self.assertEqual(Counter(b"".join(a)),Counter(b"".join(b)))
+        self.assertEqual(sum(len(s.encode()) for s in left),718396)
+        self.assertEqual(sum(1+len(s.split("\t")[1]) for s in left),65646)
+        for v in task.VARIANTS:
+            names={e.name for e in task.samples(v)}
+            self.assertTrue(set(task.ascii_lowercase)<=names)
+            self.assertTrue(names.isdisjoint(e.name for e in task.panel()))
+
+    def test_pairing(self):
+        tasks=runs.prompts()[-512:]
+        rows=[]
+        for c in tasks:
+            rows.append(dict(key=c.key,prompt=c.prompt,text=c.answer,stop="stop",tokens=6))
+        counts=runs.letters(rows)
+        self.assertEqual((counts["pair_correct"],counts["pair_name"],counts["unchanged"]),(256,256,0))
+        for i in range(1,len(rows),2):
+            rows[i]["text"]=rows[i-1]["text"]
+        counts=runs.letters(rows)
+        self.assertEqual((counts["correct"],counts["pair_name"],counts["reverse"],counts["unchanged"]),
+                         (256,0,256,256))
+        with self.assertRaises(ValueError):
+            runs.letters(rows[:-1])
