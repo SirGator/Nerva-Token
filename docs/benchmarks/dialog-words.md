@@ -101,3 +101,8 @@ root=$(mktemp -d)
 python3 -B "$tools/dialog_word_steps.py" "$root/first.gz" --train "$root/run" --binary "$bin"
 printf '2\t413f\n' | "$bin" raw "$root/run/ordered/16530/2.nvt"
 ~~~
+
+Die [Folgeexperimente](dialog-words-development.md) untersuchen
+den Abschluss einer Antwort und die Vielfalt der Namen. In der
+[unabhängigen Prüfung](dialog-words-speed.md) gelingt schließlich
+die Übertragung der Kopierregel auf neue Zweierfolgen.
