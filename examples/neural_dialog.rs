@@ -18,6 +18,8 @@ mod probe;
 #[cfg(feature = "cuda")]
 #[path = "neural_dialog/profile.rs"]
 mod profile;
+#[path = "neural_dialog/timeline.rs"]
+mod timeline;
 #[path = "neural_dialog/train.rs"]
 mod train;
 
@@ -168,7 +170,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         _ => (stored, args),
     };
     let trace = writes.rule()?;
-    let format = if mode == "raw" {
+    let format = if matches!(mode, "raw" | "timeline") {
         Format::Plain(vocab)
     } else {
         Format::Dialog(DialogTokenizer::from_tokenizer(vocab)?)
@@ -249,6 +251,9 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if !args.is_empty() {
         return Err("batch mode reads requests from standard input".into());
     }
+    if mode == "timeline" {
+        return timeline::run(&format, &mut stream);
+    }
     if mode == "history" {
         return history::run(&format, &mut stream, period);
     }
@@ -276,11 +281,11 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "raw" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
+                "ask" | "raw" | "timeline" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces] [--lexicon INDICES] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|batch|raw|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces] [--lexicon INDICES] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|batch|raw|timeline|probe|teacher|history|activity|gradient".into()),
     }
 }

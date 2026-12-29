@@ -168,6 +168,41 @@ fn configure(mut setup: Recipe, mut args: &[String]) -> TokenResult<Recipe> {
     Ok(setup)
 }
 
+// The same interval applies to every case in a full pass. A separate
+// RNG keeps the sample order independent of the timing experiment.
+struct Intervals {
+    rng: SplitMix64,
+    values: Vec<usize>,
+    index: usize,
+    current: usize,
+}
+
+impl Intervals {
+    fn new(seed: u64, durations: &str) -> TokenResult<Self> {
+        let values = durations
+            .split(',')
+            .map(str::parse)
+            .collect::<Result<Vec<usize>, _>>()?;
+        if values.iter().any(|&v| v > 4096) {
+            return Err("role interval exceeds 4096 ticks".into());
+        }
+        Ok(Self {
+            rng: SplitMix64::new(seed ^ 0x9e31_8c1a_ac21_7259),
+            values,
+            index: 0,
+            current: 0,
+        })
+    }
+
+    fn next_pass(&mut self) {
+        if self.index == 0 {
+            shuffle(&mut self.rng, &mut self.values);
+        }
+        self.current = self.values[self.index];
+        self.index = (self.index + 1) % self.values.len();
+    }
+}
+
 fn probe(
     out: &mut impl Write,
     model: &NeuralTokenModel,
@@ -260,7 +295,17 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
             "expected a whole reporting period from 480 steps and compatible grouping".into(),
         );
     }
+    let (intervals, extra) = match extra {
+        [flag, values, rest @ ..] if flag == "--intervals" => (Some(values.as_str()), rest),
+        _ => (None, extra),
+    };
     let setup = configure(recipe(seed.parse()?, mode)?, extra)?;
+    let mut schedule = intervals
+        .map(|s| Intervals::new(setup.seed, s))
+        .transpose()?;
+    if schedule.is_some() && !kind.starts_with("balanced") {
+        return Err("intervals need complete balanced passes".into());
+    }
     let rule = setup.writes.rule()?;
     let mut model = setup.build_with_projection(ALPHABET.len(), |graph, inputs| {
         wiring::install(graph, inputs, projection, setup.seed)
@@ -280,8 +325,13 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
         log,
         "update\tphase\ttargets\ttransitions\tloss\tcells\tedges\tborn\tformed\tpruned\tseconds"
     )?;
+    let mut delays = intervals.map(|_| file("pauses.tsv")).transpose()?;
+    if let Some(log) = delays.as_mut() {
+        writeln!(log, "update\tgap\tsilent_ticks")?;
+    }
     probe(&mut scores, &model, rule, 0, last)?;
     let (mut cursor, mut born, mut formed, mut removed, mut transitions) = (0, 0, 0, 0, 0);
+    let mut silence = 0u64;
     let mut elapsed = 0.;
     let mut loss = 0.;
     let quarter = UPDATES / 4;
@@ -290,6 +340,11 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
         if step == quarter + 1 {
             assert_eq!(cursor, 0);
             cases = examples(kind, true)?;
+        }
+        if step > quarter && cursor == 0 {
+            if let Some(s) = schedule.as_mut() {
+                s.next_pass();
+            }
         }
         let seq: Vec<_> = (0..BATCH)
             .map(|_| {
@@ -312,28 +367,32 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
         let grow = phase == TrainingPhase::Development;
         let edit = setup.plastic && phase != TrainingPhase::FineTuning && (step - 1) % 30 == 0;
         let mut observer = edit.then(|| setup.observe(&model, step)).transpose()?;
-        let (report, plan) = model.train_activity_language_batch(
-            rule,
-            &seq,
-            NeuralBatchConfig {
-                weights: Some(&weights),
-                growth: (edit && grow).then_some(GradientGrowth {
-                    minimum_descent: 0.,
-                    max_neurons: setup.core + 2 * ALPHABET.len() + 4,
-                    initial_weight: Weight::new(0.02)?,
-                }),
-                pruning: edit.then_some(GradientPruning {
-                    max_weight: Weight::new(if grow { 0.01 } else { 0.07 })?,
-                    max_importance: if grow { 1e-5 } else { 1e-4 },
-                    max_removals: if grow { 1 } else { 4 },
-                }),
-                formation: observer.as_mut(),
-                local: setup.plastic.then_some(LocalOja {
-                    learning_rate: 0.0005,
-                }),
-                ..Default::default()
-            },
-        )?;
+        let batch = NeuralBatchConfig {
+            weights: Some(&weights),
+            growth: (edit && grow).then_some(GradientGrowth {
+                minimum_descent: 0.,
+                max_neurons: setup.core + 2 * ALPHABET.len() + 4,
+                initial_weight: Weight::new(0.02)?,
+            }),
+            pruning: edit.then_some(GradientPruning {
+                max_weight: Weight::new(if grow { 0.01 } else { 0.07 })?,
+                max_importance: if grow { 1e-5 } else { 1e-4 },
+                max_removals: if grow { 1 } else { 4 },
+            }),
+            formation: observer.as_mut(),
+            local: setup.plastic.then_some(LocalOja {
+                learning_rate: 0.0005,
+            }),
+            ..Default::default()
+        };
+        let (report, plan) = match schedule.as_ref() {
+            Some(s) if step > quarter => {
+                silence += s.current as u64 * BATCH as u64;
+                let gaps = vec![vec![0, s.current, 0]; BATCH];
+                model.train_activity_language_paused(rule, &seq, &gaps, batch)?
+            }
+            _ => model.train_activity_language_batch(rule, &seq, batch)?,
+        };
         if let Some(mut window) = observer {
             formed += model.form_activity_synapses(&mut window)?;
         }
@@ -351,6 +410,11 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
         elapsed += start.elapsed().as_secs_f64();
         transitions += report.tokens;
         loss += report.loss as f64;
+        if step > quarter && cursor == 0 {
+            if let (Some(s), Some(log)) = (&schedule, delays.as_mut()) {
+                writeln!(log, "{step}\t{}\t{silence}", s.current)?;
+            }
+        }
         if step % 30 == 0 {
             let avg = loss / 30.;
             loss = 0.;
@@ -373,6 +437,9 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
             }
         }
     }
+    if let Some(log) = delays.as_mut() {
+        log.flush()?;
+    }
     scores.flush()?;
     log.flush()?;
     Ok(())
@@ -381,6 +448,24 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pauses_shuffle_balanced_passes_only() -> TokenResult<()> {
+        for s in ["", "9,", "a", "-1", "4097"] {
+            assert!(Intervals::new(1, s).is_err());
+        }
+        let mut schedule = Intervals::new(2, "0,0,4,8,12,20,22,30")?;
+        for _ in 0..80 {
+            let mut rows = vec![];
+            for _ in 0..8 {
+                schedule.next_pass();
+                rows.push(schedule.current);
+            }
+            rows.sort_unstable();
+            assert_eq!(rows, [0, 0, 4, 8, 12, 20, 22, 30]);
+        }
+        Ok(())
+    }
+
     #[test]
     fn timing_controls_reject_duplicates_or_absent_gate() -> TokenResult<()> {
         let options = [

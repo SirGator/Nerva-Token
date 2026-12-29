@@ -99,3 +99,6 @@ cargo build --locked --release --example neural_dialog --features checkpoint
 python3 -B docs/benchmarks/tools/dialog_role_density.py neu.json.gz --train neue-graphen \
   --binary target/release/examples/neural_dialog
 ~~~
+
+Im [Folgeversuch](dialog-roles-silence.md) lernen dieselben Zellen
+mit Pausen zwischen dem zweiten Zeichen und der Auswahl.
