@@ -160,3 +160,6 @@ printf '2\t443141323f44\n2\t443241313f44\n' | "$bin" raw "$root/run/first/16568/
 
 Die letzte Zeile prüft `D1A2?D` und `D2A1?D` mit dem ersten
 Prüfgraphen. Ausgegeben werden `1.` und `2.`.
+
+Die [Eingriffe an den eingefrorenen Graphen](dialog-words-interactions.md)
+prüfen die erste Entscheidung vor und nach dem Löschen kurzfristiger Zustände.
