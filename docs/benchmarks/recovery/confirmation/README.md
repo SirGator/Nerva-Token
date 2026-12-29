@@ -1,0 +1,177 @@
+# Daten zur Bestätigung von Erhalt und Wiedererlernen
+
+[Vorabprotokoll in NERVA][protocol] · [Entwicklung][pilot] ·
+[Zweigplan][plan] · [Zeitmessung][timing]
+
+Der vorab festgelegte Versuch umfasst 24 unabhängig initialisierte Starts.
+Pro Start gehören zwei Lernwelten, 29 Trainingszweige je Welt und alle
+eingefrorenen Kopien zusammen. Drei Starts bilden jeweils einen
+Dateiblock. Die Zahl im Namen ist seine erste Startnummer. Für die
+Hauptauswertung müssen alle acht Blöcke vorliegen. Blockgrenzen sparen
+Speicher und erlauben die Wiederholung der technischen Prüfungen.
+
+| Datei je Block | Inhalt |
+|---|---|
+| `study-*.json.gz` | Trainingspläne, Exporte als Prüfsummen, Lernkurven und freie Antworten auf Validierung und Test |
+| `probes-*.json.gz` | Aktivitätsauslesen mit Kontrollen, Margen, Graphen, Dosen und Rohantworten |
+| `checks-*.json.gz` | Abruf ohne Updates, Gegenproben, Wiederherstellung, Verweise und zusätzliche Namen mit doppeltem Buchstaben |
+| `summary-*.json.gz` | Neu berechenbare Zusammenfassung je Start samt SHA-256 der drei Eingaben |
+
+`summary` enthält Erhalt, Übergänge, Kontrollzweige, Schwellenzeiten,
+Flächen, vollständige Störkurven und Kosten. `tests`, `validation`,
+`b_tests` und `b_ends` verwenden je Aufgabe die Folge
+`[richtige Antworten, Antworten, vollständige Gruppen, Gruppen]`.
+`null` bedeutet, dass es für eine Rate keinen auswertbaren Nenner gibt.
+Eine nicht erreichte Zeit bleibt mit `observed=false` und der gemeinsamen
+Beobachtungsgrenze erhalten. Die Zeit bezieht sich auf Lernbeispiele.
+
+## Auswertung im Wurzelverzeichnis von Nerva_Tokens
+
+~~~sh
+tools=docs/benchmarks/tools
+p=docs/benchmarks/recovery/confirmation
+python3 -B "$tools/recovery_results.py" "$p" --raw "$p"
+python3 -B "$tools/recovery_results.py" "$p" --table interventions --task new-rule
+python3 -B "$tools/recovery_results.py" "$p" --table probes --task new-rule
+python3 -B "$tools/recovery_results.py" "$p" --table speed
+python3 -B -m unittest discover -s "$tools" -p 'test_recovery*.py'
+~~~
+
+Der erste Befehl überprüft die Prüfsummen und gibt die zwei Hauptvergleiche,
+Einzelwerte, Nenner und Sensitivitätsanalysen als JSON aus. Die Tabellen
+`endpoints`, `transitions`, `speed`, `interventions`, `probes` und `cross`
+liefern jeweils ein JSON-Objekt pro Zeile. Die 97,5-%-Intervalle gehören
+zu den beiden Hauptvergleichen. Alle weiteren Intervalle sind deskriptiv
+mit 95 %. Die Unsicherheit wird mit 99.999 Ziehungen ganzer Starts berechnet.
+
+## Einen Block bis auf Fall- und Modellebene prüfen
+
+~~~sh
+root=$(mktemp -d)
+python3 -B "$tools/recovery_compile.py" "$p" "$p" --starts 18440 --deep
+python3 -B "$tools/recovery_study_check.py" "$p/study-18440.json.gz" \
+  --seed 18440 --arm AB --expand "$root/ab.jsonl" --experiment confirmation --revision ae583f6
+python3 -B "$tools/recovery_probe_check.py" "$p/probes-18440.json.gz" \
+  "$p/checks-18440.json.gz" --all > "$root/probes.jsonl"
+python3 -B "$tools/recovery_review.py" "$p/checks-18440.json.gz" --all > "$root/returns.jsonl"
+~~~
+
+Der erste Befehl erzeugt die Lektionen erneut, überprüft ihre Reihenfolge,
+alle Elternzustände, Abfragen und Exporte und vergleicht die neu
+berechneten Kennzahlen mit der vorhandenen Zusammenfassung. Ohne
+`--starts` bearbeitet er alle acht Blöcke. Der zweite Befehl rekonstruiert
+die einzelnen Anfragen und beide freien Zeichen für den gewählten Zweig.
+Die Rohdaten enthalten auch die fehlgeschlagenen Fälle. Auf dem Test
+liegen die Endpunkte vor, auf der Validierung zusätzlich die Lernkurven.
+
+## Erneute Erzeugung
+
+Verwendet wurden die [CPU-Trainingsversion][train], die [Diagnoseversion][diag]
+und das [Framework][framework]. Die Festlegungen und das Startprogramm lagen
+[vor dem ersten Training][scripts] vor. Die [Diagnosen][measure] arbeiten
+an unveränderten Kopien. Für die Beispiele werden die lokalen Klone von
+Nerva_Tokens und NERVA nebeneinander und ein befüllter Cargo-Cache
+vorausgesetzt. Die folgenden Exporte ändern keinen Arbeitsbaum.
+
+~~~sh
+tools=docs/benchmarks/tools
+root=$(mktemp -d)
+mkdir -p "$root/NERVA" "$root/training" "$root/instrument"
+git -C ../NERVA archive 5f3adc71fa04ccbeb41382b559caef0af9703c8c \
+  -- src Cargo.lock Cargo.toml examples tests | tar -xf - -C "$root/NERVA"
+git archive ae583f6389a89c6a87726f587718945393ca75a8 \
+  -- src Cargo.lock Cargo.toml examples tests | tar -xf - -C "$root/training"
+git archive f1eb83e7ab11d5d199c23de4d46db008e28be27e \
+  -- src Cargo.lock Cargo.toml examples tests | tar -xf - -C "$root/instrument"
+for program in training instrument
+do
+  cargo build --manifest-path "$root/$program/Cargo.toml" --offline --locked \
+    --release --example neural_dialog --features checkpoint
+done
+training="$root/training/target/release/examples/neural_dialog"
+instrument="$root/instrument/target/release/examples/neural_dialog"
+samples="$root/samples"
+export OPENBLAS_NUM_THREADS=1
+python3 -B "$tools/recovery_confirm.py" "$samples" --describe
+python3 -B "$tools/recovery_confirm.py" "$samples" --binary "$training" --jobs 6
+~~~
+
+`--blocks 1` begrenzt das Training auf die ersten drei Starts. Für die
+Diagnose dieses Blocks reicht dann `for first in 18440`. Der folgende
+Ablauf setzt abgeschlossene Trainingszweige und ein neues Ausgabeverzeichnis
+für die zusammengefassten Diagnosen voraus.
+
+~~~sh
+set -- A AB onlyB priorB AB-A onlyB-A priorB-A continueA delayed
+for src in AB priorB onlyB fresh
+do
+  for target in unseen untrained old
+  do
+    set -- "$@" "$src-early-$target"
+  done
+done
+for first in 18440 18443 18446 18449 18452 18455 18458 18461
+do
+  python3 -B "$tools/recovery_diagnostics.py" "$samples" --binary "$instrument" \
+    --seeds "$first" "$((first+1))" "$((first+2))" --split test --jobs 2 \
+    --kinds signals robustness --output "probes-$first.json.gz"
+  python3 -B "$tools/recovery_diagnostics.py" "$samples" --binary "$instrument" \
+    --seeds "$first" "$((first+1))" "$((first+2))" --split test --jobs 2 \
+    --kinds retrieval reconstruction final --branches "$@" --output "checks-$first.json.gz"
+  python3 -B "$tools/recovery_compile.py" "$samples" "$samples" --starts "$first" --deep
+done
+python3 -B "$tools/recovery_results.py" "$samples" --raw "$samples"
+~~~
+
+Verwende getrennte Cargo-Zielverzeichnisse für beide Quellstände. Bei
+einem gemeinsamen Verzeichnis hat Cargo beim Kontrollbau dasselbe Programm
+wiederverwendet. Der ursprüngliche Lauf verwendete zwei bereits getrennt
+gesicherte Programme mit unterschiedlichen Prüfsummen.
+
+Der Rechner für den Hauptlauf hat einen AMD Ryzen 9 7900X mit 12 Kernen
+und 24 Hardwarethreads. Verwendet wurden Rust 1.101.0, Python 3.14.10 und
+NumPy 2.6.0 auf x86-64. Der Hauptlauf verwendete sechs Trainingsprozesse.
+Die Diagnosen liefen jeweils mit zwei Prozessen parallel zu bereits
+unabhängigen Zweigen. Die lokale Ablage enthält die Optimiererzustände,
+die eingefrorenen Modelle und `cells-test.npz` je Welt. Die Prüfsummen
+stehen in `snapshots`, `exports` und `signals_sha256`. Zeitmessungen und
+Ausführungspfade können sich ändern. Vergleiche bei Wiederholung die
+eingefrorenen Modellbytes, Abfrageprüfsummen und freien Antworten. Zähle
+Wiederholungen derselben Initialisierung nur einmal.
+
+## Einen Start unabhängig wiederholen
+
+Nach dem Bau beider Programme genügt für den Vergleich mit dem ersten
+veröffentlichten Block eine erneute Ausführung auf Start 18440. Der
+Vergleich prüft auch die kurzen Lernzweige, sämtliche Kontrollfälle,
+die Abstände zu den falschen Ausgängen und die Prüfsummen der
+Aktivitätsmatrizen. Die Dateinamen der Programme dürfen abweichen.
+
+~~~sh
+p=docs/benchmarks/recovery/confirmation
+branches=$(PYTHONPATH="$tools" python3 -B -c "from recovery.confirmation import BRANCHES;print(*BRANCHES)")
+python3 -B "$tools/recovery_study.py" "$root/replica" --binary "$training" \
+  --seeds 18440 --jobs 2 --style late --passes 48 --b-passes 8 --epochs 16 --test --arms $branches
+set -- A AB onlyB priorB AB-A onlyB-A priorB-A continueA delayed
+for src in AB priorB onlyB fresh
+do
+  for target in unseen untrained old
+  do
+    set -- "$@" "$src-early-$target"
+  done
+done
+OPENBLAS_NUM_THREADS=1 python3 -B "$tools/recovery_diagnostics.py" "$root/replica" \
+  --binary "$instrument" --seeds 18440 --jobs 2 --split test \
+  --kinds signals robustness retrieval reconstruction final --branches "$@"
+python3 -B "$tools/recovery_repeat.py" "$p" "$root/replica" --seed 18440 --probes
+~~~
+
+[protocol]: https://github.com/SirGator/NERVA/blob/cb08b836446dbd4e7de68e78c8d5e5dec7aa6064/docs/research/retention-protocol.md
+[pilot]: ../../recovery-interference.md
+[plan]: ../../tools/recovery/confirmation.py
+[timing]: ../../recovery-speed.md
+[train]: https://github.com/SirGator/Nerva-Token/tree/ae583f6389a89c6a87726f587718945393ca75a8
+[diag]: https://github.com/SirGator/Nerva-Token/tree/f1eb83e7ab11d5d199c23de4d46db008e28be27e
+[framework]: https://github.com/SirGator/NERVA/tree/5f3adc71fa04ccbeb41382b559caef0af9703c8c
+[scripts]: https://github.com/SirGator/Nerva-Token/tree/e9c627850e3a9f8873878348e3282ce9e877072c
+[measure]: https://github.com/SirGator/Nerva-Token/tree/832c6f6deae8c61707d4e9d9bdfbc3227b545d5c
