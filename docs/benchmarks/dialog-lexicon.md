@@ -104,3 +104,6 @@ denselben Build von `neural_dialog` mit `checkpoint,cuda`.
 Der [Versuch mit kleinen Alphabeten](dialog-words-protocol.md)
 trennt die Frage nach der Zeichenfolge von der eigentlichen
 Anwendung einer Regel.
+
+Bei [zwei Takten](dialog-lexicon-speed.md) werden frühzeitige
+Wortgrenzen seltener. Die umgekehrten Namen bleiben schwierig.
