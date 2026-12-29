@@ -380,6 +380,7 @@ impl Recipe {
         if steps < 4 {
             return Err("require at least four updates for the three phases".into());
         }
+        let (development_end, consolidation_end) = options.boundaries(steps)?;
         let snapshots =
             snapshot::Plan::new(self, options, rows, &positions, history.as_ref(), &lessons)?;
         let (mut model, mut run) = snapshots.start(enc.tokenizer(), &lessons, history.as_mut())?;
@@ -391,7 +392,7 @@ impl Recipe {
         let stride = steps.div_ceil(128);
         let trace = self.writes.rule()?;
         eprintln!(
-            "{self:?} profile={profile:?} device={device:?} pairs={} vocab={} initial={} edges={} total_steps={steps}",
+            "{self:?} profile={profile:?} device={device:?} pairs={} vocab={} initial={} edges={} total_steps={steps} phase_ends={development_end},{consolidation_end}",
             data.len(),
             model.vocab_size(),
             initial,
@@ -496,7 +497,7 @@ impl Recipe {
                 if let Some(tail) = &mut tail {
                     tail.after(&run, epoch, (n, report.loss), &model, enc.tokenizer())?;
                 }
-                let boundary = step == steps / 4 || step == steps / 2;
+                let boundary = step == development_end || step == consolidation_end;
                 if boundary || step == steps || step.is_multiple_of(steps.div_ceil(16)) {
                     let avg = run.loss / run.mass as f64;
                     let snapshot::State {
@@ -579,7 +580,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -657,6 +658,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                 if arg == "--response-wait" && snapshots.response_wait.is_none() =>
             {
                 snapshots.response_wait = Some(n.parse()?);
+                remaining = rest;
+            }
+            [arg, development, consolidation, rest @ ..]
+                if arg == "--phase-ends" && snapshots.phase_ends.is_none() =>
+            {
+                snapshots.phase_ends = Some((development.parse()?, consolidation.parse()?));
                 remaining = rest;
             }
             [arg, list, rest @ ..] if arg == "--plasticity" && snapshots.plasticity.is_none() => {

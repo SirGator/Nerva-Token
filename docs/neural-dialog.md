@@ -727,3 +727,20 @@ alle weiteren Einstellungen und die Eingaben identisch bleiben.
 Der [Messcode](benchmarks/tools/dialog_word_trace_swap.py) kontrolliert
 zusätzlich die Prüfsumme des eingefrorenen Graphen und reproduziert
 die ursprünglichen Antworten mit der gespeicherten Stärke.
+
+## Zeitpunkte der Phasenübergänge
+
+Mit `train … --phase-ends A B` endet die Entwicklung nach dem
+A-ten Update, die Stabilisierung nach dem B-ten. Gezählt wird ab
+eins über alle Epochen. Die Änderung des Lernprofils greift jeweils
+für das nächste Update. Es muss `0 < A < B < Gesamtzahl der Updates`
+gelten. Der Gesamtumfang folgt aus den tatsächlich eingeplanten
+Batches einschließlich möglicher kleiner letzter Batches.
+
+Ohne diese Option bleiben die bisherigen Grenzen bei einem Viertel
+und der Hälfte der Updates, jeweils abgerundet. Explizite Standardwerte
+sind beim Fortsetzen gleichwertig mit weggelassenen Werten. Andere
+Grenzen fließen in die Prüfung des Trainingsstands ein. Ein Wechsel
+der Grenzen bei einer Wiederaufnahme wird abgelehnt. Die Übergänge
+nutzen weiterhin den Phasenregler des Frameworks. Der Inferenzgraph
+und sein Exportformat bleiben unverändert.

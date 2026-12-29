@@ -22,8 +22,20 @@ pub(super) struct Options {
     pub ordered: bool,
     pub plasticity: Option<Plasticity>,
     pub response_wait: Option<u32>,
+    pub phase_ends: Option<(usize, usize)>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
+}
+
+impl Options {
+    /// One-based last update in development and in consolidation.
+    pub(super) fn boundaries(&self, steps: usize) -> TokenResult<(usize, usize)> {
+        let (a, b) = self.phase_ends.unwrap_or((steps / 4, steps / 2));
+        if !(0 < a && a < b && b < steps) {
+            return Err("require 0 < development end < consolidation end < total updates".into());
+        }
+        Ok((a, b))
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -119,6 +131,15 @@ impl Plan {
                 sha.update(b"dialog-plasticity-v1");
                 sha.update(inputs);
                 sha.update(profile.key());
+                inputs = sha.finalize().into();
+            }
+            let ends = options.boundaries(lessons.steps)?;
+            if ends != (lessons.steps / 4, lessons.steps / 2) {
+                let mut sha = Sha256::new();
+                sha.update(b"dialog-phase-ends-v1");
+                sha.update(inputs);
+                sha.update((ends.0 as u64).to_le_bytes());
+                sha.update((ends.1 as u64).to_le_bytes());
                 inputs = sha.finalize().into();
             }
             if let Some(ticks) = options.response_wait {
@@ -689,6 +710,36 @@ mod tests {
         }
         launch("result", "plastic", "oja,formation", &["--resume", &first])?;
         assert!(fs::read(path("control"))? == fs::read(path("result"))?);
+        // Same budget. Explicit defaults accept old snapshots. Moving even one
+        // boundary needs a new training run, including before its first edit.
+        let phases = |name, args: &[&str]| launch(name, "plastic", "oja,formation", args);
+        phases("default", &["--phase-ends", "2", "4", "--resume", &first])?;
+        assert!(fs::read(path("default"))? == fs::read(path("control"))?);
+        assert!(phases("bad", &["--phase-ends", "2", "5", "--resume", &first]).is_err());
+        let custom = path("custom");
+        phases("long", &["--phase-ends", "3", "7"])?;
+        phases(
+            "split",
+            &[
+                "--phase-ends",
+                "3",
+                "7",
+                "--save-every",
+                "1",
+                &custom,
+                "--stop-at",
+                "2",
+            ],
+        )?;
+        let second = path("custom/epoch-000002.nvs");
+        assert!(phases("bad", &["--resume", &second]).is_err());
+        phases("split", &["--phase-ends", "3", "7", "--resume", &second])?;
+        assert!(fs::read(path("split"))? == fs::read(path("long"))?);
+        assert!(fs::read(path("split"))? != fs::read(path("control"))?);
+        for (a, b) in [("0", "4"), ("2", "2"), ("5", "3"), ("2", "8"), ("1", "9")] {
+            assert!(phases("bad", &["--phase-ends", a, b]).is_err());
+        }
+        assert!(phases("bad", &["--phase-ends", "2", "4", "--phase-ends", "3", "5"]).is_err());
         fs::remove_dir_all(dir)?;
         Ok(())
     }
