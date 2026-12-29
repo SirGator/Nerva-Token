@@ -46,6 +46,33 @@ nur Synapsengewichte. Wachstum und Pruning können die Kosten ändern.
 Für die Vergleichsarchitektur mit Embedding und Readout gibt es
 `size N L d K C V`.
 
+### Trainingsbudget mit dem eigenen Text prüfen
+
+Der Befehl `plan` lernt die BPE-Regeln aus der Trainingsdatei und
+berechnet mit dem entstandenen Vokabular die Startgröße. Er erzeugt
+weder einen Graphen noch einen Checkpoint. Nach dem Dateinamen folgen
+die maximale Startgröße, der Grad und die maximale Zahl der BPE-Merges.
+`--budget` setzt erst das Parameterlimit und dann die maximale Zahl
+der Kantenbesuche pro Token.
+
+~~~bash
+cargo run --release --features checkpoint --example train_neural -- plan train.txt 1000 16 64 --cell-bias --budget 16000 60000
+cargo run --release --features checkpoint --example train_neural -- train train.txt validation.txt model.bin 1000 16 1024 64 --cell-bias --budget 16000 60000
+~~~
+
+Bei ausreichend kleinem Vokabular passen 937 Neuronen in diese Grenzen.
+Wenn der Platz für die Ports fehlt, meldet der Trainer die benötigte
+Mindestgröße. `windows` zählt die verwendeten Textfenster und `targets`
+die darin enthaltenen Vorhersageziele bei einem Durchlauf.
+
+Mit `--budget` prüft der Trainer die Grenzen auch während der Entwicklung.
+Eine neue Relaiszelle kostet zwei zusätzliche Synapsen und damit acht
+Kantenbesuche pro Token. Bei `--cell-bias` kommt ein trainierbarer Bias
+hinzu. Erst nach erfolgtem Pruning steht frei gewordener Platz wieder
+zur Verfügung. Am Ende jeder Phase meldet der Trainer die aktuellen
+Kosten. Das Budget begrenzt weder den gesamten Arbeitsspeicher noch
+den Aufwand für die Rückwärtsrechnung.
+
 ### Überwachtes Training mit Frage und Antwort
 
 [Direktes Dialogtraining](docs/neural-dialog.md) unterstützt

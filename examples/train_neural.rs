@@ -1,4 +1,7 @@
 //! Train and generate with direct graph ports on local text.
+#[path = "train_neural/budget.rs"]
+mod budget;
+use budget::{Budget, Cost};
 #[path = "neural_signal/generate.rs"]
 mod direct;
 use nerva::primitives::Weight;
@@ -8,7 +11,8 @@ use nerva::training::{
 };
 use nerva_token::{
     ActivityTrace, NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig,
-    NeuralTokenInference, NeuralTokenModel, NeuralTokenSize, SplitMix64, SynapticWriteGate, TokenResult, Tokenizer,
+    NeuralTokenInference, NeuralTokenModel, NeuralTokenSize, SplitMix64, SynapticWriteGate,
+    TokenResult, Tokenizer,
 };
 use std::fs::{File, OpenOptions, read_to_string};
 use std::io::{BufReader, BufWriter};
@@ -55,12 +59,14 @@ struct Job<'a> {
 struct TrainingOptions {
     cell_bias: bool,
     batch: usize,
+    budget: Option<Budget>,
 }
 
 impl TrainingOptions {
     fn parse(mut args: &[String]) -> TokenResult<Self> {
         let mut cell_bias = false;
         let mut batch = None;
+        let mut budget = None;
         while !args.is_empty() {
             match args {
                 [flag, rest @ ..] if flag == "--cell-bias" && !cell_bias => {
@@ -75,13 +81,82 @@ impl TrainingOptions {
                     batch = Some(count);
                     args = rest;
                 }
-                _ => return Err("expected optional --cell-bias and --batch COUNT".into()),
+                [flag, parameters, visits, rest @ ..] if flag == "--budget" && budget.is_none() => {
+                    budget = Some(Budget {
+                        parameters: parameters.parse()?,
+                        visits: visits.parse()?,
+                    });
+                    args = rest;
+                }
+                _ => return Err(
+                    "expected optional --cell-bias, --batch COUNT and --budget PARAMETERS VISITS"
+                        .into(),
+                ),
             }
         }
         Ok(Self {
             cell_bias,
             batch: batch.unwrap_or(BATCH),
+            budget,
         })
+    }
+}
+
+struct TrainingData {
+    tokenizer: Tokenizer,
+    rows: Vec<Vec<usize>>,
+    size: NeuralTokenSize,
+}
+
+impl TrainingData {
+    fn prepare(
+        path: &str,
+        neurons: usize,
+        degree: usize,
+        merges: usize,
+        options: TrainingOptions,
+    ) -> TokenResult<Self> {
+        let text = read_to_string(path)?;
+        let tokenizer = Tokenizer::train_bpe(&text, &[&text], merges)?;
+        let size = NeuralTokenSize {
+            neurons,
+            vocabulary_size: tokenizer.vocab_size(),
+            degree,
+            cell_biases: options.cell_bias,
+        };
+        let size = match options.budget {
+            Some(budget) => budget.fit(size)?,
+            None => {
+                size.validate()?;
+                size
+            }
+        };
+        Ok(Self {
+            rows: sequences(&tokenizer, &text)?,
+            tokenizer,
+            size,
+        })
+    }
+
+    fn report(&self, batch: usize) -> TokenResult<()> {
+        let cost = self.size.backbone_cost().ok_or("invalid seed cost")?;
+        let parameters = self.size.parameter_count().ok_or("invalid seed size")?;
+        let targets: usize = self.rows.iter().map(|row| row.len() - 1).sum();
+        println!(
+            "vocabulary={} windows={} targets={} batch={batch}",
+            self.size.vocabulary_size,
+            self.rows.len(),
+            targets
+        );
+        println!(
+            "neurons={} degree={} cell_biases={} parameters={parameters} edges={} edge_visits_per_token={}",
+            self.size.neurons,
+            self.size.degree,
+            self.size.cell_biases,
+            cost.synapse_weights,
+            cost.edge_visits_per_token
+        );
+        Ok(())
     }
 }
 
@@ -112,18 +187,26 @@ impl Job<'_> {
         if self.updates < 4 || !self.updates.is_multiple_of(4) {
             return Err("use a positive multiple of four updates for the three phases".into());
         }
-        let train = read_to_string(self.train)?;
-        let validation = read_to_string(self.validation)?;
-        let tokenizer = Tokenizer::train_bpe(&train, &[&train], self.merges)?;
-        let train = sequences(&tokenizer, &train)?;
-        let validation = sequences(&tokenizer, &validation)?;
-        let mut model = NeuralTokenSize {
-            neurons: self.neurons,
-            vocabulary_size: tokenizer.vocab_size(),
-            degree: self.degree,
-            cell_biases: self.options.cell_bias,
+        let data = TrainingData::prepare(
+            self.train,
+            self.neurons,
+            self.degree,
+            self.merges,
+            self.options,
+        )?;
+        let validation = sequences(&data.tokenizer, &read_to_string(self.validation)?)?;
+        if self.options.budget.is_some() {
+            data.report(self.options.batch)?;
         }
-        .build(NeuralTokenConfig::default())?;
+        let TrainingData {
+            tokenizer,
+            rows: train,
+            size,
+        } = data;
+        let mut model = size.build(NeuralTokenConfig::default())?;
+        if let Some(budget) = self.options.budget {
+            budget.check(&model)?;
+        }
         model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
             max_development_evaluations: 1,
             max_consolidation_evaluations: 1,
@@ -131,7 +214,7 @@ impl Job<'_> {
         })?);
         let growth = GradientGrowth {
             minimum_descent: 0.,
-            max_neurons: self
+            max_neurons: size
                 .neurons
                 .checked_add(64)
                 .ok_or("neuron growth budget overflows")?,
@@ -177,6 +260,10 @@ impl Job<'_> {
                 max_importance: if development { 1e-5 } else { 1e-4 },
                 max_removals: if development { 1 } else { 4 },
             };
+            let allowed_growth = match self.options.budget {
+                Some(budget) if !budget.permits_relay(&model)? => None,
+                _ => Some(growth),
+            };
             let (report, _) = model.train_activity_language_batch(
                 trace,
                 &rows,
@@ -186,12 +273,15 @@ impl Job<'_> {
                         direct::Backend::Cpu => None,
                         direct::Backend::Cuda(gpu) => Some(gpu),
                     },
-                    growth: Some(growth),
+                    growth: allowed_growth,
                     pruning: Some(pruning),
                     local: Some(local),
                     ..Default::default()
                 },
             )?;
+            if let Some(budget) = self.options.budget {
+                budget.check(&model)?;
+            }
             targets += report.tokens;
             if [self.updates / 4, self.updates / 2, self.updates].contains(&update) {
                 let score = evaluate(&mut model, trace, &validation, backend, batch)?;
@@ -201,6 +291,13 @@ impl Job<'_> {
                     model.execution().edges().rows(),
                     model.execution().edges().len()
                 );
+                if self.options.budget.is_some() {
+                    let cost = Cost::current(&model)?;
+                    println!(
+                        "update={update} parameters={} edge_visits_per_token={}",
+                        cost.parameters, cost.visits
+                    );
+                }
                 model.observe_training_quality(-score.loss, PhaseBudgets::default())?;
             }
         }
@@ -239,6 +336,11 @@ fn main() -> TokenResult<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let (backend, args) = direct::Backend::from_args(&args)?;
     match args {
+        [command, train, neurons, degree, merges, rest @ ..] if command == "plan" => {
+            let options = TrainingOptions::parse(rest)?;
+            TrainingData::prepare(train, neurons.parse()?, degree.parse()?, merges.parse()?, options)?
+                .report(options.batch)
+        }
         [command, train, validation, checkpoint, neurons, degree, updates, merges, rest @ ..]
             if command == "train" =>
         {
@@ -250,13 +352,98 @@ fn main() -> TokenResult<()> {
         }
         [command, checkpoint, prompt, count, rest @ ..] if command == "generate" =>
             generate(&backend, checkpoint, prompt, count.parse()?, direct::sampling(rest)?),
-        _ => Err("expected [--device ORDINAL] train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [--cell-bias] [--batch COUNT], or [--device ORDINAL] generate CHECKPOINT PROMPT COUNT [TEMPERATURE TOP_P SEED]".into()),
+        _ => Err("expected plan TRAIN NEURONS DEGREE BPE_MERGES [OPTIONS], [--device ORDINAL] train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [OPTIONS], or [--device ORDINAL] generate CHECKPOINT PROMPT COUNT [TEMPERATURE TOP_P SEED]. OPTIONS are --cell-bias, --batch COUNT and --budget PARAMETERS VISITS".into()),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn budgets_hold_for_the_actual_bpe_seed_growth_and_restored_graph() -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-trainer-budget-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir(&dir)?;
+        let train = dir.join("train");
+        let valid = dir.join("valid");
+        std::fs::write(
+            &train,
+            "ein hund ruht. ein kater sitzt. ein hund bellt. ein kater miaut.",
+        )?;
+        std::fs::write(&valid, "ein kater ruht. ein hund sitzt.")?;
+        let train = train.to_str().unwrap();
+        let validation = valid.to_str().unwrap();
+        let options = |parameters, visits| TrainingOptions {
+            cell_bias: true,
+            batch: 3,
+            budget: Some(Budget { parameters, visits }),
+        };
+        let run = |checkpoint: &Path, options| {
+            Job {
+                train,
+                validation,
+                checkpoint,
+                neurons: 100,
+                degree: 8,
+                updates: 12,
+                merges: 3,
+                options,
+            }
+            .run(&direct::Backend::Cpu)
+        };
+
+        let invalid = dir.join("invalid");
+        let error = run(&invalid, options(432, 1536)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("48 neurons, 433 parameters and 1536 edge visits")
+        );
+        assert!(!invalid.exists());
+
+        // The fitted seed has 80 cells and 640 edges. A birth needs two
+        // new weights, one bias and eight more edge visits per token.
+        for (parameters, visits, cells) in [(723, 2568, 80), (724, 2567, 80), (724, 2568, 81)] {
+            let options = options(parameters, visits);
+            let plan = TrainingData::prepare(train, 100, 8, 3, options)?;
+            assert_eq!(plan.size.neurons, 80);
+            assert_eq!(plan.size.vocabulary_size, 20);
+            let path = dir.join(format!("model-{parameters}-{visits}"));
+            run(&path, options)?;
+            let bytes = std::fs::read(&path)?;
+            let (snapshot, tokenizer) =
+                NeuralTokenCheckpoint::read_with_tokenizer(bytes.as_slice())?;
+            assert_eq!(tokenizer.vocab_size(), plan.size.vocabulary_size);
+            let model = NeuralTokenModel::from_checkpoint(&snapshot)?;
+            assert_eq!(model.execution().edges().rows(), cells);
+            assert_eq!(model.trainable_cell_biases(), cells);
+            assert_eq!(
+                model.phase_scheduler().unwrap().phase(),
+                TrainingPhase::FineTuning
+            );
+            options.budget.unwrap().check(&model)?;
+            assert!(run(&path, options).is_err());
+            assert_eq!(std::fs::read(&path)?, bytes);
+        }
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn shared_bias_relay_keeps_both_shared_parameters() -> TokenResult<()> {
+        let model = NeuralTokenModel::from_size(64, 8, 4, NeuralTokenConfig::default())?;
+        let permits = |parameters, visits| Budget { parameters, visits }.permits_relay(&model);
+        assert!(permits(260, 1032)?);
+        assert!(!permits(259, 1032)?);
+        assert!(!permits(260, 1031)?);
+        Ok(())
+    }
+
     #[test]
     fn training_flags_are_explicit_and_unambiguous() -> TokenResult<()> {
         let options = |args: &[&str]| {
@@ -266,18 +453,30 @@ mod tests {
             options(&[])?,
             TrainingOptions {
                 batch: 4,
-                cell_bias: false
+                cell_bias: false,
+                budget: None,
             }
         );
         assert_eq!(
             options(&["--batch", "1", "--cell-bias"])?,
             TrainingOptions {
                 batch: 1,
-                cell_bias: true
+                cell_bias: true,
+                budget: None,
             }
         );
         assert_eq!(options(&["--cell-bias", "--batch", "3"])?.batch, 3);
+        assert_eq!(
+            options(&["--budget", "400", "1440", "--cell-bias"])?.budget,
+            Some(Budget {
+                parameters: 400,
+                visits: 1440
+            })
+        );
         for bad in [
+            vec!["--budget", "10"],
+            vec!["--budget", "10", "20", "--budget", "10", "20"],
+            vec!["--budget", "nan", "20"],
             vec!["--batch"],
             vec!["--batch", "0"],
             vec!["--batch", "2", "--batch", "3"],
@@ -326,6 +525,7 @@ fn uneven_text_round_trips_through_growth_stabilization_and_fine_tuning() -> Tok
                 options: TrainingOptions {
                     cell_bias: true,
                     batch: 3,
+                    budget: None,
                 },
             }
             .run(backend)
