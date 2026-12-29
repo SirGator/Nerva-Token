@@ -174,6 +174,29 @@ mod tests {
             _ if gpu.is_some() => graph.cuda_session(gpu.as_ref().unwrap(), rule()?)?,
             _ => graph.session(rule()?)?,
         };
+        // Explicit replay proves exactly where both pauses occur, including
+        // their effect on the entire stream after a self-generated token.
+        let timing = Delays {
+            prompt: 2,
+            response: 1,
+        };
+        let observed = format.generate_timed(&mut session, prefix, 1, timing)?;
+        let after = session.observe()?.logits;
+        assert_eq!(observed.prefix, ids.len() + 1);
+        assert_eq!(
+            session.ticks(),
+            (ids.len() as u64 + 2) * u64::from(period) + 3
+        );
+        session.reset_sequence()?;
+        for &id in &ids {
+            session.advance_token(id)?;
+        }
+        session.tick_without_input()?;
+        session.tick_without_input()?;
+        session.advance_token(DialogTokenizer::ANSWER)?;
+        session.tick_without_input()?;
+        assert_eq!(observed.ids, vec![session.greedy_next()?]);
+        assert_eq!(session.observe()?.logits, after);
         let full = format.generate(&mut session, &format!("{prefix}{suffix}"), 4)?;
         let fresh = format.generate(&mut session, suffix, 4)?;
         for mode in ["intact", "traces", "dry", "cells", "silent", "reset"] {

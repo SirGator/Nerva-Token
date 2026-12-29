@@ -661,6 +661,17 @@ Option am Ende der Argumentliste. Sie verschiebt keine der weiteren
 Entscheidungen. Ein Beispiel mit einer zusätzlichen Zeiteinheit ist
 `neural_dialog ask modell.nvt 'Frage' 32 --response-wait 1`.
 
+Bei Dialogmodellen kann `ask` oder `batch` zusätzlich
+`--prompt-wait N` vor `--response-wait M` erhalten. Diese N
+freien Takte liegen zwischen dem letzten Textreiz und dem internen
+Ereignis für Antwortbeginn. Die M Takte liegen zwischen dem
+Antwortbeginn und der ersten Entscheidung. Beide Werte sind
+standardmäßig null. Beispiel mit zwei Takten vor und einem danach
+ist `neural_dialog ask modell.nvt 'Frage' 32 --prompt-wait 2 --response-wait 1`.
+Der [Positionsversuch](benchmarks/dialog-identifier-pause.md)
+vergleicht so gleich lange Reize und Pausen. `--prompt-wait` ist
+ein Eingriff bei der Inferenz.
+
 Die Wartezeit dient zur Untersuchung der Signallaufzeit. Sie geht
 in den Abgleich bei der Trainingswiederaufnahme ein. Bei der freien
 Ausgabe wird sie explizit gewählt, der Standard bleibt null. Die

@@ -143,7 +143,15 @@ mod tests {
         s.advance_token(6)?;
         assert_eq!(z[1..], s.observe()?.logits);
         let fmt = Format::Plain(vocab.clone());
-        let reply = fmt.generate_timed(&mut s, "AB", 3, 2)?;
+        let reply = fmt.generate_timed(
+            &mut s,
+            "AB",
+            3,
+            Delays {
+                prompt: 0,
+                response: 2,
+            },
+        )?;
         assert_eq!(s.ticks(), 22);
         s.reset_sequence()?;
         for id in [0, 1] {

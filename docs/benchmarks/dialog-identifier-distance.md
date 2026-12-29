@@ -102,3 +102,6 @@ root=$(mktemp -d)
 python3 -B "$tools/dialog_identifier_distance.py" "$root/terminal.gz" \
   --train "$root/run" --arm terminal --device 0
 ~~~
+
+Die [Eingriffe am Antwortbeginn](dialog-identifier-pause.md) halten die
+Zahl der Takte konstant, während sich das letzte Zeichen ändert.

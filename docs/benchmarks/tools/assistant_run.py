@@ -55,6 +55,8 @@ def direct(args,cases=CASES):
     options=[]
     if getattr(args,"probe_write_scale",None) is not None:
         options.extend(["--probe-write-scale",str(args.probe_write_scale)])
+    if getattr(args,"prompt_wait",0):
+        options.extend(["--prompt-wait",str(args.prompt_wait)])
     if getattr(args,"response_wait",0):
         options.extend(["--response-wait",str(args.response_wait)])
     command = [args.binary,*settings,mode,args.checkpoint,*options]

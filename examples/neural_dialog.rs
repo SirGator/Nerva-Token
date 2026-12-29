@@ -39,6 +39,14 @@ enum Format {
     Dialog(DialogTokenizer),
 }
 
+/// Silent neural steps before the dialogue answer event and before
+/// the first decision. Neither interval consumes a vocabulary port.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Delays {
+    prompt: u32,
+    response: u32,
+}
+
 struct Reply {
     reason: &'static str,
     prefix: usize,
@@ -73,7 +81,7 @@ impl Format {
         text: &str,
         limit: usize,
     ) -> TokenResult<Reply> {
-        self.continue_timed(stream, text, limit, 0)
+        self.continue_timed(stream, text, limit, Delays::default())
     }
 
     fn generate_timed(
@@ -81,13 +89,13 @@ impl Format {
         stream: &mut NeuralTokenSession<'_>,
         text: &str,
         limit: usize,
-        wait: u32,
+        delays: Delays,
     ) -> TokenResult<Reply> {
-        if wait == 0 {
+        if delays == Delays::default() {
             self.generate(stream, text, limit)
         } else {
             stream.reset_sequence()?;
-            self.continue_timed(stream, text, limit, wait)
+            self.continue_timed(stream, text, limit, delays)
         }
     }
 
@@ -96,7 +104,7 @@ impl Format {
         stream: &mut NeuralTokenSession<'_>,
         text: &str,
         limit: usize,
-        wait: u32,
+        delays: Delays,
     ) -> TokenResult<Reply> {
         if limit == 0 || text.is_empty() {
             return Err("a prompt and positive limit are required".into());
@@ -115,10 +123,18 @@ impl Format {
                 }
             },
         };
+        if delays.prompt != 0 && !matches!(self, Self::Dialog(_)) {
+            return Err("a pre-event pause requires a dialogue model".into());
+        }
         for &id in &input {
+            if id == DialogTokenizer::ANSWER {
+                for _ in 0..delays.prompt {
+                    stream.tick_without_input()?;
+                }
+            }
             stream.advance_token(id)?;
         }
-        for _ in 0..wait {
+        for _ in 0..delays.response {
             stream.tick_without_input()?;
         }
         let mut ids = Vec::new();
@@ -166,14 +182,14 @@ fn from_hex(raw: &str) -> TokenResult<String> {
 
 // One line per independent request. Hex framing preserves embedded tabs,
 // newlines and invalid model output without turning them into commands.
-fn batch(format: &Format, stream: &mut NeuralTokenSession<'_>, wait: u32) -> TokenResult<()> {
+fn batch(format: &Format, stream: &mut NeuralTokenSession<'_>, delays: Delays) -> TokenResult<()> {
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
         let line = line?;
         let (limit, raw) = line
             .split_once('\t')
             .ok_or("expected limit and hex prompt")?;
-        let reply = format.generate_timed(stream, &from_hex(raw)?, limit.parse()?, wait)?;
+        let reply = format.generate_timed(stream, &from_hex(raw)?, limit.parse()?, delays)?;
         write_reply(&mut out, &reply)?;
     }
     Ok(())
@@ -268,17 +284,31 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     let (args, wait) = match args {
         [rest @ .., flag, n]
             if flag == "--response-wait"
-                && matches!(mode, "ask" | "complete" | "batch" | "raw" | "timeline") =>
+                && (matches!(mode, "batch" | "raw" | "timeline")
+                    || (matches!(mode, "ask" | "complete") && rest.len() >= 2)) =>
         {
             (rest, n.parse::<u32>()?)
         }
         _ => (args, 0),
     };
+    let (args, prompt_wait) = match args {
+        [rest @ .., flag, n]
+            if flag == "--prompt-wait"
+                && (mode == "batch" || (mode == "ask" && rest.len() == 2)) =>
+        {
+            (rest, n.parse::<u32>()?)
+        }
+        _ => (args, 0),
+    };
+    let delays = Delays {
+        prompt: prompt_wait,
+        response: wait,
+    };
     if matches!(mode, "ask" | "complete") {
         let [prompt, count] = args else {
             return Err("expected ask|complete CHECKPOINT PROMPT LIMIT".into());
         };
-        let reply = format.generate_timed(&mut stream, prompt, count.parse()?, wait)?;
+        let reply = format.generate_timed(&mut stream, prompt, count.parse()?, delays)?;
         if reply.reason == "unsupported" {
             return Err("prompt contains a character outside the trained alphabet".into());
         }
@@ -319,7 +349,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if mode == "probe" {
         return probe::run(&format, &mut stream);
     }
-    batch(&format, &mut stream, wait)
+    batch(&format, &mut stream, delays)
 }
 
 fn main() -> TokenResult<()> {
