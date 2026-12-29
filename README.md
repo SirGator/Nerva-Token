@@ -31,7 +31,9 @@ Bei 32.768 Tokens und Grad vier sind mindestens 75.775 Neuronen nötig.
 Die 65.536 Portzellen brauchen verschiedene Ziele im Inneren. Dort ist
 jede fünfte Zelle hemmend. Um jeden Ausgang mit mindestens einer
 erregenden Verbindung zu versorgen, genügen 8.192 erregende Zellen
-in einem Kern aus 10.239 Zellen.
+in einem Kern aus 10.239 Zellen. Umgekehrt zeigt `maximum_vocabulary`,
+wie viele Tokens bei der gewählten Neuronenzahl und dem Grad maximal
+Platz haben. Bei einer Million Neuronen und Grad vier sind es 432.432.
 
 | Bias | Neuronen | Trainierbare Parameter | Kantenbesuche pro Token |
 |---|---:|---:|---:|

@@ -33,6 +33,28 @@ impl NeuralTokenSize {
         (neurons <= u32::MAX as usize).then_some(neurons)
     }
 
+    /// Largest vocabulary whose two port lists and required excitatory
+    /// sources fit this graph. The cost at fixed N and d is independent of V.
+    pub fn maximum_vocabulary(neurons: usize, degree: usize) -> Option<usize> {
+        if neurons > u32::MAX as usize || neurons < Self::minimum_neurons(1, degree)? {
+            return None;
+        }
+        neurons.checked_mul(degree)?;
+        // Each added token consumes two ports and never reduces the number
+        // of necessary interior cells. At least d targets must remain.
+        let mut low = 1;
+        let mut high = (neurons - degree) / 2;
+        while low < high {
+            let mid = low + (high - low).div_ceil(2);
+            if Self::minimum_neurons(mid, degree).is_some_and(|minimum| minimum <= neurons) {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        Some(low)
+    }
+
     /// Checks the same graph limits as the seed constructor, without allocation.
     pub fn validate(self) -> TokenResult<()> {
         let minimum = Self::minimum_neurons(self.vocabulary_size, self.degree).ok_or(

@@ -65,11 +65,13 @@ fn direct_size_matches_the_million_cell_seed_and_individual_bias_limit() {
     ] {
         let output = size(&format!("direct 1000000 32768 4 {flags}"));
         assert!(output.status.success(), "{flags}: {output:?}");
+        let capacity = if n == 1_000_000 { 432432 } else { 345946 };
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),
             format!(
                 "neurons={n} vocabulary=32768 degree=4 steps=4 cell_biases={biases}\n\
                      minimum_neurons=75775\n\
+                     maximum_vocabulary={capacity}\n\
                      parameters={parameters}\n\
                      synapses={}\n\
                      edge_visits_per_token={}\n\

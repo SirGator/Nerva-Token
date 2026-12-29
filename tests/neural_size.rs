@@ -88,3 +88,25 @@ fn impossible_seeds_and_large_limits_are_checked_before_allocation() {
     assert_eq!(invalid.backbone_cost(), None);
     assert_eq!(invalid.fit_neuron_budget(u128::MAX, u128::MAX), None);
 }
+
+#[test]
+fn vocabulary_capacity_is_exact_for_port_and_excitatory_limits() {
+    for neurons in 0..=120 {
+        for degree in 0..=24 {
+            let expected = (1..=neurons / 2).rev().find(|&vocab| {
+                let core = neurons - 2 * vocab;
+                degree > 0 && core >= degree && (core - core / 5) * degree >= vocab
+            });
+            assert_eq!(
+                NeuralTokenSize::maximum_vocabulary(neurons, degree),
+                expected
+            );
+        }
+    }
+    for (neurons, degree) in [(1_000_000, 4), (u32::MAX as usize, 1)] {
+        let v = NeuralTokenSize::maximum_vocabulary(neurons, degree).unwrap();
+        assert!(NeuralTokenSize::minimum_neurons(v, degree).unwrap() <= neurons);
+        assert!(NeuralTokenSize::minimum_neurons(v + 1, degree).is_none_or(|n| n > neurons));
+    }
+    assert_eq!(NeuralTokenSize::maximum_vocabulary(100, usize::MAX), None);
+}

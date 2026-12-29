@@ -41,6 +41,8 @@ fn direct(args: &[String]) -> TokenResult<()> {
     if let Some((parameters, visits)) = budgets(rest)? {
         size = size.fit_neuron_budget(parameters, visits).ok_or(NO_FIT)?;
     }
+    let capacity = NeuralTokenSize::maximum_vocabulary(size.neurons, size.degree)
+        .ok_or("invalid direct graph")?;
     let parameters = size.parameter_count().ok_or("invalid direct graph")?;
     let cost = size.backbone_cost().ok_or("backbone costs overflowed")?;
     println!(
@@ -51,6 +53,7 @@ fn direct(args: &[String]) -> TokenResult<()> {
         NeuralTokenSize::TICKS_PER_TOKEN
     );
     println!("minimum_neurons={minimum}");
+    println!("maximum_vocabulary={capacity}");
     report(parameters, cost);
     Ok(())
 }
