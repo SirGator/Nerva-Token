@@ -36,6 +36,9 @@ def train(directory,recipe,*,source=None,binary=Path("target/release/examples/ne
     if "--cutpoints" in data["settings"]:
         idx=data["settings"].index("--cutpoints")
         data["cutpoints_sha256"]=digest(source.parent/data["settings"][idx+1])
+    if "--lexicon" in data["settings"]:
+        idx=data["settings"].index("--lexicon")
+        data["lexicon_sha256"]=digest(source.parent/data["settings"][idx+1])
     if "--lessons" in data["settings"]:
         idx=data["settings"].index("--lessons")
         data["lessons_sha256"]=digest(source.parent/data["settings"][idx+1])

@@ -39,8 +39,11 @@ def parse(lines,words):
     return ports,enc
 
 
-def read(binary,source,merges,words,separate=True):
-    cmd=[binary,"corpus",source,str(merges)]+(["--separate-spaces"] if separate else [])+["--encode"]
+def read(binary,source,merges,words,separate=True,*,lexicon=None):
+    cmd=[binary,"corpus",source,str(merges)]+(["--separate-spaces"] if separate else [])
+    if lexicon is not None:
+        cmd+=["--lexicon",lexicon]
+    cmd.append("--encode")
     queries="".join(word.encode().hex()+"\n" for word in words)
     lines=subprocess.run(cmd,input=queries,text=True,capture_output=True,check=True).stdout.splitlines()
     return parse(iter(lines),words)
@@ -91,6 +94,7 @@ if __name__=="__main__":
     cli.add_argument("words",nargs="*")
     cli.add_argument("--binary",type=Path,default=Path("target/release/examples/neural_dialog"))
     cli.add_argument("--join-space",action="store_true")
+    cli.add_argument("--lexicon",type=Path,help="vocabulary row indices relative to the pair file")
     args=cli.parse_args()
     words=args.words or programs.NEW
-    report(*read(args.binary,args.pairs,args.merges,words,not args.join_space),details=True)
+    report(*read(args.binary,args.pairs,args.merges,words,not args.join_space,lexicon=args.lexicon),details=True)

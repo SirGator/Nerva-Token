@@ -17,6 +17,7 @@ pub(super) struct Options {
     pub resume: Option<PathBuf>,
     pub stop: Option<usize>,
     pub lessons: Option<PathBuf>,
+    pub lexicon: Option<Vec<usize>>,
     pub inspect: Option<(usize, PathBuf)>,
 }
 
@@ -107,6 +108,15 @@ impl Plan {
         }
         let data = if options.resume.is_some() || options.every.is_some() {
             let mut inputs = lessons.bind(digest(rows, positions, history));
+            if let Some(ids) = options.lexicon.as_deref() {
+                let mut sha = Sha256::new();
+                sha.update(b"dialog-vocabulary-rows-v1");
+                sha.update(inputs);
+                for i in ids {
+                    sha.update((*i as u64).to_le_bytes());
+                }
+                inputs = sha.finalize().into();
+            }
             if let Some(factor) = recipe.bias_adam {
                 let mut sha = Sha256::new();
                 sha.update(b"cell-bias-adam-v1");
@@ -432,7 +442,10 @@ mod tests {
         assert!(fs::read(dir.join("identical"))? == expected);
         let lesson_data = "0..1 0..1\n0..3\n2..5\n0..5\n0..5 0..5\n0..4\n0..5\n";
         fs::write(&schedule, lesson_data)?;
+        fs::write(dir.join("vocab.txt"), "0\n1\n2\n")?;
         let mut settings = vec![
+            "--lexicon",
+            "vocab.txt",
             "--lessons",
             "lessons.txt",
             "--bias-adam",
@@ -457,6 +470,12 @@ mod tests {
         assert_eq!((state.epoch, state.step, state.targets), (3, 5, 16));
         let id = stand.to_str().unwrap();
         settings.extend(["--resume", id]);
+        // Both selections give the same unmerged alphabet for these rows.
+        // Selection changes must still invalidate the restart.
+        fs::write(dir.join("vocab.txt"), "1\n2\n3\n")?;
+        assert!(launch("lesson-result", &settings).is_err());
+        fs::write(dir.join("vocab.txt"), "0\n1\n2\n")?;
+        assert!(launch("lesson-result", &settings[2..]).is_err());
         fs::write(&schedule, lesson_data.replace("0..4", "1..5"))?;
         assert!(launch("lesson-result", &settings).is_err());
         fs::write(&schedule, lesson_data)?;

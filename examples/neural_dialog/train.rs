@@ -257,7 +257,12 @@ impl Recipe {
         if device.is_some() {
             return Err("build with cuda for GPU recording".into());
         }
-        let enc = corpus::tokenizer(rows, self.merges, self.separate_spaces)?;
+        let enc = corpus::tokenizer(
+            rows,
+            self.merges,
+            self.separate_spaces,
+            options.lexicon.as_deref(),
+        )?;
         let data = rows
             .iter()
             .map(|(q, a)| enc.example(q, a))
@@ -462,7 +467,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -530,6 +535,10 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, epoch, rest @ ..] if arg == "--stop-at" && snapshots.stop.is_none() => {
                 snapshots.stop = Some(epoch.parse()?);
+                remaining = rest;
+            }
+            [arg, file, rest @ ..] if arg == "--lexicon" && snapshots.lexicon.is_none() => {
+                snapshots.lexicon = Some(corpus::selection(path, file)?);
                 remaining = rest;
             }
             [arg, file, rest @ ..] if arg == "--lessons" && snapshots.lessons.is_none() => {

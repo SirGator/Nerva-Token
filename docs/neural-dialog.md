@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 ~~~
 
@@ -223,9 +223,32 @@ und die Menge der tatsächlich genutzten Tokens ändern. Alle Bytes
 einschließlich der Leerzeichen bleiben exakt rekonstruierbar.
 Die gespeicherten Zusammenführungen reichen zur Dekodierung aus.
 
+## Ein gemeinsamer Wortschatz für unterschiedliche Trainingssätze
+
+Bei einem Datenvergleich können sich schon die Zuordnungen von Wörtern
+zu Eingangsneuronen verschieben. Mit `--lexicon INDIZES` wählt man
+für die Teilwortbildung ausschließlich Zeilen aus derselben
+Trainingsdatei. Pro Zeile der Indexdatei steht eine Zeilennummer,
+beginnend mit null, streng aufsteigend. Die Datei enthält mindestens
+einen Index. Der Pfad ist relativ zur Datei der Trainingspaare.
+
+Für zwei Versuche mit identischen Fragen und Antworten auf den
+Zeilen 0, 3 und 7 und beliebigen anderen Zeilen genügt zum Beispiel
+
+~~~sh
+printf '%s\n' 0 3 7 > versuch/wortschatz.txt
+"$programm" corpus versuch/train.tsv 256 --separate-spaces --lexicon wortschatz.txt
+~~~
+
+Dieselben Optionen gelten bei `train`. `corpus` zählt und `train`
+verarbeitet weiterhin sämtliche Zeilen entsprechend dem Lernplan.
+Die Wahl der Indizes wird an den Trainingsstand gebunden.
+Die Generierung verwendet wie bisher die eingefrorenen Zuordnungen.
+Sie benötigt die Indexdatei und die Trainingspaare nicht.
+
 ## Welche Ausgaben wurden im Training verlangt?
 
-`corpus PAARE MERGES [--separate-spaces] [--encode]` berechnet vor dem
+`corpus PAARE MERGES [--separate-spaces] [--lexicon INDIZES] [--encode]` berechnet vor dem
 Training dieselbe Tokenzerlegung aus den Frage-Antwort-Paaren. Der
 Befehl zählt jede Zeile einmal. Er benötigt weder GPU noch
 Modellgewichte. Bei einem individuellen Wiederholungsplan gibt er die
