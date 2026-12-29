@@ -91,3 +91,33 @@ Variante ohne Oja ist keine isolierte Kernelzeit.
 ~~~sh
 python3 -B docs/benchmarks/tools/dialog_profile.py docs/benchmarks/dialog-interleave/shared-*.tsv
 ~~~
+
+## Weitere Felder in derselben Reihenfolge
+
+In der nächsten Version werden auch die Ableitungen nach den
+Zellaktivitäten umgeordnet. Im
+[derzeitigen Framework](https://github.com/SirGator/NERVA/blob/cb5f134/docs/research/cuda-activity.md)
+stehen zusätzlich die Zellaktivitäten und letzten Freigabezeitpunkte
+benachbart. Der [Lean-Beweis](https://github.com/SirGator/NERVA_Math/blob/65e06d3/docs/interleaved.md)
+beschreibt die Bedingungen für die Gleichheit unabhängiger Folgen.
+
+| Aufzeichnung mit lokalem Lernen | Median bisher ms | Median umgeordnet ms | Verhältnis |
+|---|---:|---:|---:|
+| [Python, mit Ableitungen](dialog-interleave/shared-python-30.tsv) |365,39|250,46|1,46|
+| [Jahre, mit Ableitungen](dialog-interleave/shared-years-30.tsv) |155,44|117,46|1,32|
+| [Python, mit Zellverlauf](dialog-interleave/shared-python-31.tsv) |388,52|250,00|1,55|
+| [Jahre, mit Zellverlauf](dialog-interleave/shared-years-31.tsv) |159,08|106,69|1,49|
+
+Die Prüfwerte des ungemessenen Durchgangs sind auch **zwischen**
+den drei Programmständen gleich. Die geänderte Reihenfolge
+ausschließlich der Ableitungen bringt im Python-Versuch keinen
+klaren zusätzlichen Gewinn. Das [erneute kurze Training](dialog-interleave/pilot-31.json.gz)
+liefert bei beiden Anordnungen den gleichen Export wie der erste
+Vorversuch. Beide neuen Aufrufe brauchten 13,05 s und 9,04 s,
+bei 368.680 und 370.392 KiB RSS. Das abgetastete GPU-Maximum
+betrug 426 bzw. 490 MiB. Die Anzahl reservierter Treiberblöcke
+wurde nicht getrennt gemessen. Alle diese Werte sind unter
+gleichzeitiger Last entstanden.
+
+Die vorab geplante Wiederholung prüft das vollständige Layout mit
+Zellverlauf. Die Eingaben, Vergleiche und Rotationen bleiben wie oben.

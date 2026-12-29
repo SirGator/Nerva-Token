@@ -546,7 +546,7 @@ oder Programmversionen kann Rundungsunterschiede verursachen.
 ## Synapsenwerte gemeinsam lesen
 
 `--cuda-interleave` verwendet beim Training mit `--device 0` die
-[gemeinsame Kantenanordnung](https://github.com/SirGator/NERVA/blob/93cb80a/docs/research/cuda-activity.md)
+[gemeinsame Kantenanordnung](https://github.com/SirGator/NERVA/blob/cb5f134/docs/research/cuda-activity.md)
 für eine Aufzeichnung mit genau 32 Folgen. Bei unterschiedlich langen
 Beispielen kann eine passende Wahl von `--cuda-pad` nötig sein, um
 den Batch gemeinsam aufzuzeichnen. Kleinere oder größere Aufzeichnungen
