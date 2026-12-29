@@ -52,7 +52,7 @@ der Bestätigung sind erfüllt. Die Bücher wurden bereits bei
 [früheren Vergleichen](direct-local-positive.md) verwendet.
 Das dort gemessene Trigramm bleibt mit 2,921505 Nats überlegen.
 Für die kurzfristige synaptische Spur ergibt sich hier kein
-messbarer Vorteil beim Test. [Weiter untersucht](direct-local-cell-protocol.md)
+messbarer Vorteil beim Test. [Weiter untersucht](direct-local-cell.md)
 werden größere Steigungen und individuell lernende Zellen.
 
 ## Reproduktion und Ressourcen
