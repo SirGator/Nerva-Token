@@ -73,11 +73,14 @@ def contrast(tests,rows):
             tally+=score
             if score["parsed"] and p.parts(r["text"])[1]=="*":
                 tally["true_star" if q.op=="*" else "false_star"]+=1
+            if score["parsed"]:
+                tally["chosen_"+p.parts(r["text"])[1]]+=1
             tally["same"]+=before["ids"]==after["ids"]
     fields="total parsed correct name op number true_star false_star same".split()
     print("spelling",*fields)
     for k,tally in data.items():
         print(k,*(tally[key] for key in fields))
+        print("operators", k, {op:tally["chosen_"+op] for op in p.OPS})
     return data
 
 

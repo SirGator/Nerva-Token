@@ -51,3 +51,13 @@ class Labels(unittest.TestCase):
             rows[-1]["prompt_tokens"]+=1
             with self.assertRaises(ValueError):
                 runs.contrast(items,rows)
+
+    def test_matched_exposures_do_not_prevent_other_operator_collapses(self):
+        import json, gzip
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"dialog-labels"
+        for variant,check,expected in [("tied","<",71),("balanced","-",95),("uniform","*",41)]:
+            data=json.loads(gzip.decompress((root/f"{variant}-16463.json.gz").read_bytes()))
+            with contextlib.redirect_stdout(io.StringIO()):
+                _,out=runs.score(data)
+            self.assertEqual(out["Markdown"]["chosen_"+check],expected)
