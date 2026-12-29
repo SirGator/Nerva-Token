@@ -57,6 +57,7 @@ class World:
     seed: int
     mapping: str
     alternate: bool = False
+    rotate: bool = False
 
     def __post_init__(self):
         if self.mapping not in WORLDS:
@@ -101,13 +102,18 @@ class World:
     def targets(self, domain):
         return "12" if domain == "B" else self.mapping
 
+    def cues(self, domain):
+        if self.rotate and domain in ("A", "new"):
+            domain = "new" if domain == "A" else "A"
+        return DOMAINS[domain]
+
     def solve(self, prompt, domain):
         """Independent parser. It only sees the serialized prompt and learned codebook."""
         match = FORM.fullmatch(prompt)
         if not match:
             raise ValueError("ill-formed question")
         alias, link, left, a, right, b, marker, name = match.groups()
-        if left == right or a not in DOMAINS[domain] or b not in DOMAINS[domain]:
+        if left == right or a not in self.cues(domain) or b not in self.cues(domain):
             raise ValueError("ambiguous or unsupported premises")
         if alias is not None:
             if name != alias or alias in (left, right):
@@ -118,7 +124,7 @@ class World:
             raise ValueError("missing evidence")
         if marker == self.marks[0]:
             return self.fact(name, domain) + "."
-        return self.targets(domain)[DOMAINS[domain].index(lookup[name])] + "."
+        return self.targets(domain)[self.cues(domain).index(lookup[name])] + "."
 
     @lru_cache(maxsize=256)
     def pairs(self, domain, split):
@@ -143,7 +149,7 @@ class World:
             self.rosters[split.removeprefix("novel-")]
         )
         alias = next(x for x in permute(roster, self.seed, left + right) if x not in (left, right))
-        cues = DOMAINS[domain]
+        cues = self.cues(domain)
         result = []
         for i, j, side in product(range(2), repeat=3):
             name = (left, right)[side]

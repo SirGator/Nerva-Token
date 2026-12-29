@@ -3,24 +3,25 @@ from dataclasses import replace
 from .tasks import ALPHABET, KINDS, permute
 
 BATCH = 24
+INDIRECT = ("twin", "late")
 
 
 def batches(world, domain, passes, *, style="contrast", reverse=None, split="train"):
     """One pass presents every ordered name pair. Each batch contains 24 sequences."""
     if style not in ("mixed", "contrast", "staged", "direct", "separate",
-                     "paced", "even", "twin") or passes <= 0:
+                     "paced", "even", *INDIRECT) or passes <= 0:
         raise ValueError("invalid curriculum")
     if style == "even" and (passes % 4 or split != "train"):
         raise ValueError("even requires four equal quarters of training")
-    if style == "twin" and (passes % 8 or split != "train"):
-        raise ValueError("twin requires eight equal parts of training")
+    if style in INDIRECT and (passes % 8 or split != "train"):
+        raise ValueError("paired indirect practice requires eight equal parts of training")
     if reverse not in (None, "rule", "fact"):
         raise ValueError("unknown reversal")
     if split not in ("train", "practice"):
         raise ValueError("reserved evaluation set")
     roster = world.pairs(domain, split)
     kinds = ("rule", "alias") if split == "practice" else KINDS
-    if style == "twin":
+    if style in INDIRECT:
         kinds += ("alias-fact",)
     blocks = {}
     for pair in roster:
@@ -32,7 +33,7 @@ def batches(world, domain, passes, *, style="contrast", reverse=None, split="tra
                 cases = tuple(replace(q, answer="21"[int(q.answer[0]) - 1] + ".") for q in cases)
             row[kind] = cases
         blocks[pair] = row
-    if style in ("separate", "paced", "even", "twin") and split == "train":
+    if style in ("separate", "paced", "even", *INDIRECT) and split == "train":
         yield from interleaved(blocks, passes, world.seed, style)
         return
     for i in range(passes):
@@ -54,7 +55,8 @@ def interleaved(blocks, passes, seed, style):
     """Keep contrast groups intact and vary the name pairs within a batch."""
     for i in range(passes):
         order = permute(blocks, seed, f"presentation/{i}")
-        if i < passes // 2:
+        contrast_end = 3 * passes // 4 if style == "late" else passes // 2
+        if i < contrast_end:
             order += permute(blocks, seed, f"repeat/{i}")
             indices, width = slice(2, 6), 6
         else:
@@ -69,12 +71,13 @@ def interleaved(blocks, passes, seed, style):
                 kinds = ("fact", "rule", "fact")
             elif style == "even" and i < 3 * passes // 4:
                 kinds = ("fact", "alias", "fact")
-            elif style == "twin":
+            elif style in INDIRECT:
                 # Direct facts and rules have identical cumulative exposure
-                # for each pair and cue by the end of the first half.
-                if i < passes // 8:
+                # for each pair and cue before indirect questions begin.
+                warmup = passes // 4 if style == "late" else passes // 8
+                if i < warmup:
                     kinds = ("rule",) * 4
-                elif i < 3 * passes // 8:
+                elif i < 3 * warmup:
                     kinds = ("fact", "rule", "fact", "fact")
                 elif i < passes // 2:
                     kinds = kinds[:2] * 2
