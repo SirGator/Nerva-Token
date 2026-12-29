@@ -60,13 +60,26 @@ const TRAIN: [(usize, usize); 9] = [
 ];
 
 fn examples(kind: &str, select: bool) -> TokenResult<Vec<Vec<usize>>> {
+    let mut ids = [0, 1, 2, 3, 4, 5];
     let len = match kind {
         "literal" | "reverse" => 3,
         "balanced" => 9,
-        _ => return Err("unknown training pairs".into()),
+        _ => {
+            let code = kind
+                .strip_prefix("balanced-")
+                .ok_or("unknown training pairs")?;
+            if code.len() != N || !ALPHABET[..N].chars().all(|c| code.contains(c)) {
+                return Err("expected a permutation of ABCDEF".into());
+            }
+            for (id, letter) in ids.iter_mut().zip(code.bytes()) {
+                *id = (letter - b'A') as usize;
+            }
+            9
+        }
     };
     let mut cases = Vec::new();
     for &(a, b) in &TRAIN[..len] {
+        let (a, b) = (ids[a], ids[b]);
         for (x, y) in [(a, b), (b, a)] {
             if select {
                 cases.push(vec![x, y, N, x]);
@@ -354,6 +367,34 @@ mod tests {
                 check.sort();
                 assert_eq!(check, reference);
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn held_cycle_has_no_reversals_or_fixed_point_in_the_training_set() -> TokenResult<()> {
+        for bad in ["ABCDF", "AABBCC", "ABCDEF1", "ABCDF1", "abcdeF"] {
+            assert!(examples(&format!("balanced-{bad}"), true).is_err());
+        }
+        let held = ["AB", "BD", "DF", "FE", "EC", "CA"];
+        for select in [false, true] {
+            let rows = examples("balanced-AFDCEB", select)?;
+            assert_eq!(rows.len(), if select { 36 } else { 18 });
+            for row in rows {
+                let x = ALPHABET.as_bytes()[row[0]];
+                let y = ALPHABET.as_bytes()[row[1]];
+                assert!(
+                    x != y
+                        && held
+                            .iter()
+                            .all(|pair| pair.as_bytes() != [x, y] && pair.as_bytes() != [y, x])
+                );
+                assert_eq!(row.last(), Some(&row[if select { row[2] - N } else { 0 }]));
+            }
+            assert_eq!(
+                examples("balanced", select)?,
+                examples("balanced-ABCDEF", select)?
+            );
         }
         Ok(())
     }

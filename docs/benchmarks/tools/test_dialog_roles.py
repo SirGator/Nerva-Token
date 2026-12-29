@@ -68,3 +68,11 @@ class RoleTests(unittest.TestCase):
         import dialog_role_regions as regions
         root = Path(__file__).resolve().parents[1] / "dialog-roles"
         regions.validate(task.read(root / "regions.json.gz"), task.read(root / "order.json.gz"))
+
+    def test_replication_is_strictly_paired_and_independent(self):
+        import dialog_role_replication as replication
+        root = Path(__file__).resolve().parents[1] / "dialog-roles"
+        replication.validate(task.read(root / "replication.json.gz"))
+        self.assertEqual(replication.compare([0]*10, [2]*8+[0]*2), (8, 16, True))
+        self.assertEqual(replication.compare([0]*10, [2]*7+[0]*3), (7, 14, False))
+        self.assertEqual(replication.compare([0]*10, [1]*10), (10, 10, False))
