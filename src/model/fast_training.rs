@@ -77,6 +77,13 @@ impl TokenModel {
     // Both suffix supervision and language training differentiate this exact
     // fixed-period transition and its immediate, undamped writes.
     fn validate_activity_training(&mut self, rule: ActivityTrace) -> TokenResult<()> {
+        if self.inference {
+            return Err("cannot train a frozen activity graph".into());
+        }
+        self.validate_activity_dynamics(rule)
+    }
+
+    fn validate_activity_dynamics(&mut self, rule: ActivityTrace) -> TokenResult<()> {
         #[cfg(feature = "cuda")]
         if let Some(backend) = &self.cuda {
             use nerva::compute::ComputeBackend;
@@ -88,8 +95,7 @@ impl TokenModel {
         let params = lane
             .continuous_params()
             .ok_or("expected continuous cells")?;
-        if self.inference
-            || self.quantized.is_some()
+        if self.quantized.is_some()
             || (!self.is_direct() && self.config.steps != K as u32)
             || self.config.train_routing
             || lane.config().halting != HaltingConfig::fixed(self.config.steps)
@@ -392,10 +398,28 @@ impl FastTape {
         model: &TokenModel,
         rule: ActivityTrace,
         tokens: &[usize],
+        released: ReleaseAdjoints<'_>,
+        batch: &mut Batch,
+        observe: impl FnMut(usize, horizon::Gradient<'_>),
+    ) {
+        self.reverse::<false>(model, rule, tokens, released, batch, observe)
+    }
+
+    // Only the single-target diagnostic can change adjoint units. Its Batch
+    // is discarded, and no earlier loss seeds are introduced during reversal.
+    fn reverse<const FINAL_PROBE: bool>(
+        &self,
+        model: &TokenModel,
+        rule: ActivityTrace,
+        tokens: &[usize],
         mut released: ReleaseAdjoints<'_>,
         batch: &mut Batch,
         mut observe: impl FnMut(usize, horizon::Gradient<'_>),
     ) {
+        if FINAL_PROBE {
+            assert_eq!(released.seeds.len(), 1);
+            assert_eq!(released.first_tick, self.outputs.len() - 1);
+        }
         let edges = model.execution.edges();
         let (src, dst) = (edges.sources(), edges.targets());
         let (amp, sign) = (edges.amplitudes(), edges.weight_sensitivities());
@@ -441,6 +465,30 @@ impl FastTape {
         let last = self.outputs.len() - 1;
         let mut interior = vec![vec![0.; edges.len()]; self.stride - 1];
         for t in (1..=last).rev() {
+            if FINAL_PROBE {
+                // A long unstable trajectory can exceed f32 range even when
+                // the forward graph stays bounded. Renormalize all live
+                // adjoints by the same exact power of two, including source
+                // contributions that will be consumed many ticks from now.
+                const FACTOR: f32 = (1_u64 << 60) as f32;
+                if dy
+                    .iter()
+                    .chain(&ds)
+                    .chain(dslow.iter().flat_map(|(_, a)| a))
+                    .chain(released.pending.iter().map(|(_, v)| v))
+                    .any(|v| v.abs() >= FACTOR)
+                {
+                    for v in dy
+                        .iter_mut()
+                        .chain(&mut ds)
+                        .chain(dslow.iter_mut().flat_map(|(_, a)| a))
+                        .chain(released.pending.iter_mut().map(|(_, v)| v))
+                    {
+                        *v /= FACTOR;
+                    }
+                    observe(t, horizon::Gradient::Scale(f64::from(FACTOR)));
+                }
+            }
             let block = (t - 1) / self.stride;
             let start = block * self.stride;
             let end = last.min(start + self.stride);
@@ -459,7 +507,13 @@ impl FastTape {
             };
             let (x, y) = (&self.outputs[t - 1], &self.outputs[t]);
             // ds already includes all later reads of this post-write trace.
-            observe(t, horizon::Gradient::Trace(&ds));
+            observe(
+                t,
+                horizon::Gradient::Carried {
+                    trace: &ds,
+                    slow: dslow.as_ref().map(|(_, gradient)| gradient.as_slice()),
+                },
+            );
             // Reverse the postsynaptic write before the transition that
             // produced y. Unselected edges carry ds back unchanged.
             for k in 0..edges.len() {
@@ -518,7 +572,10 @@ impl FastTape {
                 dx[j] = released.value(t - 1, j) + prev;
                 gates[j] = delivery.gate(x[j]);
             }
-            if !model.is_direct() {
+            if model.is_direct() {
+                // All tick currents within an event share one stimulus amplitude.
+                observe(t, horizon::Gradient::Current(&dy));
+            } else {
                 let base = tokens[(t - 1) / K] * model.input_rows.len();
                 for (p, &j) in model.input_rows.iter().enumerate() {
                     batch.host.edge_weights_mut()[base + p] += model.embedding_scale * dy[j];
@@ -780,7 +837,11 @@ mod tests {
         let mut callbacks = 0;
         tape.backward_observed(&model, rule, tokens, &seeds, &mut batch, |tick, g| {
             match g {
-                horizon::Gradient::Trace(ds) => {
+                horizon::Gradient::Scale(_) | horizon::Gradient::Current(_) => {
+                    panic!("expected embedded reference")
+                }
+                horizon::Gradient::Carried { trace: ds, slow } => {
+                    assert!(slow.is_none());
                     if tick == tokens.len() * K {
                         assert!(ds.iter().all(|&x| x == 0.));
                     }
@@ -921,6 +982,51 @@ mod tests {
                 );
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn diagnostic_rescaling_matches_every_state_with_delayed_adjoint_contributions()
+    -> TokenResult<()> {
+        let (_, rule) = setup()?;
+        let mut m = NeuralTokenModel::from_size(32, 8, 7, Default::default())?;
+        m.initialize_slow_state(nerva::core::continuous::SlowState {
+            retention: 0.93,
+            input_gain: 0.1,
+            coupling: 2.,
+        })?;
+        let tokens = [0, 5, 4, 0, 3, 7, 1];
+        let tape = FastTape::record(&mut m.inner, rule, &tokens)?;
+        assert!(tape.checkpoints.iter().flatten().any(|a| a.abs() > 1e-6));
+        let capture = |factor: f32| {
+            let last = tokens.len() * K;
+            let seeds = [vec![0.75 * factor; 32]];
+            let mut batch = Batch::new(m.execution().edges().len(), 0, 32);
+            let mut unit = 1. / f64::from(factor);
+            let mut values = Vec::new();
+            let mut scales = Vec::new();
+            let released = ReleaseAdjoints::new(32, tokens.len(), &seeds, K);
+            tape.reverse::<true>(&m.inner, rule, &tokens, released, &mut batch, |tick, g| {
+                let mut save = |v: &[f32]| values.extend(v.iter().map(|&x| f64::from(x) * unit));
+                match g {
+                    horizon::Gradient::Scale(k) => {
+                        unit *= k;
+                        scales.push(last - tick);
+                    }
+                    horizon::Gradient::Carried { trace, slow } => {
+                        save(trace);
+                        save(slow.unwrap());
+                    }
+                    horizon::Gradient::Activity(h) | horizon::Gradient::Current(h) => save(h),
+                }
+            });
+            (values, scales)
+        };
+        let (baseline, unchanged) = capture(1.);
+        let (large, scales) = capture((1_u64 << 60) as f32);
+        assert!(unchanged.is_empty());
+        assert!(scales.first().is_some_and(|&x| x > 0));
+        assert_eq!(baseline, large);
         Ok(())
     }
 

@@ -226,6 +226,60 @@ richtige Token als nächsten Reiz. Ab der zweiten Entscheidung messen
 wir also bedingt auf den richtigen Anfang. Das ist eine Diagnose des
 eingefrorenen Graphen ohne Training.
 
+## Empfindlichkeit des letzten Antwortfehlers
+
+Mit `gradient` lässt sich für ein eingefrorenes Netz messen, wie sich
+der Fehler **einer** Entscheidung ändert, wenn ein früherer Reiz
+minimal variiert wird. Dazu gehören die normale Frage, eine zweite
+Frage mit derselben Tokenanzahl und zwei mögliche Antworten. Alle
+vier Spalten sind durch Tabs getrennte hexadezimale UTF-8-Bytes.
+
+~~~sh
+# ab gegenüber ba, Ziel 12 und Alternative 13
+printf '6162\t6261\t3132\t3133\n' | "$bin" gradient dialog.nvt
+~~~
+
+Nur die erste Frage, die Antwortmarke und der gemeinsame Anfang
+der beiden Antworten gelangen als Reiz in den Graphen. Gemessen
+wird die Kreuzentropie des ersten verschiedenen Tokens der ersten
+Antwort. Wenn diese mit dem gemeinsamen Anfang endet, ist das
+Stoppzeichen das Ziel. Die zweite Frage bestimmt lediglich die
+Richtung, in der wir die Wirkung des Eingabestroms untersuchen.
+
+Die ersten vier Felder der Ausgabe enthalten die Länge der ersten
+Frage einschließlich Antwortmarke, die Länge des gemeinsamen
+Antwortanfangs, die Ziel-ID und den Verlust. Anschließend folgt pro
+Eingabeereignis ein Feld `id,alternative,h,s,slow,amplitude,wechsel`.
+
+* `h` ist die L2-Norm des Gradienten an den Zellaktivitäten beim
+  letzten Schritt des Ereignisses einschließlich der Wirkung auf die
+  gleichzeitigen synaptischen Schreibvorgänge.
+* `s` ist die L2-Norm am synaptischen Zustand nach dem Schreiben.
+* `slow` ist die L2-Norm am weitergegebenen langsamen Zellzustand,
+  wenn die gegenwärtige Aktivität festgehalten wird. Das letzte
+  Ereignis hat keine späteren Schritte. Dort sind `s` und `slow` null.
+* `amplitude` ist die vorzeichenbehaftete Ableitung nach der
+  Reizstärke an diesem einzelnen Vorkommen. Alle Schritte desselben
+  Reizes werden aufsummiert.
+* `wechsel` ist die Ableitung bei einem Anteil null in Richtung des
+  alternativen Reizes mit derselben Gesamtstärke. Bei gleicher
+  Port-ID ist dieser Wert exakt null.
+
+`NeuralTokenInference::final_sensitivities` verwendet die existierende
+Rückwärtsrechnung mit einer einzigen Zielentscheidung. Sie hält die
+diskreten Schreibzeitpunkte und aktiven Pfade fest. Große Änderungen
+können diese Annahme verletzen. Der Vergleich mit dem tatsächlich
+vertauschten Reiz bleibt erforderlich. Wenn ein laufender Gradient
+den Betrag 2⁶⁰ erreicht, werden die gemeinsam weitergereichten
+Ableitungen um diesen Faktor verkleinert. Die Ausgabe rechnet in
+FP64 auf die ursprünglichen Einheiten zurück. Beim Training bleibt
+die Rechnung unverändert.
+
+Der Diagnosemodus läuft auf der CPU und zeichnet die Trajektorie
+für die Ableitungen auf. Seine Kosten wachsen mit der Eingabelänge.
+Ein gewöhnlicher Dialog führt diese Aufzeichnung nicht aus. Das
+Netz beginnt jede Prüfzeile in Ruhe und behält seine festen Gewichte.
+
 ## Schreibparameter und Kontrolle der Vorgeschichte
 
 `--writes 0.65 -0.5 12 9 8` entspricht den bisherigen Einstellungen.

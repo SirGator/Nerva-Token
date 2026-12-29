@@ -2,7 +2,12 @@
 use super::*;
 
 pub(super) enum Gradient<'a> {
-    Trace(&'a [f32]),
+    Carried {
+        trace: &'a [f32],
+        slow: Option<&'a [f32]>,
+    },
+    Scale(f64),
+    Current(&'a [f32]),
     Activity(&'a [f32]),
 }
 
@@ -57,7 +62,8 @@ impl TokenModel {
                 let row = &mut norms[tick / K - 1];
                 match gradient {
                     Gradient::Activity(dh) => row.0 = norm(dh),
-                    Gradient::Trace(ds) => row.1 = norm(ds),
+                    Gradient::Carried { trace, .. } => row.1 = norm(trace),
+                    Gradient::Scale(_) | Gradient::Current(_) => (),
                 }
             }
         });
@@ -78,5 +84,92 @@ impl TokenModel {
             );
         }
         Ok(report)
+    }
+}
+
+impl TokenModel {
+    pub(in crate::model) fn direct_sensitivities(
+        &mut self,
+        rule: ActivityTrace,
+        inputs: &[usize],
+        target: usize,
+        contrast: &[usize],
+    ) -> TokenResult<(SequenceReport, Vec<NeuralTokenSensitivity>)> {
+        if !self.is_direct()
+            || inputs.is_empty()
+            || inputs.len() != contrast.len()
+            || target >= self.vocab_size
+            || inputs.iter().chain(contrast).any(|&v| v >= self.vocab_size)
+        {
+            return Err("expected direct ports, aligned inputs and a valid target".into());
+        }
+        #[cfg(feature = "cuda")]
+        if self.cuda.is_some() {
+            return Err("use the CPU for diagnostic sensitivities".into());
+        }
+        self.validate_activity_dynamics(rule)?;
+        let period = self.fast_drive().period;
+        let tape = FastTape::record(self, rule, inputs)?;
+        let n = self.execution.edges().rows();
+        let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), n);
+        let mut report = SequenceReport {
+            tokens: 0,
+            loss: 0.,
+            spikes: 0,
+        };
+        let readout = self.sequence_parts().0;
+        let step = readout.project(&tape.outputs[inputs.len() * period], period as u32, 0)?;
+        let delta = readout.accumulate_weighted_head_bias_gradient(
+            &mut batch,
+            &mut report,
+            &step.logits,
+            target,
+            (period, step.spikes, n),
+            1.,
+        );
+        let gradient = readout.backward_readout_rows(&[], delta)?;
+        let seed = readout.output_seed(&gradient, n).rows;
+        let mut rows = vec![NeuralTokenSensitivity::default(); inputs.len()];
+        let seeds = [seed];
+        let released = ReleaseAdjoints::new(n, inputs.len(), &seeds, period);
+        let mut scale = 1.;
+        tape.reverse::<true>(self, rule, inputs, released, &mut batch, |tick, g| {
+            let i = (tick - 1) / period;
+            let row = &mut rows[i];
+            match g {
+                Gradient::Scale(factor) => scale *= factor,
+                Gradient::Current(z) => {
+                    let actual = f64::from(z[self.input_rows[inputs[i]]]);
+                    let other = f64::from(z[self.input_rows[contrast[i]]]);
+                    row.amplitude += scale * actual;
+                    row.toward_contrast +=
+                        scale * f64::from(self.embedding_scale) * (other - actual);
+                }
+                Gradient::Activity(h) if tick.is_multiple_of(period) => {
+                    row.activity = scale * norm(h)
+                }
+                Gradient::Carried { trace, slow } if tick.is_multiple_of(period) => {
+                    row.trace = scale * norm(trace);
+                    row.carried_slow = scale * slow.map_or(0., norm);
+                }
+                _ => (),
+            }
+        });
+        if !report.loss.is_finite()
+            || rows.iter().any(|r| {
+                ![
+                    r.activity,
+                    r.trace,
+                    r.carried_slow,
+                    r.amplitude,
+                    r.toward_contrast,
+                ]
+                .iter()
+                .all(|v| v.is_finite())
+            })
+        {
+            return Err("non-finite direct sensitivity".into());
+        }
+        Ok((report, rows))
     }
 }

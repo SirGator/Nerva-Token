@@ -10,6 +10,8 @@ pub use inference::NeuralTokenInference;
 mod memory_tests;
 #[cfg(test)]
 mod period_tests;
+#[cfg(test)]
+mod sensitivity_tests;
 mod regions;
 mod session;
 pub use regions::RegionalContacts;
@@ -36,6 +38,25 @@ impl Default for NeuralTokenConfig {
             seed: 13501,
         }
     }
+}
+
+/// Sensitivities of a single final next-token loss on a direct graph.
+/// Entries refer to one event occurrence, including repeated uses of a port.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NeuralTokenSensitivity {
+    /// L2 norm at the event's final activity, including same-tick local writes.
+    pub activity: f64,
+    /// L2 norm at the post-write edge traces on that tick.
+    pub trace: f64,
+    /// L2 norm at the slow state carried to later ticks, holding the current
+    /// activity fixed. Zero when no slow state exists or no later ticks remain.
+    pub carried_slow: f64,
+    /// Signed derivative per unit of drive on the active input, summed
+    /// across all ticks for this occurrence.
+    pub amplitude: f64,
+    /// Derivative at zero when interpolating this event's drive toward the
+    /// corresponding contrast token. Includes the native input amplitude.
+    pub toward_contrast: f64,
 }
 
 /// Optional supervision and phase-controlled plasticity for a direct batch.

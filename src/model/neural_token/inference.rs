@@ -101,6 +101,28 @@ impl NeuralTokenInference {
         self.0.cuda_session(device, rule)
     }
 
+    /// Differentiate the final target loss from rest on a CPU Fast trajectory.
+    /// The equally long contrast is only a direction for the derivative.
+    /// No contrast token or target is presented as an input to the graph.
+    /// All parameters stay frozen and the last input leaves its transient
+    /// state on the host. This offline diagnostic records the trajectory.
+    /// Normal inference stores no such tape.
+    ///
+    /// Holds release and routing decisions fixed on the executed branch.
+    /// A finite substitution can cross a branch boundary or change later
+    /// currents nonlinearly, so compare against actual paired runs.
+    pub fn final_sensitivities(
+        &mut self,
+        rule: ActivityTrace,
+        inputs: &[usize],
+        target: usize,
+        contrast: &[usize],
+    ) -> TokenResult<(SequenceReport, Vec<NeuralTokenSensitivity>)> {
+        self.0
+            .inner
+            .direct_sensitivities(rule, inputs, target, contrast)
+    }
+
     /// Score independently reset prompts using the ordinary model stream.
     /// The last prompt leaves its transient state on the host.
     pub fn evaluate_activity_language_observed(

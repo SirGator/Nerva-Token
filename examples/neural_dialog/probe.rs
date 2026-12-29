@@ -182,6 +182,64 @@ pub(super) fn run(format: &Format, stream: &mut NeuralTokenSession<'_>) -> Token
     Ok(())
 }
 
+// Compare the local derivative at one prompt with a specified displacement
+// of its input drives. Only the common answer prefix is fed to the graph.
+fn gradient_row(
+    t: &DialogTokenizer,
+    model: &mut NeuralTokenInference,
+    rule: ActivityTrace,
+    line: &str,
+    out: &mut impl Write,
+) -> TokenResult<()> {
+    let fields = line.split('\t').collect::<Vec<_>>();
+    let &[q, alt, a, b] = fields.as_slice() else {
+        return Err("expected hex prompt, aligned alternative, answer and foil".into());
+    };
+    let br = branch(t, &from_hex(a)?, &from_hex(b)?)?;
+    let mut inputs = t.prompt(&from_hex(q)?)?;
+    let mut other = t.prompt(&from_hex(alt)?)?;
+    let prompt = inputs.len();
+    if prompt <= 1 || other.len() != prompt {
+        return Err("need nonempty prompts with matching token counts".into());
+    }
+    inputs.extend_from_slice(&br.shared);
+    other.extend_from_slice(&br.shared);
+    let (report, rows) = model.final_sensitivities(rule, &inputs, br.expected, &other)?;
+    write!(
+        out,
+        "{}\t{}\t{}\t{}",
+        prompt,
+        br.shared.len(),
+        br.expected,
+        report.loss
+    )?;
+    for ((id, contrast), g) in inputs.iter().zip(other).zip(rows) {
+        write!(
+            out,
+            "\t{id},{contrast},{},{},{},{},{}",
+            g.activity, g.trace, g.carried_slow, g.amplitude, g.toward_contrast
+        )?;
+    }
+    writeln!(out)?;
+    Ok(())
+}
+
+pub(super) fn gradient(
+    format: &Format,
+    model: &mut NeuralTokenInference,
+    rule: ActivityTrace,
+) -> TokenResult<()> {
+    let Format::Dialog(t) = format else {
+        return Err("expected dialogue vocabulary".into());
+    };
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    for line in io::stdin().lock().lines() {
+        gradient_row(t, model, rule, &line?, &mut out)?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +253,38 @@ mod tests {
         assert_eq!(b.foil, t.encode("2")?[0]);
         assert_eq!(branch(&t, "a", "ab")?.expected, DialogTokenizer::END);
         assert!(branch(&t, "a", "a").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn gradient_uses_aligned_prompts_and_shared_prefix_only() -> TokenResult<()> {
+        let t = DialogTokenizer::train([], 0)?;
+        let n = t.tokenizer().vocab_size();
+        let m = nerva_token::NeuralTokenModel::from_size(2 * n + 64, n, 6, Default::default())?;
+        let mut frozen = NeuralTokenInference::from_checkpoint(&m.inference_checkpoint()?)?;
+        let mut out = Vec::new();
+        gradient_row(&t, &mut frozen, rule()?, "6162\t6261\t3132\t3133", &mut out)?;
+        let s = String::from_utf8(out)?;
+        let fields = s.trim().split('\t').collect::<Vec<_>>();
+        assert_eq!(&fields[0..3], &["3", "1", "52"]);
+        assert!(fields[3].parse::<f32>()?.is_finite());
+        assert_eq!(fields.len(), 8);
+        for (row, ids) in fields[4..]
+            .iter()
+            .zip(["99,100,", "100,99,", "0,0,", "51,51,"])
+        {
+            assert!(row.starts_with(ids));
+            assert_eq!(row.split(',').count(), 7);
+        }
+        assert!(fields[7].ends_with(",0"));
+        for malformed in [
+            "61\t6261\t31\t32",
+            "zz\t61\t31\t32",
+            "61\t62\t31\t31",
+            "61\t62\t31",
+        ] {
+            assert!(gradient_row(&t, &mut frozen, rule()?, malformed, &mut Vec::new()).is_err());
+        }
         Ok(())
     }
 

@@ -170,6 +170,12 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     };
     let mut model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
     drop(checkpoint);
+    if mode == "gradient" {
+        if device.is_some() || !args.is_empty() {
+            return Err("gradient reads independent CPU requests from standard input".into());
+        }
+        return probe::gradient(&format, &mut model, trace);
+    }
     #[cfg(feature = "cuda")]
     let gpu = device.map(nerva::compute::CudaCompute::new).transpose()?;
     #[cfg(not(feature = "cuda"))]
@@ -241,11 +247,11 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "raw" | "batch" | "probe" | "teacher" | "history" | "activity"
+                "ask" | "raw" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|teacher|history|activity".into()),
+        _ => Err("expected freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|teacher|history|activity|gradient".into()),
     }
 }
