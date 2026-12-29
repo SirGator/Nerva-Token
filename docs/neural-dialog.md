@@ -194,6 +194,37 @@ und die Menge der tatsächlich genutzten Tokens ändern. Alle Bytes
 einschließlich der Leerzeichen bleiben exakt rekonstruierbar.
 Die gespeicherten Zusammenführungen reichen zur Dekodierung aus.
 
+## Welche Ausgaben wurden im Training verlangt?
+
+`corpus PAARE MERGES [--separate-spaces] [--encode]` berechnet vor dem
+Training dieselbe Tokenzerlegung aus den Frage-Antwort-Paaren. Der
+Befehl zählt jede Zeile einmal. Er benötigt weder GPU noch
+Modellgewichte. Bei einem individuellen Wiederholungsplan gibt er die
+Häufigkeiten in der Grunddatei an. Eine Zeile pro Port enthält
+
+1. die numerische ID,
+2. die Zahl der Vorkommen in Fragen einschließlich Antwortmarke,
+3. die Zahl der positiven Zielpositionen einschließlich Stopp,
+4. den Tokeninhalt als Hex-Bytes, leer für die beiden Protokollereignisse.
+
+Mit `--encode` folgt nach der Zeile `--` für jede zusätzliche Eingabe
+von der Standardeingabe eine Folge von IDs. Diese Texte sind
+hexadezimal kodiert und beeinflussen die Zerlegung des Trainings
+nicht. [`dialog_coverage.py`](benchmarks/tools/dialog_coverage.py)
+prüft zusätzlich alle möglichen Zerlegungen eines Worts in schon
+einmal positiv trainierte Tokeninhalte.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_coverage.py \
+  versuch/train.tsv 256 beispiel name wert --binary "$programm"
+~~~
+
+Der Auswerter nimmt standardmäßig `--separate-spaces` an. Für
+zusammengefasste Leerzeichen ist `--join-space` erforderlich.
+Fehlende positive Ziele sind ein Hinweis auf die Trainingsverteilung.
+Der Ausgaberaum enthält nach wie vor jedes Byte. Auch Ausgabeneuronen
+ohne positives Ziel erhalten bei der Softmax-Optimierung Gradienten.
+
 ## Getrennte Diagnosen
 
 Das [Experiment mit Zellregel](benchmarks/dialog-gate.md) misst

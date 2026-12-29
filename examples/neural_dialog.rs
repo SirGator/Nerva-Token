@@ -9,6 +9,8 @@ use std::path::Path;
 
 #[path = "neural_dialog/background.rs"]
 mod background;
+#[path = "neural_dialog/corpus.rs"]
+mod corpus;
 #[path = "neural_dialog/history.rs"]
 mod history;
 #[path = "neural_dialog/probe.rs"]
@@ -243,6 +245,7 @@ fn main() -> TokenResult<()> {
         [mode, source, dest] if mode == "freeze" && device.is_none() => {
             train::freeze(Path::new(source), Path::new(dest))
         }
+        [mode, rest @ ..] if mode == "corpus" && device.is_none() => corpus::run(rest),
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
         [mode, path, rest @ ..]
             if matches!(
@@ -252,6 +255,6 @@ fn main() -> TokenResult<()> {
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected corpus PAIRS MERGES [--separate-spaces] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|teacher|history|activity|gradient".into()),
     }
 }

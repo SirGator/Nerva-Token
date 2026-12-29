@@ -72,7 +72,7 @@ fn unescape(raw: &str) -> TokenResult<String> {
     Ok(text)
 }
 
-fn pairs(input: impl BufRead) -> TokenResult<Vec<(String, String)>> {
+pub(super) fn pairs(input: impl BufRead) -> TokenResult<Vec<(String, String)>> {
     let mut rows = Vec::new();
     for line in input.lines() {
         let line = line?;
@@ -238,12 +238,7 @@ impl Recipe {
         if device.is_some() {
             return Err("build with cuda for GPU recording".into());
         }
-        let documents = rows.iter().flat_map(|(q, a)| [q.as_str(), a.as_str()]);
-        let enc = if self.separate_spaces {
-            DialogTokenizer::train_separate_spaces(documents, self.merges)?
-        } else {
-            DialogTokenizer::train(documents, self.merges)?
-        };
+        let enc = corpus::tokenizer(rows, self.merges, self.separate_spaces)?;
         let data = rows
             .iter()
             .map(|(q, a)| enc.example(q, a))
