@@ -78,3 +78,6 @@ Der [Versuch mit ganzen Artikeln](german-lessons-protocol.md)
 prüft zusätzlich den Übergang von kurzen Formen auf echte Fragen.
 Die reine Kopieraufgabe verlangt keine Entscheidung zwischen
 verschiedenen Jahreszahlen eines Textes.
+
+Der [Folgeversuch](dialog-year-slow.md) hält den gemischten Plan fest
+und trainiert zusätzlich die drei Parameter eines langsamen Zellzustands.
