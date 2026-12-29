@@ -28,13 +28,16 @@ def recipe(seed):
 
 
 def fit(args):
+    return fit_text(args,task.corpus(args.variant),HASHES,recipe(args.seed))
+
+
+def fit_text(args,text,hashes,settings):
     directory=args.train
-    text=task.corpus(args.variant)
-    if p.sha(text)!=HASHES[args.variant]:
+    if p.sha(text)!=hashes[args.variant]:
         raise ValueError("unexpected training rows")
     directory.mkdir(parents=True,exist_ok=False)
     (directory/"train.tsv").write_text(text,encoding="utf-8")
-    model=jobs.train(directory,recipe(args.seed),binary=args.binary,device=args.device,checkpoint_every=6)
+    model=jobs.train(directory,settings,binary=args.binary,device=args.device,checkpoint_every=6)
     with model.with_suffix(".tsv").open() as f:
         curve=list(csv.DictReader(f,delimiter="\t"))
     meta=json.loads(model.with_suffix(".meta").read_text())
@@ -42,11 +45,14 @@ def fit(args):
 
 
 def verify(result,run):
+    verify_text(result,run,task.corpus(run["variant"]),HASHES,recipe(run["seed"]))
+
+
+def verify_text(result,run,text,hashes,settings):
     m,c=run["metadata"],run["curve"][-1]
-    text=task.corpus(run["variant"])
-    if (m["training_sha256"]!=p.sha(text) or p.sha(text)!=HASHES[run["variant"]]
+    if (m["training_sha256"]!=p.sha(text) or p.sha(text)!=hashes[run["variant"]]
             or m["sha256"]!=result["sha256"] or m["engine_sha256"]!=result["engine_sha256"]
-            or m["settings"]!=list(map(str,recipe(run["seed"])))):
+            or m["settings"]!=list(map(str,settings))):
         raise ValueError("training or evaluation identity mismatch")
     pairs=[tuple(s.split("\t")) for s in text.splitlines()]
     audit.inspect_run(m,run["curve"],[],pairs,[],"practice")
