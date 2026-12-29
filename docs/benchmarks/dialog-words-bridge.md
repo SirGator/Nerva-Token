@@ -4,8 +4,8 @@ Eine kleine Änderung der Lernfolge ermöglicht in drei
 Entwicklungsstarts die Übertragung auf eine **nie gemeinsam geübte
 Kombination**. Bei gleicher Trainingsdauer steigt der Anteil
 vollständig richtiger Gruppen von 0/396 auf 309/396. Die
-[unabhängige Prüfung](dialog-words-bridge-protocol.md) erhält
-einen eigenen Datensatz und einen vorab festgelegten Vergleich.
+[unabhängige Prüfung](dialog-words-bridge-check.md) mit 20 neuen
+Starts bestätigt den Vorteil gegenüber einem Block mit denselben Batches.
 
 ## Versuchsaufbau
 
