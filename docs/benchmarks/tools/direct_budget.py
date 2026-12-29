@@ -4,6 +4,7 @@ import csv
 import hashlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from itertools import product
 from math import isfinite
 from pathlib import Path
@@ -47,12 +48,21 @@ def audit(rows):
                     or not isfinite(float(r["nll"])) or float(r["nll"]) < 0
                     or not 0 <= int(r["hits"]) <= int(r["scored"])):
                 raise ValueError("invalid exposure, hit count or loss")
+            if any(not isfinite(float(r[k])) or float(r[k]) < 0
+                   for k in ("elapsed_seconds", "train_seconds", "peak_rss_kib")):
+                raise ValueError("invalid resource measurement")
             if data == "stories":
                 hits, pairs = int(r["verbs"]), int(r["pairs"])
                 if not 0 <= 2 * pairs <= hits <= sequences // 2 + pairs:
                     raise ValueError("inconsistent paired hits")
-                if r["stage"] == "test" and not 0 <= int(r["free_pairs"]) <= sequences // 2:
-                    raise ValueError("invalid free pair count")
+                if not 0 <= int(r["positive"]) <= sequences // 2 or not all(
+                        isfinite(float(r[k])) for k in ("margin", "rms")):
+                    raise ValueError("invalid counterfactual measurement")
+                if r["stage"] == "test":
+                    if not 0 <= int(r["free_pairs"]) <= sequences // 2:
+                        raise ValueError("invalid free pair count")
+                elif r["free_pairs"] != "NA":
+                    raise ValueError("unexpected generation outside the test stage")
             elif any(r[k] != "NA" for k in ("verbs", "pairs", "free_pairs")):
                 raise ValueError("unexpected story scores on prose")
     for seed, data in product(SEEDS, DATA):
@@ -62,10 +72,25 @@ def audit(rows):
     return {key: run[4] for key, run in runs.items()}
 
 
+def decision(test, data):
+    """Count starts meeting the symmetric, predeclared primary threshold."""
+    field, direction, threshold = (("pairs", 1, Decimal(8)) if data == "stories"
+                                   else ("nll", -1, Decimal("0.02")))
+    differences = [
+        direction * (Decimal(test[seed, data, "cell"][field])
+                     - Decimal(test[seed, data, "shared"][field]))
+        for seed in SEEDS
+    ]
+    cell = sum(d >= threshold for d in differences)
+    shared = sum(d <= -threshold for d in differences)
+    return cell, shared, "cell" if cell >= 4 else "shared" if shared >= 4 else "inconclusive"
+
+
 def report(rows):
     test = audit(rows)
     for data in DATA:
-        print(data)
+        cell, shared, outcome = decision(test, data)
+        print(data, "primary criterion", outcome, "cell", cell, "shared", shared)
         for arm in ARMS:
             records = [test[seed, data, arm] for seed in SEEDS]
             print(arm, "nll", f'{mean(float(r["nll"]) for r in records):.6f}',
