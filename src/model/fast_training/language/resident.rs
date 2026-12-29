@@ -73,14 +73,24 @@ impl NeuralTokenModel {
 
 // Preserve sample order, including repeated lengths after a short outlier.
 // Comparing with the previous sample alone would allow an unbounded staircase.
-fn groups(mut sequences: &[Vec<usize>], limit: usize) -> impl Iterator<Item = &[Vec<usize>]> {
+fn groups(sequences: &[Vec<usize>], limit: usize) -> impl Iterator<Item = &[Vec<usize>]> {
+    groups_by(sequences, limit, |_, seq| seq.len())
+}
+
+fn groups_by<'a>(
+    mut sequences: &'a [Vec<usize>],
+    limit: usize,
+    size_at: impl Fn(usize, &[usize]) -> usize,
+) -> impl Iterator<Item = &'a [Vec<usize>]> {
+    let mut offset = 0;
     std::iter::from_fn(move || {
-        let n = sequences.first()?.len();
+        let n = size_at(offset, sequences.first()?);
         let (mut lo, mut hi) = (n, n);
         let mut size = 1;
         for seq in &sequences[1..] {
-            lo = lo.min(seq.len());
-            hi = hi.max(seq.len());
+            let len = size_at(offset + size, seq);
+            lo = lo.min(len);
+            hi = hi.max(len);
             if hi - lo > limit {
                 break;
             }
@@ -88,6 +98,7 @@ fn groups(mut sequences: &[Vec<usize>], limit: usize) -> impl Iterator<Item = &[
         }
         let (batch, rest) = sequences.split_at(size);
         sequences = rest;
+        offset += size;
         Some(batch)
     })
 }
@@ -131,7 +142,7 @@ impl TokenModel {
         batch: &mut Batch,
         report: &mut SequenceReport,
         paired: Option<PairObjective>,
-        max_padding: usize,
+        timing: Timing<'_>,
         mut signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
         // Keep the original order of local evidence and a single update.
@@ -140,7 +151,19 @@ impl TokenModel {
         if !self.is_direct() {
             return Err("resident CUDA needs direct ports".into());
         }
-        let runs = || groups(sequences, max_padding);
+        // A long gap in one lane must not allocate that many ticks in
+        // every other lane. Keep at most one drive period of spare ticks.
+        let period = self.fast_drive().period;
+        let limit = if timing.gaps.is_some() {
+            period
+        } else {
+            timing.padding
+        };
+        let runs = || {
+            groups_by(sequences, limit, |b, seq| {
+                timing.slots(b, seq.len() - 1, period)
+            })
+        };
         if let Some(objective) = paired {
             for group in runs() {
                 objective.validate(group)?;
@@ -156,6 +179,7 @@ impl TokenModel {
                 batch,
                 report,
                 paired,
+                timing.subset(offset, end),
                 NeuralBatchConfig {
                     weights: signals.weights.map(|w| &w[offset..end]),
                     local: signals.local,
@@ -176,15 +200,34 @@ impl TokenModel {
         batch: &mut Batch,
         report: &mut SequenceReport,
         paired: Option<PairObjective>,
+        timing: Timing<'_>,
         signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
+        let period = self.fast_drive().period;
         let lengths = sequences
             .iter()
-            .map(|seq| seq.len() - 1)
+            .enumerate()
+            .map(|(b, seq)| timing.slots(b, seq.len() - 1, period))
             .collect::<Vec<_>>();
         let periods = *lengths.iter().max().ok_or("missing trajectory")?;
-        let drives = self.cuda_drives(sequences, periods);
-        let spec = self.cuda_input(rule, &drives, periods)?;
+        let drives = if timing.gaps.is_some() {
+            sequences
+                .iter()
+                .enumerate()
+                .flat_map(|(b, seq)| {
+                    timing
+                        .drives(b, &seq[..seq.len() - 1], period)
+                        .map(|pulse| pulse.map(|id| self.input_ids[id]))
+                        .chain(std::iter::repeat_n(None, periods - lengths[b]))
+                })
+                .collect()
+        } else {
+            self.cuda_drives(sequences, periods)
+        };
+        let mut spec = self.cuda_input(rule, &drives, periods)?;
+        if timing.gaps.is_some() {
+            spec.ticks_per_period = 1;
+        }
         let ticks_per_period = spec.ticks_per_period;
         let recording = if let Some(local) = signals.local {
             let (recording, updates) =
@@ -215,38 +258,42 @@ impl TokenModel {
         }
         let readout = self.sequence_parts().0;
         let mut seeds = Vec::with_capacity(recording.observations().len());
-        for (i, features) in recording.observations().chunks_exact(vocab).enumerate() {
-            let (b, t) = (i / periods, i % periods);
-            if t >= lengths[b] {
-                seeds.resize(seeds.len() + vocab, 0.);
-                continue;
+        for (b, seq) in sequences.iter().enumerate() {
+            let mut slot = b * periods;
+            for (t, &target) in seq[1..].iter().enumerate() {
+                let duration = period + timing.gap(b, t);
+                slot += duration / ticks_per_period;
+                let position = (slot - 1) * vocab;
+                seeds.resize(position, 0.);
+                let features = &recording.observations()[position..position + vocab];
+                let weight = signals.weights.map_or(1, |w| w[b][t]) as f32;
+                // A masked prompt still trains the graph via later adjoints
+                // and local updates, but needs no host softmax at this step.
+                if weight == 0. && contrasts.is_none() {
+                    batch.updates = batch
+                        .updates
+                        .saturating_add((duration as u64).saturating_mul(rows as u64));
+                    report.tokens += 1;
+                    seeds.resize(seeds.len() + vocab, 0.);
+                    continue;
+                }
+                let logits = readout.readout_logits(features)?;
+                let mut delta = readout.accumulate_weighted_head_bias_gradient(
+                    batch,
+                    report,
+                    &logits,
+                    target,
+                    (duration, 0, rows),
+                    weight,
+                );
+                if let Some(adj) = &contrasts {
+                    adj.add_to(b, t + 1, &mut delta);
+                }
+                seeds.extend(readout.backward_readout_rows(&[], delta)?);
             }
-            let target = sequences[b][t + 1];
-            let weight = signals.weights.map_or(1, |w| w[b][t]) as f32;
-            // A masked prompt still trains the graph via later adjoints
-            // and local updates, but needs no host softmax at this step.
-            if weight == 0. && contrasts.is_none() {
-                batch.updates = batch
-                    .updates
-                    .saturating_add((ticks_per_period as u64).saturating_mul(rows as u64));
-                report.tokens += 1;
-                seeds.resize(seeds.len() + vocab, 0.);
-                continue;
-            }
-            let logits = readout.readout_logits(features)?;
-            let mut delta = readout.accumulate_weighted_head_bias_gradient(
-                batch,
-                report,
-                &logits,
-                target,
-                (ticks_per_period, 0, rows),
-                weight,
-            );
-            if let Some(adj) = &contrasts {
-                adj.add_to(i / periods, i % periods + 1, &mut delta);
-            }
-            seeds.extend(readout.backward_readout_rows(&[], delta)?);
+            debug_assert_eq!(slot, b * periods + lengths[b]);
         }
+        seeds.resize(recording.observations().len(), 0.);
         // Keep the FP32 grouping of the unpadded path. Even a small rounding
         // change can alter subsequent release decisions during long training.
         let spans = groups(sequences, 0).map(|g| g.len()).collect::<Vec<_>>();
@@ -288,6 +335,13 @@ mod tests {
         assert_eq!(sizes(2), [4, 2, 1, 1]);
         assert_eq!(sizes(usize::MAX), [8]);
         assert!(groups(&[], 2).next().is_none());
+        let lengths = [12, 16, 17, 1000, 13, 16, 14, 12];
+        assert_eq!(
+            groups_by(&inputs, 4, |i, _| lengths[i])
+                .map(|g| g.len())
+                .collect::<Vec<_>>(),
+            [2, 1, 1, 4]
+        );
     }
 
     #[test]

@@ -1,0 +1,365 @@
+//! Timing belongs to the external stimulus. No extra input neuron, class,
+//! loss, state reset, or copy of an earlier stimulus represents silence.
+use super::*;
+
+/// A row of `gaps` gives the number of unforced ticks after each drive
+/// period and **before** its observation. Empty timing keeps the ordinary
+/// optimized fixed-period representation on both backends.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Timing<'a> {
+    pub padding: usize,
+    pub gaps: Option<&'a [Vec<usize>]>,
+}
+
+impl<'a> Timing<'a> {
+    pub fn regular(padding: usize) -> Self {
+        Self {
+            padding,
+            gaps: None,
+        }
+    }
+
+    fn paused(
+        sequences: &[Vec<usize>],
+        gaps: &'a [Vec<usize>],
+        period: usize,
+    ) -> TokenResult<Self> {
+        if gaps.len() != sequences.len() {
+            return Err("expected one pause schedule per input sequence".into());
+        }
+        let mut active = false;
+        for (row, seq) in gaps.iter().zip(sequences) {
+            if seq.len().checked_sub(1) != Some(row.len()) {
+                return Err("expected one pause after each input period".into());
+            }
+            let initial = FastTape::checked_ticks(row.len(), period)?;
+            let ticks = row
+                .iter()
+                .try_fold(initial, |t, g| t.checked_add(*g))
+                .filter(|&t| t < NO_WRITE as usize)
+                .ok_or("pause exceeds the activity tape index range")?;
+            active |= ticks != initial;
+        }
+        Ok(Self {
+            padding: 0,
+            gaps: active.then_some(gaps),
+        })
+    }
+
+    pub fn gap(self, b: usize, t: usize) -> usize {
+        self.gaps.map_or(0, |gaps| gaps[b][t])
+    }
+
+    /// The common drive convention is shared with `NeuralTokenSession`.
+    pub fn drives(
+        self,
+        b: usize,
+        input: &'a [usize],
+        period: usize,
+    ) -> impl Iterator<Item = Option<usize>> + 'a {
+        input.iter().enumerate().flat_map(move |(t, &token)| {
+            std::iter::repeat_n(Some(token), period)
+                .chain(std::iter::repeat_n(None, self.gap(b, t)))
+        })
+    }
+
+    /// The normal backend groups an entire stimulus into one slot. A
+    /// variable-duration recording exposes tick slots, including unforced
+    /// ticks, so the loss seeds land at their actual times.
+    pub fn slots(self, b: usize, inputs: usize, period: usize) -> usize {
+        self.gaps.map_or(inputs, |gaps| {
+            inputs * period + gaps[b].iter().sum::<usize>()
+        })
+    }
+
+    #[cfg(feature = "cuda")]
+    pub fn subset(self, from: usize, to: usize) -> Self {
+        Self {
+            padding: self.padding,
+            gaps: self.gaps.map(|gaps| &gaps[from..to]),
+        }
+    }
+}
+
+impl NeuralTokenModel {
+    /// Train direct outputs with a variable number of unforced ticks after
+    /// each input token. `gaps[b][i]` is the delay after input i, before
+    /// scoring target i+1. There must be exactly `sequence.len()-1` delays
+    /// per example. A gap of zero retains the normal observation instant.
+    ///
+    /// The forward trajectory, local learning, development clock, and
+    /// backward pass include every tick. `SequenceReport::tokens` counts
+    /// only the original target positions. With variable timing the CUDA
+    /// tape records output features at tick resolution.
+    pub fn train_activity_language_paused(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        gaps: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        let timing = Timing::paused(sequences, gaps, self.inner.fast_drive().period)?;
+        self.train_direct_batch(rule, sequences, config, None, timing, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{NeuralTokenConfig, SynapticWriteGate};
+    use nerva::{
+        core::{continuous::SlowState, gated::UpdateGate},
+        training::{TransitionConfig, TransitionReason},
+    };
+
+    const TICKS: usize = 49; // 8 stimuli of length 4 and 17 unforced ticks
+    fn example() -> ([Vec<usize>; 3], [Vec<usize>; 3], [Vec<u32>; 3]) {
+        (
+            [vec![0, 1, 6, 2], vec![3, 4, 0, 1], vec![1, 5, 0]],
+            [vec![0, 6, 0], vec![1, 2, 2], vec![5, 1]],
+            [vec![0, 0, 2], vec![1, 2, 1], vec![0, 2]],
+        )
+    }
+
+    fn trace() -> TokenResult<ActivityTrace> {
+        Ok(ActivityTrace {
+            gate: SynapticWriteGate::new([-0.5, 12., -6., -12.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        })
+    }
+
+    fn model(period: u32) -> TokenResult<NeuralTokenModel> {
+        let options = NeuralTokenConfig::default();
+        let (mut graph, inputs, mut outputs) =
+            NeuralTokenModel::seed_graph(64, 8, 7, options.seed)?;
+        // For the independent single-tick oracle only, isolate the unused
+        // drive 7. Its activation has zero influence on all output neurons.
+        let cut = graph
+            .synapses()
+            .filter(|s| s.pre() == inputs[7] || s.post() == inputs[7])
+            .map(|s| s.id())
+            .collect::<Vec<_>>();
+        for id in cut {
+            graph.remove_synapse(id)?;
+        }
+        outputs.reverse();
+        let mut m =
+            NeuralTokenModel::from_network_with_period(graph, inputs, outputs, options, period)?;
+        m.initialize_update_gate(UpdateGate {
+            recurrent: -1.,
+            input: 4.,
+            bias: -0.5,
+        })?;
+        m.initialize_slow_state(SlowState {
+            retention: 0.93,
+            input_gain: 0.07,
+            coupling: -0.75,
+        })?;
+        m.enable_trainable_cell_biases()?;
+        m.set_trainable_cell_memory(|_| 0.3)?;
+        m.use_phase_scheduler(PhaseScheduler::new(TransitionConfig::default())?);
+        Ok(m)
+    }
+
+    fn state(m: &NeuralTokenModel) -> Vec<f32> {
+        let graph = m.execution();
+        let params = graph.continuous_params().unwrap();
+        let g = params.gate.unwrap();
+        let s = params.slow.unwrap();
+        let mut result = vec![
+            g.bias,
+            g.input,
+            g.recurrent,
+            s.retention,
+            s.input_gain,
+            s.coupling,
+        ];
+        result.extend(graph.edges().amplitudes());
+        result.extend(graph.continuous_bias_offsets().values());
+        result.extend(graph.continuous_memory_offsets().values());
+        result.extend(m.inner.graph_optimizer.first_moments());
+        result.extend(m.inner.graph_optimizer.second_moments());
+        result
+    }
+
+    #[test]
+    fn paused_forward_and_gradients_match_generation_and_single_tick_training() -> TokenResult<()> {
+        let (seq, gaps, weights) = example();
+        let rule = trace()?;
+        let mut m = model(4)?;
+        let mut oracle = model(1)?;
+        let mut expanded = Vec::new();
+        let mut mask = Vec::new();
+        let mut expected = 0.;
+        let mut session = m.session(rule)?;
+        let mut total = 0;
+        for (i, s) in seq.iter().enumerate() {
+            session.reset_sequence()?;
+            let mut ids = Vec::new();
+            let mut loss = Vec::new();
+            for (j, pair) in s.windows(2).enumerate() {
+                session.advance_token(pair[0])?;
+                ids.extend([pair[0]; 4]);
+                for _ in 0..gaps[i][j] {
+                    session.tick_without_input()?;
+                    ids.push(7);
+                }
+                assert_eq!(session.ticks(), ids.len() as u64);
+                let logits = session.observe()?.logits;
+                expected += cross_entropy(&logits, pair[1]) * weights[i][j] as f32;
+                loss.resize(ids.len(), 0);
+                *loss.last_mut().unwrap() = weights[i][j];
+            }
+            total += ids.len();
+            ids.push(*s.last().unwrap());
+            expanded.push(ids);
+            mask.push(loss);
+        }
+        assert_eq!(total, TICKS);
+        drop(session);
+        let (report, _) = m.train_activity_language_paused(
+            rule,
+            &seq,
+            &gaps,
+            NeuralBatchConfig {
+                weights: Some(&weights),
+                ..Default::default()
+            },
+        )?;
+        let comparison = oracle.train_activity_language_weighted(rule, &expanded, &mask)?;
+        assert_eq!((report.tokens, comparison.tokens), (8, TICKS));
+        assert!((report.loss - expected / 8.).abs() < 1e-6);
+        assert_eq!(report.loss, comparison.loss);
+        assert_eq!(m.inner.host_parameters(), 0);
+        assert_eq!(m.inner.graph_optimizer.steps(), 1);
+        assert!(
+            m.inner
+                .graph_optimizer
+                .first_moments()
+                .iter()
+                .any(|g| *g != 0.)
+        );
+        assert!(state(&m) == state(&oracle));
+        let phase = m
+            .observe_training_quality(
+                -report.loss,
+                PhaseBudgets {
+                    updates: (TICKS * 64) as u64,
+                    ..Default::default()
+                },
+            )?
+            .unwrap();
+        assert_eq!(phase.reason, TransitionReason::BudgetReached);
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_schedules_fail_before_update_and_zero_is_exact() -> TokenResult<()> {
+        let (seq, gaps, _) = example();
+        let rule = trace()?;
+        let mut m = model(4)?;
+        let mut regular = model(4)?;
+        for row in [
+            vec![],
+            vec![3, 4],
+            vec![1, 0, 0, 2],
+            vec![0, usize::MAX, 0],
+            vec![NO_WRITE as usize - 12, 0, 0],
+        ] {
+            let mut bad = gaps.clone();
+            bad[1] = row;
+            assert!(
+                m.train_activity_language_paused(rule, &seq, &bad, Default::default())
+                    .is_err()
+            );
+        }
+        assert!(
+            m.train_activity_language_paused(rule, &seq, &gaps[..2], Default::default())
+                .is_err()
+        );
+        assert_eq!(m.inner.graph_optimizer.steps(), 0);
+        assert!(state(&m) == state(&regular));
+        let gaps = gaps.map(|v| vec![0; v.len()]);
+        let (report, _) =
+            m.train_activity_language_paused(rule, &seq, &gaps, Default::default())?;
+        let other = regular.train_activity_language(rule, &seq)?;
+        assert_eq!(report.loss, other.loss);
+        assert!(state(&m) == state(&regular));
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_skips_padding_but_keeps_all_unforced_ticks() -> TokenResult<()> {
+        use nerva::development::ActivityFormationConfig;
+        let device = CudaCompute::new(0)?.with_activity_index_reuse();
+        let (seq, gaps, weights) = example();
+        let train = |device| -> TokenResult<_> {
+            let mut m = model(4)?;
+            let mut formation = ActivityFormation::from_candidates(
+                m.execution(),
+                m.output_ids()
+                    .iter()
+                    .flat_map(|&out| (16..64).map(move |src| (NeuronId(src), out))),
+                ActivityFormationConfig {
+                    radius: 100.,
+                    candidates_per_target: 48,
+                    min_samples: 2,
+                    min_covariance: 1e-12,
+                    max_new_synapses: 4,
+                    initial_weight: Weight::new(0.04)?,
+                    delay_us: 1,
+                },
+            )?
+            .centered_per_recording();
+            let (r, _) = m.train_activity_language_paused(
+                trace()?,
+                &seq,
+                &gaps,
+                NeuralBatchConfig {
+                    device,
+                    weights: Some(&weights),
+                    formation: Some(&mut formation),
+                    local: Some(LocalOja {
+                        learning_rate: 0.03,
+                    }),
+                    ..Default::default()
+                },
+            )?;
+            assert_eq!(formation.samples(), TICKS);
+            assert_eq!(r.tokens, 8);
+            let mut snapshot = state(&m);
+            snapshot.push(r.loss);
+            let count = m.form_activity_synapses(&mut formation)?;
+            assert!(count > 0);
+            let phase = m
+                .observe_training_quality(
+                    -r.loss,
+                    PhaseBudgets {
+                        updates: (TICKS * 64) as u64,
+                        ..Default::default()
+                    },
+                )?
+                .unwrap();
+            assert_eq!(phase.reason, TransitionReason::BudgetReached);
+            Ok((count, snapshot))
+        };
+        let (count, cpu) = train(None)?;
+        let (formed, gpu) = train(Some(&device))?;
+        assert_eq!(count, formed);
+        assert_eq!(cpu.len(), gpu.len());
+        let mut worst = 0f32;
+        for (&a, b) in cpu.iter().zip(gpu) {
+            assert!(a.is_finite() && b.is_finite());
+            worst = worst.max((a - b).abs());
+        }
+        eprintln!("maximum CPU/CUDA paused batch difference {worst}");
+        assert!(worst < 2e-5);
+        Ok(())
+    }
+}

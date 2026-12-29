@@ -4,6 +4,8 @@ use nerva::development::ActivityFormation;
 use nerva::training::UnrolledStep;
 
 mod paired;
+mod timing;
+use timing::Timing;
 #[cfg(feature = "cuda")]
 mod resident;
 use paired::{PairMode, PairObjective};
@@ -12,8 +14,7 @@ use paired::{PairMode, PairObjective};
 struct LanguageUpdate<'a> {
     #[cfg(feature = "cuda")]
     device: Option<&'a CudaCompute>,
-    #[cfg(feature = "cuda")]
-    cuda_padding: usize,
+    timing: Timing<'a>,
     formation: Option<&'a mut ActivityFormation>,
     growth: Option<GradientGrowth>,
     pruning: Option<GradientPruning>,
@@ -71,7 +72,7 @@ impl NeuralTokenModel {
         sequences: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        self.train_direct_batch(rule, sequences, config, None, 0, None)
+        self.train_direct_batch(rule, sequences, config, None, Timing::default(), None)
     }
 
     /// Group independent, nearby-length GPU examples in their original order.
@@ -85,7 +86,14 @@ impl NeuralTokenModel {
         config: NeuralBatchConfig<'_>,
         max_padding: usize,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        self.train_direct_batch(rule, sequences, config, None, max_padding, None)
+        self.train_direct_batch(
+            rule,
+            sequences,
+            config,
+            None,
+            Timing::regular(max_padding),
+            None,
+        )
     }
 
     /// Same optimizer as `train_activity_language_padded` with an optional
@@ -99,7 +107,14 @@ impl NeuralTokenModel {
         max_padding: usize,
         limit: Option<f64>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        self.train_direct_batch(rule, sequences, config, None, max_padding, limit)
+        self.train_direct_batch(
+            rule,
+            sequences,
+            config,
+            None,
+            Timing::regular(max_padding),
+            limit,
+        )
     }
 
     /// Add a training-only comparison between adjacent examples. At the
@@ -130,7 +145,7 @@ impl NeuralTokenModel {
                 temperature,
                 mode: PairMode::SkipEqual,
             }),
-            0,
+            Timing::default(),
             None,
         )
     }
@@ -160,7 +175,7 @@ impl NeuralTokenModel {
                 temperature,
                 mode: PairMode::Square,
             }),
-            0,
+            Timing::default(),
             None,
         )
     }
@@ -171,14 +186,14 @@ impl NeuralTokenModel {
         sequences: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
         paired: Option<PairObjective>,
-        max_padding: usize,
+        timing: Timing<'_>,
         slow_drift_limit: Option<f64>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         #[cfg(feature = "cuda")]
         let cpu = config.device.is_none();
         #[cfg(not(feature = "cuda"))]
         let cpu = true;
-        if max_padding > 0 && (cpu || paired.is_some()) {
+        if timing.padding > 0 && (cpu || paired.is_some()) {
             return Err("padding requires independent CUDA trajectories".into());
         }
         if (config.growth.is_some() || config.pruning.is_some() || config.formation.is_some())
@@ -215,8 +230,7 @@ impl NeuralTokenModel {
             LanguageUpdate {
                 #[cfg(feature = "cuda")]
                 device: config.device,
-                #[cfg(feature = "cuda")]
-                cuda_padding: max_padding,
+                timing,
                 slow_drift_limit,
                 growth: config.growth,
                 pruning: config.pruning,
@@ -565,7 +579,7 @@ impl TokenModel {
                 &mut batch,
                 &mut report,
                 paired,
-                options.cuda_padding,
+                options.timing,
                 NeuralBatchConfig {
                     local,
                     weights,
@@ -586,7 +600,19 @@ impl TokenModel {
         let start = readout_start(&self.readout_rows);
         for (example, tokens) in sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
-            let tape = FastTape::record(self, rule, input)?;
+            let timing = options.timing;
+            let slots = timing.slots(example, input.len(), period);
+            let tape = if timing.gaps.is_some() {
+                FastTape::record_ticks(
+                    self,
+                    rule,
+                    slots,
+                    None,
+                    timing.drives(example, input, period),
+                )?
+            } else {
+                FastTape::record(self, rule, input)?
+            };
             if let Some(window) = options.formation.as_deref_mut() {
                 window.observe_recording(&self.execution, &tape.outputs)?;
             }
@@ -594,10 +620,16 @@ impl TokenModel {
                 observe_local_activity(local, &tape, &self.execution)?;
             }
             let readout = self.sequence_parts().0;
-            let mut seeds = Vec::with_capacity(input.len());
+            let mut seeds = Vec::with_capacity(slots);
+            let mut tick = 0;
             for (index, &target) in tokens[1..].iter().enumerate() {
-                let outputs = &tape.outputs[(index + 1) * period];
-                let step = readout.project(outputs, period as u32, 0)?;
+                let duration = period + timing.gap(example, index);
+                tick += duration;
+                if timing.gaps.is_some() {
+                    seeds.resize_with(tick - 1, Vec::new);
+                }
+                let outputs = &tape.outputs[tick];
+                let step = readout.project(outputs, duration as u32, 0)?;
                 let weight = weights.map_or(1, |w| w[example][index]) as f32;
                 let mut delta = if readout.is_direct() {
                     // Same softmax derivative and phase accounting as the
@@ -607,7 +639,7 @@ impl TokenModel {
                         &mut report,
                         &step.logits,
                         target,
-                        (period, step.spikes, rows),
+                        (duration, step.spikes, rows),
                         weight,
                     )
                 } else {
@@ -642,7 +674,12 @@ impl TokenModel {
                     readout.output_seed(&gradient, rows).rows
                 });
             }
-            let mut released = ReleaseAdjoints::new(rows, input.len(), &seeds, period);
+            let mut released = ReleaseAdjoints::new(
+                rows,
+                slots,
+                &seeds,
+                if timing.gaps.is_some() { 1 } else { period },
+            );
             released.first_row = start.unwrap_or(0);
             tape.backward_from(self, rule, input, released, &mut batch, |_, _| {});
         }
@@ -662,9 +699,17 @@ impl TokenModel {
         // must account for the same transitions, including zero-weight targets.
         #[cfg(feature = "cuda")]
         let recorded_steps = if options.device.is_some() {
-            u64::try_from(report.tokens)?
+            let active = u64::try_from(report.tokens)?
                 .checked_mul(period as u64)
-                .ok_or("device trajectory step count overflow")?
+                .ok_or("device trajectory step count overflow")?;
+            options
+                .timing
+                .gaps
+                .into_iter()
+                .flatten()
+                .flatten()
+                .try_fold(active, |n, &delay| n.checked_add(delay as u64))
+                .ok_or("device pause count overflow")?
         } else {
             0
         };

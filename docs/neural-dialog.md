@@ -594,3 +594,23 @@ von 0, 1 und 3 lag die größte absolute Abweichung gegenüber der CPU
 über die gemessenen Verlustwerte, Zellparameter, Kantengewichte und
 Momente bei 1,49 · 10⁻⁸. Die [Zeitmessung an ganzen Absätzen](benchmarks/german-padding.md)
 vergleicht Durchsatz, Speicher und Identität der Exporte.
+
+## Pausen im direkten Training
+
+`NeuralTokenModel::train_activity_language_paused` erhält pro Folge
+eine Liste von Wartezeiten. Der Eintrag an Index `i` ist die Anzahl
+freier Netzwerktakte nach dem Reiz für `sequence[i]` und vor der
+Beobachtung für `sequence[i+1]`. Beispielsweise bedeutet `[0, 6, 0]`
+bei `AB1A` sechs freie Takte zwischen B und dem Auswahlreiz 1. Mit
+Zielgewichten `[0, 0, 1]` ist nur das abschließende A überwacht.
+Die Pause hat weder ein Token noch ein Lernziel. Der Rückwärtslauf,
+die lokalen Lernregeln und das Entwicklungsbudget erfassen diese
+Takte. Bei der Generierung entspricht jeder davon einem Aufruf von
+`tick_without_input()`. Eine reine Nullliste führt denselben Code
+wie das reguläre Training aus.
+
+Auf der GPU zeichnen Durchläufe mit Pausen die Ausgänge in jedem
+Takt auf. Das steigert den temporären Speicherbedarf im Training.
+Die Beispiele werden in ihrer Reihenfolge mit höchstens einer
+Reizdauer Füllung gruppiert. Die normale Inferenz speichert dafür
+keinen Verlauf. Siehe [Versuchsplan](benchmarks/dialog-roles-silence-protocol.md).
