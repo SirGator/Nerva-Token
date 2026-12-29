@@ -5,6 +5,8 @@ use nerva::development::ActivityFormation;
 use nerva::math::Position3D;
 
 mod inference;
+mod input_parameters;
+pub use input_parameters::SharedInput;
 pub use inference::NeuralTokenInference;
 #[cfg(test)]
 mod memory_tests;
@@ -791,8 +793,13 @@ impl NeuralTokenCheckpoint {
         memory: BTreeMap<NeuronId, f32>,
         cells: Option<Box<CellTraining>>,
     ) -> TokenResult<Self> {
+        // A nonempty map covers either every cell or all cells except
+        // the complete input population (shared receptor coefficient).
+        let n = checkpoint.topology.neuron_count();
+        let shared_inputs = n.checked_sub(checkpoint.input_ids.len()) == Some(memory.len())
+            && checkpoint.input_ids.iter().all(|id| !memory.contains_key(id));
         if !memory.is_empty()
-            && (memory.len() != checkpoint.topology.neuron_count()
+            && ((memory.len() != n && !shared_inputs)
                 || memory.iter().any(|(id, offset)| {
                     checkpoint.topology.neuron(*id).is_none()
                         || !checkpoint

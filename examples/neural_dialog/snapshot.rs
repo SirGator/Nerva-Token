@@ -188,6 +188,17 @@ impl Plan {
                 }
                 inputs = sha.finalize().into();
             }
+            if let Some(shared) = recipe.shared_input {
+                let mut sha = Sha256::new();
+                sha.update(b"shared-input-offsets-v1");
+                sha.update(inputs);
+                sha.update([match shared {
+                    SharedInput::Bias => 1,
+                    SharedInput::Memory => 2,
+                    SharedInput::Both => 3,
+                }]);
+                inputs = sha.finalize().into();
+            }
             if let Some(factor) = recipe.bias_adam {
                 let mut sha = Sha256::new();
                 sha.update(b"cell-bias-adam-v1");
@@ -378,6 +389,7 @@ fn read(
     if let Some(plan) = plan {
         recipe.cuda_padding = plan.recipe.cuda_padding;
         recipe.bias_adam = plan.recipe.bias_adam;
+        recipe.shared_input = plan.recipe.shared_input;
         recipe.slow = plan.recipe.slow;
         recipe.slow_drift = plan.recipe.slow_drift;
         if recipe != plan.recipe || data != plan.data {
@@ -482,11 +494,12 @@ mod tests {
     }
 
     fn exercise_subwords(device: Option<usize>) -> TokenResult<()> {
-        subwords_run(device, false)?;
-        subwords_run(device, true)
+        subwords_run(device, false, false)?;
+        subwords_run(device, true, false)?;
+        subwords_run(device, true, true)
     }
 
-    fn subwords_run(device: Option<usize>, partial: bool) -> TokenResult<()> {
+    fn subwords_run(device: Option<usize>, partial: bool, shared: bool) -> TokenResult<()> {
         let dir = std::env::temp_dir().join(format!(
             "nerva-subwords-{}-{}",
             std::process::id(),
@@ -508,6 +521,9 @@ mod tests {
                     .split_whitespace()
                     .map(str::to_owned),
             );
+            if shared {
+                args.extend(["--shared-input", "both", "--bias-adam", "1"].map(str::to_string));
+            }
             if partial {
                 args.extend(["--target-prefix", "prefixes"].map(str::to_string));
             }
@@ -543,7 +559,38 @@ mod tests {
         for name in ["result", "end"] {
             assert!(fs::read(dir.join(name))? == expected);
         }
-        let (_, _, t) = Writes::read(BufReader::new(File::open(dir.join("end"))?))?;
+        let (_, checkpoint, t) = Writes::read(BufReader::new(File::open(dir.join("end"))?))?;
+        let frozen = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+        for id in frozen.input_ids() {
+            assert_eq!(
+                frozen
+                    .execution()
+                    .continuous_bias_offsets()
+                    .contains_key(id),
+                !shared
+            );
+            assert_eq!(
+                frozen
+                    .execution()
+                    .continuous_memory_offsets()
+                    .contains_key(id),
+                !shared
+            );
+        }
+        for id in frozen.output_ids() {
+            assert!(
+                frozen
+                    .execution()
+                    .continuous_bias_offsets()
+                    .contains_key(id)
+            );
+            assert!(
+                frozen
+                    .execution()
+                    .continuous_memory_offsets()
+                    .contains_key(id)
+            );
+        }
         assert_eq!(t.vocab_size(), 6);
         assert_eq!(t.encode("ABBA?")?, [4, 5, 2]);
         assert_eq!(t.encode("AA?")?, [0, 0, 2]);
@@ -615,6 +662,9 @@ mod tests {
             )
             .is_err()
         );
+        for selection in ["bias", "memory", "both", ""] {
+            assert!(launch("result", &["--resume", &first, "--shared-input", selection]).is_err());
+        }
         for factor in ["0.5", "0", "NaN", "-1"] {
             assert!(launch("result", &["--resume", &first, "--bias-adam", factor]).is_err());
         }

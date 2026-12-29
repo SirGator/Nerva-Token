@@ -189,7 +189,7 @@ def fingerprint(qs):
     return w.sha("".join(f"{q.prompt}\t{q.limit}\n" for q in qs))
 
 
-def predict(binary, path, qs, code, wait):
+def predict(binary, path, qs, code, wait, *, probe_input=None):
     options = SimpleNamespace(
         binary=binary,
         checkpoint=path,
@@ -197,6 +197,7 @@ def predict(binary, path, qs, code, wait):
         device=None,
         label="plain-subwords",
         response_wait=wait,
+        probe_input=probe_input,
     )
     d = w.engines.direct(options, qs)
     outputs = []
@@ -213,8 +214,13 @@ def predict(binary, path, qs, code, wait):
     return d
 
 
-def decode(obs, code, qs, engine, wait):
-    options = ["raw"] + (["--response-wait", str(wait)] if wait else [])
+def decode(obs, code, qs, engine, wait, *, probe_input=None):
+    options = ["raw"]
+    if probe_input is not None:
+        kind, ports = probe_input
+        options += ["--probe-input", kind, ",".join(map(str, ports))]
+    if wait:
+        options += ["--response-wait", str(wait)]
     if (
         obs["engine_sha256"] != engine
         or obs["questions"] != fingerprint(qs)

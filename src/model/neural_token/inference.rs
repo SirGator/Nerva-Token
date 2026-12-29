@@ -49,6 +49,31 @@ impl NeuralTokenInference {
         Ok(frozen)
     }
 
+    /// Remove fitted local offsets only at selected input ports on a new
+    /// frozen branch. This does not affect output ports for the same tokens.
+    pub fn from_checkpoint_probing_inputs(
+        checkpoint: &NeuralTokenCheckpoint,
+        choice: SharedInput,
+        ports: &[usize],
+    ) -> TokenResult<Self> {
+        if ports.is_empty() {
+            return Err("expected at least one receptor".into());
+        }
+        let mut branch = Self::from_checkpoint(checkpoint)?;
+        let ids = ports
+            .iter()
+            .map(|&i| {
+                branch
+                    .input_ids()
+                    .get(i)
+                    .copied()
+                    .ok_or("unknown input port")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        branch.0.remove_input_offsets(choice, &ids)?;
+        Ok(branch)
+    }
+
     /// Branch from a graph with a slow state and vary only the three shared
     /// slow coefficients for diagnosis. The source checkpoint and ordinary
     /// inference sessions retain their fitted parameters. No new state may

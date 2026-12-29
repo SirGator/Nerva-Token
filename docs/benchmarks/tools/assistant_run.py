@@ -55,6 +55,9 @@ def direct(args,cases=CASES):
     options=[]
     if getattr(args,"probe_write_scale",None) is not None:
         options.extend(["--probe-write-scale",str(args.probe_write_scale)])
+    if getattr(args,"probe_input",None) is not None:
+        kind,ports=args.probe_input
+        options.extend(["--probe-input",kind,",".join(map(str,ports))])
     if getattr(args,"prompt_wait",0):
         options.extend(["--prompt-wait",str(args.prompt_wait)])
     if getattr(args,"response_wait",0):

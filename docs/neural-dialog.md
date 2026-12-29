@@ -152,6 +152,27 @@ Fortsetzung der Optimierung dient der Trainingscheckpoint der
 Bibliothek. Das Beispiel schreibt ein Inferenzmodell mit
 eingefrorenen Koeffizienten.
 
+## Lernen und Eingriff an Eingabezellen
+
+`--shared-input memory` beim Training belässt den Gedächtnisfaktor
+aller Eingabezellen beim gemeinsamen Wert 0,3. `--shared-input bias`
+belässt ihren intrinsischen Bias bei null. `--shared-input both`
+kombiniert beides. Ohne die Option lernen die Eingabezellen beide
+Werte individuell. In allen Fällen bleiben die Zellaktivität, die
+gemeinsame Update-Regel und die ausgehenden Synapsen erhalten.
+Die internen Zellen und Ausgabezellen lernen weiterhin ihre eigenen
+Faktoren. Bei `--resume` muss dieselbe Auswahl verwendet werden.
+
+Für eine isolierte Messung an einem regulär trainierten Graphen
+kann `raw` oder `batch` direkt nach dem Dateinamen beispielsweise
+`--probe-input memory 8,11` erhalten. Nur die beiden Eingabezellen zu
+den Token-IDs 8 und 11 verwenden dann den gemeinsamen Gedächtniswert.
+Alternativ gelten auch hier `bias` und `both`. Die Messung erfolgt in
+einer frischen Kopie und verändert das Modell auf der Platte nicht.
+Die IDs müssen eindeutig und vorhanden sein und müssen noch die
+betreffenden individuellen Parameter besitzen. `--response-wait`
+folgt hinter dem Eingriff. [Erste Ergebnisse](benchmarks/dialog-words-input-ablation.md).
+
 ## Zeitverhalten der Eingabezellen
 
 `neural_dialog input-pulse MODELL.nvt 3` betrachtet jede Eingabezelle

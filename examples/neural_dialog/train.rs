@@ -52,6 +52,8 @@ struct Recipe {
     // also binds non-default optimizer choices (see snapshot::Plan).
     #[serde(skip)]
     bias_adam: Option<f32>,
+    #[serde(skip)]
+    shared_input: Option<SharedInput>,
     // The fitted values are part of the continuous cell checkpoint.
     #[serde(skip)]
     slow: Option<SlowState>,
@@ -259,6 +261,9 @@ impl Recipe {
                 self.initial_memory
             }
         })?;
+        if let Some(choice) = self.shared_input {
+            model.share_input_parameters(choice)?;
+        }
         model.use_cell_adam(self.bias_adam, Some(1.))?;
         model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
             stability_windows: u32::MAX,
@@ -568,7 +573,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -578,6 +583,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
     let mut snapshots = snapshot::Options::default();
     let mut cuda_padding = None;
     let mut bias_adam = None;
+    let mut shared_input = None;
     let mut slow = None;
     let mut slow_drift = None;
     let mut remaining = options;
@@ -606,6 +612,10 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                     input_gain: gain.parse()?,
                     coupling: coupling.parse()?,
                 });
+                remaining = rest;
+            }
+            [arg, kind, rest @ ..] if arg == "--shared-input" && shared_input.is_none() => {
+                shared_input = Some(input_offsets(kind)?);
                 remaining = rest;
             }
             [arg, factor, rest @ ..] if arg == "--bias-adam" && bias_adam.is_none() => {
@@ -744,6 +754,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         seed: seed.parse()?,
         cuda_padding: cuda_padding.unwrap_or(0),
         bias_adam,
+        shared_input,
         slow,
         slow_drift,
         plastic: match policy.as_str() {
@@ -864,6 +875,7 @@ mod tests {
                 seed: 16342,
                 cuda_padding: 0,
                 bias_adam: cell_gate.map(|_| 0.5),
+                shared_input: None,
                 slow_drift: cell_gate.map(|_| SlowDrift::FineTuning(0.01)),
                 slow: cell_gate.map(|_| SlowState {
                     retention: 0.91,

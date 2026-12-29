@@ -1,7 +1,7 @@
 //! Train and run a direct neural graph on prompt/answer pairs.
 use nerva_token::{
     ActivityTrace, DialogTokenizer, NeuralTokenCheckpoint, NeuralTokenInference,
-    NeuralTokenSession, SynapticWriteGate, TokenResult, Tokenizer,
+    NeuralTokenSession, SharedInput, SynapticWriteGate, TokenResult, Tokenizer,
 };
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
@@ -221,6 +221,15 @@ fn write_reply(out: &mut impl Write, reply: &Reply) -> io::Result<()> {
     out.flush()
 }
 
+fn input_offsets(choice: &str) -> TokenResult<SharedInput> {
+    match choice {
+        "bias" => Ok(SharedInput::Bias),
+        "memory" => Ok(SharedInput::Memory),
+        "both" => Ok(SharedInput::Both),
+        _ => Err("expected bias, memory or both".into()),
+    }
+}
+
 fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) -> TokenResult<()> {
     let (stored, checkpoint, vocab) = Writes::read(BufReader::new(File::open(path)?))?;
     let (writes, args) = match args {
@@ -247,6 +256,22 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     }
     let format = Format::for_inference(mode, vocab)?;
     let (mut model, args) = match args {
+        [flag, kind, list, rest @ ..]
+            if flag == "--probe-input" && matches!(mode, "raw" | "batch") =>
+        {
+            let ports = list
+                .split(',')
+                .map(str::parse)
+                .collect::<Result<Vec<usize>, _>>()?;
+            (
+                NeuralTokenInference::from_checkpoint_probing_inputs(
+                    &checkpoint,
+                    input_offsets(kind)?,
+                    &ports,
+                )?,
+                rest,
+            )
+        }
         [flag, retention, gain, coupling, rest @ ..]
             if mode == "teacher" && flag == "--diagnose-slow" =>
         {

@@ -125,6 +125,7 @@ fn recipe(seed: u64, mode: &str) -> TokenResult<Recipe> {
         plastic,
         cuda_padding: 0,
         bias_adam: Some(1.),
+        shared_input: None,
         slow: None,
         slow_drift: None,
     })
