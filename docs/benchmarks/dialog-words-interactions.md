@@ -100,3 +100,6 @@ eigenen Pfade zu Archiv und Modellordner einsetzen.
 ~~~sh
 python3 -B "$tools/dialog_word_interactions.py" "$root/test.gz" "$root/cuts.gz" --root "$root/run" --binary "$bin"
 ~~~
+
+Das [erneute Training ohne einzelne Mechanismen](dialog-words-mechanisms.md)
+prüft ihre Wirkung während des Lernens.
