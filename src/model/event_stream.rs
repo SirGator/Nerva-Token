@@ -276,31 +276,39 @@ impl EventStream<'_> {
         token: Option<usize>,
         observe: impl FnMut(usize, f32, f32, f32),
     ) -> TokenResult<()> {
-        self.tick_inner(token, true, observe)
+        self.tick_recording(token, true, None, observe)
     }
 
     pub(super) fn tick_without_trace_writes(&mut self, token: usize) -> TokenResult<()> {
         if self.local.is_none() {
             return Err("diagnostic requires an activity-driven stream".into());
         }
-        self.tick_inner(Some(token), false, |_, _, _, _| {})
+        self.tick_recording(Some(token), false, None, |_, _, _, _| {})
     }
 
-    fn tick_inner(
+    /// Training may record the aggregated currents for gated-cell replay.
+    /// No history is attached to the ongoing stream.
+    pub(super) fn tick_recording(
         &mut self,
         token: Option<usize>,
         write: bool,
+        currents: Option<&mut Vec<Vec<f32>>>,
         observe: impl FnMut(usize, f32, f32, f32),
     ) -> TokenResult<()> {
+        let advance = |lane: &mut IterativeExecution, row: &[NeuronDrive]| -> TokenResult<()> {
+            if let Some(tape) = currents {
+                tape.push(lane.tick_with_currents(row)?);
+            } else {
+                lane.tick_inference(row)?;
+            }
+            Ok(())
+        };
         match &mut self.pending {
             Pending::Direct(pulse) => {
                 let input = token
                     .map(|t| self.model.direct_token_drive(t))
                     .transpose()?;
-                pulse.try_tick(input, |row| -> TokenResult<()> {
-                    self.lane.tick_inference(row)?;
-                    Ok(())
-                })?;
+                pulse.try_tick(input, |row| advance(self.lane, row))?;
             }
             Pending::Dense { rows, kernel, slot } => {
                 let len = kernel.len();
@@ -325,7 +333,7 @@ impl EventStream<'_> {
                     }
                 }
                 let row = &mut rows[*slot];
-                self.lane.tick_inference(row)?;
+                advance(self.lane, row)?;
                 for (_, amplitude) in row {
                     *amplitude = 0.0;
                 }

@@ -100,7 +100,7 @@ impl TokenModel {
                 && (!lane.continuous_memory_offsets().is_empty()
                     || !lane.continuous_bias_offsets().is_empty()))
             || params.activation != Activation::Tanh
-            || params.gate.is_some()
+            || (!self.is_direct() && params.gate.is_some())
             || params.noise.is_some()
             || params.slow.is_some()
             || lane.transmission_dynamics().is_some()
@@ -109,7 +109,7 @@ impl TokenModel {
             || rule.delayed
         {
             return Err(
-                "expected plain fixed-period tanh cells, fixed source routing and immediate writes"
+                "expected supported fixed-period tanh cells, fixed source routing and immediate writes"
                     .into(),
             );
         }
@@ -220,6 +220,8 @@ impl<'a> ReleaseAdjoints<'a> {
 // Row 0 is the resting state. A release at t reads the source at its
 // previous release, which can be many ticks before t-1.
 struct FastTape {
+    // When enabled, row t-1 holds the input of the transition x[t-1] -> x[t].
+    currents: Option<Vec<Vec<f32>>>,
     outputs: Vec<Vec<f32>>,
     checkpoints: Vec<Vec<f32>>,
     stride: usize,
@@ -278,6 +280,12 @@ impl FastTape {
         let n = stream.execution().outputs().len();
         let mut last = vec![0; n];
         let mut tape = Self {
+            currents: stream
+                .execution()
+                .continuous_params()
+                .unwrap()
+                .gate
+                .map(|_| Vec::with_capacity(ticks)),
             outputs: vec![vec![0.; n]],
             checkpoints: vec![vec![0.; sources.len()]],
             stride,
@@ -285,7 +293,7 @@ impl FastTape {
         };
         for input in inputs {
             let mut origin = vec![NO_WRITE; n];
-            stream.tick_observed(input, |edge, _, _, _| {
+            stream.tick_recording(input, true, tape.currents.as_mut(), |edge, _, _, _| {
                 let i = sources[edge] as usize;
                 origin[i] = last[i];
             })?;
@@ -386,7 +394,8 @@ impl FastTape {
         let edges = model.execution.edges();
         let (src, dst) = (edges.sources(), edges.targets());
         let (amp, sign) = (edges.amplitudes(), edges.weight_sensitivities());
-        let memory = model.execution.continuous_params().unwrap().memory;
+        let params = model.execution.continuous_params().unwrap();
+        let memory = params.memory;
         let offsets = model.execution.continuous_memory_offsets();
         // Resolve stable identities once per sequence. No per-tick map lookups
         // or per-edge state are needed for the local time scales.
@@ -401,7 +410,21 @@ impl FastTape {
         let delivery = routing
             .fixed_source_gate()
             .expect("validated activity routing");
-        let intrinsic_bias = !model.execution.continuous_bias_offsets().is_empty();
+        let biases = model.execution.continuous_bias_offsets();
+        let intrinsic_bias = !biases.is_empty();
+        let cells = self.currents.as_ref().map(|currents| {
+            let parameters: Vec<_> = edges
+                .neuron_ids()
+                .iter()
+                .enumerate()
+                .map(|(i, id)| ContinuousParams {
+                    bias: params.bias + biases.get(id).copied().unwrap_or_default(),
+                    memory: row_memory.as_ref().map_or(memory, |m| m[i]),
+                    ..params
+                })
+                .collect();
+            (currents, parameters)
+        });
         let mut dy = vec![0.; edges.rows()];
         if let Some(last) = released.seeds.last() {
             dy[released.first_row..][..last.len()].copy_from_slice(last);
@@ -451,19 +474,32 @@ impl FastTape {
             // before applying the derivative of tanh.
             observe(t, horizon::Gradient::Activity(&dy));
             for j in 0..edges.rows() {
-                dy[j] *= 1. - y[j] * y[j];
-                batch.bias += dy[j];
-                if intrinsic_bias {
-                    batch.bias_rows[j] += dy[j];
-                }
-                let factor = if let Some(factors) = &row_memory {
-                    batch.memory_rows[j] += dy[j] * x[j];
-                    factors[j]
+                let (bias, prev) = if let Some((currents, parameters)) = &cells {
+                    // Replay the exact per-cell transition. The gate sees the
+                    // integrated current before the intrinsic bias is added.
+                    let p = parameters[j];
+                    let step = p.forward(x[j], currents[t - 1][j]);
+                    let g = p.backward(step, dy[j]);
+                    for (total, part) in batch.gate.iter_mut().zip(g.gate) {
+                        *total += part;
+                    }
+                    dy[j] = g.input;
+                    (g.bias, g.previous)
                 } else {
-                    batch.memory += dy[j] * x[j];
-                    memory
+                    dy[j] *= 1. - y[j] * y[j];
+                    let factor = row_memory.as_ref().map_or(memory, |m| m[j]);
+                    (dy[j], factor * dy[j])
                 };
-                dx[j] = released.value(t - 1, j) + factor * dy[j];
+                batch.bias += bias;
+                if intrinsic_bias {
+                    batch.bias_rows[j] += bias;
+                }
+                if row_memory.is_some() {
+                    batch.memory_rows[j] += bias * x[j];
+                } else {
+                    batch.memory += bias * x[j];
+                }
+                dx[j] = released.value(t - 1, j) + prev;
                 gates[j] = delivery.gate(x[j]);
             }
             if !model.is_direct() {

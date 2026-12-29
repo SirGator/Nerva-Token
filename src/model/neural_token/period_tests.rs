@@ -307,3 +307,118 @@ fn one_tick_word_and_one_tick_answer_event_hide_the_last_word() -> TokenResult<(
     }
     Ok(())
 }
+
+fn mixed_cells() -> TokenResult<NeuralTokenModel> {
+    let mut m = routed(3, RoutingConfig::sparse(0., 16., 0.50000006))?;
+    m.initialize_update_gate(nerva::core::gated::UpdateGate {
+        recurrent: -0.75,
+        input: 1.4,
+        bias: -0.45,
+    })?;
+    m.set_trainable_cell_memory(|id| if id.get() < 16 { 0.3 } else { 0.65 })?;
+    m.use_cell_adam(None, Some(1.))?;
+    Ok(m)
+}
+
+#[cfg(feature = "checkpoint")]
+#[test]
+fn shared_cell_gate_learns_with_the_graph_and_resumes_exactly() -> TokenResult<()> {
+    let mut m = mixed_cells()?;
+    let params = |m: &NeuralTokenModel| m.execution().continuous_params().unwrap().gate.unwrap();
+    let before = params(&m);
+    assert!(
+        m.initialize_update_gate(nerva::core::gated::UpdateGate {
+            input: f32::NAN,
+            ..before
+        })
+        .is_err()
+    );
+    assert_eq!(params(&m), before);
+    let inputs = [vec![0, 3, 5, 0, 1], vec![0, 4, 5, 1, 0]];
+    m.train_activity_language(rule()?, &inputs)?;
+    let after = params(&m);
+    assert_ne!(before, after);
+    assert!(m.initialize_update_gate(before).is_err());
+    let mut bytes = vec![];
+    m.training_checkpoint()?.write(&mut bytes)?;
+    let mut restored =
+        NeuralTokenModel::from_checkpoint(&NeuralTokenCheckpoint::read(bytes.as_slice())?)?;
+    assert_eq!(params(&restored), after);
+    assert_eq!(
+        m.train_activity_language(rule()?, &inputs)?,
+        restored.train_activity_language(rule()?, &inputs)?
+    );
+    let save = |m: &NeuralTokenModel| -> TokenResult<Vec<u8>> {
+        let mut bytes = vec![];
+        m.inference_checkpoint()?.write(&mut bytes)?;
+        Ok(bytes)
+    };
+    assert_eq!(save(&m)?, save(&restored)?);
+    let mut frozen =
+        NeuralTokenInference::from_checkpoint(&NeuralTokenCheckpoint::read(save(&m)?.as_slice())?)?;
+    assert_eq!(
+        frozen.execution().continuous_params().unwrap().gate,
+        Some(params(&m))
+    );
+    let mut a = m.session(rule()?)?;
+    a.reset_sequence()?;
+    let mut b = frozen.session(rule()?)?;
+    for &token in inputs.iter().flatten() {
+        assert_eq!(a.push_token(token)?.logits, b.push_token(token)?.logits);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC"]
+fn mixed_cell_gates_match_in_masked_cpu_and_cuda_training() -> TokenResult<()> {
+    let device = nerva::compute::CudaCompute::new(0)?;
+    let mut cpu = mixed_cells()?;
+    let mut gpu = mixed_cells()?;
+    let input = [
+        vec![0, 1, 3, 5, 4, 7],
+        vec![2, 4, 3, 1, 3, 5],
+        vec![2, 0, 1, 4, 2, 5],
+    ];
+    let weights = [
+        vec![0, 0, 1, 1, 1],
+        vec![0, 1, 2, 1, 1],
+        vec![0, 0, 0, 1, 1],
+    ];
+    let mut worst = 0f32;
+    for _ in 0..4 {
+        let step = |model: &mut NeuralTokenModel, device| -> TokenResult<Vec<f32>> {
+            let (r, _) = model.train_activity_language_batch(
+                rule()?,
+                &input,
+                NeuralBatchConfig {
+                    device,
+                    weights: Some(&weights),
+                    local: Some(LocalOja {
+                        learning_rate: 0.0005,
+                    }),
+                    ..Default::default()
+                },
+            )?;
+            let lane = model.execution();
+            let g = lane.continuous_params().unwrap().gate.unwrap();
+            let mut measures = vec![r.loss, g.recurrent, g.input, g.bias];
+            measures.extend(lane.continuous_bias_offsets().values());
+            measures.extend(lane.continuous_memory_offsets().values());
+            measures.extend(model.inner.graph_optimizer.first_moments());
+            measures.extend(lane.edges().amplitudes());
+            Ok(measures)
+        };
+        let a = step(&mut cpu, None)?;
+        let b = step(&mut gpu, Some(&device))?;
+        assert_eq!(a.len(), b.len());
+        for (i, (x, y)) in a.into_iter().zip(b).enumerate() {
+            let diff = (x - y).abs();
+            assert!(diff < 2e-5, "entry {i} {x} vs {y}");
+            worst = worst.max(diff);
+        }
+    }
+    eprintln!("maximum difference across gated training updates {worst}");
+    Ok(())
+}

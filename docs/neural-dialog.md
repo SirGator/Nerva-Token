@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 ~~~
 
@@ -115,3 +115,31 @@ Trainings können die Werte individuell weiterlernen.
 [Wortposition und Verzögerung](benchmarks/dialog-position.md) sowie
 [acht gemeinsam trainierte Aufgaben](benchmarks/dialog-practice.md)
 enthalten die Auswertungen und reproduzierbare Trainingsaufrufe.
+
+## Zustandsabhängige Aktualisierung
+
+`--cell-gate -1 4 -0.5` aktiviert die vorhandene
+[Zellregel im gemeinsamen Framework](https://github.com/SirGator/NERVA/blob/7f6a501/docs/research/cuda-activity.md).
+Mit alter Aktivität x, aggregiertem Reiz z und drei gemeinsamen
+Parametern gilt pro Zelle und Zeitschritt
+
+~~~text
+u = sigmoid(r x + a z + c)
+y = (1 − u) x + u tanh(m x + z + b)
+~~~
+
+Die Parameter r, a und c starten bei den drei übergebenen Werten
+und lernen mit der jeweiligen Graphlernrate per SGD.
+`--cell-gate 0 0 0` beginnt bei halber Aktualisierung. Ohne diese
+Option bleibt die volle Aktualisierung aktiv. Für Ein- und
+Ausgabeneuronen gilt dieselbe Regel wie für innere Zellen.
+Der lokale Freigabedetektor entscheidet weiterhin gesondert über
+kurzfristige synaptische Spuren. Die zusätzliche Zeile der
+integrierten Ströme pro Zeitschritt wird nur beim Training mit
+aktiver Zellregel benötigt.
+
+Der Trainingsbericht enthält bei aktivierter Regel die drei
+gemeinsamen Koeffizienten zu jedem Messzeitpunkt. Für die
+Fortsetzung der Optimierung dient der Trainingscheckpoint der
+Bibliothek. Das Beispiel schreibt ein Inferenzmodell mit
+eingefrorenen Koeffizienten.

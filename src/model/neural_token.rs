@@ -313,6 +313,22 @@ impl NeuralTokenModel {
         self.inner.embedding_scale
     }
 
+    /// Use the framework's shared state- and input-dependent update at
+    /// every cell, including the ports. Its three coefficients learn at
+    /// the graph rate, independently of local synaptic trace writes.
+    pub fn initialize_update_gate(
+        &mut self,
+        gate: nerva::core::gated::UpdateGate,
+    ) -> TokenResult<()> {
+        if self.inner.graph_optimizer.steps() != 0 {
+            return Err("cannot replace cell gate with active optimizer history".into());
+        }
+        let mut params = self.execution().continuous_params().unwrap();
+        params.gate = Some(gate);
+        self.inner.execution.set_continuous_params(params)?;
+        Ok(())
+    }
+
     /// Optimize an intrinsic current offset on each cell with the graph
     /// learning rate. Offsets act before the activation and affect recurrent
     /// transmission, including on output cells. Existing offsets are kept.

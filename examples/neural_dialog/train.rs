@@ -1,6 +1,7 @@
 //! Prompt loss masking, development and frozen export share the ordinary
 //! direct graph implementation with the prose experiments.
 use super::*;
+use nerva::core::gated::UpdateGate;
 use nerva::development::{ActivityFormation, ActivityFormationConfig};
 use nerva::framework::contacts::{Balance, sample_contacts};
 use nerva::primitives::Weight;
@@ -24,6 +25,7 @@ struct Recipe {
     degree: usize,
     ticks: u32,
     initial_memory: f32,
+    cell_gate: Option<UpdateGate>,
     rate: f32,
     seed: u64,
     plastic: bool,
@@ -137,6 +139,9 @@ impl Recipe {
             self.ticks,
             RoutingConfig::sparse(0., 16., 0.50000006),
         )?;
+        if let Some(gate) = self.cell_gate {
+            model.initialize_update_gate(gate)?;
+        }
         model.enable_trainable_cell_biases()?;
         model.set_trainable_cell_memory(|id| {
             if id.get() < (2 * v) as u64 {
@@ -236,8 +241,13 @@ impl Recipe {
             initial,
             model.execution().edges().len()
         );
+        let extra = if self.cell_gate.is_some() {
+            "\tgate_recurrent\tgate_input\tgate_bias"
+        } else {
+            ""
+        };
         println!(
-            "epoch\tupdate\tphase\ttransitions\ttargets\ttrain_nll\tneurons\tedges\tborn\trelays\tformed\tpruned\tretired\tseconds"
+            "epoch\tupdate\tphase\ttransitions\ttargets\ttrain_nll\tneurons\tedges\tborn\trelays\tformed\tpruned\tretired\tseconds{extra}"
         );
         for epoch in 1..=self.epochs {
             for ids in batches(&mut rng, &data, self.batch) {
@@ -294,8 +304,15 @@ impl Recipe {
                 let boundary = step == steps / 4 || step == steps / 2;
                 if boundary || step == steps || step.is_multiple_of(steps.div_ceil(16)) {
                     let avg = loss / mass as f64;
+                    let gate = model.execution().continuous_params().unwrap().gate;
+                    if gate.is_some() != self.cell_gate.is_some() {
+                        return Err("structural change altered the cell update rule".into());
+                    }
+                    let extra = gate.map_or_else(String::new, |g| {
+                        format!("\t{}\t{}\t{}", g.recurrent, g.input, g.bias)
+                    });
                     println!(
-                        "{epoch}\t{step}\t{phase:?}\t{transitions}\t{targets}\t{avg:.7}\t{}\t{}\t{births}\t{relays}\t{formed}\t{removed}\t{retired}\t{:.5}",
+                        "{epoch}\t{step}\t{phase:?}\t{transitions}\t{targets}\t{avg:.7}\t{}\t{}\t{births}\t{relays}\t{formed}\t{removed}\t{retired}\t{:.5}{extra}",
                         model.execution().edges().rows(),
                         model.execution().edges().len(),
                         begin.elapsed().as_secs_f64()
@@ -333,8 +350,27 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS]".into());
     };
+    let (mut initial_memory, mut cell_gate) = (None, None);
+    let mut remaining = options;
+    while !remaining.is_empty() {
+        match remaining {
+            [arg, value, rest @ ..] if arg == "--initial-memory" && initial_memory.is_none() => {
+                initial_memory = Some(value.parse()?);
+                remaining = rest;
+            }
+            [arg, r, a, b, rest @ ..] if arg == "--cell-gate" && cell_gate.is_none() => {
+                cell_gate = Some(UpdateGate {
+                    recurrent: r.parse()?,
+                    input: a.parse()?,
+                    bias: b.parse()?,
+                });
+                remaining = rest;
+            }
+            _ => return Err("unknown, incomplete or duplicate training option".into()),
+        }
+    }
     let recipe = Recipe {
         epochs: epochs.parse()?,
         batch: batch.parse()?,
@@ -342,11 +378,8 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         core: core.parse()?,
         degree: degree.parse()?,
         ticks: ticks.parse()?,
-        initial_memory: match options {
-            [] => 0.3,
-            [arg, coefficient] if arg == "--initial-memory" => coefficient.parse()?,
-            _ => return Err("expected optional --initial-memory COEFFICIENT".into()),
-        },
+        initial_memory: initial_memory.unwrap_or(0.3),
+        cell_gate,
         rate: rate.parse()?,
         seed: seed.parse()?,
         plastic: match policy.as_str() {
@@ -394,7 +427,12 @@ mod tests {
         ));
         fs::create_dir(&dir)?;
         let rows = pairs("Haus\tgrün\nBär\tgroß\nÖl\tja\nHütte\tnein\n🇩🇪\t🙂\n".as_bytes())?;
-        for plastic in [false, true] {
+        let gate = UpdateGate {
+            recurrent: -0.5,
+            input: 1.5,
+            bias: -0.2,
+        };
+        for (plastic, cell_gate) in [(false, None), (true, None), (true, Some(gate))] {
             let r = Recipe {
                 epochs: 2,
                 batch: 2,
@@ -403,11 +441,12 @@ mod tests {
                 degree: 6,
                 ticks: 3,
                 initial_memory: 0.3,
+                cell_gate,
                 rate: 0.002,
                 seed: 16342,
                 plastic,
             };
-            let path = dir.join(format!("graph-{plastic}"));
+            let path = dir.join(format!("graph-{plastic}-{}", cell_gate.is_some()));
             r.train(&rows, &path, device)?;
             let bytes = fs::read(&path)?;
             assert!(r.train(&rows, &path, device).is_err());
@@ -416,6 +455,11 @@ mod tests {
             let vocab = t.vocab_size();
             let format = Format::Dialog(DialogTokenizer::from_tokenizer(t)?);
             let mut model = NeuralTokenInference::from_checkpoint(&archive)?;
+            let trained_gate = model.execution().continuous_params().unwrap().gate;
+            assert_eq!(trained_gate.is_some(), cell_gate.is_some());
+            if let Some(initial) = cell_gate {
+                assert_ne!(trained_gate.unwrap(), initial);
+            }
             assert_eq!(model.input_ids().len(), vocab);
             assert_eq!(model.output_ids().len(), vocab);
             assert_eq!(model.execution().edges().rows() > vocab * 2 + 16, plastic);

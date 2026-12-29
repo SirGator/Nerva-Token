@@ -210,6 +210,7 @@ impl TokenModel {
             }
         };
         add(batch.graph.edge_weights_mut(), &result.weights);
+        add(&mut batch.gate, &result.update_gate);
         if self.execution.continuous_memory_offsets().is_empty() {
             batch.memory += result.memories.iter().sum::<f32>();
         } else {
