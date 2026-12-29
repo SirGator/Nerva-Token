@@ -53,6 +53,21 @@ def panel():
     return cases,sample
 
 
+def digit_error(target,actual):
+    if not 10<=target<=99:
+        raise ValueError("two-digit target required")
+    x,y=divmod(target,10)
+    if actual==target:
+        return "correct_number"
+    if actual in (x,y):
+        return "one_given_digit"
+    if actual==10*y+x:
+        return "reversed_number"
+    if actual in (11*x,11*y):
+        return "repeated_digit"
+    return "other_number"
+
+
 def score(raw):
     cases,sample=panel()
     if raw["panel"]==SMALL:
@@ -85,7 +100,9 @@ def score(raw):
         if result["parsed"]:
             name,_,n=programs.parts(r["text"])
             if c.group=="digits":
+                fields[digit_error(c.n,n)]+=1
                 fields["single_digit"]+=0<=n<=9
+                fields["two_digits"]+=10<=n<=99
                 fields["one_of_two"]+=n in (c.n//10,c.n%10)
             elif c.group=="identifier":
                 fields["seen_name"]+=name in programs.NAMES

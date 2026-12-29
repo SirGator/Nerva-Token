@@ -36,6 +36,15 @@ class Programs(unittest.TestCase):
         self.assertEqual(set(counts),set(range(10,100))-reserved)
         self.assertEqual(sum(counts.values()),2688)
 
+    def test_disjoint_digit_error_types(self):
+        for target,actual,expected in [(22,22,"correct_number"),(22,2,"one_given_digit"),
+                                       (54,45,"reversed_number"),(54,44,"repeated_digit"),
+                                       (30,3,"one_given_digit"),(30,0,"one_given_digit"),
+                                       (67,39,"other_number")]:
+            self.assertEqual(runs.digit_error(target,actual),expected)
+        with self.assertRaises(ValueError):
+            runs.digit_error(9,99)
+
     def test_disjoint_panels(self):
         full,subset=runs.panel()
         self.assertEqual(Counter(x.group for x in full),{g:256 for g in p.GROUPS})
