@@ -1,6 +1,7 @@
 //! Same local rule and observation windows as the small sentence experiments.
 //! No book identifiers, textual labels or statistics enter the rule.
 use super::*;
+use nerva::runtime::iterative::RoutingConfig;
 #[path = "cross.rs"]
 pub(crate) mod cross;
 use std::io::{BufWriter, Write};
@@ -78,6 +79,7 @@ impl Study {
         train: &[Vec<usize>],
         order: &[usize],
         audit: &Path,
+        routing: RoutingConfig,
     ) -> TokenResult<NeuralTokenModel> {
         if matches!(self, Self::Fixed | Self::Cross(_))
             || base.0.synapse_count() != 32000
@@ -99,11 +101,11 @@ impl Study {
                 .collect()
         };
         let mut template = if self.randomized() {
-            Some(start(seed, base.clone(), rows(0)?)?)
+            Some(start(seed, base.clone(), rows(0)?, routing)?)
         } else {
             None
         };
-        let mut net = start(seed, base, rows(0)?)?;
+        let mut net = start(seed, base, rows(0)?, routing)?;
         let mut births = vec![Vec::new(); V];
         for window in 0..WINDOWS {
             net.rows = rows(window)?;
@@ -151,7 +153,12 @@ impl Study {
     }
 }
 
-fn start(seed: u64, base: Base, rows: Vec<Vec<usize>>) -> TokenResult<Development> {
+fn start(
+    seed: u64,
+    base: Base,
+    rows: Vec<Vec<usize>>,
+    routing: RoutingConfig,
+) -> TokenResult<Development> {
     let cfg = Config {
         seed,
         gain: 1,
@@ -164,6 +171,7 @@ fn start(seed: u64, base: Base, rows: Vec<Vec<usize>>) -> TokenResult<Developmen
     }
     net.ticks = 4;
     net.use_release = true;
+    net.routing = routing;
     net.temperature = 0.02;
     net.scale = Some(0.5);
     Ok(net)
@@ -193,8 +201,13 @@ mod tests {
         let seed = 105;
         let base = Density::new(526, 2)?.build(seed)?;
         let rows = vec![vec![1, 32, 115, 130, 0], vec![129, 2, 63, 18, 3]];
-        let mut local = start(seed, base.clone(), rows.clone())?;
-        let mut random = start(seed, base.clone(), rows)?;
+        let mut local = start(
+            seed,
+            base.clone(),
+            rows.clone(),
+            RoutingConfig::soft(0., 0.5),
+        )?;
+        let mut random = start(seed, base.clone(), rows, RoutingConfig::soft(0., 0.5))?;
         for _ in 0..2 {
             let signs = local.epoch(0, None)?;
             assert_eq!(signs, random.epoch(0, Some(&signs))?);
@@ -230,6 +243,28 @@ mod tests {
     }
 
     #[test]
+    fn formation_observes_only_released_positive_activity_when_thresholded() -> TokenResult<()> {
+        let seed = 105;
+        let base = Density::new(526, 2)?.build(seed)?;
+        let rows = vec![vec![1, 32, 115, 130, 0], vec![129, 2, 63, 18, 3]];
+        let signed = start(
+            seed,
+            base.clone(),
+            rows.clone(),
+            RoutingConfig::soft(0., 0.5),
+        )?;
+        let cutoff = RoutingConfig::sparse(0., 0.5, 0.5_f32.next_up());
+        let positive = start(seed, base, rows, cutoff)?;
+        let old = signed.capture()?;
+        let new = positive.capture()?;
+        assert!(old.x[2 * V..].iter().flatten().any(|&v| v < 0.));
+        assert!(new.x[2 * V..].iter().flatten().any(|&v| v > 0.));
+        assert!(new.x.iter().flatten().all(|&v| v.is_finite() && v >= 0.));
+        assert_eq!(positive.routing, cutoff);
+        Ok(())
+    }
+
+    #[test]
     fn reject_port_swap_and_occupied_identifiers() -> TokenResult<()> {
         let mut base = Density::new(526, 2)?.build(17)?;
         let cfg = Config {
@@ -242,7 +277,7 @@ mod tests {
             Development::from_graph(cfg, vec![vec![1, 2]], CORE, base.clone(), 32000, 80).is_err()
         );
         base.1.swap(0, 1);
-        assert!(start(17, base, vec![vec![1, 2]]).is_err());
+        assert!(start(17, base, vec![vec![1, 2]], RoutingConfig::soft(0., 0.5)).is_err());
         Ok(())
     }
 }

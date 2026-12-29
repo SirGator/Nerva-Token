@@ -50,7 +50,7 @@ def pack(path, records):
                 writer.writerow(row)
 
 
-def prepare(directory, books, jobs):
+def prepare(directory, books, jobs, *, routing=()):
     verify_files(books, False)
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
                     "--features", "cuda,checkpoint"], check=True)
@@ -60,7 +60,7 @@ def prepare(directory, books, jobs):
     (directory / "engine.sha256").write_text(hashlib.sha256(binary.read_bytes()).hexdigest() + "\n")
 
     def develop(seed):
-        rows, meta = execute([binary, "--library", "--plan-sources", seed, books, directory])
+        rows, meta = execute([binary, "--library", "--plan-sources", *routing, seed, books, directory])
         [row] = csv.DictReader(rows.splitlines(), delimiter="\t")
         digest = hashlib.sha256((directory / f"{seed}.growth").read_bytes()).hexdigest()
         print(seed, row["edges"], meta["seconds"], flush=True)
@@ -71,7 +71,7 @@ def prepare(directory, books, jobs):
     pack(directory / "growth.tsv.gz", (dict(seed=s, **r) for s in SEEDS for r in read(directory / f"{s}.growth")))
 
 
-def collect(directory, books):
+def collect(directory, books, *, routing=()):
     verify_files(books, True)
     binary = directory / "neural_signal"
     if hashlib.sha256(binary.read_bytes()).hexdigest() != (directory / "engine.sha256").read_text().strip():
@@ -80,7 +80,7 @@ def collect(directory, books):
         if int(row["seed"]) != s or hashlib.sha256((directory / f"{s}.growth").read_bytes()).hexdigest() != row["sha256"]:
             raise ValueError("local schedule changed")
     def command(arm):
-        return [binary, "--library", "--cross", arm, "--passes", "1", "16"]
+        return [binary, "--library", "--cross", arm, *routing, "--passes", "1", "16"]
     with (directory / "frequencies.tsv").open("x") as f:
         subprocess.run([*command("fixed"), "--frequencies", STRATEGY, "test", books], stdout=f, check=True)
     controls(directory, TEST, "test")

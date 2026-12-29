@@ -236,19 +236,46 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     {
         return current::run(Path::new(dir), file);
     }
-    if let [flag, s, dir, work] = args
+    if let [flag, tail @ ..] = args
         && flag == "--plan-sources"
     {
+        let (plan, args) = Schedule::parse(tail)?;
+        let [s, dir, work] = args else {
+            return Err(
+                "expected --plan-sources [--cutoff BIAS GAIN THRESHOLD] SEED DIR WORK".into(),
+            );
+        };
+        if plan.drive.is_some() || plan.cells.is_some() || plan.repeated_study {
+            return Err("only source routing may vary during formation".into());
+        }
         let seed = s.parse()?;
         let data = Library::load(Path::new(dir), false)?;
         let graph = base(seed, Density::new(526, 2)?, "loop", Drive::REFERENCE)?;
         let path = Path::new(work).join(format!("{seed}.growth"));
         let start = Instant::now();
-        let model =
-            Study::Structure.grow(seed, graph, &data.train, &Arm::Interleaved.order(), &path)?;
-        println!("seed\tlocal_steps\ttargets\tedges\tseconds");
+        let routing = plan.routing.unwrap_or_else(|| RoutingConfig::soft(0., 0.5));
+        let model = Study::Structure.grow(
+            seed,
+            graph,
+            &data.train,
+            &Arm::Interleaved.order(),
+            &path,
+            routing,
+        )?;
+        let (extra, values) = if plan.routing.is_some() {
+            (
+                "\tsource_bias\tsource_gain\tsource_cutoff",
+                format!(
+                    "\t{}\t{}\t{}",
+                    routing.gate_bias, routing.gate_gain, routing.sparsity_threshold
+                ),
+            )
+        } else {
+            ("", String::new())
+        };
+        println!("seed\tlocal_steps\ttargets\tedges\tseconds{extra}");
         println!(
-            "{seed}\t{}\t{}\t{}\t{:.6}",
+            "{seed}\t{}\t{}\t{}\t{:.6}{values}",
             books::WINDOWS,
             books::WINDOWS * books::BATCH * (LEN - 1),
             model.execution().network().synapse_count(),
@@ -363,6 +390,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             &data.train,
             &strategy.order(),
             &Path::new(file).with_extension("contacts"),
+            routing,
         )?;
         growth_seconds = start.elapsed().as_secs_f64();
         local_steps = books::WINDOWS;
