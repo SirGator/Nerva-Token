@@ -86,3 +86,7 @@ python3 -B "$tools/dialog_year_tail.py" "$a" /tmp/tail.json.gz --train /tmp/slow
 python3 -B "$tools/dialog_year_intervention.py" "$a" "$d/final/positive.json.gz" \
   /tmp/last.json.gz --tail /tmp/tail.json.gz --checkpoint /tmp/slow-tail/48*.nvt
 ~~~
+
+Die [Messung einzelner Schritte](dialog-year-steps.md) enthält den
+Vergleich vor und nach dem letzten Update und die vollständige Tabelle
+der acht Eingriffe.

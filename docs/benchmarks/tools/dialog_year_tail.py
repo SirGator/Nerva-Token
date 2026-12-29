@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import math
+import statistics
 from pathlib import Path
 
 import dialog_year_intervention as exp
@@ -38,6 +39,14 @@ def pack(folder):
                 checkpoints=[y.jobs.digest(path(folder,k)) for k in range(START,5281)])
 
 
+def drift(p,q):
+    r,a,b=p
+    s,c,d=q
+    if max(r,s)>=1:
+        raise ValueError("the infinite fixed-current bound requires strict contraction")
+    return (abs(s-r)*abs(a*b)/(1-r)+abs(c*d-a*b))/(1-s)
+
+
 def report(base,raw):
     reference=base["training"]["metadata"]
     m=raw["meta"]
@@ -56,6 +65,7 @@ def report(base,raw):
     previous=exp.values(start)
     losses=[]
     jumps=[]
+    bounds=[]
     for step,row in zip(range(START+1,5281),raw["updates"],strict=True):
         loss=float(row["loss_before"])
         if (int(row["update"])!=step or int(row["targets"])!=160 or
@@ -65,6 +75,7 @@ def report(base,raw):
         state=exp.values(row)
         delta=[a-b for a,b in zip(state,previous,strict=True)]
         jumps.append((max(map(abs,delta)),step,loss,*delta))
+        bounds.append(drift(previous,state))
         previous=state
     mean=math.fsum(losses)/COUNT
     if (abs(mean-float(curve[-1]["train_nll"]))>1e-7 or previous!=exp.values(curve[-1])):
@@ -74,6 +85,7 @@ def report(base,raw):
     print("largest shared slow changes (magnitude,update,loss,delta R,G,C)")
     for jump in sorted(jumps,reverse=True)[:5]:
         print(*jump)
+    print("drift, last, median, above .02",bounds[-1],statistics.median(bounds),sum(b>0.02 for b in bounds))
     print("before final",*exp.values(raw["updates"][-2]))
     print("last",*previous)
     return jumps
