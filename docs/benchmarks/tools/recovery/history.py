@@ -42,6 +42,9 @@ def arms(plan):
         "flipF": Arm("A", "flipF", True, plan.b_mode),
         "flipR": Arm("A", "flipR", True, plan.b_mode),
         "refresh": Arm("A", "refresh", True, plan.b_mode),
+        "refreshBlock": Arm("A", "refreshBlock", True, plan.b_mode),
+        "mixB": Arm("A", "mixB", True, "reset"),
+        "mixContinue": Arm("A", "mixB", True, "continue"),
         "delayed": Arm("AB-A", "B", True, plan.b_mode),
     }
     for source in ("AB", "onlyB", "priorB", "fresh"):
@@ -99,14 +102,33 @@ def sequence(w, plan, arm):
     other = batches(w, "B", n, **common)
     if task == "outside":
         return list(unrelated(w, other))
-    if task == "refresh":
+    if task == "mixB":
+        return permute(other, w.seed, "mixed-b")
+    if task in ("refresh", "refreshBlock"):
         # Replace one complete bundle in eight, preserving counterfactual blocks.
         rows = []
         width = 4 if plan.style in INDIRECT else 3
         for i, (a, b) in enumerate(zip(batches(w, "A", n, **common), other, strict=True)):
             rows.append(a if (i // width) % 8 == 4 else b)
-        return rows
+        if task == "refresh":
+            return rows
+        return block_refresh(rows, width)
     raise ValueError(f"unknown lesson {task}")
+
+
+def block_refresh(rows, width):
+    """Keep A and B subsequences and the last A in each phase. Cluster A locally."""
+    quarter = len(rows) // 4
+    if len(rows) % 4 or quarter % (8 * width):
+        raise ValueError("unbalanced rehearsal windows")
+    result = []
+    for start, end in [(0, quarter), (quarter, 2 * quarter), (2 * quarter, len(rows))]:
+        phase = rows[start:end]
+        a = [r for i, r in enumerate(phase) if (i // width) % 8 == 4]
+        b = [r for i, r in enumerate(phase) if (i // width) % 8 != 4]
+        tail = 3 * width
+        result.extend(b[:-tail] + a + b[-tail:])
+    return result
 
 
 def audit(w, rows):

@@ -7,6 +7,28 @@ from recovery.tasks import WORLDS
 
 
 class LearningHistory(TestCase):
+    def test_spacing_only_moves_identical_batches_within_a_rate_phase(self):
+        plan = Plan(style="late", passes=8)
+        w = plan.world(18001, "21")
+        design = arms(plan)
+        a, b, mixed, distributed, blocked = [
+            sequence(w, plan, design[k])
+            for k in ("AA", "AB", "mixB", "refresh", "refreshBlock")
+        ]
+        self.assertEqual(Counter(mixed), Counter(b))
+        self.assertNotEqual(b, mixed)
+        origin = set(a)
+        self.assertTrue(origin.isdisjoint(b))
+        for start, end in [(0, 512), (512, 1024), (1024, 2048)]:
+            x, y = distributed[start:end], blocked[start:end]
+            self.assertNotEqual(x, y)
+            for pick in (True, False):
+                self.assertEqual([r for r in x if (r in origin) == pick],
+                                 [r for r in y if (r in origin) == pick])
+            last = [max(i for i, row in enumerate(s) if row in origin) for s in (x, y)]
+            self.assertEqual(last[0], last[1])
+            self.assertEqual(x[last[0]:], y[last[1]:])
+
     def test_old_and_new_ports_counterbalanced_and_identical_grammars(self):
         plan = Plan(passes=8)
         seen = Counter()
