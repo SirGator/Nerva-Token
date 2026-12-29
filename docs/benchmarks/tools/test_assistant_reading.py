@@ -1,10 +1,31 @@
 """Synthetic tests independent of DuckDB, weights and GermanQuAD text."""
 import unittest
+import io
+import contextlib
+import json
+from pathlib import Path
 
-from german_reading import Case, grade, select, word_f1
+from german_reading import Case, grade, select, word_f1, report
 
 
 class Reading(unittest.TestCase):
+    def test_public_metrics_cover_the_same_questions(self):
+        root=Path(__file__).resolve().parents[1]/"german-reading"
+        expected=None
+        for model in ("base","mixed","qwen"):
+            item=json.loads((root/(model+".json")).read_text())
+            with contextlib.redirect_stdout(io.StringIO()):
+                report(item)
+            rows=item["rows"]
+            panel=[(r["key"],r["prompt_sha256"],r["band"],r["context_bytes"]) for r in rows]
+            expected=expected or panel
+            self.assertEqual(expected,panel)
+            for row in rows:
+                self.assertTrue({"text","labels","prompt"}.isdisjoint(row))
+                self.assertTrue(0<=row["f1"]<=1 and 1<=row["tokens"]<=96)
+                if row["exact"]:
+                    self.assertEqual(row["f1"],1)
+
     def test_strict_length_bands_unique_and_label_independent(self):
         rows=[]
         for n in (1000,2000,3200):
