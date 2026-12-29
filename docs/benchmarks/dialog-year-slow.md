@@ -95,3 +95,6 @@ do
   python3 -B "$tools/dialog_year_final.py" "$src" "$d/final/$v.json.gz"
 done
 ~~~
+
+Die [Eingriffe in den eingefrorenen Graph](dialog-year-intervention.md)
+prüfen den Anteil der drei gemeinsam trainierten Parameter am Einbruch.
