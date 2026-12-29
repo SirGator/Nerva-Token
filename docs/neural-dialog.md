@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 complete MODELL.nvt TEXT ANZAHL_TOKENS [--response-wait N]
 ~~~
@@ -249,7 +249,7 @@ Sie benötigt die Indexdatei und die Trainingspaare nicht.
 
 ## Welche Ausgaben wurden im Training verlangt?
 
-`corpus PAARE MERGES [--separate-spaces|--alphabet SYMBOLE] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--encode]` berechnet vor dem
+`corpus PAARE MERGES [--separate-spaces|--alphabet SYMBOLE] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--encode]` berechnet vor dem
 Training dieselbe Tokenzerlegung aus den Frage-Antwort-Paaren. Der
 Befehl zählt jede Zeile einmal. Er benötigt weder GPU noch
 Modellgewichte. Bei einem individuellen Wiederholungsplan gibt er die
@@ -693,6 +693,40 @@ ein Einfügepunkt muss zur jeweiligen Zerlegung der Frage passen.
 Die Grenzen sind Teil des Trainingsplans. `--resume` prüft ihren
 Inhalt, die eingefrorene Inferenz benötigt diese Datei nicht. Der
 Standard ohne Plan bleibt unverändert.
+
+### Zunächst nur den Antwortanfang üben
+
+`--target-prefix LÄNGEN` begrenzt die tatsächlich durchlaufenen Ziele
+im Training. Die Datei enthält pro ursprünglicher TSV-Zeile entweder
+`*` für die vollständige Folge oder eine positive Anzahl kodierter
+Zieltokens. Die Zahl darf die verfügbare Länge nicht überschreiten.
+Ein Dialog hat als letztes Ziel ein Endezeichen. Bei einer kürzeren
+Übung entfällt es mit dem übrigen Rest. Der Graph lernt so auch bei
+einer Teilantwort keine künstliche Stoppstelle. Der Modus `--alphabet`
+behält seine Folge ohne Endezeichen.
+
+~~~sh
+ziel=$(mktemp -d)
+printf 'A\txy\nA\txy\nA\txy\n' > "$ziel/train.tsv"
+printf '1\n2\n*\n' > "$ziel/laengen"
+target/release/examples/neural_dialog corpus "$ziel/train.tsv" 0 \
+  --target-prefix laengen | awk '$1 == 0 || $1 == 1 || $1 == 122 || $1 == 123'
+~~~
+
+Die drei Zeilen üben `x` dreimal, `y` zweimal und das Endezeichen
+einmal. Insbesondere kann ein Token mehrere Zeichen oder ein einzelnes
+Byte enthalten. Das Limit bezieht sich auf die Tokenfolge. Die BPE-
+Regeln entstehen wie bisher aus dem vollständigen Text der für den
+Wortschatz zugelassenen Zeilen. Das muss bei der Bewertung der
+Datenmenge berücksichtigt werden.
+
+Wie die Eingabegrenzen gelten die Längen vor dem Mischen und vor der
+Auswahl der Lektionen. Um das Ziel schrittweise zu verlängern, dieselbe
+Zeile mit unterschiedlichen Längen wiederholen und die Blöcke über
+`--lessons` auswählen. `corpus` zählt nur durchlaufene Ziele je Zeile.
+`--resume` bindet die gewählten Längen an den Snapshot. Die freie
+Generierung nutzt weiterhin alle Ausgabeports und benötigt keinen
+Lehrplan.
 
 ### Beispiel für neue Namen
 

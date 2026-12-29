@@ -337,10 +337,7 @@ impl Recipe {
             options.alphabet.as_deref(),
         )?;
         let limits = options.prompt_merges.as_deref();
-        let data = rows
-            .iter()
-            .zip(corpus::input_limits(rows.len(), limits)?)
-            .map(|((q, a), limit)| enc.example(q, a, limit))
+        let data = corpus::examples(&enc, rows, limits, options.target_prefix.as_deref())?
             .collect::<TokenResult<Vec<_>>>()?;
         let positions = if let Some(cuts) = cutpoints {
             if background.is_none() {
@@ -571,7 +568,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -673,6 +670,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                 if arg == "--prompt-merges" && snapshots.prompt_merges.is_none() =>
             {
                 snapshots.prompt_merges = Some(corpus::read_limits(path, file, merges.parse()?)?);
+                remaining = rest;
+            }
+            [arg, file, rest @ ..]
+                if arg == "--target-prefix" && snapshots.target_prefix.is_none() =>
+            {
+                snapshots.target_prefix = Some(corpus::read_prefixes(path, file)?);
                 remaining = rest;
             }
             [arg, file, rest @ ..] if arg == "--lexicon" && snapshots.lexicon.is_none() => {

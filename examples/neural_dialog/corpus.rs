@@ -56,6 +56,60 @@ pub(super) fn input_limits(
     Ok((0..count).map(move |i| limits.map_or(usize::MAX, |m| m[i])))
 }
 
+pub(super) type Prefix = Option<std::num::NonZeroUsize>;
+
+fn parse_prefixes(reader: impl BufRead) -> TokenResult<Vec<Prefix>> {
+    reader
+        .lines()
+        .map(|line| {
+            let s = line?;
+            Ok(if s == "*" { None } else { Some(s.parse()?) })
+        })
+        .collect()
+}
+
+pub(super) fn read_prefixes(source: &str, file: &str) -> TokenResult<Vec<Prefix>> {
+    let dir = Path::new(source)
+        .parent()
+        .ok_or("training data path has no parent")?;
+    parse_prefixes(BufReader::new(File::open(dir.join(file))?))
+}
+
+/// Apply row limits to the exact encoded target stream. A partial target
+/// must neither introduce an end event nor expose its tail to local learning.
+/// Vocabulary learning still uses the original (optionally selected) rows.
+pub(super) fn examples<'a>(
+    enc: &'a Format,
+    rows: &'a [(String, String)],
+    limits: Option<&'a [usize]>,
+    prefixes: Option<&'a [Prefix]>,
+) -> TokenResult<impl Iterator<Item = TokenResult<train::Example>> + 'a> {
+    if prefixes.is_some_and(|p| p.len() != rows.len()) {
+        return Err("expected one target prefix per training row".into());
+    }
+    Ok(rows
+        .iter()
+        .zip(input_limits(rows.len(), limits)?)
+        .enumerate()
+        .map(move |(i, ((q, a), limit))| {
+            let (mut tokens, mut weights) = enc.example(q, a, limit)?;
+            if let Some(prefix) = prefixes.and_then(|p| p[i]) {
+                let first = weights
+                    .iter()
+                    .position(|&w| w != 0)
+                    .ok_or("missing target")?;
+                if prefix.get() > weights.len() - first {
+                    return Err(
+                        format!("target prefix exceeds encoded targets in row {}", i + 1).into(),
+                    );
+                }
+                weights.truncate(first + prefix.get());
+                tokens.truncate(weights.len() + 1);
+            }
+            Ok((tokens, weights))
+        }))
+}
+
 fn documents<'a>(
     rows: &'a [(String, String)],
     subset: Option<&'a [usize]>,
@@ -124,11 +178,12 @@ fn inventory(
     enc: &Format,
     rows: &[(String, String)],
     limits: Option<&[usize]>,
+    prefixes: Option<&[Prefix]>,
     mut out: impl Write,
 ) -> TokenResult<()> {
     let mut counts = vec![[0usize; 2]; enc.tokenizer().vocab_size()];
-    for ((q, a), limit) in rows.iter().zip(input_limits(rows.len(), limits)?) {
-        let (tokens, weights) = enc.example(q, a, limit)?;
+    for row in examples(enc, rows, limits, prefixes)? {
+        let (tokens, weights) = row?;
         counts[tokens[0]][0] += 1;
         for (&id, weight) in tokens[1..].iter().zip(weights) {
             counts[id][usize::from(weight != 0)] += 1;
@@ -152,13 +207,14 @@ fn inventory(
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [path, merges, opts @ ..] = args else {
         return Err(
-            "expected corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--encode]"
+            "expected corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode]"
                 .into(),
         );
     };
     let (mut separate, mut encode, mut lexicon) = (false, false, None);
     let mut alphabet = None;
     let mut limits = None;
+    let mut prefixes = None;
     let mut remaining = opts;
     while !remaining.is_empty() {
         match remaining {
@@ -178,6 +234,10 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
                 limits = Some(read_limits(path, file, merges.parse()?)?);
                 remaining = rest;
             }
+            [a, file, rest @ ..] if a == "--target-prefix" && prefixes.is_none() => {
+                prefixes = Some(read_prefixes(path, file)?);
+                remaining = rest;
+            }
             [a, file, rest @ ..] if a == "--lexicon" && lexicon.is_none() => {
                 lexicon = Some(selection(path, file)?);
                 remaining = rest;
@@ -194,7 +254,13 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         alphabet,
     )?;
     let mut out = io::BufWriter::new(io::stdout().lock());
-    inventory(&enc, &rows, limits.as_deref(), &mut out)?;
+    inventory(
+        &enc,
+        &rows,
+        limits.as_deref(),
+        prefixes.as_deref(),
+        &mut out,
+    )?;
     if encode {
         writeln!(out, "--")?;
         for line in io::stdin().lock().lines() {
@@ -232,7 +298,7 @@ mod tests {
         assert_eq!(enc.encode("XYXY")?.len(), 4);
         assert_eq!(enc.encode("Dach")?.len(), 1);
         let mut bytes = Vec::new();
-        inventory(&Format::Dialog(enc), &rows, None, &mut bytes)?;
+        inventory(&Format::Dialog(enc), &rows, None, None, &mut bytes)?;
         assert_eq!(String::from_utf8(bytes)?.lines().next(), Some("0\t3\t0\t"));
         assert!(tokenizer(&rows, 20, true, Some(&[1, 3])).is_err());
         assert!(tokenizer(&rows, 20, true, Some(&[4, 0])).is_err());
@@ -259,7 +325,7 @@ mod tests {
             [0, 0, 0, 1, 1]
         );
         let mut bytes = Vec::new();
-        inventory(&enc, &rows, None, &mut bytes)?;
+        inventory(&enc, &rows, None, None, &mut bytes)?;
         let text = String::from_utf8(bytes)?;
         assert!(text.starts_with("0\t0\t0\t48\n1\t0\t0\t61\n"));
         assert!(text.contains("\t2\t0\t48617365\n"));
@@ -275,7 +341,7 @@ mod tests {
         let enc = training_format(&rows, 3, false, None, Some("Hase"))?;
         let limits = parse_limits("0\n3\n".as_bytes(), 3)?;
         let mut bytes = Vec::new();
-        inventory(&enc, &rows, Some(&limits), &mut bytes)?;
+        inventory(&enc, &rows, Some(&limits), None, &mut bytes)?;
         let text = String::from_utf8(bytes)?;
         assert!(text.starts_with("0\t1\t0\t48\n1\t1\t0\t61\n"));
         assert!(text.contains("\t1\t2\t48617365\n"));
@@ -283,8 +349,51 @@ mod tests {
             assert!(parse_limits(bad.as_bytes(), 3).is_err());
         }
         for bad in [&[][..], &[0], &[1, 2, 3]] {
-            assert!(inventory(&enc, &rows, Some(bad), io::sink()).is_err());
+            assert!(inventory(&enc, &rows, Some(bad), None, io::sink()).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn partial_targets_never_append_end_or_change_the_vocabulary() -> TokenResult<()> {
+        let rows = train::pairs("A\txy\nA\txy\nA\txy\n".as_bytes())?;
+        let enc = training_format(&rows, 0, true, None, None)?;
+        let p = parse_prefixes("1\n2\n*\n".as_bytes())?;
+        let data = examples(&enc, &rows, None, Some(&p))?.collect::<TokenResult<Vec<_>>>()?;
+        assert_eq!(data[0], (vec![67, 0, 122], vec![0, 1]));
+        assert_eq!(data[1], (vec![67, 0, 122, 123], vec![0, 1, 1]));
+        assert_eq!(data[2], (vec![67, 0, 122, 123, 1], vec![0, 1, 1, 1]));
+        let mut bytes = Vec::new();
+        inventory(&enc, &rows, None, Some(&p), &mut bytes)?;
+        let s = String::from_utf8(bytes)?;
+        assert!(s.starts_with("0\t3\t0\t\n1\t0\t1\t\n"));
+        assert!(s.contains("122\t0\t3\t78\n123\t0\t2\t79\n"));
+        for bad in [
+            "0",
+            "-1",
+            "1.5",
+            "",
+            "1\n1",
+            "1\n4\n*",
+            "2\n2\n2\n2",
+            "* \n*\n*",
+        ] {
+            if let Ok(v) = parse_prefixes(bad.as_bytes()) {
+                assert!(inventory(&enc, &rows, None, Some(&v), io::sink()).is_err());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn prefix_units_are_encoded_tokens_even_with_variable_inputs() -> TokenResult<()> {
+        let rows = train::pairs("Wort\tWort!\nWort\tWort!\n".as_bytes())?;
+        let enc = training_format(&rows, 3, false, None, Some("Wort!"))?;
+        let p = parse_prefixes("1\n*\n".as_bytes())?;
+        let data =
+            examples(&enc, &rows, Some(&[0, 3]), Some(&p))?.collect::<TokenResult<Vec<_>>>()?;
+        assert_eq!(data[0], (vec![0, 1, 2, 3, 7], vec![0, 0, 0, 1]));
+        assert_eq!(data[1], (vec![7, 7, 4], vec![1, 1]));
         Ok(())
     }
 
@@ -293,7 +402,7 @@ mod tests {
         let rows = train::pairs("Aä\\t\tAA\\n\nä\tb\n".as_bytes())?;
         let enc = tokenizer(&rows, 0, true, None)?;
         let mut bytes = Vec::new();
-        inventory(&Format::Dialog(enc), &rows, None, &mut bytes)?;
+        inventory(&Format::Dialog(enc), &rows, None, None, &mut bytes)?;
         let data = String::from_utf8(bytes)?;
         let lines = data.lines().collect::<Vec<_>>();
         assert_eq!(lines.len(), 258);

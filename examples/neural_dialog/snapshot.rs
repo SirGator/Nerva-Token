@@ -19,6 +19,7 @@ pub(super) struct Options {
     pub lessons: Option<PathBuf>,
     pub lexicon: Option<Vec<usize>>,
     pub prompt_merges: Option<Vec<usize>>,
+    pub target_prefix: Option<Vec<corpus::Prefix>>,
     pub alphabet: Option<String>,
     pub ordered: bool,
     pub plasticity: Option<Plasticity>,
@@ -166,6 +167,15 @@ impl Plan {
                 sha.update(inputs);
                 for n in limits {
                     sha.update((*n as u64).to_le_bytes());
+                }
+                inputs = sha.finalize().into();
+            }
+            if let Some(prefixes) = options.target_prefix.as_deref() {
+                let mut sha = Sha256::new();
+                sha.update(b"dialog-target-prefix-v1");
+                sha.update(inputs);
+                for n in prefixes {
+                    sha.update((n.map_or(0, |x| x.get()) as u64).to_le_bytes());
                 }
                 inputs = sha.finalize().into();
             }
@@ -472,6 +482,11 @@ mod tests {
     }
 
     fn exercise_subwords(device: Option<usize>) -> TokenResult<()> {
+        subwords_run(device, false)?;
+        subwords_run(device, true)
+    }
+
+    fn subwords_run(device: Option<usize>, partial: bool) -> TokenResult<()> {
         let dir = std::env::temp_dir().join(format!(
             "nerva-subwords-{}-{}",
             std::process::id(),
@@ -493,6 +508,9 @@ mod tests {
                     .split_whitespace()
                     .map(str::to_owned),
             );
+            if partial {
+                args.extend(["--target-prefix", "prefixes"].map(str::to_string));
+            }
             args.extend(extra.iter().map(|s| s.to_string()));
             if device.is_some() {
                 args.extend(["--cuda-pad", "4"].map(str::to_string));
@@ -501,12 +519,20 @@ mod tests {
         };
         let root = path("saves");
         fs::write(dir.join("limits"), "0\n2\n2\n1\n")?;
+        let keep = "1\n*\n2\n1\n";
+        fs::write(dir.join("prefixes"), keep)?;
         launch("control", &[])?;
         launch("result", &["--save-every", "2", &root, "--stop-at", "2"])?;
         let resume = path("saves/epoch-000002.nvs");
         fs::write(dir.join("limits"), "2\n0\n2\n1\n")?;
         assert!(launch("result", &["--resume", &resume]).is_err());
         fs::write(dir.join("limits"), "0\n2\n2\n1\n")?;
+        if partial {
+            // Same total budget, different associations with source rows.
+            fs::write(dir.join("prefixes"), "1\n*\n1\n2\n")?;
+            assert!(launch("result", &["--resume", &resume]).is_err());
+            fs::write(dir.join("prefixes"), keep)?;
+        }
         // An alternative vocabulary with the same number of ports cannot resume.
         fs::write(dir.join("select"), "0\n1\n2\n3\n")?;
         assert!(launch("result", &["--resume", &resume]).is_err());
