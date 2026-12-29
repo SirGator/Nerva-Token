@@ -2765,7 +2765,7 @@ impl TokenModel {
             return Err("continuous cell gradient must be finite".into());
         }
         let clip = self.config.gradient_clip;
-        let params = if backbone_rate > 0.0 {
+        let mut params = if backbone_rate > 0.0 {
             let mut slow_gradient = batch.slow.map(|gradient| gradient.clamp(-clip, clip));
             if !self.slow_retention_groups.is_empty() {
                 slow_gradient[0] = 0.0;
@@ -2789,6 +2789,13 @@ impl TokenModel {
         } else {
             params
         };
+        // Keep the shared slow path of the direct graph non-expansive in
+        // its own previous state, including updates that change topology.
+        if self.is_direct() && backbone_rate > 0.0
+            && let Some(slow) = &mut params.slow
+        {
+            slow.retention = slow.retention.clamp(0.0, 1.0);
+        }
         Ok(params)
     }
 

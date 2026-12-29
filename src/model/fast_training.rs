@@ -102,7 +102,8 @@ impl TokenModel {
             || params.activation != Activation::Tanh
             || (!self.is_direct() && params.gate.is_some())
             || params.noise.is_some()
-            || params.slow.is_some()
+            || (!self.is_direct() && params.slow.is_some())
+            || !lane.continuous_slow_retention_offsets().is_empty()
             || lane.transmission_dynamics().is_some()
             || lane.synaptic_read_gate().is_some()
             || lane.edges().enabled().contains(&false)
@@ -222,6 +223,9 @@ impl<'a> ReleaseAdjoints<'a> {
 struct FastTape {
     // When enabled, row t-1 holds the input of the transition x[t-1] -> x[t].
     currents: Option<Vec<Vec<f32>>>,
+    // Slow states precede the corresponding transition. No storage for
+    // trajectories without a second continuous state.
+    slow: Option<Vec<Vec<f32>>>,
     outputs: Vec<Vec<f32>>,
     checkpoints: Vec<Vec<f32>>,
     stride: usize,
@@ -279,19 +283,20 @@ impl FastTape {
         let sources = stream.execution().edges().sources().to_vec();
         let n = stream.execution().outputs().len();
         let mut last = vec![0; n];
+        let params = stream.execution().continuous_params().unwrap();
         let mut tape = Self {
-            currents: stream
-                .execution()
-                .continuous_params()
-                .unwrap()
-                .gate
-                .map(|_| Vec::with_capacity(ticks)),
+            currents: (params.gate.is_some() || params.slow.is_some())
+                .then(|| Vec::with_capacity(ticks)),
+            slow: params.slow.map(|_| Vec::with_capacity(ticks)),
             outputs: vec![vec![0.; n]],
             checkpoints: vec![vec![0.; sources.len()]],
             stride,
             origin: vec![vec![NO_WRITE; n]],
         };
         for input in inputs {
+            if let Some(record) = &mut tape.slow {
+                record.push(stream.execution().slow_states().to_vec());
+            }
             let mut origin = vec![NO_WRITE; n];
             stream.tick_recording(input, true, tape.currents.as_mut(), |edge, _, _, _| {
                 let i = sources[edge] as usize;
@@ -430,6 +435,7 @@ impl FastTape {
             dy[released.first_row..][..last.len()].copy_from_slice(last);
         }
         let mut dx = vec![0.; edges.rows()];
+        let mut dslow = self.slow.as_ref().map(|s| (s, vec![0.; edges.rows()]));
         let mut ds = vec![0.; edges.len()];
         let mut gates = vec![0.; edges.rows()];
         let last = self.outputs.len() - 1;
@@ -478,8 +484,18 @@ impl FastTape {
                     // Replay the exact per-cell transition. The gate sees the
                     // integrated current before the intrinsic bias is added.
                     let p = parameters[j];
-                    let step = p.forward(x[j], currents[t - 1][j]);
-                    let g = p.backward(step, dy[j]);
+                    let current = currents[t - 1][j];
+                    let g = if let Some((slow, adjoint)) = &mut dslow {
+                        let step = p.forward_state(x[j], slow[t - 1][j], current);
+                        let g = p.backward_state(step, dy[j], adjoint[j]);
+                        adjoint[j] = g.previous_slow;
+                        for (total, part) in batch.slow.iter_mut().zip(g.slow) {
+                            *total += part;
+                        }
+                        g
+                    } else {
+                        p.backward(p.forward(x[j], current), dy[j])
+                    };
                     for (total, part) in batch.gate.iter_mut().zip(g.gate) {
                         *total += part;
                     }
@@ -903,6 +919,91 @@ mod tests {
                 println!(
                     "rep={rep} dense={dense} n={n} e={e} indices={indices} traces={traces} adjoints={adjoints} bytes={bytes} forward={forward:?} total={elapsed:?}"
                 );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn slow_cell_matches_direct_suffix_perturbations_with_local_writes() -> TokenResult<()> {
+        use nerva::core::{continuous::SlowState, gated::UpdateGate};
+        let (_, mut rule) = setup()?;
+        // Keep subthreshold round-off outside the discrete detector.
+        rule.threshold = 0.02;
+        rule.release_fraction = 0.35;
+        let tokens = vec![0, 4, 0, 1, 6];
+        let mut seeds = vec![vec![0.; 32]; 2];
+        seeds[0][0] = 0.7;
+        seeds[1][11] = -0.3;
+        let values = [0.85, 0.15, -0.6];
+        for gated in [false, true] {
+            let build = |[retention, input_gain, coupling]: [f32; 3]| -> TokenResult<_> {
+                let mut m = NeuralTokenModel::from_size(32, 8, 7, Default::default())?;
+                m.initialize_slow_state(SlowState {
+                    retention,
+                    input_gain,
+                    coupling,
+                })?;
+                if gated {
+                    m.initialize_update_gate(UpdateGate {
+                        recurrent: -0.8,
+                        input: 1.6,
+                        bias: -0.3,
+                    })?;
+                }
+                Ok(m)
+            };
+            assert!(build([-0.01, 0.1, 1.]).is_err());
+            assert!(build([0.85, f32::NAN, 0.]).is_err());
+            let mut model = build(values)?;
+            let tape = FastTape::record(&mut model.inner, rule, &tokens)?;
+            assert!(tape.checkpoints.iter().flatten().any(|a| a.abs() > 1e-6));
+            let g = backward(&model.inner, &tape, rule, &tokens, &seeds);
+            for (i, &analytic) in g.slow.iter().enumerate() {
+                assert!(analytic.abs() > 1e-6);
+                let mut result = None;
+                for h in [1e-3, 5e-4, 2.5e-4, 1e-4, 5e-5, 2e-5, 1e-5] {
+                    let loss = |sign: f32| -> TokenResult<_> {
+                        let mut p = values;
+                        p[i] += h * sign;
+                        let mut m = build(p)?;
+                        let run = FastTape::record(&mut m.inner, rule, &tokens)?;
+                        if run.origin != tape.origin {
+                            return Ok(None);
+                        }
+                        let value =
+                            run.outputs[run.outputs.len() - 1 - m.ticks_per_token() as usize][0];
+                        Ok(Some(
+                            f64::from(value) * f64::from(0.7f32)
+                                - f64::from(run.outputs.last().unwrap()[11]) * f64::from(0.3f32),
+                        ))
+                    };
+                    if let (Some(a), Some(b)) = (loss(1f32)?, loss(-1f32)?) {
+                        result = Some(((a - b) / (2. * f64::from(h))) as f32);
+                        break;
+                    }
+                }
+                let numeric =
+                    result.unwrap_or_else(|| panic!("no unchanged release sequence {gated} {i}"));
+                eprintln!("gate={gated} slow {i}: {analytic} vs {numeric}");
+                assert!(
+                    (numeric - analytic).abs() < 0.01 * analytic.abs() + 1e-5,
+                    "gate={gated} slow {i}: {analytic} vs {numeric}"
+                );
+            }
+            let mut extrema = Batch::new(
+                model.execution().edges().len(),
+                model.inner.host_parameters(),
+                32,
+            );
+            for (g, want) in [(-50., 1.), (50., 0.)] {
+                extrema.slow[0] = g;
+                let params = model.inner.updated_continuous_params(
+                    model.execution().continuous_params().unwrap(),
+                    &extrema,
+                    1.,
+                )?;
+                assert_eq!(params.slow.unwrap().retention, want);
             }
         }
         Ok(())

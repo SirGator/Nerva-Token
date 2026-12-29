@@ -1,6 +1,7 @@
 //! Prompt loss masking, development and frozen export share the ordinary
 //! direct graph implementation with the prose experiments.
 use super::*;
+use nerva::core::continuous::SlowState;
 use nerva::core::gated::UpdateGate;
 use nerva::development::{ActivityFormation, ActivityFormationConfig};
 use nerva::framework::contacts::{Balance, sample_contacts};
@@ -44,6 +45,9 @@ struct Recipe {
     // also binds non-default optimizer choices (see snapshot::Plan).
     #[serde(skip)]
     bias_adam: Option<f32>,
+    // The fitted values are part of the continuous cell checkpoint.
+    #[serde(skip)]
+    slow: Option<SlowState>,
 }
 
 fn unescape(raw: &str) -> TokenResult<String> {
@@ -160,6 +164,9 @@ impl Recipe {
         )?;
         if let Some(gate) = self.cell_gate {
             model.initialize_update_gate(gate)?;
+        }
+        if let Some(slow) = self.slow {
+            model.initialize_slow_state(slow)?;
         }
         model.enable_trainable_cell_biases()?;
         model.set_trainable_cell_memory(|id| {
@@ -280,11 +287,13 @@ impl Recipe {
             initial,
             model.execution().edges().len()
         );
-        let extra = if self.cell_gate.is_some() {
-            "\tgate_recurrent\tgate_input\tgate_bias"
-        } else {
-            ""
-        };
+        let mut extra = String::new();
+        if self.cell_gate.is_some() {
+            extra.push_str("\tgate_recurrent\tgate_input\tgate_bias");
+        }
+        if self.slow.is_some() {
+            extra.push_str("\tslow_retention\tslow_input\tslow_coupling");
+        }
         println!(
             "epoch\tupdate\tphase\ttransitions\ttargets\ttrain_nll\tneurons\tedges\tborn\trelays\tformed\tpruned\tretired\tseconds{extra}"
         );
@@ -361,13 +370,22 @@ impl Recipe {
                         retired,
                         ..
                     } = &run;
-                    let gate = model.execution().continuous_params().unwrap().gate;
-                    if gate.is_some() != self.cell_gate.is_some() {
+                    let cells = model.execution().continuous_params().unwrap();
+                    let gate = cells.gate;
+                    if gate.is_some() != self.cell_gate.is_some()
+                        || cells.slow.is_some() != self.slow.is_some()
+                    {
                         return Err("structural change altered the cell update rule".into());
                     }
-                    let extra = gate.map_or_else(String::new, |g| {
+                    let mut extra = gate.map_or_else(String::new, |g| {
                         format!("\t{}\t{}\t{}", g.recurrent, g.input, g.bias)
                     });
+                    if let Some(s) = cells.slow {
+                        extra.push_str(&format!(
+                            "\t{}\t{}\t{}",
+                            s.retention, s.input_gain, s.coupling
+                        ));
+                    }
                     println!(
                         "{epoch}\t{step}\t{phase:?}\t{transitions}\t{targets}\t{avg:.7}\t{}\t{}\t{births}\t{relays}\t{formed}\t{removed}\t{retired}\t{:.5}{extra}",
                         model.execution().edges().rows(),
@@ -422,7 +440,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--slow-state RETENTION GAIN COUPLING]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -432,9 +450,20 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
     let mut snapshots = snapshot::Options::default();
     let mut cuda_padding = None;
     let mut bias_adam = None;
+    let mut slow = None;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, retention, gain, coupling, rest @ ..]
+                if arg == "--slow-state" && slow.is_none() =>
+            {
+                slow = Some(SlowState {
+                    retention: retention.parse()?,
+                    input_gain: gain.parse()?,
+                    coupling: coupling.parse()?,
+                });
+                remaining = rest;
+            }
             [arg, factor, rest @ ..] if arg == "--bias-adam" && bias_adam.is_none() => {
                 let x: f32 = factor.parse()?;
                 if !x.is_finite() || x <= 0. {
@@ -518,6 +547,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         seed: seed.parse()?,
         cuda_padding: cuda_padding.unwrap_or(0),
         bias_adam,
+        slow,
         plastic: match policy.as_str() {
             "plastic" => true,
             "fixed" => false,
@@ -596,6 +626,11 @@ mod tests {
                 seed: 16342,
                 cuda_padding: 0,
                 bias_adam: cell_gate.map(|_| 0.5),
+                slow: cell_gate.map(|_| SlowState {
+                    retention: 0.91,
+                    input_gain: 0.09,
+                    coupling: 0.6,
+                }),
                 plastic,
             };
             let path = dir.join(format!("graph-{plastic}-{}", cell_gate.is_some()));

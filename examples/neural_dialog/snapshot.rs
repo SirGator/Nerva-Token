@@ -113,6 +113,15 @@ impl Plan {
                 sha.update(factor.to_le_bytes());
                 inputs = sha.finalize().into();
             }
+            if let Some(slow) = recipe.slow {
+                let mut sha = Sha256::new();
+                sha.update(b"cell-slow-v1");
+                sha.update(inputs);
+                for v in [slow.retention, slow.input_gain, slow.coupling] {
+                    sha.update(v.to_le_bytes());
+                }
+                inputs = sha.finalize().into();
+            }
             if recipe.cuda_padding == 0 {
                 inputs
             } else {
@@ -271,6 +280,7 @@ fn read(
     if let Some(plan) = plan {
         recipe.cuda_padding = plan.recipe.cuda_padding;
         recipe.bias_adam = plan.recipe.bias_adam;
+        recipe.slow = plan.recipe.slow;
         if recipe != plan.recipe || data != plan.data {
             return Err(
                 "training recipe, reduction policy or examples differ from snapshot".into(),
@@ -404,7 +414,16 @@ mod tests {
         assert!(fs::read(dir.join("identical"))? == expected);
         let lesson_data = "0..1 0..1\n0..3\n2..5\n0..5\n0..5 0..5\n0..4\n0..5\n";
         fs::write(&schedule, lesson_data)?;
-        let mut settings = vec!["--lessons", "lessons.txt", "--bias-adam", "1"];
+        let mut settings = vec![
+            "--lessons",
+            "lessons.txt",
+            "--bias-adam",
+            "1",
+            "--slow-state",
+            "0.93",
+            "0.07",
+            "-0.6",
+        ];
         if device.is_some() {
             settings.extend(["--cuda-pad", "4"]);
         }
@@ -421,6 +440,12 @@ mod tests {
         fs::write(&schedule, lesson_data.replace("0..4", "1..5"))?;
         assert!(launch("lesson-result", &settings).is_err());
         fs::write(&schedule, lesson_data)?;
+        let mut changed = settings.clone();
+        let k = changed.iter().position(|v| *v == "--slow-state").unwrap();
+        changed[k + 1] = "0.95";
+        assert!(launch("lesson-result", &changed).is_err());
+        changed.drain(k..k + 4);
+        assert!(launch("lesson-result", &changed).is_err());
         launch("lesson-result", &settings)?;
         let continued = fs::read(dir.join("lesson-result"))?;
         assert!(continued != expected);

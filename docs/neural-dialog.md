@@ -142,14 +142,45 @@ Option bleibt die volle Aktualisierung aktiv. Für Ein- und
 Ausgabeneuronen gilt dieselbe Regel wie für innere Zellen.
 Der lokale Freigabedetektor entscheidet weiterhin gesondert über
 kurzfristige synaptische Spuren. Die zusätzliche Zeile der
-integrierten Ströme pro Zeitschritt wird nur beim Training mit
-aktiver Zellregel benötigt.
+integrierten Ströme pro Zeitschritt wird beim Training mit
+aktiver Zellregel oder zweitem Zustand benötigt.
 
 Der Trainingsbericht enthält bei aktivierter Regel die drei
 gemeinsamen Koeffizienten zu jedem Messzeitpunkt. Für die
 Fortsetzung der Optimierung dient der Trainingscheckpoint der
 Bibliothek. Das Beispiel schreibt ein Inferenzmodell mit
 eingefrorenen Koeffizienten.
+
+## Langsamer Zustand einer Zelle
+
+Mit `--slow-state 0.95 0.05 -0.75` aktiviert man den zweiten
+Zustand des [Frameworks](https://github.com/SirGator/NERVA/blob/f2d7326/docs/research/cuda-slow-cell.md).
+Die drei Werte initialisieren die gemeinsame Retention, den
+Eingangsgewinn und die Kopplung an den Aktivierungskandidaten.
+Auch ohne `--cell-gate` ist die Option nutzbar.
+
+~~~
+s' = retention s + gain z
+y  = (1 − u) x + u tanh(m x + z + b + coupling s')
+~~~
+
+Der Eingang für `u` bleibt unverändert. Die Freisetzung der
+synaptischen Spuren folgt weiterhin der Aktivitätsänderung. Die
+drei gemeinsamen Koeffizienten lernen per SGD. Nach jedem Update
+begrenzen wir die Retention im direkten Modell auf [0,1]. Der
+Eingangsgewinn und die Kopplung sind davon unabhängig.
+Die [Schranke für vertauschte Reize](https://github.com/SirGator/NERVA_Math/blob/491bb9a/docs/slow-cell.md)
+setzt zusätzlich einen Eingangsgewinn von eins minus Retention
+und gleiche spätere Ströme voraus. Sie ist keine allgemeine
+Leistungsgarantie.
+
+Sowohl CPU als auch GPU differenzieren durch den langsamen Zustand.
+Seine Speicherung wächst bei der Generierung mit der Zellzahl um
+vier Bytes je Zelle. Für das Training wird je internem Schritt eine
+weitere Zustandsreihe benötigt. Der Verlauf führt drei zusätzliche
+Spalten. Bei `--resume` sind dieselben drei Startwerte anzugeben.
+Der fertige Graph enthält die gelernten Werte und startet jeden
+unabhängigen Dialog im Ruhezustand.
 
 ## Wortgrenzen bei der Kodierung
 

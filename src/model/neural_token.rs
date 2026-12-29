@@ -329,6 +329,27 @@ impl NeuralTokenModel {
         Ok(())
     }
 
+    /// Enable the framework's second state before fitting this direct graph.
+    /// The shared retention, input gain and coupling learn from the same
+    /// trajectory as the fast state. The optimizer projects retention onto
+    /// [0,1] and never couples it to the input gain.
+    pub fn initialize_slow_state(
+        &mut self,
+        slow: nerva::core::continuous::SlowState,
+    ) -> TokenResult<()> {
+        if self.inner.graph_optimizer.steps() != 0
+            || !(0.0..=1.0).contains(&slow.retention)
+            || !slow.input_gain.is_finite()
+            || !slow.coupling.is_finite()
+        {
+            return Err("expected finite initial slow coefficients and retention in [0,1]".into());
+        }
+        let mut params = self.execution().continuous_params().unwrap();
+        params.slow = Some(slow);
+        self.inner.execution.set_continuous_params(params)?;
+        Ok(())
+    }
+
     /// Optimize an intrinsic current offset on each cell with the graph
     /// learning rate. Offsets act before the activation and affect recurrent
     /// transmission, including on output cells. Existing offsets are kept.

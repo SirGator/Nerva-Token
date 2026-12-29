@@ -260,6 +260,7 @@ impl TokenModel {
         for result in results {
             add(batch.graph.edge_weights_mut(), &result.weights);
             add(&mut batch.gate, &result.update_gate);
+            add(&mut batch.slow, &result.slow);
             if self.execution.continuous_memory_offsets().is_empty() {
                 batch.memory += result.memories.iter().sum::<f32>();
             } else {
@@ -292,6 +293,20 @@ mod tests {
     #[test]
     #[ignore = "requires NVIDIA GPU and NVRTC"]
     fn padded_language_keeps_real_local_samples_and_masked_gradients() -> TokenResult<()> {
+        padded_update(None)
+    }
+
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn padded_slow_language_keeps_optimizer_and_formation_consistent() -> TokenResult<()> {
+        padded_update(Some(nerva::core::continuous::SlowState {
+            retention: 0.94,
+            input_gain: 0.06,
+            coupling: -0.75,
+        }))
+    }
+
+    fn padded_update(slow: Option<nerva::core::continuous::SlowState>) -> TokenResult<()> {
         use nerva::{
             core::gated::UpdateGate, development::ActivityFormationConfig,
             training::TransitionConfig,
@@ -311,6 +326,9 @@ mod tests {
             input: 4.,
             bias: -0.5,
         })?;
+        if let Some(params) = slow {
+            origin.initialize_slow_state(params)?;
+        }
         origin.enable_trainable_cell_biases()?;
         origin.set_trainable_cell_memory(|_| 0.65)?;
         origin.use_phase_scheduler(PhaseScheduler::new(TransitionConfig::default())?);
@@ -368,6 +386,16 @@ mod tests {
             let graph = model.execution();
             let g = graph.continuous_params().unwrap().gate.unwrap();
             let mut state = vec![r.loss, g.bias, g.input, g.recurrent];
+            let after = graph.continuous_params().unwrap().slow;
+            if let Some(before) = slow {
+                let v = after.unwrap();
+                assert_ne!(before.retention, v.retention);
+                assert_ne!(before.input_gain, v.input_gain);
+                assert_ne!(before.coupling, v.coupling);
+                state.extend([v.retention, v.input_gain, v.coupling]);
+            } else {
+                assert_eq!(after, None);
+            }
             state.extend(graph.edges().amplitudes());
             state.extend(graph.continuous_bias_offsets().values());
             state.extend(graph.continuous_memory_offsets().values());
