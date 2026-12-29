@@ -7,6 +7,8 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 
+#[path = "neural_dialog/history.rs"]
+mod history;
 #[path = "neural_dialog/probe.rs"]
 mod probe;
 #[path = "neural_dialog/train.rs"]
@@ -42,6 +44,16 @@ impl Format {
         text: &str,
         limit: usize,
     ) -> TokenResult<Reply> {
+        stream.reset_sequence()?;
+        self.continue_with(stream, text, limit)
+    }
+
+    fn continue_with(
+        &self,
+        stream: &mut NeuralTokenSession<'_>,
+        text: &str,
+        limit: usize,
+    ) -> TokenResult<Reply> {
         if limit == 0 || text.is_empty() {
             return Err("a prompt and positive limit are required".into());
         }
@@ -59,7 +71,6 @@ impl Format {
                 }
             },
         };
-        stream.reset_sequence()?;
         for &id in &input {
             stream.advance_token(id)?;
         }
@@ -116,27 +127,31 @@ fn batch(format: &Format, stream: &mut NeuralTokenSession<'_>) -> TokenResult<()
             .split_once('\t')
             .ok_or("expected limit and hex prompt")?;
         let reply = format.generate(stream, &from_hex(raw)?, limit.parse()?)?;
-        write!(
-            out,
-            "{}\t{}\t{}\t",
-            reply.reason,
-            reply.prefix,
-            reply.ids.len()
-        )?;
-        for b in reply.bytes {
-            write!(out, "{b:02x}")?;
-        }
-        write!(out, "\t")?;
-        for (i, id) in reply.ids.iter().enumerate() {
-            if i > 0 {
-                write!(out, ",")?;
-            }
-            write!(out, "{id}")?;
-        }
-        writeln!(out)?;
-        out.flush()?;
+        write_reply(&mut out, &reply)?;
     }
     Ok(())
+}
+
+fn write_reply(out: &mut impl Write, reply: &Reply) -> io::Result<()> {
+    write!(
+        out,
+        "{}\t{}\t{}\t",
+        reply.reason,
+        reply.prefix,
+        reply.ids.len()
+    )?;
+    for b in &reply.bytes {
+        write!(out, "{b:02x}")?;
+    }
+    write!(out, "\t")?;
+    for (i, id) in reply.ids.iter().enumerate() {
+        if i > 0 {
+            write!(out, ",")?;
+        }
+        write!(out, "{id}")?;
+    }
+    writeln!(out)?;
+    out.flush()
 }
 
 fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) -> TokenResult<()> {
@@ -155,6 +170,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if device.is_some() {
         return Err("build with cuda for GPU inference".into());
     }
+    let period = model.ticks_per_token();
     let mut stream = match () {
         #[cfg(feature = "cuda")]
         _ if gpu.is_some() => model.cuda_session(gpu.as_ref().unwrap(), rule()?)?,
@@ -182,6 +198,9 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if !args.is_empty() {
         return Err("batch mode reads requests from standard input".into());
     }
+    if mode == "history" {
+        return history::run(&format, &mut stream, period);
+    }
     if mode == "probe" {
         return probe::run(&format, &mut stream);
     }
@@ -196,9 +215,11 @@ fn main() -> TokenResult<()> {
     };
     match args {
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
-        [mode, path, rest @ ..] if matches!(mode.as_str(), "ask" | "raw" | "batch" | "probe") => {
+        [mode, path, rest @ ..]
+            if matches!(mode.as_str(), "ask" | "raw" | "batch" | "probe" | "history") =>
+        {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected [--device ORDINAL] train|ask|batch|raw|probe".into()),
+        _ => Err("expected [--device ORDINAL] train|ask|batch|raw|probe|history".into()),
     }
 }
