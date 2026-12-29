@@ -661,6 +661,27 @@ zusätzliche Störung kann das Suffix leer bleiben. Die Beobachtung
 liefert die Taktzahl und die Logits aller Ausgangszellen in
 Portreihenfolge.
 
+## Zwei Verläufe am selben Zeitpunkt vergleichen
+
+`separation modell.nvt` liest auf der CPU je Zeile zwei hexadezimal
+kodierte Eingaben eines direkten Alphabets und eine Wartezeit in Takten.
+Tabulatoren trennen die drei Felder. Beide Eingaben müssen dieselbe
+positive Tokenzahl haben. Nach dem letzten Zeichen folgen die angegebenen
+Takte ohne Reiz. Jede Folge startet mit zurückgesetzten Zuständen.
+
+~~~sh
+printf '4142\t4241\t1\n' | target/release/examples/neural_dialog separation modell.nvt
+~~~
+
+Die Antwortzeile beginnt mit der Taktzahl eines Verlaufs. Danach
+folgen je Größe und quadratischer Mittelwert der Differenzen mit
+abschließender Wurzel für Eingabezellen, innere Zellen, Ausgabezellen
+und Synapsenspuren. Größe null bedeutet, dass es keine entsprechenden
+Komponenten gibt. Die Diagnose speichert für den Vergleich eine Kopie
+dieser Aktivitäten des ersten Verlaufs. Die [Auswertung für neue
+Namen](benchmarks/dialog-words-separation.md) ordnet die Abstände
+den separat erzeugten Antworten zu.
+
 ## Einzelne Lernverfahren vergleichen
 
 Die Option `--plasticity` wählt bei `plastic` eine nichtleere,

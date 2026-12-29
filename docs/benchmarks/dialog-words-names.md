@@ -91,6 +91,9 @@ verloren gehen. Das ist ein beobachteter Zielkonflikt für die
 getesteten Abläufe. In keiner Variante wird ein Programm zur
 Zuordnung oder zum Umdrehen eines Namens bei der Ausgabe verwendet.
 
+Die [Messung der Zustandsabstände](dialog-words-separation.md) prüft,
+welche Unterschiede vor und nach derselben Frage noch messbar sind.
+
 ## Aufwand und Nachprüfung
 
 Je 36 Trainingsprozesse mit 58.752 Folgen und 117.504 Entscheidungen
