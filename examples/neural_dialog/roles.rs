@@ -1,0 +1,299 @@
+//! Late selection of one of two contents. Stimuli are eight ordinary direct
+//! tokens. Only the training labels and the independent scorer know the rule.
+use super::*;
+
+const ALPHABET: &str = "ABCDEF12";
+const N: usize = 6;
+const UPDATES: usize = 480;
+const BATCH: usize = 12;
+const TRAIN: [(usize, usize); 9] = [
+    (0, 1),
+    (2, 3),
+    (4, 5),
+    (0, 2),
+    (0, 4),
+    (1, 3),
+    (1, 5),
+    (2, 4),
+    (3, 5),
+];
+
+fn examples(kind: &str, select: bool) -> TokenResult<Vec<Vec<usize>>> {
+    let len = match kind {
+        "literal" | "reverse" => 3,
+        "balanced" => 9,
+        _ => return Err("unknown training pairs".into()),
+    };
+    let mut cases = Vec::new();
+    for &(a, b) in &TRAIN[..len] {
+        for (x, y) in [(a, b), (b, a)] {
+            if select {
+                cases.push(vec![x, y, N, x]);
+                cases.push(vec![x, y, N + 1, y]);
+            } else {
+                cases.push(vec![x, y, x]);
+            }
+            if kind == "literal" {
+                break;
+            }
+        }
+    }
+    Ok(cases)
+}
+
+fn recipe(seed: u64, mode: &str) -> TokenResult<Recipe> {
+    let (active, write, plastic) = match mode {
+        "plain" => (false, false, false),
+        "gate" => (true, false, false),
+        "trace" => (false, true, false),
+        "full" => (true, true, false),
+        "plastic" => (true, true, true),
+        _ => return Err("expected plain, gate, trace, full or plastic".into()),
+    };
+    let scale = if write { "0.65" } else { "0" };
+    Ok(Recipe {
+        seed,
+        epochs: 1,
+        batch: BATCH,
+        merges: 0,
+        core: 32,
+        degree: 12,
+        ticks: 3,
+        initial_memory: 0.65,
+        cell_gate: active.then_some(UpdateGate {
+            recurrent: -1.,
+            input: 4.,
+            bias: -0.5,
+        }),
+        separate_spaces: false,
+        writes: Writes::parse(&[scale, "-0.5", "12", "-6", "-12"].map(String::from))?,
+        rate: 0.005,
+        plastic,
+        cuda_padding: 0,
+        bias_adam: Some(1.),
+        slow: None,
+        slow_drift: None,
+    })
+}
+
+fn probe(
+    out: &mut impl Write,
+    model: &NeuralTokenModel,
+    rule: ActivityTrace,
+    at: usize,
+) -> TokenResult<()> {
+    // All cuts are diagnostic. Every normal trial has exactly the same
+    // unbroken graph dynamics as in generation, with no supplied role state.
+    let mut frozen = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+    let mut stream = frozen.session(rule)?;
+    for cut in [
+        "intact",
+        "traces_cleared",
+        "cells_cleared",
+        "cleared",
+        "no_writes",
+        "wait6",
+        "wait24",
+    ] {
+        if at != UPDATES && cut != "intact" {
+            continue;
+        }
+        for x in 0..N {
+            for y in 0..N {
+                for cue in (if cut == "intact" { 0 } else { 1 })..=2 {
+                    stream.reset_sequence()?;
+                    for token in [x, y] {
+                        if cut == "no_writes" {
+                            stream.advance_without_trace_writes(token)?;
+                        } else {
+                            stream.advance_token(token)?;
+                        }
+                    }
+                    match cut {
+                        "traces_cleared" => stream.clear_synaptic_trace()?,
+                        "cells_cleared" => stream.reset_activity_keep_trace()?,
+                        "cleared" => {
+                            stream.clear_synaptic_trace()?;
+                            stream.reset_activity_keep_trace()?;
+                        }
+                        "wait6" | "wait24" => {
+                            for _ in 0..if cut == "wait6" { 6 } else { 24 } {
+                                stream.tick_without_input()?;
+                            }
+                        }
+                        _ => {}
+                    }
+                    if cue != 0 {
+                        let id = N + cue - 1;
+                        if cut == "no_writes" {
+                            stream.advance_without_trace_writes(id)?;
+                        } else {
+                            stream.advance_token(id)?;
+                        }
+                    }
+                    let logits = stream.observe()?.logits;
+                    if logits.len() != ALPHABET.len() || logits.iter().any(|z| !z.is_finite()) {
+                        return Err("invalid direct observation".into());
+                    }
+                    write!(out, "{at}\t{cut}\t{x}\t{y}\t{cue}")?;
+                    for z in logits {
+                        write!(out, "\t{z}")?;
+                    }
+                    writeln!(out)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn run(args: &[String]) -> TokenResult<()> {
+    let [seed, kind, mode, dest] = args else {
+        return Err(
+            "expected roles SEED literal|reverse|balanced plain|gate|trace|full|plastic DIR".into(),
+        );
+    };
+    let setup = recipe(seed.parse()?, mode)?;
+    let rule = setup.writes.rule()?;
+    let mut model = setup.build(ALPHABET.len())?;
+    let inputs = model.input_ids().to_vec();
+    let outputs = model.output_ids().to_vec();
+    let tokenizer = Tokenizer::from_text(ALPHABET);
+    let mut rng = SplitMix64::new(setup.seed ^ 0x7d91_afce_9753_1f19);
+    let mut cases = examples(kind, false)?;
+    let dir = Path::new(dest);
+    std::fs::create_dir(dir)?;
+    let file = |s: &str| File::create_new(dir.join(s)).map(BufWriter::new);
+    let mut log = file("training.tsv")?;
+    let mut scores = file("outputs.tsv")?;
+    writeln!(scores, "update\tcut\tx\ty\tcue\tA\tB\tC\tD\tE\tF\t1\t2")?;
+    writeln!(
+        log,
+        "update\tphase\ttargets\ttransitions\tloss\tcells\tedges\tborn\tformed\tpruned\tseconds"
+    )?;
+    probe(&mut scores, &model, rule, 0)?;
+    let (mut cursor, mut born, mut formed, mut removed, mut transitions) = (0, 0, 0, 0, 0);
+    let mut elapsed = 0.;
+    let mut loss = 0.;
+    let quarter = UPDATES / 4;
+    for step in 1..=UPDATES {
+        let start = Instant::now();
+        if step == quarter + 1 {
+            assert_eq!(cursor, 0);
+            cases = examples(kind, true)?;
+        }
+        let seq: Vec<_> = (0..BATCH)
+            .map(|_| {
+                if cursor == 0 {
+                    shuffle(&mut rng, &mut cases);
+                }
+                let s = cases[cursor].clone();
+                cursor = (cursor + 1) % cases.len();
+                s
+            })
+            .collect();
+        let mut mask = vec![0; seq[0].len() - 1];
+        *mask.last_mut().unwrap() = 1;
+        let weights = vec![mask; BATCH];
+        let phase = model.phase_scheduler().unwrap().phase();
+        let grow = phase == TrainingPhase::Development;
+        let edit = setup.plastic && phase != TrainingPhase::FineTuning && (step - 1) % 30 == 0;
+        let mut observer = edit.then(|| setup.observe(&model, step)).transpose()?;
+        let (report, plan) = model.train_activity_language_batch(
+            rule,
+            &seq,
+            NeuralBatchConfig {
+                weights: Some(&weights),
+                growth: (edit && grow).then_some(GradientGrowth {
+                    minimum_descent: 0.,
+                    max_neurons: 52,
+                    initial_weight: Weight::new(0.02)?,
+                }),
+                pruning: edit.then_some(GradientPruning {
+                    max_weight: Weight::new(if grow { 0.01 } else { 0.07 })?,
+                    max_importance: if grow { 1e-5 } else { 1e-4 },
+                    max_removals: if grow { 1 } else { 4 },
+                }),
+                formation: observer.as_mut(),
+                local: setup.plastic.then_some(LocalOja {
+                    learning_rate: 0.0005,
+                }),
+                ..Default::default()
+            },
+        )?;
+        if let Some(mut window) = observer {
+            formed += model.form_activity_synapses(&mut window)?;
+        }
+        born += plan.neurons.len();
+        removed += plan.removed_synapses.len();
+        if !report.loss.is_finite()
+            || report.tokens != BATCH * (seq[0].len() - 1)
+            || model.input_ids() != inputs
+            || model.output_ids() != outputs
+            || (!grow && !plan.neurons.is_empty())
+            || (!edit && !plan.is_empty())
+        {
+            return Err("invalid training step or changed port identity".into());
+        }
+        elapsed += start.elapsed().as_secs_f64();
+        transitions += report.tokens;
+        loss += report.loss as f64;
+        if step % 30 == 0 {
+            let avg = loss / 30.;
+            loss = 0.;
+            writeln!(
+                log,
+                "{step}\t{phase:?}\t{}\t{transitions}\t{avg}\t{}\t{}\t{born}\t{formed}\t{removed}\t{elapsed}",
+                step * BATCH,
+                model.execution().edges().rows(),
+                model.execution().edges().len()
+            )?;
+            if step == quarter || step == 2 * quarter || step == UPDATES {
+                probe(&mut scores, &model, rule, step)?;
+                let dest = file(&format!("step-{step}.nvt"))?;
+                setup
+                    .writes
+                    .export(&model.inference_checkpoint()?, &tokenizer, dest)?;
+                if step != UPDATES {
+                    model.observe_training_quality(-avg as f32, PhaseBudgets::default())?;
+                }
+            }
+        }
+    }
+    scores.flush()?;
+    log.flush()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn held_pairs_and_both_selectors_are_balanced() -> TokenResult<()> {
+        for select in [false, true] {
+            let rows = examples("balanced", select)?;
+            assert_eq!(rows.len(), if select { 36 } else { 18 });
+            let mut keys = std::collections::BTreeSet::new();
+            for r in &rows {
+                assert!(keys.insert(r.clone()));
+                assert_ne!(r[0], r[1]);
+                if select {
+                    assert_eq!(r.last(), Some(&r[r[2] - N]));
+                } else {
+                    assert_eq!(r.last(), Some(&r[0]));
+                }
+            }
+            for i in 0..N {
+                for j in [0, 1, rows[0].len() - 1] {
+                    assert_eq!(rows.iter().filter(|r| r[j] == i).count(), rows.len() / N);
+                }
+            }
+        }
+        assert_eq!(
+            examples("literal", false)?,
+            [vec![0, 1, 0], vec![2, 3, 2], vec![4, 5, 4]]
+        );
+        assert_eq!(examples("reverse", true)?.len(), 12);
+        Ok(())
+    }
+}

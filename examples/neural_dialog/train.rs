@@ -21,6 +21,8 @@ use std::time::Instant;
 mod inspection;
 #[path = "lessons.rs"]
 mod lessons;
+#[path = "roles.rs"]
+pub(super) mod roles;
 #[path = "snapshot.rs"]
 mod snapshot;
 pub(super) use snapshot::freeze;

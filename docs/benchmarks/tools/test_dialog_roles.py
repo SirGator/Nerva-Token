@@ -1,0 +1,45 @@
+from collections import Counter
+import itertools
+from pathlib import Path
+import unittest
+
+import dialog_roles as task
+
+
+class RoleTests(unittest.TestCase):
+    def test_symmetric_split_without_reverse_leakage(self):
+        train = set(task.orientations(task.BALANCED))
+        test = set(task.orientations(task.HELD))
+        self.assertEqual(len(train), 18)
+        self.assertEqual(len(test), 12)
+        self.assertTrue(train.isdisjoint(test))
+        self.assertEqual(train | test, set(map("".join, itertools.permutations(task.LETTERS, 2))))
+        for pairs, n in [(train, 3), (test, 2)]:
+            for index in (0, 1):
+                self.assertEqual(Counter(q[index] for q in pairs), Counter({x:n for x in task.LETTERS}))
+        self.assertEqual(len(set(task.slots(task.STEPS))), 864)
+
+    def test_strict_four_ways_over_the_entire_alphabet(self):
+        z = {q: [float(k == q[int(q[-1])-1]) for k in task.SYMBOLS]
+             for q in task.queries() if len(q) == 3}
+        self.assertEqual(task.evaluate(z)["complete"], 6)
+        self.assertEqual(task.evaluate(z)["mean_J"], 4)
+        z["FA1"][6] = 1.0  # equal logit of a non-content port
+        tally = task.evaluate(z)
+        self.assertEqual((tally["strict"], tally["both"], tally["complete"]), (23, 11, 5))
+        self.assertEqual(tally["pair_only"], 6)
+        z["FA1"][6] = 2.0
+        self.assertEqual(task.evaluate(z), tally)
+
+    def test_one_fixed_role_never_solves_a_pair(self):
+        z = {q: [float(k == q[0]) for k in task.SYMBOLS] for q in task.queries()}
+        tally = task.evaluate(z)
+        self.assertEqual((tally["first"], tally["second"], tally["both"]), (12, 0, 0))
+        self.assertEqual((tally["same"], tally["mean_J"], tally["complete"]), (12, 0, 0))
+
+    def test_frozen_archive_has_all_branches_and_training_phases(self):
+        data = task.read(Path(__file__).resolve().parents[1] / "dialog-roles/trial.json.gz")
+        task.validate(data)
+        tables = [task.index(r) for r in task.group(data["runs"], "balanced", "full")]
+        tallies = task.combine([task.evaluate(t[480, "intact"]) for t in tables])
+        self.assertEqual((tallies["strict"], tallies["same"], tallies["complete"]), (62, 57, 0))
