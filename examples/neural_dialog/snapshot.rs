@@ -375,7 +375,7 @@ fn read(
 pub(crate) fn freeze(src: &Path, dest: &Path) -> TokenResult<()> {
     let (recipe, state, checkpoint, vocab) = read(src, None)?;
     // read_with_tokenizer checked the symbols, merges and port count.
-    // Plain character streams have no reserved dialogue ports.
+    // Plain streams have no reserved dialogue ports.
     let model = NeuralTokenModel::from_checkpoint(&checkpoint)?;
     recipe.writes.export(
         &model.inference_checkpoint()?,
@@ -445,6 +445,64 @@ mod tests {
         let expected = fs::read(dir.join("control"))?;
         assert!(fs::read(dir.join("result"))? == expected);
         assert!(fs::read(dir.join("end"))? == expected);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn plain_subwords_survive_resume_and_interactive_completion() -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-subwords-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let path = |s: &str| dir.join(s).display().to_string();
+        fs::write(
+            dir.join("words.tsv"),
+            "AB?\tAB.\nBA?\tBA.\nAA?\tAA.\nBB?\tBB.\n",
+        )?;
+        fs::write(dir.join("select"), "0\n1\n")?;
+        let launch = |dest: &str, extra: &[&str]| {
+            let mut args = vec![path("words.tsv"), path(dest)];
+            args.extend(
+                "4 2 2 16 12 2 0.005 16530 fixed --alphabet AB?. --lexicon select --ordered --response-wait 1"
+                    .split_whitespace()
+                    .map(str::to_owned),
+            );
+            args.extend(extra.iter().map(|s| s.to_string()));
+            run(&args, None)
+        };
+        let root = path("saves");
+        launch("control", &[])?;
+        launch("result", &["--save-every", "2", &root, "--stop-at", "2"])?;
+        let resume = path("saves/epoch-000002.nvs");
+        // An alternative vocabulary with the same number of ports cannot resume.
+        fs::write(dir.join("select"), "0\n1\n2\n3\n")?;
+        assert!(launch("result", &["--resume", &resume]).is_err());
+        fs::write(dir.join("select"), "0\n1\n")?;
+        launch("result", &["--resume", &resume, "--save-every", "2", &root])?;
+        freeze(&dir.join("saves/epoch-000004.nvs"), &dir.join("end"))?;
+        let expected = fs::read(dir.join("control"))?;
+        for name in ["result", "end"] {
+            assert!(fs::read(dir.join(name))? == expected);
+        }
+        let (_, _, t) = Writes::read(BufReader::new(File::open(dir.join("end"))?))?;
+        assert_eq!(t.vocab_size(), 6);
+        assert_eq!(t.encode("ABBA?")?, [4, 5, 2]);
+        assert_eq!(t.encode("AA?")?, [0, 0, 2]);
+        let complete = |word: &str| {
+            inference(
+                &dir.join("end"),
+                "complete",
+                &[word, "2", "--response-wait", "1"].map(str::to_string),
+                None,
+            )
+        };
+        complete("ABBA?")?;
+        assert!(complete("AC?").is_err());
         fs::remove_dir_all(dir)?;
         Ok(())
     }

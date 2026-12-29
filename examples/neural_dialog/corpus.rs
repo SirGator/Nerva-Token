@@ -25,12 +25,10 @@ pub(super) fn selection(source: &str, file: &str) -> TokenResult<Vec<usize>> {
     indices(BufReader::new(File::open(base.join(file))?))
 }
 
-pub(super) fn tokenizer(
-    rows: &[(String, String)],
-    merges: usize,
-    separate: bool,
-    subset: Option<&[usize]>,
-) -> TokenResult<DialogTokenizer> {
+fn documents<'a>(
+    rows: &'a [(String, String)],
+    subset: Option<&'a [usize]>,
+) -> TokenResult<impl Iterator<Item = &'a str>> {
     let selected: Box<dyn Iterator<Item = &(String, String)> + '_> = match subset {
         Some(ids) => {
             if ids.last().is_none_or(|&i| i >= rows.len()) || ids.windows(2).any(|w| w[0] >= w[1]) {
@@ -40,7 +38,16 @@ pub(super) fn tokenizer(
         }
         None => Box::new(rows.iter()),
     };
-    let docs = selected.flat_map(|(q, a)| [q.as_str(), a.as_str()]);
+    Ok(selected.flat_map(|(q, a)| [q.as_str(), a.as_str()]))
+}
+
+pub(super) fn tokenizer(
+    rows: &[(String, String)],
+    merges: usize,
+    separate: bool,
+    subset: Option<&[usize]>,
+) -> TokenResult<DialogTokenizer> {
+    let docs = documents(rows, subset)?;
     if separate {
         DialogTokenizer::train_separate_spaces(docs, merges)
     } else {
@@ -48,11 +55,41 @@ pub(super) fn tokenizer(
     }
 }
 
-fn inventory(
-    enc: &DialogTokenizer,
+/// Both the training path and the port audit must induce the same vocabulary.
+pub(super) fn training_format(
     rows: &[(String, String)],
-    mut out: impl Write,
-) -> TokenResult<()> {
+    merges: usize,
+    separate: bool,
+    subset: Option<&[usize]>,
+    alphabet: Option<&str>,
+) -> TokenResult<Format> {
+    let Some(symbols) = alphabet else {
+        return Ok(Format::Dialog(tokenizer(rows, merges, separate, subset)?));
+    };
+    let t = Tokenizer::from_text(symbols);
+    if t.vocab_size() == 0 || t.vocab_size() != symbols.chars().count() || separate {
+        return Err(
+            "plain training requires a distinct alphabet and always separates spaces".into(),
+        );
+    }
+    if merges == 0 {
+        if subset.is_some() {
+            return Err("a plain lexicon requires at least one requested merge".into());
+        }
+        return Ok(Format::Plain(t));
+    }
+    // Learn subwords on training text only. Never merge across a word,
+    // a prompt/answer boundary, a number, whitespace or punctuation.
+    let words = documents(rows, subset)?
+        .flat_map(|x| x.split(|c: char| !c.is_alphabetic()))
+        .filter(|s| s.chars().nth(1).is_some())
+        .collect::<Vec<_>>();
+    Ok(Format::Plain(Tokenizer::train_bpe(
+        symbols, &words, merges,
+    )?))
+}
+
+fn inventory(enc: &Format, rows: &[(String, String)], mut out: impl Write) -> TokenResult<()> {
     let mut counts = vec![[0usize; 2]; enc.tokenizer().vocab_size()];
     for (q, a) in rows {
         let (tokens, weights) = enc.example(q, a)?;
@@ -63,10 +100,13 @@ fn inventory(
     }
     for (id, [q, a]) in counts.into_iter().enumerate() {
         write!(out, "{id}\t{q}\t{a}\t")?;
-        if id > DialogTokenizer::END {
-            for b in enc.decode_bytes(&[id])? {
-                write!(out, "{b:02x}")?;
-            }
+        let bytes = match enc {
+            Format::Dialog(t) if id > DialogTokenizer::END => t.decode_bytes(&[id])?,
+            Format::Dialog(_) => Vec::new(),
+            Format::Plain(t) => t.decode(&[id])?.into_bytes(),
+        };
+        for b in bytes {
+            write!(out, "{b:02x}")?;
         }
         writeln!(out)?;
     }
@@ -76,11 +116,12 @@ fn inventory(
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [path, merges, opts @ ..] = args else {
         return Err(
-            "expected corpus PAIRS MERGES [--separate-spaces] [--lexicon INDICES] [--encode]"
+            "expected corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--encode]"
                 .into(),
         );
     };
     let (mut separate, mut encode, mut lexicon) = (false, false, None);
+    let mut alphabet = None;
     let mut remaining = opts;
     while !remaining.is_empty() {
         match remaining {
@@ -92,6 +133,10 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
                 encode = true;
                 remaining = rest;
             }
+            [a, symbols, rest @ ..] if a == "--alphabet" && alphabet.is_none() => {
+                alphabet = Some(symbols.as_str());
+                remaining = rest;
+            }
             [a, file, rest @ ..] if a == "--lexicon" && lexicon.is_none() => {
                 lexicon = Some(selection(path, file)?);
                 remaining = rest;
@@ -100,13 +145,23 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
         }
     }
     let rows = train::pairs(BufReader::new(File::open(path)?))?;
-    let enc = tokenizer(&rows, merges.parse()?, separate, lexicon.as_deref())?;
+    let enc = training_format(
+        &rows,
+        merges.parse()?,
+        separate,
+        lexicon.as_deref(),
+        alphabet,
+    )?;
     let mut out = io::BufWriter::new(io::stdout().lock());
     inventory(&enc, &rows, &mut out)?;
     if encode {
         writeln!(out, "--")?;
         for line in io::stdin().lock().lines() {
-            let ids = enc.encode(&from_hex(&line?)?)?;
+            let text = from_hex(&line?)?;
+            let ids = match &enc {
+                Format::Plain(t) => t.encode(&text)?,
+                Format::Dialog(t) => t.encode(&text)?,
+            };
             for (i, id) in ids.iter().enumerate() {
                 if i > 0 {
                     write!(out, ",")?;
@@ -136,7 +191,7 @@ mod tests {
         assert_eq!(enc.encode("XYXY")?.len(), 4);
         assert_eq!(enc.encode("Dach")?.len(), 1);
         let mut bytes = Vec::new();
-        inventory(&enc, &rows, &mut bytes)?;
+        inventory(&Format::Dialog(enc), &rows, &mut bytes)?;
         assert_eq!(String::from_utf8(bytes)?.lines().next(), Some("0\t3\t0\t"));
         assert!(tokenizer(&rows, 20, true, Some(&[1, 3])).is_err());
         assert!(tokenizer(&rows, 20, true, Some(&[4, 0])).is_err());
@@ -147,11 +202,35 @@ mod tests {
     }
 
     #[test]
+    fn lexical_plain_inventory_has_no_hidden_events_or_merged_targets() -> TokenResult<()> {
+        let rows = train::pairs("Hase Hase?\t4.\nÄrger?\t2.\n".as_bytes())?;
+        let alphabet = "Hase Ärgr?24.";
+        assert!(training_format(&rows, 16, false, None, Some(alphabet)).is_err());
+        let alphabet = "Hase Ärg?24.";
+        let enc = training_format(&rows, 16, false, Some(&[0]), Some(alphabet))?;
+        let t = enc.tokenizer();
+        assert_eq!(t.vocab_size(), alphabet.chars().count() + 3);
+        assert_eq!(t.encode("Hase Hase?")?.len(), 4);
+        assert_eq!(t.encode("Ärger?")?.len(), 6);
+        assert_eq!(t.decode(&t.encode("Ärger? Hase")?)?, "Ärger? Hase");
+        assert_eq!(enc.example("Hase Hase?", "4.")?.1, [0, 0, 0, 1, 1]);
+        let mut bytes = Vec::new();
+        inventory(&enc, &rows, &mut bytes)?;
+        let text = String::from_utf8(bytes)?;
+        assert!(text.starts_with("0\t0\t0\t48\n1\t0\t0\t61\n"));
+        assert!(text.contains("\t2\t0\t48617365\n"));
+        assert!(text.contains("\t0\t2\t2e\n"));
+        assert!(training_format(&rows, 16, true, None, Some(alphabet)).is_err());
+        assert!(training_format(&rows, 0, false, Some(&[0]), Some(alphabet)).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn coverage_separates_inputs_targets_events_and_byte_fallback() -> TokenResult<()> {
         let rows = train::pairs("Aä\\t\tAA\\n\nä\tb\n".as_bytes())?;
         let enc = tokenizer(&rows, 0, true, None)?;
         let mut bytes = Vec::new();
-        inventory(&enc, &rows, &mut bytes)?;
+        inventory(&Format::Dialog(enc), &rows, &mut bytes)?;
         let data = String::from_utf8(bytes)?;
         let lines = data.lines().collect::<Vec<_>>();
         assert_eq!(lines.len(), 258);

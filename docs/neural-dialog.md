@@ -38,7 +38,7 @@ verweigert das Überschreiben des Ziels.
 ~~~text
 train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
-complete ZEICHENMODELL.nvt TEXT ANZAHL_ZEICHEN [--response-wait N]
+complete MODELL.nvt TEXT ANZAHL_TOKENS [--response-wait N]
 ~~~
 
 | Argument | Bedeutung |
@@ -249,7 +249,7 @@ Sie benötigt die Indexdatei und die Trainingspaare nicht.
 
 ## Welche Ausgaben wurden im Training verlangt?
 
-`corpus PAARE MERGES [--separate-spaces] [--lexicon INDIZES] [--encode]` berechnet vor dem
+`corpus PAARE MERGES [--separate-spaces|--alphabet SYMBOLE] [--lexicon INDIZES] [--encode]` berechnet vor dem
 Training dieselbe Tokenzerlegung aus den Frage-Antwort-Paaren. Der
 Befehl zählt jede Zeile einmal. Er benötigt weder GPU noch
 Modellgewichte. Bei einem individuellen Wiederholungsplan gibt er die
@@ -618,10 +618,11 @@ keinen Verlauf. Siehe [Versuchsplan](benchmarks/dialog-roles-silence-protocol.md
 
 ## Lernstufen mit kleinen Alphabeten
 
-`train ... --alphabet 'ABCDEF12?|.' --ordered` verwendet ein
-Zeichen pro festem Eingangs- und Ausgangsport in der angegebenen
-Reihenfolge. Die Zahl der Wortverschmelzungen ist dann null. Es
-gibt kein automatisch eingefügtes Frage-, Antwort- oder Endezeichen.
+Bei `train ... --alphabet 'ABCDEF12?|.' --ordered` und `MERGES=0`
+bekommt jedes Zeichen einen festen Eingangs- und Ausgangsport in der
+angegebenen Reihenfolge. `--ordered` hält die Reihenfolge der Übungsfälle
+fest und kann auch unabhängig vom Alphabet verwendet werden. Mit
+`--alphabet` entfällt jedes automatische Frage-, Antwort- oder Endezeichen.
 Die Spalten in der Trainingsdatei geben den zusammenhängenden
 Zeichenstrom und die überwachten Positionen vor. `AB?` und `AB.`
 bilden zum Beispiel den Strom `AB?AB.`. Nur die letzten drei Zeichen
@@ -629,8 +630,37 @@ sind Lernziele. Für die freie Ausgabe dient `complete` mit direkt
 eingegebenem Text oder `raw` für Stapel. `timeline` misst die Wirkung
 von Pausen. Außerhalb des Alphabets liegende Zeichen führen bei
 `complete` zu einem Fehler. Ein Punkt ist ein gewöhnliches Zeichen.
-Das Modell erzeugt genau die angeforderte Anzahl. Ein abschließendes
-Leerzeichen in der Eingabe zählt als Reiz.
+Das Modell erzeugt genau die angeforderte Anzahl an Tokens. Ein
+abschließendes Leerzeichen in der Eingabe zählt als Reiz.
+
+Ein positiver Wert von `MERGES` begrenzt die Zahl zusätzlicher Portpaare.
+Die vorhandene BPE-Zerlegung lernt häufige Zeichenfolgen innerhalb
+alphabetischer Wörter. Leerzeichen, Zahlen und Satzzeichen behalten
+eigene Ports. Das Alphabet muss auch seltene Zeichen abdecken und darf
+kein Zeichen doppelt enthalten. `--separate-spaces` entfällt. Jede
+Spalte wird für sich zerlegt. Bei der Generierung bekommt der Graph die
+von ihm ausgegebenen IDs direkt wieder als Eingabe.
+
+`--lexicon INDIZES` beschränkt die Herleitung der Wortteile auf
+ausgewählte Trainingszeilen. Alle Zeilen bleiben im Trainingsplan.
+Das gilt auch bei `corpus` für die Messung der tatsächlich stimulierten
+Ports und der Zielhäufigkeiten. `--encode` zeigt die Zerlegung eigener
+Proben. Die Zeilennummern beginnen bei null und müssen streng steigen.
+Eine vorhandene ID mit null beobachteten Eingaben ist kein Beleg dafür,
+dass das Netz den zugehörigen Reiz bereits kennt.
+
+~~~sh
+ziel=$(mktemp -d)
+printf 'AB?\tAB.\nBA?\tBA.\nAA?\tAA.\nBB?\tBB.\n' > "$ziel/train.tsv"
+printf '0\n1\n' > "$ziel/wortteile"
+# ABBA? und AA? als UTF-8 in Hexdarstellung
+printf '414242413f\n41413f\n' | target/release/examples/neural_dialog \
+  corpus "$ziel/train.tsv" 2 --alphabet 'AB?.' --lexicon wortteile --encode
+~~~
+
+Die beiden Proben ergeben `4,5,2` und `0,0,2`. Auch bei Fortsetzung
+des Trainings aus einem Snapshot bleiben Reihenfolge, Basiszeichen und
+Auswahl der Wortschatzzeilen gebunden.
 
 Das [Beispiel mit neuen Namen](benchmarks/dialog-words-german.md)
 lässt sich ohne Modell-Download nachtrainieren. Es nutzt die

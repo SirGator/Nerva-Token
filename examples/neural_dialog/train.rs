@@ -124,7 +124,7 @@ pub(super) fn shuffle<T>(rng: &mut SplitMix64, rows: &mut [T]) {
 pub(super) type Example = (Vec<usize>, Vec<u32>);
 
 impl Format {
-    fn example(&self, prompt: &str, answer: &str) -> TokenResult<Example> {
+    pub(super) fn example(&self, prompt: &str, answer: &str) -> TokenResult<Example> {
         match self {
             Self::Dialog(t) => t.example(prompt, answer),
             Self::Plain(t) => {
@@ -140,7 +140,7 @@ impl Format {
         }
     }
 
-    fn tokenizer(&self) -> &Tokenizer {
+    pub(super) fn tokenizer(&self) -> &Tokenizer {
         match self {
             Self::Plain(t) => t,
             Self::Dialog(t) => t.tokenizer(),
@@ -329,25 +329,13 @@ impl Recipe {
         if device.is_some() {
             return Err("build with cuda for GPU recording".into());
         }
-        let enc = if let Some(symbols) = &options.alphabet {
-            let t = Tokenizer::from_text(symbols);
-            if t.vocab_size() == 0
-                || t.vocab_size() != symbols.chars().count()
-                || self.merges != 0
-                || self.separate_spaces
-                || options.lexicon.is_some()
-            {
-                return Err("plain training needs distinct characters and zero merges, without lexical options".into());
-            }
-            Format::Plain(t)
-        } else {
-            Format::Dialog(corpus::tokenizer(
-                rows,
-                self.merges,
-                self.separate_spaces,
-                options.lexicon.as_deref(),
-            )?)
-        };
+        let enc = corpus::training_format(
+            rows,
+            self.merges,
+            self.separate_spaces,
+            options.lexicon.as_deref(),
+            options.alphabet.as_deref(),
+        )?;
         let data = rows
             .iter()
             .map(|(q, a)| enc.example(q, a))
