@@ -46,7 +46,7 @@ def check_stage(r, plan, w, name, test, deep):
             answers(v, panel(w, d, split))
 
 
-def read(paths, *, deep=False, partial=False):
+def read(paths, *, deep=False, partial=False, seeds=None):
     """Merge disjoint blocks of seeds or stages. Never average duplicate trials."""
     table, plans, engines, tests, initial, seen = {}, set(), set(), set(), {}, {}
     for path in paths:
@@ -59,6 +59,8 @@ def read(paths, *, deep=False, partial=False):
             raise ValueError("unknown or empty archive")
         keys = product(data["seeds"], WORLDS)
         for (seed, m), run in zip(keys, data["runs"], strict=True):
+            if seeds is not None and seed not in seeds:
+                continue
             w = plan.world(seed, m)
             if set(run) != set(data["arms"]):
                 raise ValueError("missing branch")
@@ -78,6 +80,8 @@ def read(paths, *, deep=False, partial=False):
                         if seen.setdefault(k, v["outputs"]) != v["outputs"]:
                             raise ValueError("non-repeatable responses")
                 pair[m] = r
+    if not table or (seeds is not None and set(seeds) != set(table)):
+        raise ValueError("missing seed")
     if len(plans) != 1 or len(tests) != 1 or len(engines) != 1:
         raise ValueError("incompatible experiments")
     plan = plans.pop()

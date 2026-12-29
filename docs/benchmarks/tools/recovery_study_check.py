@@ -40,7 +40,7 @@ def main():
     parser.add_argument("--seed", type=int)
     parser.add_argument("--arm")
     args = parser.parse_args()
-    plan, table = read(args.files, deep=args.deep)
+    plan, table = read(args.files, deep=args.deep, seeds=None if args.seed is None else [args.seed])
     data = {s: {k: v for k, v in row.items() if not args.arm or args.arm == k}
             for s, row in table.items() if args.seed is None or s == args.seed}
     if not data or not all(data.values()):

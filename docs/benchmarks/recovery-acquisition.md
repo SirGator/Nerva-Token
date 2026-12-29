@@ -59,11 +59,16 @@ denselben Umfang pro Lernplan. Die Übungsbudgets unterscheiden sich.
 | `twin` 32 | 8.192 | 27 | 7 | 4 | 41 (85,3 %) | 10 |
 | `twin` 48 | 12.288 | 33 | 23 | 14 | 83 (92,5 %) | 45 |
 | `late` 32 | 8.192 | 28 | 24 | 0 | 104 (95,6 %) | 0 |
+| `paired` 48 | 12.288 | 27 | 0 | 1 | 0 (85,3 %) | 7 |
 
 Von `twin` 32 zu `late` 32 ändern sich die vollständigen Regelgruppen
 auf neuen Namen von 41 auf 38, von 0 auf 28 und von 0 auf 38. Der
 spätere Beginn der Verweise geht mit Transfer bei allen drei Starts
 einher. Zugleich scheitert unter `late` jede vollständige Verweisgruppe.
+Der ergänzende Versuch `paired` beginnt wie `late` 32 mit acht
+Durchgängen reiner Regelübung und führt die indirekten Fragen wie
+`twin` 48 nach der Hälfte aller Durchgänge ein. Keine vollständige
+direkte Regelgruppe gelingt am Ende.
 
 Die [Lernpläne](tools/recovery/schedule.py) verwenden 24 Beispiele pro
 Update. `contrast` mischt Fragetypen für dasselbe Namenspaar. `separate`
@@ -180,6 +185,7 @@ python3 -B "$tools/recovery_pilot.py" "$root/d" --styles even --passes 48
 python3 -B "$tools/recovery_pilot.py" "$root/e" --styles twin
 python3 -B "$tools/recovery_pilot.py" "$root/f" --styles twin --passes 48
 python3 -B "$tools/recovery_pilot.py" "$root/g" --styles late
+python3 -B "$tools/recovery_pilot.py" "$root/h" --styles paired --passes 48
 ~~~
 
 Die Archive a bis c entstanden mit der früheren Binärdatei auf dem
