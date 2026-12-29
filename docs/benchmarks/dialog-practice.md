@@ -98,3 +98,35 @@ Antworten, Prüfsummen und Prozessmessungen der beiden Trainingsläufe.
 Der Auswerter erzeugt Fragen und Ziele erneut und prüft beim Einlesen
 Reihenfolge, Trennung, Antwortwertung, Trainingsdaten-Hash, Phasen
 und Strukturkonstanz während des Fine-Tunings.
+
+## Getrennte Variation der beiden Größen
+
+Zwei [weitere Läufe](dialog-factor.json.gz) vervollständigen die
+vier Kombinationen bei gleicher Trainingsmenge. Ein [längerer
+Lauf](dialog-36.json.gz) streckt alle drei Phasen auf die dreifache
+Dauer. Die Zwischenauswertung der ersten zwölf Durchgänge dieses
+Laufs entspricht daher keinem abgeschlossenen Zwölf-Durchgänge-Modell.
+
+| Durchgänge | Schritte | m | Übung /402 | Kombination /786 | Wortlaut /738 | JSON-Werte beide /48 |
+|---:|---:|---:|---:|---:|---:|---:|
+|12|2|0,65|205|426|34|1|
+|12|2|0,85|180|367|55|0|
+|12|3|0,65|181|392|178|0|
+|12|3|0,85|174|328|64|0|
+|36|3|0,65|234|505|80|0|
+
+Bei zwölf Durchgängen und beiden Schrittzahlen verbessert der kleinere
+Anfangswert die Übertragung auf neue Kombinationen. Beim neuen Wortlaut
+hängt die Richtung vom Zeittakt ab. Mehr Training verbessert bei drei
+Schritten und `m=0,65` insbesondere die Entscheidungen nach Änderungen
+von 12/48 auf 43/48. Beim neuen Wortlaut sinkt die Zahl richtiger
+Wortoperationen von 163 auf 59 von 288. So sinkt die Gesamtzahl
+richtiger Antworten dort trotz besserer Ergebnisse auf dem ersten
+Aufgabensatz. Bei 44 von 48 korrekten JSON-Strukturen gelingen nach
+36 Durchgängen 6 Textfelder und 5 Zahlen, ohne gemeinsame Treffer.
+
+Die beiden Ergänzungen benötigen zusammen 388,50 s bei höchstens
+376.912 KiB RSS. Der längere Lauf benötigt 678,70 s bei 376.108 KiB.
+GPU-Messwert in beiden Reihen maximal 298 MiB. Zur Nachprüfung wie
+oben `dialog_results.py` und `dialog_fields.py` mit den jeweiligen
+Archiven aufrufen. Alle Zahlen betreffen weiterhin nur den Seed 16452.
