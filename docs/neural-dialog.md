@@ -118,6 +118,29 @@ Die positive Zahl ist der Faktor relativ zur Lernrate der aktuellen
 Phase. Sie wird beim Fortsetzen eines Trainings geprüft. Am Format
 des eingefrorenen Graphen ändert sich nichts.
 
+## Reizabstände im Training
+
+Mit `--input-pauses random 4 1909` fügt das Training ab einschließlich
+Update 1.909 vier einzelne stille Takte zwischen den Eingabeereignissen
+eines Beispiels ein. Die Stellen sind je Update neu verteilt.
+`--input-pauses even 4 1909` verteilt dieselbe Zahl regelmäßig
+über die Zwischenräume. Bei kurzen Eingaben erhält höchstens jeder
+Zwischenraum einen stillen Takt. Der erste Reiz und die Zeitschritte
+ab der ersten Antwort behalten ihre normale Dauer. Die zusätzliche
+`--response-wait` vor der ersten Vorhersage bleibt unabhängig davon.
+
+Gleich lange Eingaben eines Batches erhalten dasselbe Zeitmuster.
+Die Stichprobe hängt von Startwert, Updatenummer und Zahl der
+Zwischenräume ab. Tokenidentitäten und Sollantworten gehen nicht in
+die Ziehung ein. Beim Dialog zählt der Antwortmarker zur Eingabe,
+auch etwaiger Hintergrund wird mitbehandelt. Das Netz läuft in jedem
+stillen Takt einschließlich der lokalen synaptischen Dynamik weiter.
+Die zusätzlichen Takte zählen weder als Trainingsziel noch als
+Tokenübergang. Rechenkostenvergleiche müssen sie eigens berücksichtigen.
+Der Trainingscheckpoint bindet alle drei Angaben. Bei der Generation
+gilt die gewöhnliche Taktung. Für einen [Vergleich kontrollierter
+Verschiebungen](benchmarks/dialog-words-rhythm.md) eignet sich `timeline`.
+
 ## Erste Ergebnisse
 
 [Wortposition und Verzögerung](benchmarks/dialog-position.md) sowie

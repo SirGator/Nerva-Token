@@ -21,6 +21,8 @@ use std::time::Instant;
 mod inspection;
 #[path = "lessons.rs"]
 mod lessons;
+#[path = "pauses.rs"]
+mod pauses;
 #[path = "plasticity.rs"]
 mod plasticity;
 use plasticity::Plasticity;
@@ -155,24 +157,6 @@ impl Format {
             Self::Dialog(t) => Ok(t),
         }
     }
-}
-
-/// Insert a single silent interval directly before scoring the first
-/// response. All later outputs use the ordinary drive period, even when
-/// the answer is longer than any example seen in training.
-fn response_gaps(weights: &[Vec<u32>], wait: u32) -> TokenResult<Vec<Vec<usize>>> {
-    weights
-        .iter()
-        .map(|w| {
-            let first = w
-                .iter()
-                .position(|&n| n != 0)
-                .ok_or("missing response target")?;
-            let mut row = vec![0; w.len()];
-            row[first] = wait as usize;
-            Ok(row)
-        })
-        .collect()
 }
 
 // Consecutive rows of equal length share a GPU trajectory recording.
@@ -370,6 +354,9 @@ impl Recipe {
         };
         let lessons = lessons::Lessons::new(options.lessons.as_deref(), data.len(), self)?;
         let steps = lessons.steps;
+        if options.pauses.is_some_and(|p| p.start > steps) {
+            return Err("first input pause is after training".into());
+        }
         if steps < 4 {
             return Err("require at least four updates for the three phases".into());
         }
@@ -448,8 +435,11 @@ impl Recipe {
                     formation: observer.as_mut(),
                 };
                 let limit = self.slow_drift.and_then(|policy| policy.limit(phase));
-                let (report, plan) = if let Some(wait) = snapshots.options.response_wait {
-                    let gaps = response_gaps(&weights, wait)?;
+                let fixed = snapshots.options.response_wait;
+                let pauses = snapshots.options.pauses.filter(|p| step >= p.start);
+                let (report, plan) = if fixed.is_some() || pauses.is_some() {
+                    let gaps =
+                        pauses::schedule(&weights, fixed.unwrap_or(0), pauses, self.seed, step)?;
                     model.train_activity_language_paused_with_limits(
                         trace,
                         &seq,
@@ -573,7 +563,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--input-pauses even|random COUNT FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -656,6 +646,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                 if arg == "--response-wait" && snapshots.response_wait.is_none() =>
             {
                 snapshots.response_wait = Some(n.parse()?);
+                remaining = rest;
+            }
+            [arg, kind, n, start, rest @ ..]
+                if arg == "--input-pauses" && snapshots.pauses.is_none() =>
+            {
+                snapshots.pauses = Some(pauses::Pauses::parse(kind, n, start)?);
                 remaining = rest;
             }
             [arg, development, consolidation, rest @ ..]
@@ -781,10 +777,16 @@ mod tests {
     #[test]
     fn one_free_interval_before_the_first_target_only() -> TokenResult<()> {
         assert_eq!(
-            response_gaps(&[vec![1, 1], vec![0, 0, 1, 1, 1], vec![0, 1]], 2)?,
+            pauses::schedule(
+                &[vec![1, 1], vec![0, 0, 1, 1, 1], vec![0, 1]],
+                2,
+                None,
+                11,
+                1
+            )?,
             [vec![2, 0], vec![0, 0, 2, 0, 0], vec![0, 2]]
         );
-        assert!(response_gaps(&[vec![0]], 2).is_err());
+        assert!(pauses::schedule(&[vec![0]], 2, None, 11, 1).is_err());
         Ok(())
     }
 

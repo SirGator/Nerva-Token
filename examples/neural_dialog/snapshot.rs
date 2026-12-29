@@ -24,6 +24,7 @@ pub(super) struct Options {
     pub ordered: bool,
     pub plasticity: Option<Plasticity>,
     pub response_wait: Option<u32>,
+    pub pauses: Option<pauses::Pauses>,
     pub phase_ends: Option<(usize, usize)>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
@@ -142,6 +143,18 @@ impl Plan {
                 sha.update(inputs);
                 sha.update((ends.0 as u64).to_le_bytes());
                 sha.update((ends.1 as u64).to_le_bytes());
+                inputs = sha.finalize().into();
+            }
+            if let Some(p) = options.pauses {
+                let mut sha = Sha256::new();
+                sha.update(b"stimulus-pauses-v1");
+                sha.update(inputs);
+                sha.update([match p.placement {
+                    pauses::Placement::Even => 0,
+                    pauses::Placement::Random => 1,
+                }]);
+                sha.update((p.count as u64).to_le_bytes());
+                sha.update((p.start as u64).to_le_bytes());
                 inputs = sha.finalize().into();
             }
             if let Some(ticks) = options.response_wait {
@@ -494,12 +507,18 @@ mod tests {
     }
 
     fn exercise_subwords(device: Option<usize>) -> TokenResult<()> {
-        subwords_run(device, false, false)?;
-        subwords_run(device, true, false)?;
-        subwords_run(device, true, true)
+        subwords_run(device, false, false, false)?;
+        subwords_run(device, true, false, false)?;
+        subwords_run(device, true, true, false)?;
+        subwords_run(device, true, true, true)
     }
 
-    fn subwords_run(device: Option<usize>, partial: bool, shared: bool) -> TokenResult<()> {
+    fn subwords_run(
+        device: Option<usize>,
+        partial: bool,
+        shared: bool,
+        vary: bool,
+    ) -> TokenResult<()> {
         let dir = std::env::temp_dir().join(format!(
             "nerva-subwords-{}-{}",
             std::process::id(),
@@ -521,6 +540,9 @@ mod tests {
                     .split_whitespace()
                     .map(str::to_owned),
             );
+            if vary {
+                args.extend(["--input-pauses", "random", "1", "3"].map(str::to_string));
+            }
             if shared {
                 args.extend(["--shared-input", "both", "--bias-adam", "1"].map(str::to_string));
             }
@@ -662,6 +684,15 @@ mod tests {
             )
             .is_err()
         );
+        for start in ["1", "8", "200"] {
+            assert!(
+                launch(
+                    "result",
+                    &["--resume", &first, "--input-pauses", "random", "2", start]
+                )
+                .is_err()
+            );
+        }
         for selection in ["bias", "memory", "both", ""] {
             assert!(launch("result", &["--resume", &first, "--shared-input", selection]).is_err());
         }
