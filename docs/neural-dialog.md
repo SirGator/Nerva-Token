@@ -164,6 +164,27 @@ nutzt zusätzlich den separaten Befehl `probe`. Dort wird ein Teil der
 richtigen Antwort vorgegeben, um eine einzelne Entscheidung gezielt
 zu untersuchen. `ask` und `batch` erzeugen weiterhin alles selbst.
 
+`teacher` beobachtet alle Entscheidungen einer Referenzantwort. Jede
+Eingabezeile enthält Modus, Frage und Antwort, getrennt durch Tabulatoren.
+Frage und Antwort sind hexadezimal kodierte UTF-8-Bytes. Der erste
+Ausgabewert zählt die Tokens der Frage einschließlich Antwortmarke.
+Für jedes Antworttoken und abschließend das Endsignal folgt eine
+Spalte `Ziel-ID,beste-ID,Rang,NLL,Abstand`. Der Rang ist eins plus die
+Zahl echt größerer Logits. NLL ist der negative natürliche Logarithmus
+der Zielwahrscheinlichkeit. Der Abstand misst das größte Logit minus
+Ziellogit. Die Wahl der besten ID bei Gleichstand entspricht `ask`.
+
+~~~sh
+printf 'intact\t416263\t31393930\n' | "$bin" teacher dialog.nvt
+~~~
+
+Der Modus `intact` lässt den Zustand vor der Antwortmarke unverändert.
+`cells` löscht die synaptischen Spuren, `traces` die Zellaktivität und
+`empty` beides. Erst nach der Messung erhält der Graph jeweils das
+richtige Token als nächsten Reiz. Ab der zweiten Entscheidung messen
+wir also bedingt auf den richtigen Anfang. Das ist eine Diagnose des
+eingefrorenen Graphen ohne Training.
+
 ## Schreibparameter und Kontrolle der Vorgeschichte
 
 `--writes 0.65 -0.5 12 9 8` entspricht den bisherigen Einstellungen.

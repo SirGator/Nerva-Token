@@ -1,4 +1,4 @@
-//! Causal diagnostics on the *first differing token* of two answers.
+//! Causal diagnostics on the first differing token or the whole answer.
 //! The normal generation path never sees the answers or the interventions.
 use super::*;
 
@@ -24,12 +24,7 @@ fn branch(t: &DialogTokenizer, expected: &str, foil: &str) -> TokenResult<Branch
     })
 }
 
-fn observe(
-    stream: &mut NeuralTokenSession<'_>,
-    prompt: &[usize],
-    alternatives: &Branch,
-    mode: &str,
-) -> TokenResult<Vec<f32>> {
+fn start(stream: &mut NeuralTokenSession<'_>, prompt: &[usize], mode: &str) -> TokenResult<()> {
     stream.reset_sequence()?;
     for &id in prompt {
         stream.advance_token(id)?;
@@ -41,7 +36,16 @@ fn observe(
         "empty" => stream.reset_sequence()?,
         _ => return Err("unknown intervention".into()),
     }
-    stream.advance_token(DialogTokenizer::ANSWER)?;
+    stream.advance_token(DialogTokenizer::ANSWER)
+}
+
+fn observe(
+    stream: &mut NeuralTokenSession<'_>,
+    prompt: &[usize],
+    alternatives: &Branch,
+    mode: &str,
+) -> TokenResult<Vec<f32>> {
+    start(stream, prompt, mode)?;
     for &id in &alternatives.shared {
         stream.advance_token(id)?;
     }
@@ -50,6 +54,74 @@ fn observe(
         return Err("nonfinite cell output".into());
     }
     Ok(scores)
+}
+
+fn statistics(scores: &[f32], expected: usize) -> TokenResult<(usize, usize, f64)> {
+    if expected >= scores.len() || scores.iter().any(|v| !v.is_finite()) {
+        return Err("invalid output logits or target".into());
+    }
+    let top = scores
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .unwrap()
+        .0;
+    let rank = 1 + scores.iter().filter(|&&s| s > scores[expected]).count();
+    let max = f64::from(scores[top]);
+    let log_z = scores
+        .iter()
+        .map(|&s| (f64::from(s) - max).exp())
+        .sum::<f64>()
+        .ln()
+        + max;
+    Ok((top, rank, log_z))
+}
+
+// Observe the next-token distribution before presenting the correct token.
+// No branch may use a future answer token or carry state across examples.
+fn score(
+    stream: &mut NeuralTokenSession<'_>,
+    mode: &str,
+    prompt: &[usize],
+    answer: &[usize],
+    out: &mut impl Write,
+) -> TokenResult<()> {
+    start(stream, prompt, mode)?;
+    write!(out, "{}", prompt.len() + 1)?;
+    for &id in answer.iter().chain([&DialogTokenizer::END]) {
+        let scores = stream.observe()?.logits;
+        let (top, rank, log_z) = statistics(&scores, id)?;
+        let nll = log_z - f64::from(scores[id]);
+        let gap = scores[top] - scores[id];
+        write!(out, "\t{id},{top},{rank},{nll},{gap}")?;
+        stream.advance_token(id)?;
+    }
+    writeln!(out)?;
+    Ok(())
+}
+
+pub(super) fn teacher(format: &Format, stream: &mut NeuralTokenSession<'_>) -> TokenResult<()> {
+    let Format::Dialog(t) = format else {
+        return Err("teacher requires a dialogue checkpoint".into());
+    };
+    let mut out = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let mut columns = line.split('\t');
+        let (Some(mode), Some(q), Some(answer), None) = (
+            columns.next(),
+            columns.next(),
+            columns.next(),
+            columns.next(),
+        ) else {
+            return Err("expected mode, hex prompt and hex answer".into());
+        };
+        let prompt = t.encode(&from_hex(q)?)?;
+        let answer = t.encode(&from_hex(answer)?)?;
+        score(stream, mode, &prompt, &answer, &mut out)?;
+    }
+    out.flush()?;
+    Ok(())
 }
 
 fn ids(tokens: &[usize]) -> String {
@@ -80,21 +152,9 @@ pub(super) fn run(format: &Format, stream: &mut NeuralTokenSession<'_>) -> Token
         let prompt = t.encode(&from_hex(q)?)?;
         let branch = branch(t, &from_hex(a)?, &from_hex(b)?)?;
         let scores = observe(stream, &prompt, &branch, mode)?;
-        let top = scores
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .unwrap()
-            .0;
+        let (top, rank, log_z) = statistics(&scores, branch.expected)?;
         let x = scores[branch.expected];
         let y = scores[branch.foil];
-        let rank = 1 + scores.iter().filter(|&&s| s > x).count();
-        let log_z = scores
-            .iter()
-            .map(|&s| (f64::from(s) - f64::from(scores[top])).exp())
-            .sum::<f64>()
-            .ln()
-            + f64::from(scores[top]);
         writeln!(
             out,
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
@@ -151,6 +211,29 @@ mod tests {
         let qa = t.encode("xx")?;
         let qb = t.encode("yz")?;
         let old = observe(&mut session, &qa, &b, "intact")?;
+        let mut row = vec![];
+        score(&mut session, "intact", &qa, &t.encode("abc")?, &mut row)?;
+        let row = String::from_utf8(row)?;
+        let cells = row.trim_end().split('\t').collect::<Vec<_>>();
+        assert_eq!(cells.len(), 5);
+        assert!(cells[4].starts_with("1,"));
+        let (top, rank, log_z) = statistics(&old, b.expected)?;
+        let expected = b.expected;
+        assert_eq!(
+            cells[3],
+            format!(
+                "{expected},{top},{rank},{},{}",
+                log_z - f64::from(old[expected]),
+                old[top] - old[expected]
+            )
+        );
+        let mut other = vec![];
+        score(&mut session, "intact", &qa, &t.encode("abde")?, &mut other)?;
+        let other = String::from_utf8(other)?;
+        assert!(other.split('\t').take(3).eq(cells[..3].iter().copied()));
+        let mut blank = vec![];
+        score(&mut session, "empty", &qb, &[], &mut blank)?;
+        assert!(String::from_utf8(blank)?.starts_with("3\t1,"));
         let swapped = branch(&t, "abd", "abc")?;
         assert_eq!(old, observe(&mut session, &qa, &swapped, "intact")?);
         assert_eq!(

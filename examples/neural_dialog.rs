@@ -213,6 +213,9 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if mode == "history" {
         return history::run(&format, &mut stream, period);
     }
+    if mode == "teacher" {
+        return probe::teacher(&format, &mut stream);
+    }
     if mode == "probe" {
         return probe::run(&format, &mut stream);
     }
@@ -233,11 +236,11 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "raw" | "batch" | "probe" | "history" | "activity"
+                "ask" | "raw" | "batch" | "probe" | "teacher" | "history" | "activity"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|history|activity".into()),
+        _ => Err("expected freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|teacher|history|activity".into()),
     }
 }
