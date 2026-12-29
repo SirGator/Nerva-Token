@@ -1,0 +1,168 @@
+"""Copy unseen four-digit years with the same direct graph and stopping event as the paragraph task."""
+import argparse
+from collections import Counter
+import csv
+from dataclasses import dataclass
+import gzip
+import json
+from pathlib import Path
+
+import assistant_run as engines
+import dialog_practice as practice
+import dialog_program_runs as programs
+import dialog_results as audit
+import dialog_train as jobs
+import german_years as years
+
+
+# The first prompt ends with the number. The others increasingly separate
+# the last target digit in the input from the first digit in the response.
+PROMPTS = {
+    "end":"Gib nur das Jahr aus: {}",
+    "period":"Nenne die Jahreszahl {}.",
+    "sentence":"Es war {}. Antworte nur mit der Jahreszahl.",
+    "question":"Das Jahr war {}.\nFrage: Welches Jahr war es?\nAntwort:",
+    "new":"Im Jahr {} war es.\nFrage: Welches Jahr war es?\nAntwort:",
+    "long":"Das Jahr war {}. Es war das Jahr. Es war das Jahr.\nFrage: Welches Jahr war es?\nAntwort:",
+}
+TRAIN = ("end","period","sentence","question")
+HASHES = {
+    "mixed":"4fae048d85d4f2a4c5f88159780498d9b8a34ec1a27c2d901301e9c94a5c429c",
+    "end":"f6e8f3168efd638f5451e38a5e78d393786d672c0a33f30bdfe8b018d2b5fc43",
+}
+
+
+@dataclass(frozen=True)
+class Case:
+    group: str
+    frame: str
+    year: str
+    limit: int = 16
+
+    @property
+    def key(self):
+        return f"{self.group}-{self.frame}-{self.year}"
+
+    @property
+    def prompt(self):
+        return PROMPTS[self.frame].format(self.year)
+
+
+def held(year):
+    return sum(map(int,year))%5==0
+
+
+def examples(variant):
+    if variant not in HASHES:
+        raise ValueError("unknown curriculum")
+    for n in range(1000,2100):
+        y=str(n)
+        if held(y):
+            continue
+        for frame in TRAIN:
+            yield Case("train",frame if variant=="mixed" else "end",y)
+
+
+def panel():
+    for n in range(1000,2100):
+        y=str(n)
+        if not held(y):
+            continue
+        # The next digit (mod 10) gives a nearby seen control for every held number.
+        other=y[:3]+str((int(y[3])+1)%10)
+        for frame in PROMPTS:
+            yield Case("unseen",frame,y)
+            if frame in TRAIN:
+                yield Case("seen",frame,other)
+
+
+def corpus(variant):
+    return "".join(practice.escape(c.prompt)+"\t"+c.year+"\n" for c in examples(variant))
+
+
+def recipe(variant,seed):
+    args=programs.recipe(seed)
+    args[0]=16
+    args[6]=0.005
+    return args+["--cuda-pad",16]
+
+
+def fit(directory,variant,args):
+    settings=recipe(variant,args.seed)
+    text=corpus(variant)
+    if years.data.sha(text)!=HASHES[variant]:
+        raise ValueError("unexpected copy corpus")
+    directory.mkdir(parents=True,exist_ok=False)
+    (directory/"train.tsv").write_text(text,encoding="utf-8")
+    checkpoint=jobs.train(directory,settings,binary=args.binary,device=args.device)
+    with checkpoint.with_suffix(".tsv").open() as f:
+        curve=list(csv.DictReader(f,delimiter="\t"))
+    meta=json.loads(checkpoint.with_suffix(".meta").read_text())
+    return checkpoint,dict(variant=variant,seed=args.seed,metadata=meta,curve=curve)
+
+
+def grade(c,r):
+    answer=r["text"]
+    if (r["prompt"]!=c.prompt or r["key"]!=c.key or not 1<=r["tokens"]<=c.limit
+            or r["prompt_tokens"]<1 or r["stop"] not in ("stop","length","invalid")):
+        raise ValueError("unmatched copy response")
+    valid=r["stop"]=="stop" and bool(years.YEAR.fullmatch(answer))
+    exact=valid and answer==c.year
+    match=[int(i<len(answer) and answer[i]==d) for i,d in enumerate(c.year)]
+    return dict(stop=int(r["stop"]=="stop"),valid=int(valid),exact=int(exact),
+                **{f"d{i+1}":x for i,x in enumerate(match)})
+
+
+def report(run):
+    meta=run["training"]["metadata"]
+    v=run["training"]["variant"]
+    seed=run["training"]["seed"]
+    settings=recipe(v,seed)
+    data=[(c.prompt,c.year) for c in examples(v)]
+    curve=run["training"]["curve"]
+    audit.inspect_run(meta,curve,[],data,[],"practice")
+    c=curve[-1]
+    if (meta["training_sha256"]!=HASHES[v] or run["sha256"]!=meta["sha256"] or run["engine_sha256"]!=meta["engine_sha256"]
+            or meta["settings"]!=list(map(str,settings))
+            or int(c["targets"])!=settings[0]*len(data)*5 or run["options"]!=["--device",str(meta["device"]),"batch"]):
+        raise ValueError("unmatched training/inference identity")
+    print(v,seed,"updates, transitions, targets, nll",*[c[k] for k in ("update","transitions","targets","train_nll")],
+          "cells, edges",c["neurons"],c["edges"],"s, KiB, MiB",meta["elapsed_s"],meta["peak_rss_kib"],meta["sampled_peak_mib"])
+    print("generation s, KiB",run["elapsed_s"],run["peak_rss_kib"])
+    results={}
+    for case,r in zip(panel(),run["records"],strict=True):
+        counts=results.setdefault((case.group,case.frame),Counter())
+        counts.update(grade(case,r))
+        counts["n"]+=1
+    print("group frame N stop valid exact digit1 digit2 digit3 digit4")
+    for (g,f),z in results.items():
+        print(g,f,*[z[k] for k in ("n","stop","valid","exact","d1","d2","d3","d4")])
+    return results
+
+
+def main():
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("archive",type=Path)
+    cli.add_argument("--train",type=Path)
+    cli.add_argument("--variant",choices=("mixed","end"),default="mixed")
+    cli.add_argument("--binary",type=Path,default=Path("target/release/examples/neural_dialog"))
+    cli.add_argument("--device",type=int,default=0)
+    cli.add_argument("--seed",type=int,default=16461)
+    args=cli.parse_args()
+    if args.train:
+        if args.archive.exists():
+            cli.error("use fresh paths")
+        args.checkpoint,training=fit(args.train,args.variant,args)
+        args.plain=False
+        args.label=args.variant+"-"+str(args.seed)
+        run=engines.direct(args,list(panel()))
+        run["training"]=training
+        with args.archive.open("xb") as f:
+            f.write(gzip.compress(json.dumps(run,sort_keys=True,separators=(",",":")).encode(),mtime=0))
+    else:
+        run=json.loads(gzip.decompress(args.archive.read_bytes()))
+    report(run)
+
+
+if __name__=="__main__":
+    main()
