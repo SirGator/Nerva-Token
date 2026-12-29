@@ -5,6 +5,15 @@ import dialog_year_copy as copy
 
 
 class TestYearCopy(unittest.TestCase):
+    def test_slow_state_only_extends_existing_recipe(self):
+        base=copy.recipe("mixed",16461,48)
+        self.assertNotIn("--slow-state",base)
+        for state in ([.95,.05,.75],[.95,.05,-.75]):
+            self.assertEqual(copy.recipe("mixed",16461,48,state),base+["--slow-state",*state])
+        for bad in ([1.2,.01,-1.],[-.1,1.,1.],[.99,float("nan"),1.],[.9,1.]):
+            with self.assertRaises(ValueError):
+                copy.recipe("mixed",16461,48,bad)
+
     def test_strict_holdout(self):
         cases=list(copy.panel())
         self.assertEqual(len({c.key for c in cases}),2200)

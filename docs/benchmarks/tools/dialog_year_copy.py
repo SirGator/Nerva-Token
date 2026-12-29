@@ -5,6 +5,7 @@ import csv
 from dataclasses import dataclass
 import gzip
 import json
+import math
 from pathlib import Path
 
 import assistant_run as engines
@@ -80,13 +81,23 @@ def corpus(variant):
     return "".join(practice.escape(c.prompt)+"\t"+c.year+"\n" for c in examples(variant))
 
 
-def recipe(variant,seed,epochs=16):
+def check_slow(state):
+    if (len(state)!=3 or not all(math.isfinite(x) for x in state)
+            or not 0<=state[0]<=1):
+        raise ValueError("invalid slow state")
+    return state
+
+
+def recipe(variant,seed,epochs=16,slow=None):
     if variant not in HASHES or epochs not in (16,48):
         raise ValueError("unexpected copy recipe")
     args=programs.recipe(seed)
     args[0]=epochs
     args[6]=0.005
-    return args+["--cuda-pad",16]
+    args+=["--cuda-pad",16]
+    if slow is not None:
+        args+=["--slow-state",*check_slow(slow)]
+    return args
 
 
 def schedule(variant,order,epochs):
@@ -107,7 +118,7 @@ def schedule(variant,order,epochs):
 
 
 def fit(directory,variant,args):
-    settings=recipe(variant,args.seed,args.epochs)
+    settings=recipe(variant,args.seed,args.epochs,args.slow_state)
     lessons=schedule(variant,args.order,args.epochs)
     text=corpus(variant)
     if years.data.sha(text)!=HASHES[variant]:
@@ -121,7 +132,8 @@ def fit(directory,variant,args):
     with checkpoint.with_suffix(".tsv").open() as f:
         curve=list(csv.DictReader(f,delimiter="\t"))
     meta=json.loads(checkpoint.with_suffix(".meta").read_text())
-    return checkpoint,dict(variant=variant,seed=args.seed,epochs=args.epochs,order=args.order,metadata=meta,curve=curve)
+    return checkpoint,dict(variant=variant,seed=args.seed,epochs=args.epochs,order=args.order,
+                           slow=args.slow_state,metadata=meta,curve=curve)
 
 
 def grade(c,r):
@@ -140,7 +152,8 @@ def report(run):
     meta=run["training"]["metadata"]
     v=run["training"]["variant"]
     seed=run["training"]["seed"]
-    settings=recipe(v,seed,run["training"].get("epochs",16))
+    slow=run["training"].get("slow")
+    settings=recipe(v,seed,run["training"].get("epochs",16),slow)
     data=[(c.prompt,c.year) for c in examples(v)]
     curve=run["training"]["curve"]
     order=run["training"].get("order","mixed")
@@ -148,7 +161,15 @@ def report(run):
     if lessons:
         settings.extend(["--lessons","plan.txt"])
     audit.inspect_run(meta,curve,[],data,[],"practice",lessons=lessons)
+    for row in curve:
+        keys=("slow_retention","slow_input","slow_coupling")
+        if any((k in row)!=(slow is not None) for k in keys):
+            raise ValueError("unexpected slow state fields")
+        if slow is not None:
+            check_slow([float(row[k]) for k in keys])
     c=curve[-1]
+    if slow is not None:
+        print("slow start/end",*slow,"to",*(c[k] for k in keys))
     if (meta["training_sha256"]!=HASHES[v] or run["sha256"]!=meta["sha256"] or run["engine_sha256"]!=meta["engine_sha256"]
             or meta["settings"]!=list(map(str,settings))
             or int(c["targets"])!=settings[0]*len(data)*5 or run["options"]!=["--device",str(meta["device"]),"batch"]):
@@ -177,6 +198,7 @@ def main():
     cli.add_argument("--device",type=int,default=0)
     cli.add_argument("--seed",type=int,default=16461)
     cli.add_argument("--epochs",type=int,default=16,choices=(16,48))
+    cli.add_argument("--slow-state",nargs=3,type=float,metavar=("RETENTION","GAIN","COUPLING"))
     args=cli.parse_args()
     if args.train:
         if args.archive.exists():
