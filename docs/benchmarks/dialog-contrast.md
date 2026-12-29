@@ -96,3 +96,21 @@ Beobachtungen je Modell sind per Prüfsumme festgelegt. Die drei
 CPU-Prozesse liefen parallel und dauerten für die Referenz 69,38 s,
 für (−1, 4, −0,5) 62,82 s und für (0, 8, −2) 60,71 s. Der höchste
 RSS-Einzelwert betrug 67.092 KiB.
+
+## Folgetest mit eigenständigem Leerzeichen
+
+Wir trainieren die Basis und das Netz mit Zellregel aus 16452
+mit `--separate-spaces` neu. Alle übrigen Einstellungen und die
+Fragen bleiben gleich. Durch die andere Tokenisierung können sich
+Vokabular, Länge, Graphbelegung und Rechenaufwand ändern. Die
+[Wiederholung](tools/dialog_spaces.py) misst die freien Antworten
+und die gleichen Antwortpaare mit vorgegebenem gemeinsamen Präfix.
+Insbesondere interessiert, ob ein jetzt auch in der Eingabe
+vorkommendes unterscheidendes Token beim Namen in beiden Richtungen
+den ersten Platz erreicht. Dies ist ein Entwicklungsversuch
+mit bekannten Aufgaben.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_spaces.py /tmp/spaces.json.gz \
+  --train /tmp/word-boundaries --probes /tmp/boundary-probes
+~~~
