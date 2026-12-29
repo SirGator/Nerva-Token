@@ -77,3 +77,34 @@ py="$GERMANQUAD/.venv/bin/python"
 "$py" -B "$run" /tmp/reference.json.gz replay "$GERMANQUAD" /tmp/raw.json test
 python3 -B "$run" /tmp/reference.json.gz
 ~~~
+
+## Technische Vorprüfung und erster Trainingslauf
+
+Für die [Zeitmessung](tools/german_year_train.py) verwenden wir die
+ersten 32 Trainingsfragen in der fixierten Reihenfolge. Die
+SHA-256-Prüfsumme der maskierten Trainingsdatei ist
+`dbaa63b67a5ddbf4040a1b05d92db6b9c8444a4aab2c39ebda65361e7a6abb94`.
+Zwei Epochen mit Batchgröße acht, je zweimal mit und ohne Bündelung
+unterschiedlicher Längen. Die Reihenfolge der Obergrenzen ist
+0, 128, 128, 0. Wir prüfen die Zahl der echten Übergänge,
+Zielgewichte, Verluste, Zeit, RSS, GPU-Speicher in Stichproben
+und die Wiederholbarkeit der Exporte.
+
+Anschließend werden alle 421 Trainingsfragen mit zwölf Epochen,
+Batchgröße 16, höchstens 128 zusätzlichen Perioden pro Beispiel und
+Zwischenständen alle drei Epochen trainiert. Für beide Versuche gelten
+256 mögliche Verschmelzungen, getrennte Leerzeichen, 160 Kernzellen,
+Grad 40, drei Takte, 0,005 Lernrate, Startgraph 16460, das dreiphasige
+Training und dieselbe Zell- und Schreibregel wie im
+[Ausdruckstest](dialog-programs-protocol.md). Pro Frage werden vier
+Ziffern und das Endsignal überwacht. Der erste Maßstab ist die freie
+Generierung auf den 104 Entwicklungsfragen mit dem letzten Stand.
+
+~~~sh
+train=docs/benchmarks/tools/german_year_train.py
+"$GERMANQUAD/.venv/bin/python" -B "$train" /tmp/padding.json \
+  --train /tmp/padding --data "$GERMANQUAD" --pilot
+"$GERMANQUAD/.venv/bin/python" -B "$train" /tmp/year-training.json \
+  --train /tmp/year-training --data "$GERMANQUAD"
+python3 -B "$train" /tmp/padding.json
+~~~

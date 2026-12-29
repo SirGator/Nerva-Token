@@ -12,6 +12,8 @@ use paired::{PairMode, PairObjective};
 struct LanguageUpdate<'a> {
     #[cfg(feature = "cuda")]
     device: Option<&'a CudaCompute>,
+    #[cfg(feature = "cuda")]
+    cuda_padding: usize,
     formation: Option<&'a mut ActivityFormation>,
     growth: Option<GradientGrowth>,
     pruning: Option<GradientPruning>,
@@ -68,7 +70,21 @@ impl NeuralTokenModel {
         sequences: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        self.train_direct_batch(rule, sequences, config, None)
+        self.train_direct_batch(rule, sequences, config, None, 0)
+    }
+
+    /// Group independent, nearby-length GPU examples in their original order.
+    /// At most `max_padding` periods are appended after the last target of
+    /// any sample. They contribute no loss, Oja updates, formation evidence,
+    /// token counts or traces to a later sequence. Zero keeps exact groups.
+    pub fn train_activity_language_padded(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        max_padding: usize,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        self.train_direct_batch(rule, sequences, config, None, max_padding)
     }
 
     /// Add a training-only comparison between adjacent examples. At the
@@ -99,6 +115,7 @@ impl NeuralTokenModel {
                 temperature,
                 mode: PairMode::SkipEqual,
             }),
+            0,
         )
     }
 
@@ -127,6 +144,7 @@ impl NeuralTokenModel {
                 temperature,
                 mode: PairMode::Square,
             }),
+            0,
         )
     }
 
@@ -136,7 +154,15 @@ impl NeuralTokenModel {
         sequences: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
         paired: Option<PairObjective>,
+        max_padding: usize,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        #[cfg(feature = "cuda")]
+        let cpu = config.device.is_none();
+        #[cfg(not(feature = "cuda"))]
+        let cpu = true;
+        if max_padding > 0 && (cpu || paired.is_some()) {
+            return Err("padding requires independent CUDA trajectories".into());
+        }
         if (config.growth.is_some() || config.pruning.is_some() || config.formation.is_some())
             && self.phase_scheduler().is_none()
         {
@@ -151,6 +177,8 @@ impl NeuralTokenModel {
             LanguageUpdate {
                 #[cfg(feature = "cuda")]
                 device: config.device,
+                #[cfg(feature = "cuda")]
+                cuda_padding: max_padding,
                 growth: config.growth,
                 pruning: config.pruning,
                 local: config.local,
@@ -497,6 +525,7 @@ impl TokenModel {
                 &mut batch,
                 &mut report,
                 paired,
+                options.cuda_padding,
                 NeuralBatchConfig {
                     local,
                     weights,

@@ -34,6 +34,9 @@ struct Recipe {
     rate: f32,
     seed: u64,
     plastic: bool,
+    // Nonzero padding is bound by the snapshot digest. Keep the v1 header.
+    #[serde(skip)]
+    cuda_padding: usize,
 }
 
 fn unescape(raw: &str) -> TokenResult<String> {
@@ -204,6 +207,9 @@ impl Recipe {
         if out.try_exists()? || self.batch == 0 || self.epochs == 0 {
             return Err("expected a fresh path and positive batch size and epochs".into());
         }
+        if self.cuda_padding > 0 && device.is_none() {
+            return Err("--cuda-pad requires --device".into());
+        }
         let begin = Instant::now();
         #[cfg(feature = "cuda")]
         let gpu = device
@@ -294,7 +300,7 @@ impl Recipe {
                     && phase != TrainingPhase::FineTuning
                     && (step - 1).is_multiple_of(stride);
                 let mut observer = editing.then(|| self.observe(&model, step)).transpose()?;
-                let (report, plan) = model.train_activity_language_batch(
+                let (report, plan) = model.train_activity_language_padded(
                     trace,
                     &seq,
                     NeuralBatchConfig {
@@ -316,6 +322,7 @@ impl Recipe {
                         }),
                         formation: observer.as_mut(),
                     },
+                    self.cuda_padding,
                 )?;
                 let n = weights.iter().flatten().map(|&w| u64::from(w)).sum::<u64>();
                 run.loss += report.loss as f64 * n as f64;
@@ -410,7 +417,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -418,9 +425,14 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
     let mut cutpoints = None;
     let mut writes = None;
     let mut snapshots = snapshot::Options::default();
+    let mut cuda_padding = None;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, limit, rest @ ..] if arg == "--cuda-pad" && cuda_padding.is_none() => {
+                cuda_padding = Some(limit.parse()?);
+                remaining = rest;
+            }
             [arg, period, dir, rest @ ..] if arg == "--save-every" && snapshots.every.is_none() => {
                 snapshots.every = Some((period.parse()?, dir.into()));
                 remaining = rest;
@@ -483,6 +495,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         writes: writes.unwrap_or_default(),
         rate: rate.parse()?,
         seed: seed.parse()?,
+        cuda_padding: cuda_padding.unwrap_or(0),
         plastic: match policy.as_str() {
             "plastic" => true,
             "fixed" => false,
@@ -558,6 +571,7 @@ mod tests {
                 },
                 rate: 0.002,
                 seed: 16342,
+                cuda_padding: 0,
                 plastic,
             };
             let path = dir.join(format!("graph-{plastic}-{}", cell_gate.is_some()));

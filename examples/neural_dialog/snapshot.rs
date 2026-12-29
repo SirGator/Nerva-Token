@@ -103,7 +103,17 @@ impl Plan {
             return Err("use a positive snapshot interval and stop before the last epoch".into());
         }
         let data = if options.resume.is_some() || options.every.is_some() {
-            digest(rows, positions, history)
+            let inputs = digest(rows, positions, history);
+            if recipe.cuda_padding == 0 {
+                inputs
+            } else {
+                // Preserve unpadded v1 snapshots, bind the numerical reduction policy.
+                let mut sha = Sha256::new();
+                sha.update(b"cuda-padding-v1");
+                sha.update(inputs);
+                sha.update((recipe.cuda_padding as u64).to_le_bytes());
+                sha.finalize().into()
+            }
         } else {
             [0; 32]
         };
@@ -236,7 +246,8 @@ impl Plan {
         }
         let mut header = vec![0; n];
         reader.read_exact(&mut header)?;
-        let (recipe, data, state): (Recipe, [u8; 32], State) = postcard::from_bytes(&header)?;
+        let (mut recipe, data, state): (Recipe, [u8; 32], State) = postcard::from_bytes(&header)?;
+        recipe.cuda_padding = self.recipe.cuda_padding;
         if recipe != self.recipe || data != self.data {
             return Err("training recipe or examples differ from snapshot".into());
         }

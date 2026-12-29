@@ -71,12 +71,37 @@ impl NeuralTokenModel {
     }
 }
 
+// Preserve sample order, including repeated lengths after a short outlier.
+// Comparing with the previous sample alone would allow an unbounded staircase.
+fn groups(mut sequences: &[Vec<usize>], limit: usize) -> impl Iterator<Item = &[Vec<usize>]> {
+    std::iter::from_fn(move || {
+        let n = sequences.first()?.len();
+        let (mut lo, mut hi) = (n, n);
+        let mut size = 1;
+        for seq in &sequences[1..] {
+            lo = lo.min(seq.len());
+            hi = hi.max(seq.len());
+            if hi - lo > limit {
+                break;
+            }
+            size += 1;
+        }
+        let (batch, rest) = sequences.split_at(size);
+        sequences = rest;
+        Some(batch)
+    })
+}
+
 impl TokenModel {
     fn cuda_drives(&self, sequences: &[Vec<usize>], periods: usize) -> Vec<Option<NeuronId>> {
         sequences
             .iter()
-            .flat_map(|seq| &seq[..periods])
-            .map(|&token| Some(self.input_ids[token]))
+            .flat_map(|seq| {
+                seq[..seq.len() - 1]
+                    .iter()
+                    .map(|&token| Some(self.input_ids[token]))
+                    .chain(std::iter::repeat_n(None, periods - (seq.len() - 1)))
+            })
             .collect()
     }
 
@@ -106,15 +131,16 @@ impl TokenModel {
         batch: &mut Batch,
         report: &mut SequenceReport,
         paired: Option<PairObjective>,
+        max_padding: usize,
         mut signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
-        // Adjacent runs avoid padding and preserve the order of local evidence.
+        // Keep the original order of local evidence and a single update.
         // Every run sees the original weights. The caller normalizes and commits
         // just once, including when a short tail splits two full windows.
         if !self.is_direct() {
             return Err("resident CUDA needs direct ports".into());
         }
-        let runs = || sequences.chunk_by(|x, y| x.len() == y.len());
+        let runs = || groups(sequences, max_padding);
         if let Some(objective) = paired {
             for group in runs() {
                 objective.validate(group)?;
@@ -123,7 +149,7 @@ impl TokenModel {
         let mut offset = 0;
         for group in runs() {
             let end = offset + group.len();
-            self.accumulate_cuda_uniform(
+            self.accumulate_cuda_group(
                 device,
                 rule,
                 group,
@@ -142,7 +168,7 @@ impl TokenModel {
         Ok(())
     }
 
-    fn accumulate_cuda_uniform(
+    fn accumulate_cuda_group(
         &mut self,
         device: &CudaCompute,
         rule: ActivityTrace,
@@ -152,13 +178,17 @@ impl TokenModel {
         paired: Option<PairObjective>,
         signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
-        let periods = sequences[0].len() - 1;
+        let lengths = sequences
+            .iter()
+            .map(|seq| seq.len() - 1)
+            .collect::<Vec<_>>();
+        let periods = *lengths.iter().max().ok_or("missing trajectory")?;
         let drives = self.cuda_drives(sequences, periods);
         let spec = self.cuda_input(rule, &drives, periods)?;
         let ticks_per_period = spec.ticks_per_period;
         let recording = if let Some(local) = signals.local {
             let (recording, updates) =
-                device.record_activity_with_oja(&self.execution, spec, local)?;
+                device.record_activity_with_oja_prefixes(&self.execution, spec, local, &lengths)?;
             if let Some(pooled) = batch.local.as_mut() {
                 pooled.merge(updates)?;
             } else {
@@ -169,7 +199,11 @@ impl TokenModel {
             device.record_activity(&self.execution, spec)?
         };
         if let Some(window) = signals.formation {
-            window.observe_batch(&self.execution, &recording.states()?, sequences.len())?;
+            let ticks = lengths
+                .iter()
+                .map(|p| p * ticks_per_period)
+                .collect::<Vec<_>>();
+            window.observe_batch_prefixes(&self.execution, &recording.states()?, &ticks)?;
         }
         let rows = self.execution.edges().rows();
         let vocab = self.vocab_size;
@@ -181,13 +215,24 @@ impl TokenModel {
         }
         let readout = self.sequence_parts().0;
         let mut seeds = Vec::with_capacity(recording.observations().len());
-        for (i, (features, &target)) in recording
-            .observations()
-            .chunks_exact(vocab)
-            .zip(sequences.iter().flat_map(|seq| &seq[1..]))
-            .enumerate()
-        {
-            let weight = signals.weights.map_or(1, |w| w[i / periods][i % periods]) as f32;
+        for (i, features) in recording.observations().chunks_exact(vocab).enumerate() {
+            let (b, t) = (i / periods, i % periods);
+            if t >= lengths[b] {
+                seeds.resize(seeds.len() + vocab, 0.);
+                continue;
+            }
+            let target = sequences[b][t + 1];
+            let weight = signals.weights.map_or(1, |w| w[b][t]) as f32;
+            // A masked prompt still trains the graph via later adjoints
+            // and local updates, but needs no host softmax at this step.
+            if weight == 0. && contrasts.is_none() {
+                batch.updates = batch
+                    .updates
+                    .saturating_add((ticks_per_period as u64).saturating_mul(rows as u64));
+                report.tokens += 1;
+                seeds.resize(seeds.len() + vocab, 0.);
+                continue;
+            }
             let logits = readout.readout_logits(features)?;
             let mut delta = readout.accumulate_weighted_head_bias_gradient(
                 batch,
@@ -227,6 +272,122 @@ impl TokenModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padding_never_reorders_or_spans_more_than_the_limit() {
+        let inputs = [2, 3, 4, 4, 5, 3, 2, 7].map(|n| vec![0; n]);
+        let sizes = |limit| groups(&inputs, limit).map(|g| g.len()).collect::<Vec<_>>();
+        assert_eq!(sizes(0), [1, 1, 2, 1, 1, 1, 1]);
+        assert_eq!(sizes(1), [2, 3, 2, 1]);
+        assert_eq!(sizes(2), [4, 2, 1, 1]);
+        assert_eq!(sizes(usize::MAX), [8]);
+        assert!(groups(&[], 2).next().is_none());
+    }
+
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn padded_language_keeps_real_local_samples_and_masked_gradients() -> TokenResult<()> {
+        use nerva::{
+            core::gated::UpdateGate, development::ActivityFormationConfig,
+            training::TransitionConfig,
+        };
+        let device = CudaCompute::new(0)?.with_activity_index_reuse();
+        let trace = ActivityTrace {
+            gate: crate::SynapticWriteGate::new([-0.5, 12., -6., -12.])?,
+            scale: 0.65,
+            peak_retention: 0.5,
+            release_fraction: 0.5,
+            delayed: false,
+            threshold: 1e-5,
+        };
+        let mut origin = NeuralTokenModel::from_size(73, 8, 7, Default::default())?;
+        origin.initialize_update_gate(UpdateGate {
+            recurrent: -1.,
+            input: 4.,
+            bias: -0.5,
+        })?;
+        origin.enable_trainable_cell_biases()?;
+        origin.set_trainable_cell_memory(|_| 0.65)?;
+        origin.use_phase_scheduler(PhaseScheduler::new(TransitionConfig::default())?);
+        let seq = [
+            vec![2, 4, 1],
+            vec![3, 4],
+            vec![2, 4, 6, 0, 1],
+            vec![4, 1, 2, 3],
+            vec![1, 0],
+        ];
+        let weights = [
+            vec![0, 1],
+            vec![0],
+            vec![0, 0, 2, 1],
+            vec![0, 1, 3],
+            vec![1],
+        ];
+        let window = ActivityFormation::from_candidates(
+            origin.execution(),
+            origin
+                .output_ids()
+                .iter()
+                .flat_map(|&out| (16..73).map(move |src| (NeuronId(src), out))),
+            ActivityFormationConfig {
+                radius: 100.,
+                candidates_per_target: 48,
+                min_samples: 2,
+                min_covariance: 1e-12,
+                max_new_synapses: 4,
+                initial_weight: Weight::new(0.04)?,
+                delay_us: 1,
+            },
+        )?
+        .centered_per_recording();
+        let train = |d, pad| -> TokenResult<_> {
+            let mut model = NeuralTokenModel::from_checkpoint(&origin.training_checkpoint()?)?;
+            let mut obs = window.clone();
+            let (r, _) = model.train_activity_language_padded(
+                trace,
+                &seq,
+                NeuralBatchConfig {
+                    device: d,
+                    weights: Some(&weights),
+                    formation: Some(&mut obs),
+                    local: Some(LocalOja {
+                        learning_rate: 0.03,
+                    }),
+                    ..Default::default()
+                },
+                pad,
+            )?;
+            assert_eq!(obs.samples(), model.ticks_per_token() as usize * 11);
+            assert_eq!(r.tokens, 11);
+            assert_eq!(model.inner.graph_optimizer.steps(), 1);
+            let graph = model.execution();
+            let g = graph.continuous_params().unwrap().gate.unwrap();
+            let mut state = vec![r.loss, g.bias, g.input, g.recurrent];
+            state.extend(graph.edges().amplitudes());
+            state.extend(graph.continuous_bias_offsets().values());
+            state.extend(graph.continuous_memory_offsets().values());
+            state.extend(model.inner.graph_optimizer.first_moments());
+            state.extend(model.inner.graph_optimizer.second_moments());
+            let formed = model.form_activity_synapses(&mut obs)?;
+            assert!(formed > 0);
+            Ok((formed, state))
+        };
+        assert!(train(None, 1).is_err());
+        let (expected, baseline) = train(None, 0)?;
+        let mut worst = 0f32;
+        for limit in [0, 1, 3] {
+            let (formed, state) = train(Some(&device), limit)?;
+            assert_eq!(formed, expected);
+            assert_eq!(baseline.len(), state.len());
+            for (&a, b) in baseline.iter().zip(state) {
+                assert!(a.is_finite() && b.is_finite());
+                worst = worst.max((a - b).abs());
+            }
+        }
+        eprintln!("maximum CPU/CUDA padded batch difference {worst}");
+        assert!(worst < 2e-5);
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires NVIDIA GPU and NVRTC"]

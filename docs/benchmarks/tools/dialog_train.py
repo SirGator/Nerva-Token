@@ -16,7 +16,8 @@ def digest(path):
         return hashlib.file_digest(f,"sha256").hexdigest()
 
 
-def train(directory,recipe,*,source=None,binary=Path("target/release/examples/neural_dialog"),device=0):
+def train(directory,recipe,*,source=None,binary=Path("target/release/examples/neural_dialog"),device=0,
+          checkpoint_every=None):
     source = source or directory/"train.tsv"
     stem="-".join(str(x) for x in recipe)
     if any(c in stem for c in "/\\") or len(recipe)<9:
@@ -36,6 +37,11 @@ def train(directory,recipe,*,source=None,binary=Path("target/release/examples/ne
         idx=data["settings"].index("--cutpoints")
         data["cutpoints_sha256"]=digest(source.parent/data["settings"][idx+1])
     cmd = [binary,"--device",str(device),"train",source,weights,*data["settings"]]
+    if checkpoint_every is not None:
+        if type(checkpoint_every) is not int or checkpoint_every<1:
+            raise ValueError("use a positive checkpoint interval")
+        data["checkpoint_every"]=checkpoint_every
+        cmd+=["--save-every",str(checkpoint_every),directory/"snapshots"]
     with path.open("x") as output, tempfile.TemporaryFile(mode="w+") as tmp:
         started=time.monotonic()
         with subprocess.Popen(cmd,stdout=output) as child:

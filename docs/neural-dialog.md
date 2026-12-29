@@ -263,3 +263,37 @@ Epoche 3 stimmen Export und sämtliche Kurvenwerte außer der Laufzeit
 auch mit dem älteren Programm aus `4cc9334` überein. Das prüft die
 Wiederaufnahme auf derselben Maschine. Ein Wechsel zwischen Geräten
 oder Programmversionen kann Rundungsunterschiede verursachen.
+
+## Unterschiedlich lange Beispiele gemeinsam auf der GPU rechnen
+
+Mit `--device 0` vor `train` und `--cuda-pad 128` am Ende des
+Trainingsaufrufs kann die GPU zwischen zwei aufeinanderfolgenden
+Beispielen bis zu 128 Perioden Längenunterschied ausgleichen. Die
+Grenze gilt über die **gesamte Gruppe** innerhalb des Batches.
+Der Standardwert null bündelt wie bisher nur gleich lange Folgen.
+
+Die Reihenfolge bleibt gleich. Nach dem letzten Ziel eines kürzeren
+Beispiels folgen interne Schritte ohne Reiz. Sie haben keine
+Ausgabeableitung, erzeugen weder lokale Gewichtsänderungen noch
+Kandidaten für neue Verbindungen und zählen nicht als Lernschritte.
+Der nächste Strom beginnt unabhängig. Echte Pausen innerhalb eines
+Beispiels und unbewertete Teile der Frage bleiben lernwirksam.
+Für unbewertete Übergänge entfällt die Softmax-Berechnung auf der CPU,
+sofern kein zusätzliches Kontrastziel anliegt.
+
+Die Option verwendet die [begrenzten Aufnahmen im Framework](https://github.com/SirGator/NERVA/blob/6dfdff7/docs/research/cuda-activity.md).
+Das letzte Update der gesamten Gruppe ist weiterhin ein einziger
+Optimiererschritt. Die veränderte Reihenfolge der Gleitkommasummen
+kann zu abweichenden Gewichten führen. Die gewählte Obergrenze ist
+Teil der Prüfsumme des Trainingsstands. Größere gemeinsame Aufnahmen
+benötigen zusätzlichen Grafikspeicher. Bei knappen Ressourcen zuerst
+die Batchgröße oder die zulässige Erweiterung reduzieren.
+
+Der [CUDA-Test](https://github.com/SirGator/NERVA/blob/6dfdff7/tests/cuda_activity.rs) des Frameworks und
+[die Sprachtests](../src/model/fast_training/language/resident.rs)
+prüfen den Umgang mit Masken und lokaler Plastizität. In der
+Sprachprüfung mit fünf Folgen, elf echten Übergängen und Grenzen
+von 0, 1 und 3 lag die größte absolute Abweichung gegenüber der CPU
+über die gemessenen Verlustwerte, Zellparameter, Kantengewichte und
+Momente bei 1,49 · 10⁻⁸. Die [Zeitmessung an ganzen Absätzen](benchmarks/german-years-protocol.md)
+verwendet ein separates Programm.
