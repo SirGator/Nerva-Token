@@ -130,6 +130,39 @@ fn recipe(seed: u64, mode: &str) -> TokenResult<Recipe> {
     })
 }
 
+fn configure(mut setup: Recipe, mut args: &[String]) -> TokenResult<Recipe> {
+    let mut keys = std::collections::BTreeSet::new();
+    while let [flag, rest @ ..] = args {
+        if !keys.insert(flag) {
+            return Err("duplicate role-training option".into());
+        }
+        args =
+            match (flag.as_str(), rest) {
+                ("--ticks", [x, tail @ ..]) => {
+                    setup.ticks = x.parse()?;
+                    tail
+                }
+                ("--initial-memory", [x, tail @ ..]) => {
+                    setup.initial_memory = x.parse()?;
+                    tail
+                }
+                ("--cell-gate", [r, i, b, tail @ ..]) if setup.cell_gate.is_some() => {
+                    setup.cell_gate = Some(UpdateGate {
+                        recurrent: r.parse()?,
+                        input: i.parse()?,
+                        bias: b.parse()?,
+                    });
+                    tail
+                }
+                _ => return Err(
+                    "expected --ticks N, --initial-memory M or --cell-gate R I B on a gated cell"
+                        .into(),
+                ),
+            };
+    }
+    Ok(setup)
+}
+
 fn probe(
     out: &mut impl Write,
     model: &NeuralTokenModel,
@@ -206,14 +239,13 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
     let [seed, kind, mode, opts @ .., dest] = args else {
         return Err("expected roles SEED PAIRS CELL [ORDER STEPS [PROJECTION]] DIR".into());
     };
-    let (opts, projection) = match opts {
-        [_, _, projection] => (&opts[..2], projection.as_str()),
-        _ => (opts, "original"),
-    };
-    let (order, last) = match opts {
-        [] => (Order::Mixed, UPDATES),
-        [name, steps] => (Order::parse(name)?, steps.parse()?),
-        _ => return Err("expected [ORDER STEPS [PROJECTION]] before directory".into()),
+    let (order, last, projection, extra) = match opts {
+        [] => (Order::Mixed, UPDATES, "original", &opts[..]),
+        [name, steps] => (Order::parse(name)?, steps.parse()?, "original", &opts[2..]),
+        [name, steps, target, rest @ ..] => {
+            (Order::parse(name)?, steps.parse()?, target.as_str(), rest)
+        }
+        _ => return Err("expected [ORDER STEPS [PROJECTION [options]]] before directory".into()),
     };
     if !(UPDATES..=1_000_000).contains(&last)
         || !last.is_multiple_of(30)
@@ -223,7 +255,7 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
             "expected a whole reporting period from 480 steps and compatible grouping".into(),
         );
     }
-    let setup = recipe(seed.parse()?, mode)?;
+    let setup = configure(recipe(seed.parse()?, mode)?, extra)?;
     let rule = setup.writes.rule()?;
     let mut model = setup.build_with_projection(ALPHABET.len(), |graph, inputs| {
         wiring::install(graph, inputs, projection, setup.seed)
@@ -344,6 +376,33 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn timing_controls_reject_duplicates_or_absent_gate() -> TokenResult<()> {
+        let options = [
+            "--ticks",
+            "4",
+            "--initial-memory",
+            "0.9",
+            "--cell-gate",
+            "-1",
+            "-4",
+            "-0.5",
+        ]
+        .map(String::from);
+        let full = configure(recipe(1, "full")?, &options)?;
+        assert_eq!(
+            (
+                full.ticks,
+                full.initial_memory,
+                full.cell_gate.unwrap().input
+            ),
+            (4, 0.9, -4.)
+        );
+        assert!(configure(recipe(1, "trace")?, &options).is_err());
+        assert!(configure(full, &["--ticks", "4", "--ticks", "6"].map(String::from)).is_err());
+        Ok(())
+    }
+
     #[test]
     fn shuffling_respects_every_batch_without_changing_examples() -> TokenResult<()> {
         let mut rng = SplitMix64::new(1);

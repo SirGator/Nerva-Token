@@ -76,3 +76,12 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(replication.compare([0]*10, [2]*8+[0]*2), (8, 16, True))
         self.assertEqual(replication.compare([0]*10, [2]*7+[0]*3), (7, 14, False))
         self.assertEqual(replication.compare([0]*10, [1]*10), (10, 10, False))
+
+    def test_timing_grid_checks_every_record_and_selects_by_pairs(self):
+        import dialog_role_timing as timing
+        root = Path(__file__).resolve().parents[1] / "dialog-roles"
+        data = task.read(root / "timing.json.gz")
+        rows = list(timing.rows(data))
+        self.assertEqual(len(rows), 36)
+        self.assertEqual(max(rows, key=timing.rank)["config"], (4,0.3,"positive"))
+        self.assertTrue(all(x["complete"] == 0 for x in rows if x["config"][0] == 2))
