@@ -50,6 +50,26 @@ fn play(lane: &mut EventStream<'_>, ids: &[usize], period: u32) -> TokenResult<(
     Ok(())
 }
 
+// A gap is a single silent network tick after the given number of
+// complete prefix tokens. Both branches must have one or neither.
+fn play_prefix(
+    lane: &mut EventStream<'_>,
+    ids: &[usize],
+    period: u32,
+    gap: Option<usize>,
+) -> TokenResult<()> {
+    let Some(at) = gap else {
+        return play(lane, ids, period);
+    };
+    if at > ids.len() {
+        return Err("gap falls outside the prefix".into());
+    }
+    let (a, b) = ids.split_at(at);
+    play(lane, a, period)?;
+    lane.tick(None)?;
+    play(lane, b, period)
+}
+
 fn measure(
     format: &Format,
     model: &mut NeuralTokenInference,
@@ -64,17 +84,19 @@ fn measure(
     for line in src.lines() {
         let line = line?;
         let fields: Vec<_> = line.split('\t').collect();
-        let [a, b, tail, wait] = fields.as_slice() else {
-            return Err("expected two hex prefixes, hex continuation and final wait".into());
+        let (a,b,tail,wait,gap_a,gap_b) = match fields.as_slice() {
+            [a,b,tail,wait] => (a,b,tail,wait,None,None),
+            [a,b,tail,wait,x,y] => (a,b,tail,wait,Some(x.parse()?),Some(y.parse()?)),
+            _=>return Err("expected two hex prefixes, hex continuation, final wait and optionally two gap positions".into()),
         };
         let pause = wait.parse::<u32>()?;
         let [left, right, suffix] = encode(format, &from_hex(a)?, &from_hex(b)?, &from_hex(tail)?)?;
         lane.reset_sequence()?;
         let start = lane.point()?;
-        play(&mut lane, &left, period)?;
+        play_prefix(&mut lane, &left, period, gap_a)?;
         let x = lane.point()?;
         lane.restore_point(&start)?;
-        play(&mut lane, &right, period)?;
+        play_prefix(&mut lane, &right, period, gap_b)?;
         let y = lane.point()?;
         for mask in 0u8..16 {
             // The residual branch determines the edge state, release history
@@ -154,6 +176,57 @@ mod tests {
             session.tick_without_input()?;
             session.tick_without_input()?;
             assert_eq!(session.observe()?.logits, rows[mask][2..]);
+        }
+        assert_ne!(rows[0][2..], rows[15][2..]);
+        Ok(())
+    }
+
+    #[test]
+    fn shifted_prefix_transfer_matches_actual_timing() -> TokenResult<()> {
+        let model = NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        let mut f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+        let vocab = Format::Plain(Tokenizer::from_text("ABCDEF12"));
+        for bad in [
+            "4142\t4241\t31\t2\t0\n",
+            "4142\t4241\t31\t2\t1\t3\n",
+            "4142\t4241\t31\t2\t-1\t0\n",
+        ] {
+            assert!(measure(&vocab, &mut f, rule()?, bad.as_bytes(), Vec::new()).is_err());
+        }
+        let mut out = vec![];
+        measure(
+            &vocab,
+            &mut f,
+            rule()?,
+            &b"4142\t4142\t31\t2\t2\t0\n4142\t4142\t31\t2\t0\t2\n4142\t4142\t31\t2\t1\t1\n"[..],
+            &mut out,
+        )?;
+        let rows = std::str::from_utf8(&out)?
+            .lines()
+            .map(|line| {
+                line.split('\t')
+                    .map(str::parse)
+                    .collect::<Result<Vec<f32>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(rows.len(), 48);
+        for i in 0..16 {
+            assert_eq!(rows[i][2..], rows[31 - i][2..]);
+            assert_eq!(rows[32 + i][2..], rows[32][2..]);
+        }
+        let mut session = f.session(rule()?)?;
+        for (row, gap) in [(0, 2), (15, 0), (32, 1)] {
+            session.reset_sequence()?;
+            for (k, id) in [0, 1, 6].into_iter().enumerate() {
+                if k == gap {
+                    session.tick_without_input()?;
+                }
+                session.advance_token(id)?;
+            }
+            session.tick_without_input()?;
+            session.tick_without_input()?;
+            assert_eq!(rows[row][0], 15.);
+            assert_eq!(rows[row][2..], session.observe()?.logits);
         }
         assert_ne!(rows[0][2..], rows[15][2..]);
         Ok(())

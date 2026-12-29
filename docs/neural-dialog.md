@@ -802,12 +802,18 @@ Lehrplan.
 
 `transfer MODELL.nvt` für reine Tokenfolgen und `transfer-dialog MODELL.nvt`
 für Dialogfragen vergleichen zwei Vorgeschichten A und B auf demselben
-eingefrorenen CPU-Graphen. Jede Eingabezeile enthält vier durch Tabulatoren
-getrennte Felder. Zuerst kommen A, B und die gemeinsame Fortsetzung als
+eingefrorenen CPU-Graphen. Jede Eingabezeile beginnt mit vier durch Tabulatoren
+getrennten Feldern. Zuerst kommen A, B und die gemeinsame Fortsetzung als
 hexadezimales UTF-8. Danach folgt die Zahl stiller Takte vor der ersten
 Antwort. Beim Dialog folgt auf die Fortsetzung automatisch das
 Antwortereignis. Beide Anfänge müssen gleich viele Tokens enthalten.
 Ein Schnitt innerhalb eines zusammengeführten Tokens ist unzulässig.
+
+Optional folgen zwei weitere Tabulatorfelder. Die beiden ganzen Zahlen
+geben für A und B getrennt an, nach wie vielen vollständigen Tokenperioden
+im jeweiligen Anfang genau ein stiller Takt eingefügt wird. Dabei bedeutet
+0 vor dem ersten Token und die Länge des Anfangs direkt vor dem Transfer.
+Beide Zweige bleiben gleich lang, auch wenn sie unterschiedlich getaktet sind.
 
 Die 16 Ausgabezeilen pro Versuch enthalten Takt, Maske und die vollständigen
 Logits in Portreihenfolge. Jedes gesetzte Bit wählt B für eine Gruppe.
