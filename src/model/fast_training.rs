@@ -52,7 +52,9 @@ impl TokenModel {
     /// The last row refers to the last input token. Gradients are summed, so the
     /// caller supplies any desired averaging. Each sequence starts from rest.
     ///
-    /// Supports tanh cells with fixed soft routing and immediate local releases.
+    /// Supports tanh cells with fixed presynaptic gates and immediate local releases.
+    /// A sparse gate uses the derivative of the selected branch, including
+    /// the transmitting branch for a score exactly on its cutoff.
     /// CPU is the default. With the cuda feature, explicitly calling `use_cuda`
     /// selects experimental CUDA cell transitions. Aggregation, writes, backward
     /// and optimization stay on the host. Rounding can affect hard decisions
@@ -91,7 +93,7 @@ impl TokenModel {
             || (!self.is_direct() && self.config.steps != K as u32)
             || self.config.train_routing
             || lane.config().halting != HaltingConfig::fixed(self.config.steps)
-            || lane.config().routing.soft_source_parameters().is_none()
+            || lane.config().routing.fixed_source_gate().is_none()
             || lane.config().decay_length.is_some()
             || !lane.channel_overrides().is_empty()
             || (!self.is_direct()
@@ -107,7 +109,7 @@ impl TokenModel {
             || rule.delayed
         {
             return Err(
-                "expected plain fixed-period tanh cells, fixed soft routing and immediate writes"
+                "expected plain fixed-period tanh cells, fixed source routing and immediate writes"
                     .into(),
             );
         }
@@ -396,6 +398,9 @@ impl FastTape {
                 .collect()
         });
         let routing = model.execution.config().routing;
+        let delivery = routing
+            .fixed_source_gate()
+            .expect("validated activity routing");
         let intrinsic_bias = !model.execution.continuous_bias_offsets().is_empty();
         let mut dy = vec![0.; edges.rows()];
         if let Some(last) = released.seeds.last() {
@@ -459,7 +464,7 @@ impl FastTape {
                     memory
                 };
                 dx[j] = released.value(t - 1, j) + factor * dy[j];
-                gates[j] = logistic(routing.gate_bias + routing.gate_gain * x[j]);
+                gates[j] = delivery.gate(x[j]);
             }
             if !model.is_direct() {
                 let base = tokens[(t - 1) / K] * model.input_rows.len();
@@ -468,6 +473,8 @@ impl FastTape {
                 }
             }
             // Each delivered amplitude is w_signed * (1+s) * gate(x) * x.
+            // A suppressed gate sets d to zero, including the source term.
+            // The local trace adjoints above are independent of transmission.
             let dw = batch.graph.edge_weights_mut();
             for k in 0..edges.len() {
                 let (i, j) = (src[k] as usize, dst[k] as usize);

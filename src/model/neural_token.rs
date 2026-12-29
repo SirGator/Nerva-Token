@@ -149,8 +149,9 @@ impl NeuralTokenModel {
     }
 
     /// Use a fixed presynaptic transfer x · sigmoid(bias + gain · x).
-    /// Both coefficients are shared by all sources and kept in the graph
-    /// checkpoint. No additional trainable per-token parameters are allocated.
+    /// Sparse routing suppresses transmission below a fixed sigmoid threshold.
+    /// The graph checkpoint holds these shared constants. No additional
+    /// trainable per-token parameters are allocated.
     pub fn from_network_with_routing(
         network: Network,
         input_ids: Vec<NeuronId>,
@@ -159,8 +160,8 @@ impl NeuralTokenModel {
         ticks_per_token: u32,
         routing: RoutingConfig,
     ) -> TokenResult<Self> {
-        if routing.soft_source_parameters().is_none() {
-            return Err("direct training requires plain soft source routing".into());
+        if routing.fixed_source_gate().is_none() {
+            return Err("direct training requires fixed source routing".into());
         }
         let vocab = input_ids.len();
         if !options.input_amplitude.is_finite()

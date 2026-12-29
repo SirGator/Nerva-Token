@@ -421,14 +421,14 @@ impl Development {
                 }
                 x.copy_from_slice(lane.state().previous_outputs());
                 if self.use_release {
-                    // Same soft gate as in the graph, before individual contact
+                    // Same source gate as in the graph, before individual contact
                     // weights, signs and fast traces. Apply once per source.
-                    let (b, k) = self
+                    let gate = self
                         .routing
-                        .soft_source_parameters()
+                        .fixed_source_gate()
                         .ok_or("source gate required")?;
                     for value in &mut x {
-                        *value *= nerva::runtime::iterative::logistic(b + k * *value);
+                        *value *= gate.gate(*value);
                     }
                 }
                 f.copy_from_slice(&lane.outputs()[v..2 * v]);

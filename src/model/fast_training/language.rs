@@ -707,7 +707,7 @@ impl TokenModel {
     }
 }
 
-// Oja consumes the same fixed soft gates as Fast's backward pass. Feed it
+// Oja consumes the same fixed source gates as Fast's backward pass. Feed it
 // one transition at a time so this option does not retain per-edge gates
 // for the entire sequence. The rule uses only the activity rows and gates.
 fn observe_local_activity(
@@ -716,12 +716,16 @@ fn observe_local_activity(
     lane: &IterativeExecution,
 ) -> TokenResult<()> {
     let edges = lane.edges();
-    let routing = lane.config().routing;
+    let delivery = lane
+        .config()
+        .routing
+        .fixed_source_gate()
+        .ok_or("local activity requires fixed source gates")?;
     let mut buffer = Tape::new();
     let mut source_gates = vec![0.0; edges.rows()];
     for (tick, pair) in tape.outputs.windows(2).enumerate() {
         for (gate, &output) in source_gates.iter_mut().zip(&pair[0]) {
-            *gate = logistic(routing.gate_bias + routing.gate_gain * output);
+            *gate = delivery.gate(output);
         }
         buffer.push(UnrolledStep {
             step: (tick + 1) as u32,

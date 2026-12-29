@@ -23,6 +23,8 @@ fn reject_unsupported_source_rules_and_keep_reference_when_not_specified() -> To
     for routing in [
         RoutingConfig::adaptive(0., 0.5, 1.),
         RoutingConfig::soft(0., f32::NAN),
+        RoutingConfig::sparse(0., 0.5, 1.1),
+        RoutingConfig::sparse(0., 0.5, f32::NAN),
         RoutingConfig::soft(0., 0.5).with_incoming_budget(std::num::NonZeroUsize::new(1).unwrap()),
     ] {
         assert!(routed(4, routing).is_err());
@@ -107,6 +109,7 @@ fn period_survives_training_and_frozen_archives() -> TokenResult<()> {
         (6, RoutingConfig::soft(0., 0.5)),
         (3, RoutingConfig::soft(-0.4, 5.)),
         (4, RoutingConfig::soft(0.7, -1.5)),
+        (4, RoutingConfig::sparse(0., 0.5, 0.50000006)),
     ] {
         let mut trained = routed(t, routing)?;
         trained.train_activity_language(rule()?, &seq)?;
@@ -152,6 +155,8 @@ fn resident_cuda_period_matches_training_gradients_and_stream_clock() -> TokenRe
     for (t, routing) in cases.into_iter().chain([
         (4, RoutingConfig::soft(-0.4, 5.)),
         (3, RoutingConfig::soft(0.7, -1.5)),
+        (4, RoutingConfig::sparse(0., 0.5, 0.50000006)),
+        (3, RoutingConfig::sparse(-0.2, 1.2, 0.47)),
     ]) {
         let mut cpu = routed(t, routing)?;
         let mut gpu = routed(t, routing)?;
