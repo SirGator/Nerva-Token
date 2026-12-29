@@ -64,6 +64,30 @@ die einzelnen Anfragen und beide freien Zeichen für den gewählten Zweig.
 Die Rohdaten enthalten auch die fehlgeschlagenen Fälle. Auf dem Test
 liegen die Endpunkte vor, auf der Validierung zusätzlich die Lernkurven.
 
+## Ergänzende Auswertung von Gegenproben
+
+~~~sh
+python3 -B "$tools/recovery_patterns.py" "$p" --starts 18440 > "$root/patterns.jsonl"
+~~~
+
+Diese nach dem Versuchsstart ergänzte Beschreibung ändert keinen
+Hauptvergleich. Sie zählt für dieselben ursprünglich vollständigen
+Gruppen, wie viele von 16 Antworten richtig bleiben. Seien G ihre Anzahl
+und R die darin erhaltenen Antworten. Dann können mindestens
+`max(0, R − 15·G)` und höchstens `⌊R / 16⌋` Gruppen vollständig bleiben.
+Die [in Lean geprüften Grenzen][bounds] beruhen auf dem gemeinsamen
+Nenner. Die reguläre Einzelerhaltung in D1 schließt zusätzlich frühere
+Treffer aus unvollständigen Gruppen ein.
+
+Für direkte Regelfragen prüft das Programm jeweils beide Antworten nach
+einer einzelnen Veränderung. Es wechselt die Kategorie des gefragten
+Namens (`relevant`), die des anderen Namens (`irrelevant`), den Bezug
+bei gegensätzlichen oder übereinstimmenden Kategorien (`switch` und
+`constant`), die Bedeutung der Kategorien bei gleicher Eingabe
+(`assignment`) oder die Reihenfolge der beiden Prämissen bei gleichem
+Bezug (`order`). Nur `relevant`, `switch` und `assignment` müssen die
+Lösung ändern. Jede Paarung zählt in ihrem Vergleich einmal.
+
 ## Erneute Erzeugung
 
 Verwendet wurden die [CPU-Trainingsversion][train], die [Diagnoseversion][diag]
@@ -170,6 +194,7 @@ python3 -B "$tools/recovery_repeat.py" "$p" "$root/replica" --seed 18440 --probe
 [pilot]: ../../recovery-interference.md
 [plan]: ../../tools/recovery/confirmation.py
 [timing]: ../../recovery-speed.md
+[bounds]: https://github.com/SirGator/NERVA_Math/blob/9c04a537991e4584fc0a02a3fff8c26fde3d68d8/Token/Research/GroupRetention.lean
 [train]: https://github.com/SirGator/Nerva-Token/tree/ae583f6389a89c6a87726f587718945393ca75a8
 [diag]: https://github.com/SirGator/Nerva-Token/tree/f1eb83e7ab11d5d199c23de4d46db008e28be27e
 [framework]: https://github.com/SirGator/NERVA/tree/5f3adc71fa04ccbeb41382b559caef0af9703c8c
