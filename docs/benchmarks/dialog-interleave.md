@@ -121,3 +121,36 @@ gleichzeitiger Last entstanden.
 
 Die vorab geplante Wiederholung prüft das vollständige Layout mit
 Zellverlauf. Die Eingaben, Vergleiche und Rotationen bleiben wie oben.
+
+## Ergebnis der Wiederholung
+
+Alle 16 Trainingsläufe auf derselben RTX 3060 sind abgeschlossen.
+Es lief kein anderes eigenes GPU-Training parallel. Alle acht
+Exporte **je Aufgabe** stimmen byteweise überein. Sämtliche 16
+Verlaufszeilen pro Lauf sind nach Ausschluss des Zeitfelds identisch.
+Beide Aufgaben übertreffen damit die vorab gesetzte Mindestbeschleunigung
+um den Faktor 1,10.
+
+| Aufgabe | Median bisher s | Median `--cuda-interleave` s | Faktor | maximale RSS KiB bisher / neu | beobachtete GPU MiB bisher / neu |
+|---|---:|---:|---:|---:|---:|
+| Python | 14,30 | 10,04 | 1,42 | 373.204 / 372.724 | 554 / 618 |
+| Jahreszahlen | 6,03 | 4,53 | 1,33 | 317.284 / 317.648 | 330 / 330 |
+
+Die vier Aufrufe je Variante enthalten Prozessstart, Messung und
+Export. Die Überwachung tastet die Speicherbelegung in Intervallen
+ab. Die Zeitwerte sind durch diese Abfrage gerastert. Die Messung
+liefert keinen Nachweis eines geringeren Speicherverbrauchs. Beim
+Python-Graphen ist der höchste abgetastete Wert um 64 MiB gestiegen.
+Eine Übertragung des Geschwindigkeitsverhältnisses auf andere
+Batchgrößen oder eine Million Neuronen ist offen.
+
+| Aufgabe | Übergänge | Ziele | Endgröße Zellen / Kanten | Bytes im Export | SHA-256, Anfang |
+|---|---:|---:|---:|---:|---|
+| Python | 81.084 | 12.932 | 1.204 / 47.258 | 3.066.427 | `1342822cfa8b` |
+| Jahreszahlen | 47.508 | 10.240 | 784 / 29.408 | 1.881.079 | `7bba9014c79f` |
+
+[Alle Wiederholungen und vollständige Prüfsummen](dialog-interleave/repeat.json.gz)
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_interleave.py docs/benchmarks/dialog-interleave/repeat.json.gz
+~~~

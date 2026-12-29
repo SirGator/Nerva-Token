@@ -31,6 +31,13 @@ class Interleave(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"final model"):
             bench.report(self.data)
 
+    def test_all_repetitions_match_both_training_paths(self):
+        path=Path(__file__).resolve().parents[1]/"dialog-interleave"/"repeat.json.gz"
+        record=json.loads(gzip.decompress(path.read_bytes()))
+        self.assertEqual(record["plan"],"repeat")
+        with contextlib.redirect_stdout(io.StringIO()):
+            bench.report(record)
+
     def test_both_three_phase_jobs(self):
         for name in ("python","years"):
             data,settings=bench.setup(name,512)
