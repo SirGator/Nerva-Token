@@ -1,10 +1,38 @@
 //! Training-only histories. The main question/answer plan, vocabulary and
 //! target weights are independent of this stream of unrelated text.
-#[cfg(test)]
-use super::train::Example;
-use super::train::shuffle;
+use super::train::{Example, shuffle};
 use super::*;
 use nerva_token::SplitMix64;
+
+/// One byte offset per training question. Refuse edits inside a UTF-8
+/// character, inside a merged token or on the answer side of the marker.
+pub(super) fn positions(
+    enc: &DialogTokenizer,
+    rows: &[(String, String)],
+    data: &[Example],
+    reader: impl BufRead,
+) -> TokenResult<Vec<usize>> {
+    let offsets = reader
+        .lines()
+        .map(|line| Ok(line?.parse::<usize>()?))
+        .collect::<TokenResult<Vec<_>>>()?;
+    if offsets.len() != rows.len() || data.len() != rows.len() {
+        return Err("expected one background insertion point per question".into());
+    }
+    let mut result = Vec::with_capacity(rows.len());
+    for (((prompt, _), (seq, _)), offset) in rows.iter().zip(data).zip(offsets) {
+        let start = prompt
+            .get(..offset)
+            .ok_or("offset outside a UTF-8 question boundary")?;
+        let prefix = enc.encode(start)?;
+        let suffix = enc.prompt(&prompt[offset..])?;
+        if !seq.starts_with(&prefix) || !seq[prefix.len()..].starts_with(&suffix) {
+            return Err("offset would change the question tokenization".into());
+        }
+        result.push(prefix.len());
+    }
+    Ok(result)
+}
 
 pub(super) struct Background {
     docs: Vec<Vec<usize>>,
@@ -78,7 +106,14 @@ impl Background {
 
     /// Keep a common length within a batch. For any eight aligned updates,
     /// four use clean examples and one uses each of the four prefix lengths.
-    pub(super) fn augment(&mut self, seq: &mut [Vec<usize>], weights: &mut [Vec<u32>]) -> usize {
+    pub(super) fn augment(
+        &mut self,
+        seq: &mut [Vec<usize>],
+        weights: &mut [Vec<u32>],
+        positions: impl ExactSizeIterator<Item = usize>,
+    ) -> usize {
+        assert_eq!(seq.len(), positions.len());
+        assert_eq!(seq.len(), weights.len());
         if self.cursor == 0 {
             shuffle(&mut self.rng, &mut self.order);
         }
@@ -89,13 +124,13 @@ impl Background {
         }
         let size = self.shortest << (slot - 1);
         let candidates = &self.starts[slot - 1];
-        for (q, w) in seq.iter_mut().zip(weights) {
+        for ((q, w), offset) in seq.iter_mut().zip(weights).zip(positions) {
             let index = (self.rng.next_u64() % candidates.len() as u64) as usize;
             let (doc, start) = candidates[index];
             let start = start as usize;
             let text = &self.docs[doc as usize][start..start + size - 1];
-            q.splice(..0, text.iter().copied().chain([self.newline]));
-            w.splice(..0, std::iter::repeat_n(0, size));
+            q.splice(offset..offset, text.iter().copied().chain([self.newline]));
+            w.splice(offset..offset, std::iter::repeat_n(0, size));
         }
         seq.len() * size
     }
@@ -104,6 +139,39 @@ impl Background {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shifting_only_the_inserted_span_preserves_every_original_target() -> TokenResult<()> {
+        let text = "Bär lebt. Wer lebt?\n";
+        let t = DialogTokenizer::train([text; 8], 64)?;
+        let rows = vec![(text.trim().to_owned(), "Bär".to_owned())];
+        let data = vec![t.example(&rows[0].0, &rows[0].1)?];
+        let offsets = positions(
+            &t,
+            &rows,
+            &data,
+            format!("{}\n", "Bär lebt.".len()).as_bytes(),
+        )?;
+        for bad in ["", "2", "1", "200", "1\n2", "abc"] {
+            assert!(positions(&t, &rows, &data, bad.as_bytes()).is_err());
+        }
+        let source = "Lange Reise durch den Norden von Europa.".repeat(3);
+        let mut a = Background::new(&t, source.as_bytes(), 16, 991)?;
+        let mut b = Background::new(&t, source.as_bytes(), 16, 991)?;
+        for _ in 0..8 {
+            let (mut front, mut w): (Vec<_>, Vec<_>) = data.iter().cloned().unzip();
+            let (mut inside, mut w2) = (front.clone(), w.clone());
+            let n = a.augment(&mut front, &mut w, std::iter::once(0));
+            assert_eq!(n, b.augment(&mut inside, &mut w2, offsets.iter().copied()));
+            assert_eq!(w, w2);
+            let ix = offsets[0];
+            assert_eq!(front[0][..n], inside[0][ix..ix + n]);
+            inside[0].drain(ix..ix + n);
+            assert_eq!(front[0][n..], inside[0]);
+            assert_eq!(inside[0], data[0].0);
+        }
+        Ok(())
+    }
+
     #[test]
     fn same_targets_valid_boundaries_and_complete_cycles() -> TokenResult<()> {
         for merges in [0, 16] {
@@ -121,8 +189,8 @@ mod tests {
             for _ in 0..8 {
                 let (mut q, mut w): (Vec<_>, Vec<_>) = examples.iter().cloned().unzip();
                 let (mut q2, mut w2) = (q.clone(), w.clone());
-                let n = a.augment(&mut q, &mut w) / 2;
-                assert_eq!(b.augment(&mut q2, &mut w2), 2 * n);
+                let n = a.augment(&mut q, &mut w, [0, 0].into_iter()) / 2;
+                assert_eq!(b.augment(&mut q2, &mut w2, [0, 0].into_iter()), 2 * n);
                 assert_eq!(q2, q);
                 assert_eq!(w2, w);
                 lens.push(n);

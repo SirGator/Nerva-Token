@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 ~~~
 
@@ -199,3 +199,13 @@ ganze zeitliche Folge. Das Trainingsvokabular bleibt unabhängig vom
 Hintergrund. Bei der Generierung wird keine Hintergrunddatei benötigt.
 Der [Versuchsplan](benchmarks/dialog-background-protocol.md) beschreibt
 die Kontrollen.
+
+Mit `--cutpoints offsets.txt` lässt sich für jedes Trainingsbeispiel
+festlegen, wo der zusätzliche Text eingefügt werden darf. Die Datei
+enthält pro Frage eine Zeile mit der Zahl der UTF-8-Bytes vor der
+Einfügestelle. Null bedeutet ganz vorne. Das Programm lehnt Schnitte
+innerhalb von Zeichen, Wortteiltokens und nach dem Fragetext ab.
+Die ursprünglichen Tokens und Zielgewichte bleiben in ihrer Reihenfolge
+erhalten. Auswahl und Länge des Zusatztextes sind von den Positionen
+unabhängig. Das [Vergleichsexperiment](benchmarks/dialog-cutpoints-protocol.md)
+verschiebt nur bei ausgewählten Trainingsfragen die Position.

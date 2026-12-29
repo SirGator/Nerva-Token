@@ -195,6 +195,7 @@ impl Recipe {
         out: &Path,
         device: Option<usize>,
         background: Option<(&Path, usize)>,
+        cutpoints: Option<&Path>,
     ) -> TokenResult<()> {
         if out.try_exists()? || self.batch == 0 || self.epochs == 0 {
             return Err("expected a fresh path and positive batch size and epochs".into());
@@ -219,6 +220,14 @@ impl Recipe {
             .iter()
             .map(|(q, a)| enc.example(q, a))
             .collect::<TokenResult<Vec<_>>>()?;
+        let positions = if let Some(cuts) = cutpoints {
+            if background.is_none() {
+                return Err("cutpoints require a background sequence".into());
+            }
+            background::positions(&enc, rows, &data, BufReader::new(File::open(cuts)?))?
+        } else {
+            vec![0; data.len()]
+        };
         let mut history = if let Some((path, cap)) = background {
             Some(background::Background::new(
                 &enc,
@@ -271,7 +280,8 @@ impl Recipe {
                 let (mut seq, mut weights): (Vec<_>, Vec<_>) =
                     ids.iter().map(|&i| data[i].clone()).unzip();
                 if let Some(h) = history.as_mut() {
-                    background_tokens += h.augment(&mut seq, &mut weights) as u64;
+                    background_tokens +=
+                        h.augment(&mut seq, &mut weights, ids.iter().map(|&i| positions[i])) as u64;
                 }
                 let phase = model.phase_scheduler().unwrap().phase();
                 let development = phase == TrainingPhase::Development;
@@ -375,15 +385,23 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
     let mut background = None;
+    let mut cutpoints = None;
     let mut writes = None;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, file, rest @ ..] if arg == "--cutpoints" && cutpoints.is_none() => {
+                let base = Path::new(path)
+                    .parent()
+                    .ok_or("training data path has no parent")?;
+                cutpoints = Some(base.join(file));
+                remaining = rest;
+            }
             [arg, file, cap, rest @ ..] if arg == "--background" && background.is_none() => {
                 let base = Path::new(path)
                     .parent()
@@ -439,6 +457,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         Path::new(out),
         device,
         background.as_ref().map(|(p, n)| (p.as_path(), *n)),
+        cutpoints.as_deref(),
     )
 }
 
@@ -506,9 +525,9 @@ mod tests {
             let source = dir.join("background.txt");
             fs::write(&source, "Die nächste Lieferung kommt erst am Freitag.\n")?;
             let history = cell_gate.is_some().then_some((source.as_path(), 16));
-            r.train(&rows, &path, device, history)?;
+            r.train(&rows, &path, device, history, None)?;
             let bytes = fs::read(&path)?;
-            assert!(r.train(&rows, &path, device, history).is_err());
+            assert!(r.train(&rows, &path, device, history, None).is_err());
             assert_eq!(fs::read(&path)?, bytes);
             let (stored, archive, t) = Writes::read(bytes.as_slice())?;
             assert_eq!(stored, r.writes);

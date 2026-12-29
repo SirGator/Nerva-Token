@@ -32,6 +32,9 @@ def train(directory,recipe,*,source=None,binary=Path("target/release/examples/ne
     if "--background" in data["settings"]:
         idx=data["settings"].index("--background")
         data["background_sha256"]=digest(source.parent/data["settings"][idx+1])
+    if "--cutpoints" in data["settings"]:
+        idx=data["settings"].index("--cutpoints")
+        data["cutpoints_sha256"]=digest(source.parent/data["settings"][idx+1])
     cmd = [binary,"--device",str(device),"train",source,weights,*data["settings"]]
     with path.open("x") as output, tempfile.TemporaryFile(mode="w+") as tmp:
         started=time.monotonic()
