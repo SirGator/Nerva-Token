@@ -64,6 +64,23 @@ die einzelnen Anfragen und beide freien Zeichen für den gewählten Zweig.
 Die Rohdaten enthalten auch die fehlgeschlagenen Fälle. Auf dem Test
 liegen die Endpunkte vor, auf der Validierung zusätzlich die Lernkurven.
 
+Für diagnostische Kopien rekonstruiert `recovery_cases.py` zusätzlich
+die an das Instrument gesendeten Zeichen, Pausen, Zustandswechsel und
+Optionen. Es vergleicht den Hash der kompletten Eingabe mit dem Archiv,
+einschließlich der vorgeschalteten B-Folge im Zweig `no-learning`.
+Bei einer technischen Rückübertragung steht die Prüfsumme des Spenders
+in `donor`. Bei mehrdeutigen Verweisen bleibt `target` leer. Das Feld
+`reference` enthält den Zielwert des zugehörigen vollständigen Falls.
+
+~~~sh
+python3 -B "$tools/recovery_cases.py" "$p" 18440 12 retrieval AB pause4 --prompt 'CBM|FHM!CB'
+python3 -B "$tools/recovery_cases.py" "$p" 18440 12 robustness AB pulse --dose 0.1 --draw 1 \
+  > "$root/pulse.jsonl"
+python3 -B "$tools/recovery_cases.py" "$p" 18440 12 reconstruction AB chain > "$root/chain.jsonl"
+python3 -B "$tools/recovery_cases.py" "$p" 18440 12 signals AB evaluation > "$root/signals.jsonl"
+python3 -B "$tools/recovery_cases.py" "$p" 18440 12 final AB-A doubled > "$root/final.jsonl"
+~~~
+
 ## Ergänzende Auswertung von Gegenproben
 
 ~~~sh
