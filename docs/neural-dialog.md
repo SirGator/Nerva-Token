@@ -211,3 +211,55 @@ erhalten. Auswahl und Länge des Zusatztextes sind von den Positionen
 unabhängig. Das [Vergleichsexperiment](benchmarks/dialog-cutpoints-protocol.md)
 verschiebt nur bei ausgewählten Trainingsfragen die Position. Die
 [Auswertung](benchmarks/dialog-cutpoints.md) enthält die Ergebnisse je Abstand.
+
+## Längeres Training unterbrechen und wiederaufnehmen
+
+`--save-every 2 verzeichnis` erzeugt nach jeder zweiten und nach der
+letzten vollständigen Epoche einen eigenen Trainingsstand. Mit
+`--stop-at 3` hält das Programm zusätzlich nach Epoche 3 an und
+sichert diese, auch wenn sie außerhalb des Intervalls liegt. Ein
+vorzeitiger Stopp erzeugt noch keinen eingefrorenen Export. Beispiel
+für die CPU ab vier Trainingspaaren in `fragen.tsv`.
+
+~~~sh
+bin=target/release/examples/neural_dialog
+set -- train fragen.tsv dialog.nvt 8 4 64 48 16 3 0.008 16459 plastic \
+  --initial-memory 0.65 --cell-gate -1 4 -0.5 --writes 0.65 -0.5 12 -6 -12 \
+  --separate-spaces --save-every 2 staende
+"$bin" "$@" --stop-at 3 > anfang.tsv
+"$bin" "$@" --resume staende/epoch-000003.nvs > fortsetzung.tsv
+~~~
+
+Bei CUDA steht `--device 0` jeweils vor `"$@"`. Die Gesamtzahl der
+geplanten Epochen bleibt beim Fortsetzen gleich. Ein vorhandener
+Endstand lässt sich mit `--resume` unter einem neuen Ausgabepfad
+erneut als `.nvt` exportieren. Die Berichte jeder Ausführung besitzen
+eine eigene Kopfzeile. Schrittzahlen, Verlustfenster, Strukturzähler,
+Lernziele und Übergänge laufen weiter.
+
+* Eine `.nvs` enthält Graph, Optimierer, Lernphase, Tokenreihenfolge,
+  Trainingsparameter, Zähler und beide Zufallsfolgen. Die ursprünglichen
+  Textdateien werden wieder benötigt. Eine SHA-256-Prüfsumme bindet die
+  geordneten Frage-Antwort-Paare, die tatsächlichen Einfügepositionen,
+  die kodierten Hintergrundtexte und die Ausschnittgröße. Die
+  wiederhergestellte Tokenisierung muss exakt übereinstimmen.
+* Jeder Stand wird im gleichen Verzeichnis fertig geschrieben,
+  synchronisiert und erst dann als harter Link veröffentlicht. Das
+  Dateisystem muss dies unterstützen. Ein vorhandener Stand bleibt
+  erhalten. Bei einem Abbruch mitten in einer Epoche startet man
+  vom letzten abgeschlossenen Stand. Die Integritätsprüfung erkennt
+  beschädigte Dateien. Für das Laden nur eigene oder vertrauenswürdige
+  Stände verwenden.
+* Die `.nvt` für Antworten bleibt separat. Sie enthält weder Trainings-
+  noch Optimiererfortschritt. Die Sitzungen besitzen weiterhin ihre
+  eigene laufende Aktivität und kurzfristige synaptische Dynamik.
+
+[Tests](../examples/neural_dialog/snapshot.rs) prüfen zwei
+Unterbrechungen bei aktiver Strukturentwicklung und wechselnden
+Zusatztexten. Der eingefrorene Export bleibt je Backend bytegleich
+zum durchgehenden Lauf. In einer zusätzlichen CUDA-Prüfung mit
+37 Paaren, acht Epochen, 80 Updates, 12.776 Übergängen und Stopp nach
+Epoche 3 stimmen Export und sämtliche Kurvenwerte außer der Laufzeit
+auch mit dem älteren Programm aus `4cc9334` überein. Das prüft die
+Wiederaufnahme auf derselben Maschine. Ein Wechsel zwischen Geräten
+oder Programmversionen kann Rundungsunterschiede verursachen.

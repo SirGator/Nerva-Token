@@ -16,7 +16,10 @@ use nerva_token::{
 use std::io::BufWriter;
 use std::time::Instant;
 
-#[derive(Clone, Copy, Debug)]
+#[path = "snapshot.rs"]
+mod snapshot;
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Recipe {
     epochs: usize,
     batch: usize,
@@ -196,6 +199,7 @@ impl Recipe {
         device: Option<usize>,
         background: Option<(&Path, usize)>,
         cutpoints: Option<&Path>,
+        options: snapshot::Options,
     ) -> TokenResult<()> {
         if out.try_exists()? || self.batch == 0 || self.epochs == 0 {
             return Err("expected a fresh path and positive batch size and epochs".into());
@@ -246,17 +250,16 @@ impl Recipe {
         if steps < 4 {
             return Err("require at least four updates for the three phases".into());
         }
-        let mut model = self.build(enc.tokenizer().vocab_size())?;
+        let snapshots = snapshot::Plan::new(self, options, rows, &positions, history.as_ref())?;
+        let (mut model, mut run) = snapshots.start(
+            enc.tokenizer(),
+            data.len().div_ceil(self.batch),
+            history.as_mut(),
+        )?;
+        let prior_seconds = run.seconds;
         let ports = (model.input_ids().to_vec(), model.output_ids().to_vec());
-        let initial = model.execution().edges().rows();
-        let mut rng = SplitMix64::new(self.seed ^ 0x8feb_a5c4_107e_3135);
-        let mut step = 0usize;
-        let mut transitions = 0u64;
-        let mut targets = 0u64;
-        let mut background_tokens = 0u64;
-        let (mut births, mut relays, mut formed, mut removed, mut retired) = (0, 0, 0, 0, 0);
-        let mut loss = 0.;
-        let mut mass = 0u64;
+        // The lifetime growth cap must not increase when loading a larger graph.
+        let initial = self.core + 2 * model.vocab_size();
         let stride = steps.div_ceil(128);
         let trace = self.writes.rule()?;
         eprintln!(
@@ -274,13 +277,15 @@ impl Recipe {
         println!(
             "epoch\tupdate\tphase\ttransitions\ttargets\ttrain_nll\tneurons\tedges\tborn\trelays\tformed\tpruned\tretired\tseconds{extra}"
         );
-        for epoch in 1..=self.epochs {
-            for ids in batches(&mut rng, &data, self.batch) {
-                step += 1;
+        for epoch in run.epoch..self.epochs {
+            let epoch = epoch + 1;
+            for ids in batches(&mut run.rng, &data, self.batch) {
+                run.step += 1;
+                let step = run.step;
                 let (mut seq, mut weights): (Vec<_>, Vec<_>) =
                     ids.iter().map(|&i| data[i].clone()).unzip();
                 if let Some(h) = history.as_mut() {
-                    background_tokens +=
+                    run.background_tokens +=
                         h.augment(&mut seq, &mut weights, ids.iter().map(|&i| positions[i])) as u64;
                 }
                 let phase = model.phase_scheduler().unwrap().phase();
@@ -313,16 +318,16 @@ impl Recipe {
                     },
                 )?;
                 let n = weights.iter().flatten().map(|&w| u64::from(w)).sum::<u64>();
-                loss += report.loss as f64 * n as f64;
-                mass += n;
-                transitions += report.tokens as u64;
-                targets += n;
-                births += plan.neurons.len();
-                relays += plan.synapses.len();
-                removed += plan.removed_synapses.len();
-                retired += plan.removed_neurons.len();
+                run.loss += report.loss as f64 * n as f64;
+                run.mass += n;
+                run.transitions += report.tokens as u64;
+                run.targets += n;
+                run.births += plan.neurons.len();
+                run.relays += plan.synapses.len();
+                run.removed += plan.removed_synapses.len();
+                run.retired += plan.removed_neurons.len();
                 if let Some(mut window) = observer {
-                    formed += model.form_activity_synapses(&mut window)?;
+                    run.formed += model.form_activity_synapses(&mut window)?;
                 }
                 if model.input_ids() != ports.0
                     || model.output_ids() != ports.1
@@ -333,7 +338,17 @@ impl Recipe {
                 }
                 let boundary = step == steps / 4 || step == steps / 2;
                 if boundary || step == steps || step.is_multiple_of(steps.div_ceil(16)) {
-                    let avg = loss / mass as f64;
+                    let avg = run.loss / run.mass as f64;
+                    let snapshot::State {
+                        transitions,
+                        targets,
+                        births,
+                        relays,
+                        formed,
+                        removed,
+                        retired,
+                        ..
+                    } = &run;
                     let gate = model.execution().continuous_params().unwrap().gate;
                     if gate.is_some() != self.cell_gate.is_some() {
                         return Err("structural change altered the cell update rule".into());
@@ -345,13 +360,23 @@ impl Recipe {
                         "{epoch}\t{step}\t{phase:?}\t{transitions}\t{targets}\t{avg:.7}\t{}\t{}\t{births}\t{relays}\t{formed}\t{removed}\t{retired}\t{:.5}{extra}",
                         model.execution().edges().rows(),
                         model.execution().edges().len(),
-                        begin.elapsed().as_secs_f64()
+                        prior_seconds + begin.elapsed().as_secs_f64()
                     );
                     if boundary {
                         model.observe_training_quality(-avg as f32, PhaseBudgets::default())?;
                     }
-                    loss = 0.;
-                    mass = 0;
+                    run.loss = 0.;
+                    run.mass = 0;
+                }
+            }
+            if let Some(path) = snapshots.target(epoch) {
+                run.epoch = epoch;
+                run.seconds = prior_seconds + begin.elapsed().as_secs_f64();
+                run.background = history.as_ref().map(background::Background::cursor);
+                snapshots.save(&path, &run, &model, enc.tokenizer())?;
+                eprintln!("saved training snapshot {}", path.display());
+                if snapshots.options.stop == Some(epoch) {
+                    return Ok(());
                 }
             }
         }
@@ -359,7 +384,7 @@ impl Recipe {
             return Err("incomplete schedule".into());
         }
         if history.is_some() {
-            eprintln!("masked_background_tokens={background_tokens}");
+            eprintln!("masked_background_tokens={}", run.background_tokens);
         }
         self.writes.export(
             &model.inference_checkpoint()?,
@@ -385,16 +410,29 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
     let mut background = None;
     let mut cutpoints = None;
     let mut writes = None;
+    let mut snapshots = snapshot::Options::default();
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, period, dir, rest @ ..] if arg == "--save-every" && snapshots.every.is_none() => {
+                snapshots.every = Some((period.parse()?, dir.into()));
+                remaining = rest;
+            }
+            [arg, file, rest @ ..] if arg == "--resume" && snapshots.resume.is_none() => {
+                snapshots.resume = Some(file.into());
+                remaining = rest;
+            }
+            [arg, epoch, rest @ ..] if arg == "--stop-at" && snapshots.stop.is_none() => {
+                snapshots.stop = Some(epoch.parse()?);
+                remaining = rest;
+            }
             [arg, file, rest @ ..] if arg == "--cutpoints" && cutpoints.is_none() => {
                 let base = Path::new(path)
                     .parent()
@@ -458,6 +496,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         device,
         background.as_ref().map(|(p, n)| (p.as_path(), *n)),
         cutpoints.as_deref(),
+        snapshots,
     )
 }
 
@@ -525,9 +564,26 @@ mod tests {
             let source = dir.join("background.txt");
             fs::write(&source, "Die nächste Lieferung kommt erst am Freitag.\n")?;
             let history = cell_gate.is_some().then_some((source.as_path(), 16));
-            r.train(&rows, &path, device, history, None)?;
+            r.train(
+                &rows,
+                &path,
+                device,
+                history,
+                None,
+                snapshot::Options::default(),
+            )?;
             let bytes = fs::read(&path)?;
-            assert!(r.train(&rows, &path, device, history, None).is_err());
+            assert!(
+                r.train(
+                    &rows,
+                    &path,
+                    device,
+                    history,
+                    None,
+                    snapshot::Options::default()
+                )
+                .is_err()
+            );
             assert_eq!(fs::read(&path)?, bytes);
             let (stored, archive, t) = Writes::read(bytes.as_slice())?;
             assert_eq!(stored, r.writes);

@@ -34,6 +34,15 @@ pub(super) fn positions(
     Ok(result)
 }
 
+/// Only these fields change when drawing a new batch. The documents and
+/// candidate windows are rebuilt from the verified training material.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Cursor {
+    order: [usize; 8],
+    cursor: usize,
+    rng: SplitMix64,
+}
+
 pub(super) struct Background {
     docs: Vec<Vec<usize>>,
     starts: [Vec<(u32, u32)>; 4],
@@ -45,6 +54,37 @@ pub(super) struct Background {
 }
 
 impl Background {
+    pub(super) fn hash_inputs(&self, sha: &mut sha2::Sha256) {
+        use sha2::Digest;
+        sha.update((self.shortest as u64).to_le_bytes());
+        for doc in &self.docs {
+            sha.update((doc.len() as u64).to_le_bytes());
+            for &id in doc {
+                sha.update((id as u64).to_le_bytes());
+            }
+        }
+    }
+
+    pub(super) fn cursor(&self) -> Cursor {
+        Cursor {
+            order: self.order,
+            cursor: self.cursor,
+            rng: self.rng.clone(),
+        }
+    }
+
+    pub(super) fn restore(&mut self, saved: Cursor) -> TokenResult<()> {
+        let mut order = saved.order;
+        order.sort_unstable();
+        if order != [0, 0, 0, 0, 1, 2, 3, 4] || saved.cursor >= self.order.len() {
+            return Err("invalid background cursor".into());
+        }
+        self.order = saved.order;
+        self.cursor = saved.cursor;
+        self.rng = saved.rng;
+        Ok(())
+    }
+
     pub(super) fn new(
         enc: &DialogTokenizer,
         reader: impl BufRead,

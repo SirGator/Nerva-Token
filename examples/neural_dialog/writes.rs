@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 
 const MAGIC: [u8; 8] = *b"NVTDYNA1";
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Writes([f32; 5]);
 
 impl Default for Writes {

@@ -1,0 +1,354 @@
+//! Epoch-boundary training state. Keep private training archives separate
+//! from frozen graphs. No training examples or growing token history in either.
+use super::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Seek};
+use std::path::PathBuf;
+
+const MAGIC: &[u8; 8] = b"NVDSTEP1";
+const DIGEST_LEN: u64 = 32;
+const MAX_HEADER: usize = 4096;
+
+#[derive(Default)]
+pub(super) struct Options {
+    pub every: Option<(usize, PathBuf)>,
+    pub resume: Option<PathBuf>,
+    pub stop: Option<usize>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct State {
+    pub epoch: usize,
+    pub step: usize,
+    pub rng: SplitMix64,
+    pub background: Option<background::Cursor>,
+    pub transitions: u64,
+    pub targets: u64,
+    pub background_tokens: u64,
+    pub births: usize,
+    pub relays: usize,
+    pub formed: usize,
+    pub removed: usize,
+    pub retired: usize,
+    pub loss: f64,
+    pub mass: u64,
+    pub seconds: f64,
+}
+
+impl State {
+    fn new(seed: u64) -> Self {
+        Self {
+            epoch: 0,
+            step: 0,
+            rng: SplitMix64::new(seed ^ 0x8feb_a5c4_107e_3135),
+            background: None,
+            transitions: 0,
+            targets: 0,
+            background_tokens: 0,
+            births: 0,
+            relays: 0,
+            formed: 0,
+            removed: 0,
+            retired: 0,
+            loss: 0.,
+            mass: 0,
+            seconds: 0.,
+        }
+    }
+}
+
+pub(super) struct Plan {
+    pub recipe: Recipe,
+    pub options: Options,
+    pub data: [u8; 32],
+}
+
+// Bind the ordered pairs, their insertion points and the actual background
+// vocabulary to this run. Relocating a file does not change the result.
+fn digest(
+    rows: &[(String, String)],
+    positions: &[usize],
+    history: Option<&background::Background>,
+) -> [u8; 32] {
+    let mut sha = Sha256::new();
+    sha.update((rows.len() as u64).to_le_bytes());
+    for ((q, a), &cut) in rows.iter().zip(positions) {
+        for s in [q, a] {
+            sha.update((s.len() as u64).to_le_bytes());
+            sha.update(s.as_bytes());
+        }
+        sha.update((cut as u64).to_le_bytes());
+    }
+    if let Some(h) = history {
+        h.hash_inputs(&mut sha);
+    }
+    sha.finalize().into()
+}
+
+impl Plan {
+    pub fn new(
+        recipe: Recipe,
+        options: Options,
+        rows: &[(String, String)],
+        positions: &[usize],
+        history: Option<&background::Background>,
+    ) -> TokenResult<Self> {
+        if options.every.as_ref().is_some_and(|(k, _)| *k == 0)
+            || options
+                .stop
+                .is_some_and(|n| n == 0 || n >= recipe.epochs || options.every.is_none())
+        {
+            return Err("use a positive snapshot interval and stop before the last epoch".into());
+        }
+        let data = if options.resume.is_some() || options.every.is_some() {
+            digest(rows, positions, history)
+        } else {
+            [0; 32]
+        };
+        Ok(Self {
+            recipe,
+            options,
+            data,
+        })
+    }
+
+    pub fn target(&self, epoch: usize) -> Option<PathBuf> {
+        let (period, dir) = self.options.every.as_ref()?;
+        (epoch.is_multiple_of(*period)
+            || self.options.stop == Some(epoch)
+            || epoch == self.recipe.epochs)
+            .then(|| dir.join(format!("epoch-{epoch:06}.nvs")))
+    }
+
+    pub fn start(
+        &self,
+        tok: &Tokenizer,
+        batches: usize,
+        history: Option<&mut background::Background>,
+    ) -> TokenResult<(NeuralTokenModel, State)> {
+        let (model, state) = if let Some(path) = &self.options.resume {
+            let (model, mut state) = self.load(path, tok)?;
+            if state.epoch == 0
+                || state.epoch > self.recipe.epochs
+                || state.step != state.epoch * batches
+                || !state.loss.is_finite()
+                || !state.seconds.is_finite()
+                || state.mass > state.targets
+                || state.targets > state.transitions
+                || state.background_tokens > state.transitions - state.targets
+            {
+                return Err("invalid snapshot counters".into());
+            }
+            match (history, state.background.take()) {
+                (Some(h), Some(c)) => h.restore(c)?,
+                (None, None) => (),
+                _ => return Err("unexpected background in training snapshot".into()),
+            }
+            (model, state)
+        } else {
+            (
+                self.recipe.build(tok.vocab_size())?,
+                State::new(self.recipe.seed),
+            )
+        };
+        if self.options.stop.is_some_and(|n| n <= state.epoch) {
+            return Err("requested stop already reached".into());
+        }
+        if let Some((_, dir)) = &self.options.every {
+            fs::create_dir_all(dir)?;
+            for epoch in state.epoch..self.options.stop.unwrap_or(self.recipe.epochs) {
+                if let Some(dest) = self.target(epoch + 1)
+                    && dest.try_exists()?
+                {
+                    return Err(format!("refusing to overwrite {}", dest.display()).into());
+                }
+            }
+        }
+        Ok((model, state))
+    }
+
+    pub fn save(
+        &self,
+        dest: &Path,
+        state: &State,
+        model: &NeuralTokenModel,
+        tok: &Tokenizer,
+    ) -> TokenResult<()> {
+        let header = postcard::to_stdvec(&(self.recipe, self.data, state))?;
+        if header.len() > MAX_HEADER {
+            return Err("snapshot metadata too large".into());
+        }
+        // Never expose a partial file or replace another process's snapshot.
+        let temp = dest.with_extension(format!("part-{}", std::process::id()));
+        let mut f = OpenOptions::new()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .open(&temp)?;
+        let result = (|| -> TokenResult<()> {
+            let mut out = BufWriter::new(&mut f);
+            out.write_all(MAGIC)?;
+            out.write_all(&(header.len() as u32).to_le_bytes())?;
+            out.write_all(&header)?;
+            model
+                .training_checkpoint()?
+                .write_with_tokenizer(tok, &mut out)?;
+            out.flush()?;
+            drop(out);
+            f.rewind()?;
+            let mut sha = Sha256::new();
+            io::copy(&mut f, &mut sha)?;
+            f.write_all(&sha.finalize())?;
+            f.sync_all()?;
+            fs::hard_link(&temp, dest)?;
+            Ok(())
+        })();
+        drop(f);
+        fs::remove_file(temp)?;
+        result
+    }
+
+    fn load(&self, path: &Path, tok: &Tokenizer) -> TokenResult<(NeuralTokenModel, State)> {
+        let mut f = File::open(path)?;
+        let len = f
+            .metadata()?
+            .len()
+            .checked_sub(DIGEST_LEN)
+            .ok_or("short training snapshot")?;
+        let mut hash = Sha256::new();
+        io::copy(&mut (&mut f).take(len), &mut hash)?;
+        let mut expected = [0; 32];
+        f.read_exact(&mut expected)?;
+        if <[u8; 32]>::from(hash.finalize()) != expected {
+            return Err("corrupt training snapshot".into());
+        }
+        f.rewind()?;
+        let mut reader = BufReader::new(f.take(len));
+        let mut magic = [0; 8];
+        let mut size = [0; 4];
+        reader.read_exact(&mut magic)?;
+        reader.read_exact(&mut size)?;
+        let n = u32::from_le_bytes(size) as usize;
+        if &magic != MAGIC || n > MAX_HEADER {
+            return Err("invalid training snapshot header".into());
+        }
+        let mut header = vec![0; n];
+        reader.read_exact(&mut header)?;
+        let (recipe, data, state): (Recipe, [u8; 32], State) = postcard::from_bytes(&header)?;
+        if recipe != self.recipe || data != self.data {
+            return Err("training recipe or examples differ from snapshot".into());
+        }
+        let (checkpoint, vocab) = NeuralTokenCheckpoint::read_with_tokenizer(reader)?;
+        if &vocab != tok {
+            return Err("training vocabulary changed".into());
+        }
+        Ok((NeuralTokenModel::from_checkpoint(&checkpoint)?, state))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exercise(device: Option<usize>) -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-epochs-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let file = dir.join("pairs.tsv");
+        let text = "a. X\t1\nb. Y\t2\nc. Z\t3\nd. X\t4\ne. Y\t5\n";
+        let noise = "Jeden Morgen fährt der Bus in die Stadt.\n";
+        fs::write(&file, text)?;
+        fs::write(dir.join("bg.txt"), noise)?;
+        fs::write(dir.join("cut.txt"), "2\n0\n2\n2\n0\n")?;
+        let path = |name: &str| dir.join(name).display().to_string();
+        let launch = |name: &str, options: &[&str]| {
+            let mut args = vec![path("pairs.tsv"), path(name)];
+            args.extend("7 2 4 16 6 3 0.002 16106 plastic --separate-spaces --cell-gate -1 4 -0.5 --writes 0.65 -0.5 12 -6 -12 --background bg.txt 16 --cutpoints cut.txt".split_whitespace().map(str::to_owned));
+            args.extend(options.iter().map(|s| s.to_string()));
+            run(&args, device)
+        };
+        let root = path("progress");
+        launch("control", &[])?;
+        // 3 batches per epoch. Epoch 1 ends inside development and an
+        // unfinished two-update loss window; the sampler is at draw 3 of 8.
+        launch("result", &["--save-every", "2", &root, "--stop-at", "1"])?;
+        assert!(!dir.join("result").exists());
+        let first = path("progress/epoch-000001.nvs");
+        let saved = fs::read(&first)?;
+        assert!(launch("result", &["--save-every", "1", &root]).is_err());
+        assert_eq!(fs::read(&first)?, saved);
+        let resume = ["--resume", first.as_str()];
+        for (src, changed, original) in [
+            ("pairs.tsv", text.replace("a. X", "a. Y"), text),
+            ("bg.txt", noise.replace("Bus", "Zug"), noise),
+            ("cut.txt", "0\n0\n2\n2\n0\n".to_owned(), "2\n0\n2\n2\n0\n"),
+        ] {
+            fs::write(dir.join(src), changed)?;
+            assert!(launch("result", &resume).is_err());
+            fs::write(dir.join(src), original)?;
+        }
+        assert!(launch("result", &["--resume", &first, "--initial-memory", "0.9"]).is_err());
+        let mut bad = saved.clone();
+        let middle = bad.len() / 2;
+        bad[middle] ^= 1;
+        for data in [&bad[..], &saved[..saved.len() - 1], &saved[..4]] {
+            fs::write(dir.join("broken"), data)?;
+            assert!(launch("result", &["--resume", &path("broken")]).is_err());
+        }
+        launch(
+            "result",
+            &[
+                "--save-every",
+                "2",
+                &root,
+                "--resume",
+                &first,
+                "--stop-at",
+                "3",
+            ],
+        )?;
+        assert!(dir.join("progress/epoch-000002.nvs").exists());
+        assert!(!dir.join("result").exists());
+        launch(
+            "result",
+            &[
+                "--save-every",
+                "2",
+                &root,
+                "--resume",
+                &path("progress/epoch-000003.nvs"),
+            ],
+        )?;
+        let expected = fs::read(dir.join("control"))?;
+        assert!(
+            expected == fs::read(dir.join("result"))?,
+            "resumed graph differs"
+        );
+        launch("export", &["--resume", &path("progress/epoch-000007.nvs")])?;
+        assert!(
+            expected == fs::read(dir.join("export"))?,
+            "final export differs"
+        );
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn exact_resume_across_both_phase_changes() -> TokenResult<()> {
+        exercise(None)
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires CUDA"]
+    fn exact_cuda_resume_across_both_phase_changes() -> TokenResult<()> {
+        exercise(Some(0))
+    }
+}

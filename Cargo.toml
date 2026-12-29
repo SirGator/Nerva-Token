@@ -38,3 +38,6 @@ required-features = ["cuda"]
 [[example]]
 name = "neural_dialog"
 required-features = ["checkpoint"]
+
+[dev-dependencies]
+sha2 = "0.10.9"
