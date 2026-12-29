@@ -128,3 +128,6 @@ python3 -B "$tools/dialog_word_extended.py" "$root/extended.gz" \
 python3 -B "$tools/dialog_word_trace_swap.py" "$root/extended.gz" "$root/swap.gz" \
   --binary "$bin" --root "$root/run"
 ~~~
+
+Die [unabhängige Wiederholung mit 20 weiteren Starts](dialog-words-phases.md)
+untersucht auch den Zeitpunkt der Stabilisierung bei gleicher Übungsdauer.
