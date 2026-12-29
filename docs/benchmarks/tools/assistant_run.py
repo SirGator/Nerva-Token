@@ -49,7 +49,7 @@ def decode(case,line):
     return result
 
 
-def direct(args):
+def direct(args,cases=CASES):
     mode = "raw" if args.plain else "batch"
     settings = [] if args.device is None else ["--device",str(args.device)]
     command = [args.binary,*settings,mode,args.checkpoint]
@@ -57,14 +57,14 @@ def direct(args):
                   sha256=digest(args.checkpoint),bytes=args.checkpoint.stat().st_size,
                   options=[*settings,mode])
     with tempfile.TemporaryFile("w+t") as src,tempfile.TemporaryFile("w+t") as dst:
-        for c in CASES:
+        for c in cases:
             print(c.limit,c.prompt.encode("utf-8").hex(),sep="\t",file=src)
         src.seek(0)
         started = time.monotonic()
         with subprocess.Popen(command,stdin=src,stdout=dst) as child:
             result.update(finish(child,started))
         dst.seek(0)
-        result["records"]=[decode(c,line.rstrip("\n")) for c,line in zip(CASES,dst,strict=True)]
+        result["records"]=[decode(c,line.rstrip("\n")) for c,line in zip(cases,dst,strict=True)]
     return result
 
 
@@ -87,7 +87,7 @@ def request(port,key,payload=None):
         conn.close()
 
 
-def reference(args):
+def reference(args,cases=CASES):
     model = args.root/GGUF
     if digest(model)!=SHA:
         raise ValueError("unexpected GGUF hash")
@@ -134,7 +134,7 @@ def reference(args):
                 result["ready_s"]=round(time.monotonic()-started,6)
                 records=[]
                 with ThreadPoolExecutor(2) as pool:
-                    for record in pool.map(generate,CASES):
+                    for record in pool.map(generate,cases):
                         records.append(record)
                         print(len(records),record["key"],record["tokens"],record["stop"],flush=True)
                 result["records"]=records
