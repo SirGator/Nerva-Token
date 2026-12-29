@@ -95,11 +95,11 @@ def verify(data):
     return verify_plan(data, ARMS, batches, lambda seed, arm: u.settings(seed))
 
 
-def verify_plan(data, arms, schedule, settings):
+def verify_plan(data, arms, schedule, settings, seeds=b.SEEDS):
     take = {}
     early = {}
     examples = {}
-    for (arm, seed, world), run in zip(product(arms, b.SEEDS, u.WORLDS), data["runs"], strict=True):
+    for (arm, seed, world), run in zip(product(arms, seeds, u.WORLDS), data["runs"], strict=True):
         groups = content(seed, world)
         tasks = panel(groups)
         seq = schedule(seed, arm, groups)

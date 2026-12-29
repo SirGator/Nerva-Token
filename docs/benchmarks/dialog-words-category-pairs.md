@@ -106,3 +106,7 @@ root=$(mktemp -d)
 python3 -B "$tools/dialog_word_category_pairs.py" "$root/pairs.gz" \
   --binary target/release/examples/neural_dialog --train "$root/run" --jobs 3
 ~~~
+
+Im [nächsten Vergleich](dialog-words-bridge.md) kehrt K während der
+Übung von L und R zurück. Wir messen die Übertragung auf T und den
+Anteil der Fehler, der erst bei beiden Änderungen gemeinsam auftritt.
