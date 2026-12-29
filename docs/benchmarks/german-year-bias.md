@@ -136,6 +136,6 @@ do
 done
 ~~~
 
-Die [nächste Prüfung](german-lessons-protocol.md) verändert die
-Reihenfolge der Trainingsbeispiele und untersucht den Übergang von
-einer einzelnen Jahresangabe zum vollständigen Absatz.
+Die [Folgeprüfung mit Kopierübungen](german-lessons.md) erreicht
+einen bzw. zwei Treffer. Die Reihenfolge der Übungen verändert
+vor allem, wie oft das Netz dieselbe Ziffer wiederholt.

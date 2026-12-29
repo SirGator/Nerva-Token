@@ -137,6 +137,12 @@ def reassigned(items, records):
             sum(guesses[item.year] for item in items)/n)
 
 
+def repetitions(strings):
+    """Count repeated final digits in complete four-digit outputs, including out-of-range ones."""
+    numbers=[s for s in strings if re.fullmatch(r"[0-9]{4}",s)]
+    return len(numbers),sum(s[-1]==s[-2] for s in numbers),sum(s[-1]==s[-2]==s[-3] for s in numbers)
+
+
 def contrasts(rows):
     groups=defaultdict(list)
     for r in rows:
@@ -178,6 +184,7 @@ def report(result):
                          ("contrasts",[r for group in groups for r in group])]:
         print(label,*stats(subset))
     print("same context, different labels:",len(groups),
+          "different output",sum(len({r["output"] for r in g})>1 for g in groups),
           "multiple distinct correct",sum(len({r["target"] for r in g if r["exact"]})>1 for g in groups),
           "fully correct",sum(all(r["exact"] for r in g) for g in groups))
 
@@ -223,6 +230,9 @@ def main():
         report(scored)
         print("distinct valid; expected mentioned, exact after random reassignment",
               *reassigned(parts[args.split],raw["records"]))
+        print("four digits, same last two, same last three for outputs and labels",
+              repetitions(r["text"].strip() for r in raw["records"] if r["stop"]=="stop"),
+              repetitions(item.year for item in parts[args.split]))
         return
     if args.archive.exists() or args.private.exists():
         parser.error("use fresh paths")

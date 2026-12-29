@@ -22,6 +22,9 @@ class GermanYears(unittest.TestCase):
         with self.assertRaises(ValueError):
             y.reassigned(items,trials[:-1])
 
+    def test_position_repetition_is_independent_of_year_validity(self):
+        self.assertEqual(y.repetitions(["2222","1888","2011","2001","?","201","a444"]),(4,3,2))
+
     def test_pilot_checks_intermediate_training_and_export(self):
         def pilot():
             return [dict(meta=dict(sha256="same"),
