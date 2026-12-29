@@ -209,4 +209,5 @@ innerhalb von Zeichen, Wortteiltokens und nach dem Fragetext ab.
 Die ursprünglichen Tokens und Zielgewichte bleiben in ihrer Reihenfolge
 erhalten. Auswahl und Länge des Zusatztextes sind von den Positionen
 unabhängig. Das [Vergleichsexperiment](benchmarks/dialog-cutpoints-protocol.md)
-verschiebt nur bei ausgewählten Trainingsfragen die Position.
+verschiebt nur bei ausgewählten Trainingsfragen die Position. Die
+[Auswertung](benchmarks/dialog-cutpoints.md) enthält die Ergebnisse je Abstand.
