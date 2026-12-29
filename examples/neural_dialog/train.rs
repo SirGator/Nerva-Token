@@ -38,6 +38,10 @@ struct Recipe {
     // Nonzero padding is bound by the snapshot digest. Keep the v1 header.
     #[serde(skip)]
     cuda_padding: usize,
+    // Preserve the postcard layout for old checkpoints. The data digest
+    // also binds non-default optimizer choices (see snapshot::Plan).
+    #[serde(skip)]
+    bias_adam: Option<f32>,
 }
 
 fn unescape(raw: &str) -> TokenResult<String> {
@@ -159,7 +163,7 @@ impl Recipe {
                 self.initial_memory
             }
         })?;
-        model.use_cell_adam(None, Some(1.))?;
+        model.use_cell_adam(self.bias_adam, Some(1.))?;
         model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
             stability_windows: u32::MAX,
             yield_windows: u32::MAX,
@@ -418,7 +422,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -427,9 +431,18 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
     let mut writes = None;
     let mut snapshots = snapshot::Options::default();
     let mut cuda_padding = None;
+    let mut bias_adam = None;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, factor, rest @ ..] if arg == "--bias-adam" && bias_adam.is_none() => {
+                let x: f32 = factor.parse()?;
+                if !x.is_finite() || x <= 0. {
+                    return Err("bias AdamW requires a positive finite factor".into());
+                }
+                bias_adam = Some(x);
+                remaining = rest;
+            }
             [arg, limit, rest @ ..] if arg == "--cuda-pad" && cuda_padding.is_none() => {
                 cuda_padding = Some(limit.parse()?);
                 remaining = rest;
@@ -497,6 +510,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         rate: rate.parse()?,
         seed: seed.parse()?,
         cuda_padding: cuda_padding.unwrap_or(0),
+        bias_adam,
         plastic: match policy.as_str() {
             "plastic" => true,
             "fixed" => false,
@@ -573,6 +587,7 @@ mod tests {
                 rate: 0.002,
                 seed: 16342,
                 cuda_padding: 0,
+                bias_adam: cell_gate.map(|_| 0.5),
                 plastic,
             };
             let path = dir.join(format!("graph-{plastic}-{}", cell_gate.is_some()));

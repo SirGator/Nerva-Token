@@ -110,6 +110,13 @@ der Eigenrückkopplung der anfänglichen Kernzellen zwischen 0 und 1.
 Vorgabe ist 0,3. Der Startwert der Ports bleibt bei 0,3. Während des
 Trainings können die Werte individuell weiterlernen.
 
+Für die Rückkopplung verwenden wir zellweise AdamW. Für den
+intrinsischen Versatz gilt standardmäßig SGD. `--bias-adam 1` wählt
+auch für diesen Versatz den [vorhandenen AdamW-Optimierer](../src/model/cell_updates.rs).
+Die positive Zahl ist der Faktor relativ zur Lernrate der aktuellen
+Phase. Sie wird beim Fortsetzen eines Trainings geprüft. Am Format
+des eingefrorenen Graphen ändert sich nichts.
+
 ## Erste Ergebnisse
 
 [Wortposition und Verzögerung](benchmarks/dialog-position.md) sowie
@@ -173,6 +180,9 @@ Spalte `Ziel-ID,beste-ID,Rang,NLL,Abstand`. Der Rang ist eins plus die
 Zahl echt größerer Logits. NLL ist der negative natürliche Logarithmus
 der Zielwahrscheinlichkeit. Der Abstand misst das größte Logit minus
 Ziellogit. Die Wahl der besten ID bei Gleichstand entspricht `ask`.
+Die Option `teacher dialog.nvt --signals` ergänzt pro Entscheidung
+die Aktivität der Zielzelle und die der stärksten Ausgabezelle
+vor der gemeinsamen Temperaturskalierung.
 
 ~~~sh
 printf 'intact\t416263\t31393930\n' | "$bin" teacher dialog.nvt

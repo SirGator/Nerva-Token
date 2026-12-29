@@ -207,14 +207,19 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         }
         return Ok(());
     }
+    if mode == "teacher" {
+        let signals = match args {
+            [] => false,
+            [s] if s == "--signals" => true,
+            _ => return Err("expected teacher CHECKPOINT [--signals]".into()),
+        };
+        return probe::teacher(&format, &mut stream, signals);
+    }
     if !args.is_empty() {
         return Err("batch mode reads requests from standard input".into());
     }
     if mode == "history" {
         return history::run(&format, &mut stream, period);
-    }
-    if mode == "teacher" {
-        return probe::teacher(&format, &mut stream);
     }
     if mode == "probe" {
         return probe::run(&format, &mut stream);

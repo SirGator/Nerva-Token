@@ -108,3 +108,45 @@ train=docs/benchmarks/tools/german_year_train.py
   --train /tmp/year-training --data "$GERMANQUAD"
 python3 -B "$train" /tmp/padding.json
 ~~~
+
+## Folgediagnose nach dem ersten Trainingslauf
+
+Der erste Graph gibt bei allen Entwicklungsfragen nur Einsen aus.
+Die [bedingte Messung](tools/german_year_teacher.py) setzt vor der
+Antwortmarke wahlweise die Zellaktivität oder die synaptischen Spuren
+zurück. Die vollständige und die beidseitig gelöschte Vorgeschichte
+sind Kontrollen. Vor jedem nächsten Ziel messen wir die Antwort des
+eingefrorenen Graphen, bevor die korrekte Ziffer als nächster Reiz
+eingeht. Ein hoher Aktivitätswert ab 0,999 bezeichnet die Nähe zur
+oberen Grenze. Wir haben die Schwelle nach Sichtung von vier Logits
+gewählt. Es ist eine beschreibende Diagnose.
+
+Während der Wiederholung des ursprünglichen Trainings mit korrigierter
+[Gruppierung der Summen](german-padding.md) legen wir den nächsten
+Vergleich fest. Beide Läufe nutzen die korrigierte Summenbildung,
+Startgraph 16460, identische Eingaben, Budgets, Zellregel und
+strukturelle Entwicklung. In `ordered-full` lernt der Versatz jeder
+Zelle mit SGD. In `adam` erhält er wie der Rückkopplungskoeffizient
+einen eigenen AdamW-Zustand mit dem Faktor 1. Der Vergleich untersucht,
+ob die Art der zeitlichen Skalierung der Versatzgradienten für den
+Kollaps relevant ist. Im ersten Fenster der Wiederholung haben sich
+die trainierten Zellparameter bereits gegenüber dem alten Lauf
+verändert. Für die Zuweisung eines Effekts an den Optimierer ist daher
+der zeitgleiche Kontrollgraph entscheidend.
+
+Erste Hürde sind mindestens 94 von 104 gültige Jahresangaben und
+mindestens zwei verschiedene Antworten auf der Entwicklungsmenge bei
+freier Generierung. Zusätzlich berichten wir korrekte Antworten,
+Abdeckung der im Text genannten Jahreszahlen und bedingten Verlust
+samt Anteil der stärksten Ausgänge ab 0,999. Eine Verbesserung nur
+des Formats erreicht das eigentliche Ziel der kontextabhängigen
+Jahreswahl noch nicht.
+
+~~~sh
+train=docs/benchmarks/tools/german_year_train.py
+py="$GERMANQUAD/.venv/bin/python"
+"$py" -B "$train" /tmp/ordered-full.json --train /tmp/years-ordered-full --data "$GERMANQUAD"
+"$py" -B "$train" /tmp/adam.json --train /tmp/years-adam --data "$GERMANQUAD" --adam
+"$py" -B docs/benchmarks/tools/german_year_teacher.py /tmp/decisions.json \
+  --data "$GERMANQUAD" --checkpoint /tmp/years-adam/12*.nvt --device 0 --signals
+~~~

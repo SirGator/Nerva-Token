@@ -103,7 +103,14 @@ impl Plan {
             return Err("use a positive snapshot interval and stop before the last epoch".into());
         }
         let data = if options.resume.is_some() || options.every.is_some() {
-            let inputs = digest(rows, positions, history);
+            let mut inputs = digest(rows, positions, history);
+            if let Some(factor) = recipe.bias_adam {
+                let mut sha = Sha256::new();
+                sha.update(b"cell-bias-adam-v1");
+                sha.update(inputs);
+                sha.update(factor.to_le_bytes());
+                inputs = sha.finalize().into();
+            }
             if recipe.cuda_padding == 0 {
                 inputs
             } else {
@@ -261,6 +268,7 @@ fn read(
     let (mut recipe, data, state): (Recipe, [u8; 32], State) = postcard::from_bytes(&header)?;
     if let Some(plan) = plan {
         recipe.cuda_padding = plan.recipe.cuda_padding;
+        recipe.bias_adam = plan.recipe.bias_adam;
         if recipe != plan.recipe || data != plan.data {
             return Err(
                 "training recipe, reduction policy or examples differ from snapshot".into(),
@@ -333,6 +341,9 @@ mod tests {
             fs::write(dir.join(src), original)?;
         }
         assert!(launch("result", &["--resume", &first, "--initial-memory", "0.9"]).is_err());
+        for factor in ["0.5", "0", "NaN", "-1"] {
+            assert!(launch("result", &["--resume", &first, "--bias-adam", factor]).is_err());
+        }
         let mut bad = saved.clone();
         let middle = bad.len() / 2;
         bad[middle] ^= 1;

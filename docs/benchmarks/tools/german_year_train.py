@@ -13,14 +13,16 @@ HASHES = {32:"dbaa63b67a5ddbf4040a1b05d92db6b9c8444a4aab2c39ebda65361e7a6abb94",
           421:"d0755249115a26b5b7079a0fa2377d182b510ea0c53dc78d3476cd8ae1dd9715"}
 
 
-def recipe(n,limit):
+def recipe(n,limit,variant="standard"):
+    if variant not in ("standard","adam"):
+        raise ValueError("unknown bias optimizer")
     settings=programs.recipe(16460)
     settings[0:3]=[2,8,256] if n==32 else [12,16,256]
     settings[6]=0.005
-    return settings+["--cuda-pad",limit]
+    return settings+["--cuda-pad",limit]+(["--bias-adam",1] if variant=="adam" else [])
 
 
-def run(root,rows,binary,device,limit):
+def run(root,rows,binary,device,limit,variant="standard"):
     n=len(rows)
     text=years.training_text(rows)
     if years.data.sha(text)!=HASHES[n]:
@@ -28,13 +30,13 @@ def run(root,rows,binary,device,limit):
     root.mkdir(parents=True,exist_ok=False)
     with (root/"train.tsv").open("x",encoding="utf-8") as f:
         f.write(text)
-    model=jobs.train(root,recipe(n,limit),binary=binary,device=device,
+    model=jobs.train(root,recipe(n,limit,variant),binary=binary,device=device,
                      checkpoint_every=3 if n==421 else None)
     with model.with_suffix(".tsv").open() as f:
         curve=list(csv.DictReader(f,delimiter="\t"))
     meta=json.loads(model.with_suffix(".meta").read_text())
     audit.inspect_run(meta,curve,[],[(r.case().prompt,r.year) for r in rows],[],"practice")
-    return dict(meta=meta,curve=curve)
+    return dict(meta=meta,curve=curve,variant=variant)
 
 
 def identical(runs):
@@ -55,7 +57,10 @@ def report(runs,require_identical=False):
     for run,limit in zip(runs,limits,strict=True):
         m=run["meta"]
         c=run["curve"][-1]
-        args=recipe(n,limit)
+        variant=run.get("variant","standard")
+        if n==32 and variant!="standard":
+            raise ValueError("the padding pilot uses plain bias SGD")
+        args=recipe(n,limit,variant)
         if (m["training_sha256"]!=HASHES[n] or m["settings"]!=list(map(str,args))
                 or int(c["targets"])!=n*args[0]*5 or c["phase"]!="FineTuning"
                 or int(c["update"])!=args[0]*((n+args[1]-1)//args[1])):
@@ -79,7 +84,9 @@ def main():
     cli.add_argument("archive",type=Path)
     cli.add_argument("--train",type=Path)
     cli.add_argument("--data",type=Path)
-    cli.add_argument("--pilot",action="store_true")
+    control=cli.add_mutually_exclusive_group()
+    control.add_argument("--pilot",action="store_true")
+    control.add_argument("--adam",action="store_true")
     cli.add_argument("--device",type=int,default=0)
     cli.add_argument("--binary",type=Path,default=Path("target/release/examples/neural_dialog"))
     args=cli.parse_args()
@@ -91,7 +98,7 @@ def main():
             runs=[run(args.train/str(i),rows[:32],args.binary,args.device,p)
                   for i,p in enumerate([0,128,128,0])]
         else:
-            runs=[run(args.train,rows,args.binary,args.device,128)]
+            runs=[run(args.train,rows,args.binary,args.device,128,"adam" if args.adam else "standard")]
         report(runs,require_identical=args.pilot)
         with args.archive.open("x") as f:
             print(json.dumps(runs,indent=2,sort_keys=True),file=f)
