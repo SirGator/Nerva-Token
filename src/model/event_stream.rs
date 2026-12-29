@@ -60,6 +60,19 @@ pub struct EventPoint {
     ticks: u64,
 }
 
+impl EventPoint {
+    /// Copy the selected cell histories from another branch at exactly
+    /// the same tick. The mask follows `EventStream::execution().neuron_ids()`.
+    /// Pending pulses, local release histories and all edge state stay
+    /// with the recipient. This affects only the saved diagnostic point.
+    pub fn copy_cells_from(&mut self, donor: &Self, selected: &[bool]) -> TokenResult<()> {
+        if !Arc::ptr_eq(&self.owner, &donor.owner) || self.ticks != donor.ticks {
+            return Err("cell transfer needs aligned branches of one event stream".into());
+        }
+        Ok(self.lane.copy_cells_from(&donor.lane, selected)?)
+    }
+}
+
 impl TokenModel {
     /// Attach to the current persistent continuous graph without resetting it.
     /// Each input adds its drive at the current and subsequent ticks.

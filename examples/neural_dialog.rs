@@ -24,6 +24,8 @@ mod separation;
 mod timeline;
 #[path = "neural_dialog/train.rs"]
 mod train;
+#[path = "neural_dialog/transfer.rs"]
+mod transfer;
 
 #[path = "neural_dialog/writes.rs"]
 mod writes;
@@ -60,7 +62,7 @@ impl Format {
             "complete" if DialogTokenizer::from_tokenizer(vocab.clone()).is_ok() => {
                 Err("this model uses dialogue events, use ask".into())
             }
-            "complete" | "raw" | "timeline" | "separation" => Ok(Self::Plain(vocab)),
+            "complete" | "raw" | "timeline" | "separation" | "transfer" => Ok(Self::Plain(vocab)),
             _ => Ok(Self::Dialog(DialogTokenizer::from_tokenizer(vocab)?)),
         }
     }
@@ -251,6 +253,12 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         _ => (NeuralTokenInference::from_checkpoint(&checkpoint)?, args),
     };
     drop(checkpoint);
+    if matches!(mode, "transfer" | "transfer-dialog") {
+        if device.is_some() || !args.is_empty() {
+            return Err("transfer reads aligned CPU branches from standard input".into());
+        }
+        return transfer::run(&format, &mut model, trace);
+    }
     if mode == "separation" {
         if device.is_some() || !args.is_empty() {
             return Err("separation compares CPU trajectories from standard input".into());
@@ -370,12 +378,12 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "complete" | "raw" | "timeline" | "separation" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
+                "ask" | "complete" | "raw" | "timeline" | "separation" | "transfer" | "transfer-dialog" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|transfer|transfer-dialog|probe|teacher|history|activity|gradient".into()),
     }
 }
 

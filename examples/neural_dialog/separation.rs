@@ -41,22 +41,14 @@ pub(super) fn run(
     )
 }
 
-fn compare(
-    vocab: &Tokenizer,
-    model: &mut NeuralTokenInference,
-    trace: ActivityTrace,
-    src: impl BufRead,
-    mut out: impl Write,
-) -> TokenResult<()> {
+pub(super) fn port_groups(model: &NeuralTokenInference) -> TokenResult<Vec<usize>> {
     let inputs: HashSet<_> = model.input_ids().iter().copied().collect();
     let outputs: HashSet<_> = model.output_ids().iter().copied().collect();
     if !inputs.is_disjoint(&outputs) {
         return Err("the diagnostic requires disjoint input and output ports".into());
     }
-    let period = model.ticks_per_token();
-    let mut lane = model.tick_stream(trace)?;
     // Use stable port identities even after structural development.
-    let groups: Vec<_> = lane
+    let groups: Vec<_> = model
         .execution()
         .neuron_ids()
         .iter()
@@ -70,6 +62,19 @@ fn compare(
             }
         })
         .collect();
+    Ok(groups)
+}
+
+fn compare(
+    vocab: &Tokenizer,
+    model: &mut NeuralTokenInference,
+    trace: ActivityTrace,
+    src: impl BufRead,
+    mut out: impl Write,
+) -> TokenResult<()> {
+    let groups = port_groups(model)?;
+    let period = model.ticks_per_token();
+    let mut lane = model.tick_stream(trace)?;
     let (mut cells, mut traces) = (Vec::new(), Vec::new());
     for line in src.lines() {
         let line = line?;

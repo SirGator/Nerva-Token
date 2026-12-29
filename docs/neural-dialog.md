@@ -728,6 +728,37 @@ Zeile mit unterschiedlichen Längen wiederholen und die Blöcke über
 Generierung nutzt weiterhin alle Ausgabeports und benötigt keinen
 Lehrplan.
 
+### Zellgruppen im Gegenversuch
+
+`transfer MODELL.nvt` für reine Tokenfolgen und `transfer-dialog MODELL.nvt`
+für Dialogfragen vergleichen zwei Vorgeschichten A und B auf demselben
+eingefrorenen CPU-Graphen. Jede Eingabezeile enthält vier durch Tabulatoren
+getrennte Felder. Zuerst kommen A, B und die gemeinsame Fortsetzung als
+hexadezimales UTF-8. Danach folgt die Zahl stiller Takte vor der ersten
+Antwort. Beim Dialog folgt auf die Fortsetzung automatisch das
+Antwortereignis. Beide Anfänge müssen gleich viele Tokens enthalten.
+Ein Schnitt innerhalb eines zusammengeführten Tokens ist unzulässig.
+
+Die 16 Ausgabezeilen pro Versuch enthalten Takt, Maske und die vollständigen
+Logits in Portreihenfolge. Jedes gesetzte Bit wählt B für eine Gruppe.
+
+| Wert | Zustand aus B |
+|---:|---|
+| 1 | Eingabezellen |
+| 2 | Innere Zellen |
+| 4 | Ausgabezellen |
+| 8 | Übriger Zustand, darunter Synapsenspuren und lokale Freisetzungshistorien |
+
+`0` und `15` ergeben die beiden unvermischten Verläufe. Bei einem
+Zelltransfer wechseln aktueller und voriger Aktivitätswert sowie, falls
+vorhanden, der langsame Zustand. Das Routing wird aus der kombinierten
+Aktivität berechnet. Die
+[gemeinsame Runtime](https://github.com/SirGator/NERVA/blob/d84d77c/docs/research/cell-transfer.md)
+prüft die zeitliche Ausrichtung. Der Test erzeugt gezielt Mischzustände,
+die bei natürlicher Eingabe unerreichbar sein können. Er gehört allein
+zur Diagnose. Bei normaler Generierung werden keine Vergleichsverläufe
+gespeichert.
+
 ### Beispiel für neue Namen
 
 Das [Beispiel mit neuen Namen](benchmarks/dialog-words-german.md)
