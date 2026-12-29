@@ -46,7 +46,7 @@ use corpus::{Corpus, LEN};
 use nerva::primitives::Weight;
 use nerva::training::{PhaseBudgets, PhaseScheduler, TrainingPhase, TransitionConfig};
 use nerva_token::{
-    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult,
+    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, NeuralTokenSize, SplitMix64, SynapticWriteGate, TokenResult,
 };
 use std::io::Write;
 use std::time::Instant;
@@ -438,7 +438,7 @@ fn main() -> TokenResult<()> {
     }
     let [corpus, seed, gain, temp, lr, bias, split, rest @ ..] = args.as_slice() else {
         return Err(
-            "expected stories|books SEED GAIN TEMP LR shared|cell validation|test|fresh [--regions LAYOUT AUDIT] [--rows N] [--memory PROFILE] [BOOK_DIR]"
+            "expected stories|books SEED GAIN TEMP LR shared|cell validation|test|fresh [--seed-budget N DEGREE PARAMETERS VISITS] [--regions LAYOUT AUDIT] [--rows N] [--memory PROFILE] [BOOK_DIR]"
                 .into(),
         );
     };
@@ -448,6 +448,26 @@ fn main() -> TokenResult<()> {
             Some(nerva::compute::CudaCompute::new(ordinal.parse()?)?),
             tail,
         ),
+        _ => (None, rest),
+    };
+    let (seed_size, rest) = match rest {
+        [flag, n, degree, parameters, visits, tail @ ..] if flag == "--seed-budget" => {
+            if !matches!(split.as_str(), "validation" | "test" | "fresh")
+                || !matches!((corpus.as_str(), tail), ("stories", []) | ("books", [_]))
+            {
+                return Err("seed budgets require fixed training with only an optional book directory".into());
+            }
+            let ceiling = NeuralTokenSize {
+                neurons: n.parse()?,
+                vocabulary_size: VOCAB,
+                degree: degree.parse()?,
+                cell_biases: bias == "cell",
+            };
+            let size = ceiling
+                .fit_neuron_budget(parameters.parse()?, visits.parse()?)
+                .ok_or("no direct seed fits the requested budgets")?;
+            (Some(size), tail)
+        }
         _ => (None, rest),
     };
     let (density, rest) = match rest {
@@ -605,7 +625,9 @@ fn main() -> TokenResult<()> {
     {
         return Err("invalid split, bias or gain".into());
     }
-    let (mut graph, inputs, outputs) = if let Some(spec) = density {
+    let (mut graph, inputs, outputs) = if let Some(size) = seed_size {
+        NeuralTokenModel::seed_graph(size.neurons, size.vocabulary_size, size.degree, options.seed)?
+    } else if let Some(spec) = density {
         if schedule.is_none()
             || layout != "seed"
             || !matches!(
@@ -641,9 +663,22 @@ fn main() -> TokenResult<()> {
         max_consolidation_evaluations: 1,
         ..Default::default()
     })?);
-    let details = density
-        .map(|_| density::columns(&model))
-        .unwrap_or_default();
+    let (detail_header, details) = if let Some(size) = seed_size {
+        let cost = model.backbone_cost().ok_or("invalid live graph cost")?;
+        let parameters = cost.synapse_weights + 1 + model.trainable_cell_biases().max(1) as u128;
+        if Some(cost) != size.backbone_cost() || Some(parameters) != size.parameter_count() {
+            return Err("the seed differs from the planned budget".into());
+        }
+        (
+            "\tneurons\tdegree\tparameters\tsynapses\tvisits",
+            format!("\t{}\t{}\t{parameters}\t{}\t{}", size.neurons, size.degree,
+                cost.synapse_weights, cost.edge_visits_per_token),
+        )
+    } else if density.is_some() {
+        (density::HEADER, density::columns(&model))
+    } else {
+        ("", String::new())
+    };
     let mut trial = Trial {
         model,
         #[cfg(feature = "cuda")]
@@ -660,11 +695,7 @@ fn main() -> TokenResult<()> {
     };
     println!(
         "data\tseed\tgain\ttemperature\tlr\tbias{}\tstage\tphase\tupdates\ttrain_targets\tscored\tnll\thits\ttypes\tmode_count\tverbs\tpairs\tpositive\tmargin\trms\tfree_hits\tfree_exact\tfree_pairs\tmemory\tshared_bias\ttrain_seconds{}{}{}",
-        if density.is_some() {
-            density::HEADER
-        } else {
-            ""
-        },
+        detail_header,
         if trial.profile.is_some() {
             timescales::HEADER
         } else {
