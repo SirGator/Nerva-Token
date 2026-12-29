@@ -25,6 +25,29 @@ class TestYearCopy(unittest.TestCase):
             for c in data+cases:
                 self.assertEqual(copy.years.YEAR.findall(c.prompt),[c.year])
 
+    def test_lessons_change_only_when_an_example_is_presented(self):
+        cases=list(copy.examples("mixed"))
+        for order,frames in [("short",copy.TRAIN[:2]),("delayed",copy.TRAIN[2:])]:
+            plan=copy.schedule("mixed",order,48)
+            self.assertEqual(len(plan),48)
+            counts=Counter()
+            for epoch,spans in enumerate(plan):
+                ids=[i for a,b in spans for i in range(a,b)]
+                self.assertEqual(len(ids),len(cases))
+                if epoch<12:
+                    self.assertEqual({cases[i].frame for i in ids},set(frames))
+                if epoch>=24:
+                    self.assertEqual(ids,list(range(len(cases))))
+                counts.update(ids)
+            self.assertEqual(counts,Counter({i:48 for i in range(len(cases))}))
+            self.assertEqual(len(copy.audit.lesson_text(plan,len(cases)).splitlines()),48)
+        self.assertIsNone(copy.schedule("mixed","mixed",16))
+        with self.assertRaises(ValueError):
+            copy.schedule("end","short",48)
+        for plan in [[],[[]],[[(1,5)]],[[(0,7)]],[[(0,3),(4,2)]]]:
+            with self.assertRaises(ValueError):
+                copy.audit.lesson_text(plan,5)
+
     def test_end_and_answer_are_separate(self):
         c=copy.Case("unseen","end","1950")
         def g(text,stop="stop"):

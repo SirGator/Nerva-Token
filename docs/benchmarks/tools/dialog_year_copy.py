@@ -89,18 +89,39 @@ def recipe(variant,seed,epochs=16):
     return args+["--cuda-pad",16]
 
 
+def schedule(variant,order,epochs):
+    if order=="mixed":
+        return None
+    if variant!="mixed" or order not in ("short","delayed") or epochs%4:
+        raise ValueError("use complete mixed four-frame data for staged training")
+    rows=list(examples(variant))
+    n=len(rows)
+    # Keep the original text, tokenizer, same number of updates per epoch
+    # and identical total exposure of every prompt. Duplicate batches may
+    # share questions, a difference from the mixed control.
+    first=0 if order=="short" else 2
+    def twice(offset):
+        return [(i,i+2) for i in range(offset,n,4)]*2
+    return ([twice(first)]*(epochs//4) + [twice(2-first)]*(epochs//4)
+            + [[(0,n)]]*(epochs//2))
+
+
 def fit(directory,variant,args):
     settings=recipe(variant,args.seed,args.epochs)
+    lessons=schedule(variant,args.order,args.epochs)
     text=corpus(variant)
     if years.data.sha(text)!=HASHES[variant]:
         raise ValueError("unexpected copy corpus")
     directory.mkdir(parents=True,exist_ok=False)
     (directory/"train.tsv").write_text(text,encoding="utf-8")
+    if lessons:
+        settings.extend(["--lessons","plan.txt"])
+        (directory/"plan.txt").write_text(audit.lesson_text(lessons,len(text.splitlines())),encoding="utf-8")
     checkpoint=jobs.train(directory,settings,binary=args.binary,device=args.device)
     with checkpoint.with_suffix(".tsv").open() as f:
         curve=list(csv.DictReader(f,delimiter="\t"))
     meta=json.loads(checkpoint.with_suffix(".meta").read_text())
-    return checkpoint,dict(variant=variant,seed=args.seed,epochs=args.epochs,metadata=meta,curve=curve)
+    return checkpoint,dict(variant=variant,seed=args.seed,epochs=args.epochs,order=args.order,metadata=meta,curve=curve)
 
 
 def grade(c,r):
@@ -122,13 +143,17 @@ def report(run):
     settings=recipe(v,seed,run["training"].get("epochs",16))
     data=[(c.prompt,c.year) for c in examples(v)]
     curve=run["training"]["curve"]
-    audit.inspect_run(meta,curve,[],data,[],"practice")
+    order=run["training"].get("order","mixed")
+    lessons=schedule(v,order,settings[0])
+    if lessons:
+        settings.extend(["--lessons","plan.txt"])
+    audit.inspect_run(meta,curve,[],data,[],"practice",lessons=lessons)
     c=curve[-1]
     if (meta["training_sha256"]!=HASHES[v] or run["sha256"]!=meta["sha256"] or run["engine_sha256"]!=meta["engine_sha256"]
             or meta["settings"]!=list(map(str,settings))
             or int(c["targets"])!=settings[0]*len(data)*5 or run["options"]!=["--device",str(meta["device"]),"batch"]):
         raise ValueError("unmatched training/inference identity")
-    print(v,seed,"updates, transitions, targets, nll",*[c[k] for k in ("update","transitions","targets","train_nll")],
+    print(v,order,seed,"updates, transitions, targets, nll",*[c[k] for k in ("update","transitions","targets","train_nll")],
           "cells, edges",c["neurons"],c["edges"],"s, KiB, MiB",meta["elapsed_s"],meta["peak_rss_kib"],meta["sampled_peak_mib"])
     print("generation s, KiB",run["elapsed_s"],run["peak_rss_kib"])
     results={}
@@ -147,6 +172,7 @@ def main():
     cli.add_argument("archive",type=Path)
     cli.add_argument("--train",type=Path)
     cli.add_argument("--variant",choices=("mixed","end"),default="mixed")
+    cli.add_argument("--order",choices=("mixed","short","delayed"),default="mixed")
     cli.add_argument("--binary",type=Path,default=Path("target/release/examples/neural_dialog"))
     cli.add_argument("--device",type=int,default=0)
     cli.add_argument("--seed",type=int,default=16461)
@@ -157,7 +183,7 @@ def main():
             cli.error("use fresh paths")
         args.checkpoint,training=fit(args.train,args.variant,args)
         args.plain=False
-        args.label=args.variant+"-"+str(args.seed)
+        args.label=args.variant+"-"+args.order+"-"+str(args.seed)
         run=engines.direct(args,list(panel()))
         run["training"]=training
         with args.archive.open("xb") as f:

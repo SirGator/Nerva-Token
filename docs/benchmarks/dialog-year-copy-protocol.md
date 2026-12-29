@@ -70,3 +70,42 @@ Zeitpunkte struktureller Eingriffe. Die beiden Entwicklungshürden
 bleiben bestehen. Wir berichten alle sechs Gruppen neuer Zahlen.
 Diese Entscheidung folgt der Einsicht in den ersten Lauf und dient
 der Entwicklung.
+
+## Unterrichtsreihenfolge bei exakt gleichen Beispielen
+
+Der gemischte Lauf erreicht [164 von 220](dialog-year-copy.md)
+nach der Frage. Nun vergleichen wir die Anordnung der 48 Wiederholungen
+jeder der 3.520 Zeilen. Wortschatz, Startgraph 16461, Lernraten,
+5280 Updates, 844.800 Ziele und 3.886.080 Übergänge bleiben gleich.
+Jede Epoche enthält 3.520 Zeilen mit Wiederholungen und jede lässt
+sich in 110 Batches zerlegen.
+
+| Plan | Epochen 1 bis 12 | Epochen 13 bis 24 | Epochen 25 bis 48 |
+|---|---|---|---|
+| `mixed` | alle | alle | alle |
+| `short` | kurze doppelt | verzögerte doppelt | alle |
+| `delayed` | verzögerte doppelt | kurze doppelt | alle |
+
+Kurz sind die Formen mit Zahl am Ende oder Punkt. Verzögert sind
+der nachfolgende Satz und die Frage. Beim gestuften Training darf
+ein Beispiel auch zweimal im selben Batch erscheinen. Wir untersuchen
+den Gesamtplan mit unterschiedlich verteilter Wiederholung. Eine
+getrennte Zuordnung zur Hauptphase oder zur Wiederholung ist
+damit nicht möglich.
+
+Entwicklungsziel für `short` ist ein Vorteil von mindestens elf
+zusätzlichen Treffern nach der Frage gegenüber beiden anderen
+Plänen und mindestens 198 richtige Antworten bei der Zahl am Ende.
+Für die beiden ungelernten Wortfolgen und die Einzelfehler berichten
+wir die Werte ebenfalls. Die gemischte Kontrolle wird mit dem
+aktuellen Programm wiederholt und ihr Export gegen die bisherige
+Prüfsumme verglichen.
+
+~~~sh
+for plan in mixed short delayed
+do
+  python3 -B docs/benchmarks/tools/dialog_year_copy.py \
+    "/tmp/order-$plan.json.gz" --train "/tmp/years-order-$plan" \
+    --epochs 48 --order "$plan"
+done
+~~~
