@@ -23,6 +23,7 @@ struct Recipe {
     core: usize,
     degree: usize,
     ticks: u32,
+    initial_memory: f32,
     rate: f32,
     seed: u64,
     plastic: bool,
@@ -98,7 +99,8 @@ impl Recipe {
         if self.degree == 0
             || self.degree > self.core
             || self.core < 4
-            || self.ticks < 3
+            || self.ticks == 0
+            || !(0.0..=1.0).contains(&self.initial_memory)
             || n > u32::MAX as usize
         {
             return Err("invalid size, degree or propagation period".into());
@@ -136,7 +138,13 @@ impl Recipe {
             RoutingConfig::sparse(0., 16., 0.50000006),
         )?;
         model.enable_trainable_cell_biases()?;
-        model.set_trainable_cell_memory(|_| 0.3)?;
+        model.set_trainable_cell_memory(|id| {
+            if id.get() < (2 * v) as u64 {
+                0.3
+            } else {
+                self.initial_memory
+            }
+        })?;
         model.use_cell_adam(None, Some(1.))?;
         model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
             stability_windows: u32::MAX,
@@ -322,9 +330,10 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         rate,
         seed,
         policy,
+        options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT]".into());
     };
     let recipe = Recipe {
         epochs: epochs.parse()?,
@@ -333,6 +342,11 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         core: core.parse()?,
         degree: degree.parse()?,
         ticks: ticks.parse()?,
+        initial_memory: match options {
+            [] => 0.3,
+            [arg, coefficient] if arg == "--initial-memory" => coefficient.parse()?,
+            _ => return Err("expected optional --initial-memory COEFFICIENT".into()),
+        },
         rate: rate.parse()?,
         seed: seed.parse()?,
         plastic: match policy.as_str() {
@@ -388,6 +402,7 @@ mod tests {
                 core: 16,
                 degree: 6,
                 ticks: 3,
+                initial_memory: 0.3,
                 rate: 0.002,
                 seed: 16342,
                 plastic,

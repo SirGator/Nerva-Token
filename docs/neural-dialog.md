@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 ~~~
 
@@ -47,7 +47,7 @@ ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 | MERGES | Obergrenze für zusammengefügte Bytepaare im Trainingsvokabular |
 | KERN | Anfängliche Zahl innerer Neuronen |
 | GRAD | Kontakte pro Eingabe in den Kern und pro Ausgabe aus dem Kern |
-| TAKTE | Mindestens drei neuronale Schritte pro Token |
+| TAKTE | Positive Schrittzahl pro Token. Unter drei Schritten gelten Verzögerungen. |
 | LERNRATE | Anfangsrate für die langfristige Optimierung |
 | SEED | Reproduzierbare Initialisierung und Durchmischung |
 | plastic | Lokale Oja-Regel, Neurogenese, neue Kontakte und Pruning gemäß Phase |
@@ -98,3 +98,20 @@ Prosamodellen ohne Grenzsymbole.
 Die [unabhängige Prüfung](benchmarks/assistant-protocol.md) ist vom
 Übungsdatensatz getrennt. Zur Beurteilung einer neuen Einstellung
 zuerst deren eigene Validierungsdaten verwenden.
+
+## Verzögerung und Rückkopplung
+
+Drei Schritte sind die früheste Möglichkeit, auf einen gerade
+gewechselten Reiz unmittelbar zu antworten. Die Versuche mit
+einem oder zwei Schritten prüfen die [Verzögerungsgrenze](https://github.com/SirGator/NERVA_Math/blob/7a22816/docs/answer-delay.md).
+Bei der ersten Antwort kommt zum letzten Eingabetoken noch der
+Antwortmarker hinzu. Die Option `--initial-memory` setzt den Startwert
+der Eigenrückkopplung der anfänglichen Kernzellen zwischen 0 und 1.
+Vorgabe ist 0,3. Der Startwert der Ports bleibt bei 0,3. Während des
+Trainings können die Werte individuell weiterlernen.
+
+## Erste Ergebnisse
+
+[Wortposition und Verzögerung](benchmarks/dialog-position.md) sowie
+[acht gemeinsam trainierte Aufgaben](benchmarks/dialog-practice.md)
+enthalten die Auswertungen und reproduzierbare Trainingsaufrufe.

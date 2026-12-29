@@ -280,3 +280,30 @@ fn changing_the_latest_token_respects_synaptic_path_delay() -> TokenResult<()> {
     }
     Ok(())
 }
+
+/// Couple runs at the same state and exchange the last word only.
+/// No direct input-output edge exists in this graph. Even transmission
+/// with persistent traces cannot distinguish the word in two ticks.
+#[test]
+fn one_tick_word_and_one_tick_answer_event_hide_the_last_word() -> TokenResult<()> {
+    for period in [1, 2, 3] {
+        let mut model = graph(period)?;
+        let mut session = model.session(rule()?)?;
+        let mut trace = |last| -> TokenResult<_> {
+            session.reset_sequence()?;
+            for token in [2, 3, 5, 6] {
+                session.advance_token(token)?;
+            }
+            let at_word = session.push_token(last)?.logits;
+            let at_answer = session.push_token(0)?.logits;
+            session.tick_without_input()?;
+            Ok((at_word, at_answer, session.observe()?.logits))
+        };
+        let a = trace(4)?;
+        let b = trace(7)?;
+        assert_eq!(a.0 == b.0, period <= 2);
+        assert_eq!(a.1 == b.1, period == 1);
+        assert_ne!(a.2, b.2);
+    }
+    Ok(())
+}

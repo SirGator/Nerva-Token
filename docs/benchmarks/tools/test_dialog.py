@@ -1,0 +1,69 @@
+"""Protect instruction splits, position controls and exact field scoring."""
+from collections import Counter
+import gzip
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import assistant_cases
+import dialog_fields
+import dialog_position as position
+import dialog_practice as practice
+import dialog_results as audit
+
+
+class DialogTest(unittest.TestCase):
+    def test_inventory(self):
+        data = practice.inventory()
+        self.assertEqual(Counter(row[1] for row in data),
+                         {"train":6130,"pair":786,"language":738})
+        self.assertEqual(len(practice.development()),402+786+738)
+        self.assertTrue(set(case.prompt for case in assistant_cases.questions())
+                        .isdisjoint(q for _,_,q,_ in data))
+        self.assertEqual(len({q for _,_,q,_ in data}),len(data))
+        train = set(audit.training("practice"))
+        self.assertEqual(set(audit.training("position"))-train,set())
+        with tempfile.TemporaryDirectory() as path:
+            position.write(Path(path))
+            tsv = Path(path,"train.tsv").read_text(encoding="utf-8").splitlines()
+            self.assertEqual([tuple(r.split("\t")) for r in tsv],audit.training("position"))
+
+    def test_position_pairs(self):
+        rows = list(position.examples())
+        self.assertEqual(Counter(r[0] for r in rows),{"train":1792,"pair":128,"language":32})
+        for a,b in zip(rows[::2],rows[1::2],strict=True):
+            self.assertEqual(a[:4],b[:4])
+            split,_,i,j = a[:4]
+            self.assertEqual((a[4],b[4]),(0,1))
+            self.assertNotEqual(i,j)
+            self.assertEqual((a[-1],b[-1]),(position.WORDS[i],position.WORDS[j]))
+            self.assertEqual(split=="train", j!=(i^1))
+
+    def test_json(self):
+        target = '{"name":"Lina","nr":1}'
+        rows = [dict(split="pair",group="json",text=text,target=target,stop="stop") for text in
+                ['{"nr":1,"name":"Lina"}','{"name":"Lina","nr":true}', '{"name":"A","nr":1}',
+                 '{"name":"Lina","nr":7}', '{"name":"A","name":"Lina","nr":1}', '[]']]
+        rows.append(dict(rows[0],stop="length"))
+        self.assertEqual(dialog_fields.fields(rows,"pair"),
+                         dict(cases=7,parsed=5,schema=3,text=2,number=2,both=1))
+
+    def test_archive_cannot_silently_change_split_or_answer(self):
+        root = Path(__file__).resolve().parents[1]
+        package = json.loads(gzip.decompress((root/"dialog-practice.json.gz").read_bytes()))
+        run = package["results"][0]
+        rows = run["answers"]
+        args = (run["metadata"],run["curve"],rows,audit.training("practice"),
+                list(audit.expected("practice")),"practice")
+        audit.inspect_run(*args)
+        for key,new in [("prompt",""), ("correct",not rows[0]["correct"]),("split","excluded")]:
+            old = rows[0][key]
+            rows[0][key] = new
+            with self.assertRaises(ValueError):
+                audit.inspect_run(*args)
+            rows[0][key] = old
+
+
+if __name__=="__main__":
+    unittest.main()
