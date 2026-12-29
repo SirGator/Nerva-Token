@@ -94,7 +94,7 @@ def reference(args,cases=CASES):
     server = args.root/"llama.cpp/build-cpu/bin/llama-server"
     key = secrets.token_hex(24)
     options = ["--host",HOST,"--port",str(args.port),"--alias","local-reference",
-               "-ngl","0","-t","10","-tb","10","-c","8192","-np","2",
+               "-ngl","0","-t","10","-tb","10","-c",str(getattr(args,"context",8192)),"-np","2",
                "--no-webui","--no-slots","--jinja","--reasoning","off",
                "--chat-template-kwargs",'{"enable_thinking":false}',"--cache-ram","0"]
     result = dict(model=GGUF,sha256=SHA,bytes=model.stat().st_size,options=options,

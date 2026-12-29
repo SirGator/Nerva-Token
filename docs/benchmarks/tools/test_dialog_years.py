@@ -1,0 +1,59 @@
+from dataclasses import replace
+import unittest
+
+import german_years as y
+
+
+class GermanYears(unittest.TestCase):
+    def setUp(self):
+        self.item=y.Item("year-id","Eröffnung 1981.\nUmbau 1999.","Wann war der Umbau?", "1999")
+
+    def grade(self, ans, stop="stop", **new):
+        row=dict(key=self.item.key,prompt=self.item.case().prompt,stop=stop,
+                 prompt_tokens=41,tokens=5,text=ans)
+        return y.grade(self.item,dict(row,**new),"1999")
+
+    def test_strict_answer_and_distinct_causes(self):
+        for ans,flags in [(" 1999\n",(True,True,True)),("1981",(True,True,False)),
+                          ("2000",(True,False,False)),("1999.",(False,False,False)),
+                          ("Jahr 1999",(False,False,False)),("19991",(False,False,False))]:
+            r=self.grade(ans)
+            self.assertEqual((r["valid"],r["mentioned"],r["exact"]),flags)
+            self.assertEqual((r["unique"],r["first"],r["last"],r["most"]),(2,False,True,True))
+            self.assertNotIn(self.item.question,str(r))
+        self.assertFalse(self.grade("1999","length")["exact"])
+        with self.assertRaises(ValueError):
+            self.grade("1999",prompt="shorter paragraph")
+        with self.assertRaises(ValueError):
+            self.grade("1999",tokens=17)
+
+    def test_present_the_whole_paragraph_without_gold_derived_cues(self):
+        self.assertIn(self.item.context,self.item.case().prompt)
+        self.assertEqual(self.item.case(),replace(self.item,year="1981").case())
+        self.assertEqual(len(y.training_text([self.item]).splitlines()),1)
+        self.assertEqual(y.training_text([self.item]).count("\t"),1)
+        self.assertNotEqual(y.signature([self.item]),y.signature([replace(self.item,year="1981")]))
+
+    def test_distinct_labels_in_one_context(self):
+        r=self.grade("1999")
+        other=dict(r,key="other")
+        self.assertEqual(list(y.contrasts([r,other])),[])
+        other.update(target=y.data.sha("1981"))
+        self.assertEqual(list(y.contrasts([r,other])),[[r,other]])
+        self.assertEqual(y.stats([r,other])[-1],1)
+
+    def test_unique_annotation_and_excluded_paragraph(self):
+        item=self.item
+        def select(text,excluded=set()):
+            return list(y.select([("id",item.context,item.question,dict(text=text))],excluded))
+        self.assertEqual(select(["1999"," 1999 ","im Jahr 1999"]),[item])
+        self.assertEqual(select(["1999"],{item.context}),[])
+        self.assertEqual(select(["19","1999 Personen"]),[])
+        with self.assertRaises(ValueError):
+            select(["1999","1981"])
+        with self.assertRaises(ValueError):
+            select(["2024"])
+
+
+if __name__=="__main__":
+    unittest.main()
