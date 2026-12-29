@@ -1,5 +1,7 @@
 from unittest import TestCase
+from pathlib import Path
 
+from recovery.assessment import linked, read_diagnostics, retrieval_scores, returns, verify_retrieval
 from recovery.contrasts import final_names, retrieval, variants
 from recovery.frozen import Request
 from recovery.score import panel
@@ -7,6 +9,23 @@ from recovery.tasks import World
 
 
 class Contrasts(TestCase):
+    def test_published_retrieval_controls_and_same_lost_ids(self):
+        src = Path(__file__).resolve().parents[1] / "recovery/retrieval-development.json.gz"
+        data = read_diagnostics([src])[18001]
+        pair = data["retrieval"]
+        verify_retrieval(pair)
+        a = retrieval_scores(pair,"A","native")["new-rule"]
+        b = retrieval_scores(pair,"AB","native")["new-rule"]
+        gate = retrieval_scores(pair,"AB","gate")["new-rule"]
+        counts = returns(a.items, b.items, gate.items)
+        self.assertEqual((counts["lost"],counts["returned"],counts["collateral"]),(357,58,8))
+        self.assertEqual(returns(a.groups,b.groups,gate.groups)["final"],0)
+        wrong = linked(data["reconstruction"],"AB","contradiction")
+        self.assertEqual((len(wrong),sum(wrong.values())),(448,0))
+        pair["12"]["observations"]["A"]["sham"]["outputs"] = ""
+        with self.assertRaises(ValueError):
+            verify_retrieval(pair)
+
     def test_absence_controls_hide_which_of_two_targets_was_requested(self):
         for m in ("12", "21"):
             w = World(18001, m)
