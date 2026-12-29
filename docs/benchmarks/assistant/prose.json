@@ -1,0 +1,609 @@
+{
+  "model": "prose-16443",
+  "engine_sha256": "5d1dc726dfbe737e37db6c086a37f3c094173d5ab7810fca34c80176eb27b0ff",
+  "sha256": "9d7c05b87cfea101c34124d6fa5572ac892a17bc7fb2e2719bd409def686a869",
+  "bytes": 1980899,
+  "options": [
+    "raw"
+  ],
+  "elapsed_s": 0.021304,
+  "cpu_s": 0.020702,
+  "peak_rss_kib": 32204,
+  "records": [
+    {
+      "key": "text-2f8b502ac1d5",
+      "prompt": "Schreibe nur das zweite Wort aus dem Satz: Der rote Kran steht still.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-10be6a81d1ee",
+      "prompt": "Nur in Kleinbuchstaben, ohne Punkt: NORDTOR",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-bac63e062d52",
+      "prompt": "Kehr die Reihenfolge der Wörter um. Behalte die Schreibweise jedes Wortes bei. Sonst nichts. Heute ist Freitag",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-dc841b85f26f",
+      "prompt": "Gib die Initialen von Ada Marie Klein ohne Trennzeichen in Großbuchstaben aus.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-60f3db17a45d",
+      "prompt": "Verbessere nur den Tippfehler. Antworte mit dem ganzen Satz. Die Tasse ist leeer.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-969d50deb439",
+      "prompt": "Ersetze in 'rot rot grün' nur das erste 'rot' durch 'blau'. Antworte ohne Anführungszeichen.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-39e9a205fc9b",
+      "prompt": "Entferne alle Leerzeichen aus der folgenden Zeile und gib nur das Ergebnis aus.\nA 9 z 4 B",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-4d22f39d322f",
+      "prompt": "Gib von Rad, Hut, Buch das längste Wort aus. Nur das Wort.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-3d5361669274",
+      "prompt": "Welche Farbe kommt zweimal vor? Nur die Farbe.\nrosa, gelb, grau, gelb, rot",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "text-d4d6a0c6ef77",
+      "prompt": "Wiederhole den Text zwischen den Klammern exakt, ohne Klammern. (Tag-17_Öl!)",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-cf1c12929ffc",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Miro hat 4 Hefte. Felder \"name\" und \"anzahl\" als Text und ganze Zahl.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-2dc3ee40ab14",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Ticket L-72 ist noch offen. Felder \"ticket\" als Text und \"erledigt\" als Boolean.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-c7bdfa391a23",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Die geraden Zahlen aus 3, 10, 4, 7, 0 in der Eingabereihenfolge als Array von Zahlen.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-9823e4008e2e",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Die eindeutigen Einträge aus Birne, Apfel, Birne, Kiwi alphabetisch als Array von Strings.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-f38a41ad8898",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Der Zug nach Bern fährt um 08:04. Textfelder \"zeit\" im Format HH:MM und \"ziel\".",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-9ecb8ca20ba1",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Aus \"Jana,34\\nPeter,19\" eine Liste in dieser Reihenfolge. Jeder Eintrag hat \"name\" als Text und \"alter\" als Zahl.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-dc9f0e0898bc",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Paket 709 enthält Tee. Gib nur die Felder \"id\" (Zahl) und \"preis\" (Zahl oder null bei fehlender Angabe) an.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-2ea5f180e08e",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Aus 4 Äpfeln, 2 Birnen und 3 Äpfeln die Summen pro Sorte unter den Schlüsseln \"Apfel\" und \"Birne\".",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-bf546a27513a",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Die Namen der aktiven Nutzer als Array, in der Reihenfolge der Tabelle.\nName;aktiv\nKim;0\nOli;1\nIna;1",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "daten-035059d39c91",
+      "prompt": "Antworte ausschließlich mit gültigem JSON ohne Markdown. Wandle dies in gültiges JSON um. Behalte die Werte und Datentypen bei.\n{'text': 'blau', 'ok': True, 'reste': None}",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-722f5217c7cd",
+      "prompt": "Nora nimmt den roten Bus. Ali nimmt den gelben Bus. Beide kommen an. Welche Farbe hat Noras Bus? Nur die Farbe in der Grundform.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-61ff0c644907",
+      "prompt": "Nora nimmt den blauen Bus. Ali nimmt den gelben Bus. Beide kommen an. Welche Farbe hat Noras Bus? Nur die Farbe in der Grundform.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-2028d08fb265",
+      "prompt": "Zuerst war Treffpunkt Hafen. Korrektur: Wir treffen uns am Markt. Der Bus hält auch am Hafen. Wo treffen wir uns jetzt? Antworte mit dem Ortsnamen ohne Artikel.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-861b32a63fb6",
+      "prompt": "Zuerst war Treffpunkt Hafen. Korrektur: Wir treffen uns am Turm. Der Bus hält auch am Hafen. Wo treffen wir uns jetzt? Antworte mit dem Ortsnamen ohne Artikel.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-a5b96c5ecc9d",
+      "prompt": "Marke A gehört Kim. Marke B gehört Jan. Pia hat C. Kim tauscht mit Pia die Marke. Wer hat danach A? Nur der Vorname.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-631add24e52a",
+      "prompt": "Marke A gehört Kim. Marke B gehört Jan. Pia hat C. Jan tauscht mit Pia die Marke. Wer hat danach A? Nur der Vorname.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-173d533ecb46",
+      "prompt": "Für Lin gilt: Eintritt 7 Euro. Für Kai ist der Eintritt frei. Wie viel muss Lin zahlen? Nur die Zahl oder UNBEKANNT, wenn es im Text fehlt.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-f1f958967118",
+      "prompt": "Für Lin gilt: Eintritt erst nach zehn Uhr. Für Kai ist der Eintritt frei. Wie viel muss Lin zahlen? Nur die Zahl oder UNBEKANNT, wenn es im Text fehlt.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-9141c4a4d938",
+      "prompt": "Im Archiv trägt Kiste Elm den Kennbuchstaben T. Eintrag 1 vermerkt eine Lieferung von 14 leeren Fächern an Lager 4. Eintrag 2 vermerkt eine Lieferung von 15 leeren Fächern an Lager 5. Eintrag 3 vermerkt eine Lieferung von 16 leeren Fächern an Lager 6. Eintrag 4 vermerkt eine Lieferung von 17 leeren Fächern an Lager 7. Eintrag 5 vermerkt eine Lieferung von 18 leeren Fächern an Lager 8. Eintrag 6 vermerkt eine Lieferung von 19 leeren Fächern an Lager 3. Eintrag 7 vermerkt eine Lieferung von 20 leeren Fächern an Lager 4. Eintrag 8 vermerkt eine Lieferung von 21 leeren Fächern an Lager 5. Eintrag 9 vermerkt eine Lieferung von 22 leeren Fächern an Lager 6. Eintrag 10 vermerkt eine Lieferung von 23 leeren Fächern an Lager 7. Eintrag 11 vermerkt eine Lieferung von 24 leeren Fächern an Lager 8. Eintrag 12 vermerkt eine Lieferung von 25 leeren Fächern an Lager 3. Eintrag 13 vermerkt eine Lieferung von 26 leeren Fächern an Lager 4. Eintrag 14 vermerkt eine Lieferung von 27 leeren Fächern an Lager 5. Eintrag 15 vermerkt eine Lieferung von 28 leeren Fächern an Lager 6. Eintrag 16 vermerkt eine Lieferung von 29 leeren Fächern an Lager 7. Eintrag 17 vermerkt eine Lieferung von 30 leeren Fächern an Lager 8. Eintrag 18 vermerkt eine Lieferung von 31 leeren Fächern an Lager 3. Eintrag 19 vermerkt eine Lieferung von 32 leeren Fächern an Lager 4. Eintrag 20 vermerkt eine Lieferung von 33 leeren Fächern an Lager 5. Kiste Ulm hat den Buchstaben V. Welchen Kennbuchstaben hat Elm? Gib nur den Buchstaben aus.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "kontext-9c8defbf12a1",
+      "prompt": "Im Archiv trägt Kiste Elm den Kennbuchstaben H. Eintrag 1 vermerkt eine Lieferung von 14 leeren Fächern an Lager 4. Eintrag 2 vermerkt eine Lieferung von 15 leeren Fächern an Lager 5. Eintrag 3 vermerkt eine Lieferung von 16 leeren Fächern an Lager 6. Eintrag 4 vermerkt eine Lieferung von 17 leeren Fächern an Lager 7. Eintrag 5 vermerkt eine Lieferung von 18 leeren Fächern an Lager 8. Eintrag 6 vermerkt eine Lieferung von 19 leeren Fächern an Lager 3. Eintrag 7 vermerkt eine Lieferung von 20 leeren Fächern an Lager 4. Eintrag 8 vermerkt eine Lieferung von 21 leeren Fächern an Lager 5. Eintrag 9 vermerkt eine Lieferung von 22 leeren Fächern an Lager 6. Eintrag 10 vermerkt eine Lieferung von 23 leeren Fächern an Lager 7. Eintrag 11 vermerkt eine Lieferung von 24 leeren Fächern an Lager 8. Eintrag 12 vermerkt eine Lieferung von 25 leeren Fächern an Lager 3. Eintrag 13 vermerkt eine Lieferung von 26 leeren Fächern an Lager 4. Eintrag 14 vermerkt eine Lieferung von 27 leeren Fächern an Lager 5. Eintrag 15 vermerkt eine Lieferung von 28 leeren Fächern an Lager 6. Eintrag 16 vermerkt eine Lieferung von 29 leeren Fächern an Lager 7. Eintrag 17 vermerkt eine Lieferung von 30 leeren Fächern an Lager 8. Eintrag 18 vermerkt eine Lieferung von 31 leeren Fächern an Lager 3. Eintrag 19 vermerkt eine Lieferung von 32 leeren Fächern an Lager 4. Eintrag 20 vermerkt eine Lieferung von 33 leeren Fächern an Lager 5. Kiste Ulm hat den Buchstaben V. Welchen Kennbuchstaben hat Elm? Gib nur den Buchstaben aus.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-0870fa8dd063",
+      "prompt": "Vier Kisten enthalten je sieben Messer. Fünf Messer fehlen jetzt. Wie viele sind noch da? Nur die Zahl.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-e6a2792bbdd9",
+      "prompt": "Der Bus startet um 23:48 und fährt 37 Minuten. Gib nur die Ankunftszeit im Format HH:MM aus.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-dcd9686bc6a9",
+      "prompt": "Welches ist die kleinste ganze Zahl zwischen 20 und 50, die durch 6 und 4 teilbar ist? Nur die Zahl.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-1360cb699ab8",
+      "prompt": "A ist schwerer als B, C ist leichter als B. Sortiere absteigend nach Gewicht. Nur die drei Buchstaben ohne Leerzeichen.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-6c120bb0fbf3",
+      "prompt": "Im Regal steht Rot direkt links von Blau. Grün steht links von Rot. Welches Buch steht in der Mitte? Antworte mit einem der drei Farbnamen.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-bdc40b5ae7f5",
+      "prompt": "Alle Kraniche sind Vögel. Einige Vögel ziehen im Winter fort. Folgt zwingend, dass jeder Kranich fortzieht? Nur ja oder nein.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-7084166e12d5",
+      "prompt": "Eine von drei Kugeln ist schwerer als die anderen beiden. Wie viele Wägungen mit einer Balkenwaage genügen im schlimmsten Fall mindestens? Nur die Zahl.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-9ab8efce6a68",
+      "prompt": "A und B haben zusammen 20 Marken. A hat vier mehr als B. Wie viele hat B? Nur die Zahl.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-8b01d1f8ed80",
+      "prompt": "Ein Heft kostet 180 Cent. Nach einer Preissenkung um 15 Prozent kostet es wie viele Cent? Nur die Zahl.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "logik-ec685bffdaaf",
+      "prompt": "Auf einer Bank sitzen drei Kinder. Zwei davon haben je einen grünen Ball. Wie heißt das dritte Kind? Antworte nur mit dem Namen oder UNBEKANNT, falls er fehlt.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-ef4ca4fa8646",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nprint(8 // 3 + 2 ** 3)",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-eed0a26afeaf",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nprint(\"Banane\"[1::2])",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-59fa6415b9d9",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nz = [1, 2]\nw = z\nw.append(3)\nprint(len(z))",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-f1b7cd6a08f4",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nprint(sum(i for i in range(8) if i % 3 == 1))",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-7894d39bf134",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nxs = [3, 1, 3, 7]\nprint(len(set(xs)))",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-74767c458348",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nprint({\"x\": 0}.get(\"x\", 9))",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-8686b1709643",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nn = 2\nfor x in [3, 4]:\n    n = 2 * n - x\nprint(n)",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-40a30e4b65c3",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nprint(\"-\".join(sorted([\"Eis\", \"Bad\", \"Zoo\"])))",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-4e8880849c2c",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\ndef f(x, seen=[]):\n    seen.append(x)\n    return len(seen)\nf(8)\nprint(f(5))",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "python-23e82bcb4c04",
+      "prompt": "Was gibt dieser Python-3-Code aus? Nur die Ausgabe ohne Markdown.\nprint(bool('0') and not bool([]))",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-7026bafa25a4",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der die ganze Zahl x verdreifacht und danach 2 addiert. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-f1a5b48f7cc8",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der für eine ganze Zahl x prüft, ob sie gerade ist (bool). Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-49dbf985f476",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der die ganze Zahl x auf das geschlossene Intervall von 0 bis 10 begrenzt. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-0aa2bfdabf70",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der die Differenz zwischen Maximum und Minimum der nichtleeren Liste x aus ganzen Zahlen berechnet. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-c0db8dd4c7d0",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der den letzten Eintrag der nichtleeren Liste x liefert. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-c55af8097d4c",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der die Summe aller Einträge außer dem ersten der nichtleeren Liste x berechnet. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-7f34781cf1a9",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der eine aufsteigend sortierte Kopie der Zahlenliste x liefert. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-56836d3d5aa2",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der die Zeichen des Strings x in umgekehrter Reihenfolge ausgibt. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-1cf37dd427e0",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der alle Leerzeichen am Anfang und Ende des Strings x entfernt und den Rest in Kleinbuchstaben umwandelt. Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "code-4f228b095d97",
+      "prompt": "Schreibe nur einen Python-Ausdruck ohne Markdown, der für einen String x prüft, ob er vorwärts und rückwärts identisch ist (bool). Die Variable x existiert. Erlaubt sind Literale, Arithmetik ohne Potenzen, Vergleiche, Index, Slices, min, max, abs, len, sum, sorted und die Methoden strip, lower, upper.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "frei-57bc67a5e0fa",
+      "prompt": "Formuliere eine kurze höfliche E-Mail an Frau Roth. Verschiebe unseren Termin von Dienstag um 9 Uhr auf Donnerstag um 14 Uhr und bitte um Bestätigung.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "frei-456cb8d5cd05",
+      "prompt": "Erkläre einem Kind in höchstens drei Sätzen, warum nasse Wäsche im Wind schneller trocknet.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "frei-c03c7d36708e",
+      "prompt": "Fasse in einem Satz zusammen und nenne das wichtigste Risiko. Wir haben 20 Räder. 14 sind repariert. 6 warten auf Ersatzteile. Die Tour morgen braucht 18.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "frei-1d7e88fd0841",
+      "prompt": "Schreibe eine Python-Funktion, die in einer Liste von Strings Duplikate entfernt und die erste Reihenfolge beibehält. Ergänze zwei Tests.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "frei-4bb015c9965d",
+      "prompt": "Bei einer API sinkt die mittlere Antwortzeit, aber das 99. Perzentil steigt. Wie kann das passieren und was würdest du als Erstes untersuchen?",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    },
+    {
+      "key": "frei-d89a38f94e39",
+      "prompt": "Ich möchte meine eigene App für ein Treffen live vorführen und habe noch zwei Stunden. Was sollte ich priorisieren? Stelle eine Rückfrage zu meiner Situation.",
+      "text": "",
+      "stop": "unsupported",
+      "prompt_tokens": 0,
+      "tokens": 0,
+      "ids": []
+    }
+  ],
+  "suite": "02e7c760ea0ef2cb1b3010484efdc68ffbe1ce584563ed8266b2594dade6455a"
+}

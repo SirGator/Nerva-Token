@@ -87,7 +87,9 @@ allein der dichte KV-Anteil $16\cdot 2\cdot 4\cdot 256\cdot 2=65536$ Bytes je To
 und Folge, also 256 MiB bei 4.096 Tokens. Hinzu kommen DeltaNet-
 und Faltungszustände, Verwaltungsdaten und Arbeitsbereiche.
 
-**Für Qwen liegen hier keine Messwerte vor.** Lokal sind eine
+Bei H96 selbst wurde Qwen nicht ausgeführt. Eine spätere
+[separate Prüfung der quantisierten Fassung](assistant-reference.md)
+misst deutsche Assistentenaufgaben. Für H96 waren eine
 RTX 3060 mit 12 GiB Gerätespeicher und ältere Token-Checkpoints
 verfügbar. Für 27 Milliarden Werte mit zwei Bytes pro Wert wären
 bereits rund 54 GB für die Gewichte anzusetzen. Die 27B-Gewichte
