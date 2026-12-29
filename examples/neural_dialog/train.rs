@@ -120,6 +120,38 @@ pub(super) fn shuffle<T>(rng: &mut SplitMix64, rows: &mut [T]) {
 
 pub(super) type Example = (Vec<usize>, Vec<u32>);
 
+impl Format {
+    fn example(&self, prompt: &str, answer: &str) -> TokenResult<Example> {
+        match self {
+            Self::Dialog(t) => t.example(prompt, answer),
+            Self::Plain(t) => {
+                if prompt.is_empty() || answer.is_empty() {
+                    return Err("plain training needs a nonempty prefix and target".into());
+                }
+                let mut tokens = t.encode(prompt)?;
+                let mut weights = vec![0; tokens.len() - 1];
+                tokens.extend(t.encode(answer)?);
+                weights.resize(tokens.len() - 1, 1);
+                Ok((tokens, weights))
+            }
+        }
+    }
+
+    fn tokenizer(&self) -> &Tokenizer {
+        match self {
+            Self::Plain(t) => t,
+            Self::Dialog(t) => t.tokenizer(),
+        }
+    }
+
+    fn dialog(&self) -> TokenResult<&DialogTokenizer> {
+        match self {
+            Self::Plain(_) => Err("background text requires a dialogue tokenizer".into()),
+            Self::Dialog(t) => Ok(t),
+        }
+    }
+}
+
 // Consecutive rows of equal length share a GPU trajectory recording.
 // Shuffle both within length groups and across batches. No padding
 // transitions can influence local learning or the structural observer.
@@ -275,12 +307,25 @@ impl Recipe {
         if device.is_some() {
             return Err("build with cuda for GPU recording".into());
         }
-        let enc = corpus::tokenizer(
-            rows,
-            self.merges,
-            self.separate_spaces,
-            options.lexicon.as_deref(),
-        )?;
+        let enc = if let Some(symbols) = &options.alphabet {
+            let t = Tokenizer::from_text(symbols);
+            if t.vocab_size() == 0
+                || t.vocab_size() != symbols.chars().count()
+                || self.merges != 0
+                || self.separate_spaces
+                || options.lexicon.is_some()
+            {
+                return Err("plain training needs distinct characters and zero merges, without lexical options".into());
+            }
+            Format::Plain(t)
+        } else {
+            Format::Dialog(corpus::tokenizer(
+                rows,
+                self.merges,
+                self.separate_spaces,
+                options.lexicon.as_deref(),
+            )?)
+        };
         let data = rows
             .iter()
             .map(|(q, a)| enc.example(q, a))
@@ -289,13 +334,18 @@ impl Recipe {
             if background.is_none() {
                 return Err("cutpoints require a background sequence".into());
             }
-            background::positions(&enc, rows, &data, BufReader::new(File::open(cuts)?))?
+            background::positions(
+                enc.dialog()?,
+                rows,
+                &data,
+                BufReader::new(File::open(cuts)?),
+            )?
         } else {
             vec![0; data.len()]
         };
         let mut history = if let Some((path, cap)) = background {
             Some(background::Background::new(
-                &enc,
+                enc.dialog()?,
                 BufReader::new(File::open(path)?),
                 cap,
                 self.seed,
@@ -337,7 +387,13 @@ impl Recipe {
         );
         for epoch in run.epoch..self.epochs {
             let epoch = epoch + 1;
-            for ids in batches(&mut run.rng, &data, self.batch, lessons.indices(epoch)?) {
+            let indices = lessons.indices(epoch)?;
+            let groups = if snapshots.options.ordered {
+                indices.chunks(self.batch).map(<[_]>::to_vec).collect()
+            } else {
+                batches(&mut run.rng, &data, self.batch, indices)
+            };
+            for ids in groups {
                 run.step += 1;
                 let step = run.step;
                 if let Some(tail) = &tail {
@@ -485,7 +541,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -557,6 +613,14 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, rest @ ..] if arg == "--cuda-interleave" && !snapshots.cuda_interleave => {
                 snapshots.cuda_interleave = true;
+                remaining = rest;
+            }
+            [arg, rest @ ..] if arg == "--ordered" && !snapshots.ordered => {
+                snapshots.ordered = true;
+                remaining = rest;
+            }
+            [arg, symbols, rest @ ..] if arg == "--alphabet" && snapshots.alphabet.is_none() => {
+                snapshots.alphabet = Some(symbols.clone());
                 remaining = rest;
             }
             [arg, file, rest @ ..] if arg == "--lexicon" && snapshots.lexicon.is_none() => {
@@ -647,6 +711,21 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_symbols_only_supervise_the_requested_continuation() -> TokenResult<()> {
+        let enc = Format::Plain(Tokenizer::from_text("ABC12.ß"));
+        assert_eq!(
+            enc.example("AB1", "A.")?,
+            (vec![0, 1, 3, 0, 5], vec![0, 0, 1, 1])
+        );
+        assert_eq!(enc.example("ß", "ß")?, (vec![6, 6], vec![1]));
+        for (q, a) in [("A", ""), ("", "B"), ("AC", "D"), ("EB", "B")] {
+            assert!(enc.example(q, a).is_err());
+        }
+        assert!(enc.dialog().is_err());
+        Ok(())
+    }
 
     #[test]
     fn slow_drift_matches_the_phase_before_the_update() {

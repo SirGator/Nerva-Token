@@ -614,3 +614,22 @@ Takt auf. Das steigert den temporären Speicherbedarf im Training.
 Die Beispiele werden in ihrer Reihenfolge mit höchstens einer
 Reizdauer Füllung gruppiert. Die normale Inferenz speichert dafür
 keinen Verlauf. Siehe [Versuchsplan](benchmarks/dialog-roles-silence-protocol.md).
+
+## Lernstufen mit kleinen Alphabeten
+
+`train ... --alphabet 'ABCDEF12?|.' --ordered` verwendet ein
+Zeichen pro festem Eingangs- und Ausgangsport in der angegebenen
+Reihenfolge. Die Zahl der Wortverschmelzungen ist dann null. Es
+gibt kein automatisch eingefügtes Frage-, Antwort- oder Endezeichen.
+Die Spalten in der Trainingsdatei geben den zusammenhängenden
+Zeichenstrom und die überwachten Positionen vor. `AB?` und `AB.`
+bilden zum Beispiel den Strom `AB?AB.`. Nur die letzten drei Zeichen
+sind Lernziele. Für die spätere freie Ausgabe dient `raw`,
+für Pausenmessungen `timeline`. Außerhalb des Alphabets liegende
+Zeichen werden zurückgewiesen.
+
+`--ordered` lässt die angegebene Reihenfolge der Trainingszeilen
+oder der mit `--lessons` ausgewählten Bereiche unverändert. Ohne
+diese Option mischt und gruppiert der Trainer nach Länge. Beide
+Varianten unterstützen dieselben Phasen, Exporte und Wiederaufnahmen.
+Siehe [Versuchsplan zu unbekannten Namen](benchmarks/dialog-words-protocol.md).

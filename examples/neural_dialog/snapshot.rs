@@ -18,6 +18,8 @@ pub(super) struct Options {
     pub stop: Option<usize>,
     pub lessons: Option<PathBuf>,
     pub lexicon: Option<Vec<usize>>,
+    pub alphabet: Option<String>,
+    pub ordered: bool,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
 }
@@ -109,6 +111,16 @@ impl Plan {
         }
         let data = if options.resume.is_some() || options.every.is_some() {
             let mut inputs = lessons.bind(digest(rows, positions, history));
+            if options.ordered || options.alphabet.is_some() {
+                let mut sha = Sha256::new();
+                sha.update(b"explicit-token-stream-v1");
+                sha.update(inputs);
+                sha.update([u8::from(options.ordered)]);
+                if let Some(symbols) = &options.alphabet {
+                    sha.update(symbols.as_bytes());
+                }
+                inputs = sha.finalize().into();
+            }
             if let Some(ids) = options.lexicon.as_deref() {
                 let mut sha = Sha256::new();
                 sha.update(b"dialog-vocabulary-rows-v1");
@@ -324,11 +336,12 @@ fn read(
 // training corpus. The recipe and dataset binding is verified on resume.
 pub(crate) fn freeze(src: &Path, dest: &Path) -> TokenResult<()> {
     let (recipe, state, checkpoint, vocab) = read(src, None)?;
-    let tok = DialogTokenizer::from_tokenizer(vocab)?;
+    // read_with_tokenizer checked the symbols, merges and port count.
+    // Plain character streams have no reserved dialogue ports.
     let model = NeuralTokenModel::from_checkpoint(&checkpoint)?;
     recipe.writes.export(
         &model.inference_checkpoint()?,
-        tok.tokenizer(),
+        &vocab,
         BufWriter::new(File::create_new(dest)?),
     )?;
     eprintln!("frozen epoch={} updates={}", state.epoch, state.step);
@@ -338,6 +351,57 @@ pub(crate) fn freeze(src: &Path, dest: &Path) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_order_and_port_identities_are_bound_to_resume() -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-plain-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let file = dir.join("words.tsv");
+        fs::write(&file, "AA?\tAA.\nAB?\tAB.\nBA?\tBA.\nBB?\tBB.\n")?;
+        let path = |s: &str| dir.join(s).display().to_string();
+        let launch = |dest: &str, alphabet: &str, extra: &[&str]| {
+            let mut args = vec![path("words.tsv"), path(dest)];
+            args.extend(
+                "4 2 0 16 12 4 0.005 16530 fixed --alphabet"
+                    .split_whitespace()
+                    .map(str::to_owned),
+            );
+            args.push(alphabet.to_owned());
+            args.extend(extra.iter().map(|s| s.to_string()));
+            run(&args, None)
+        };
+        let root = path("progress");
+        let vocab = "AB?.";
+        for bad in ["AB?A.", "AB?", ""] {
+            assert!(launch("invalid", bad, &[]).is_err());
+        }
+        launch("control", vocab, &["--ordered"])?;
+        launch(
+            "result",
+            vocab,
+            &["--ordered", "--save-every", "2", &root, "--stop-at", "2"],
+        )?;
+        let first = path("progress/epoch-000002.nvs");
+        assert!(launch("result", vocab, &["--resume", &first]).is_err());
+        assert!(launch("result", "BA?.", &["--ordered", "--resume", &first]).is_err());
+        launch(
+            "result",
+            vocab,
+            &["--ordered", "--resume", &first, "--save-every", "2", &root],
+        )?;
+        freeze(&dir.join("progress/epoch-000004.nvs"), &dir.join("end"))?;
+        let expected = fs::read(dir.join("control"))?;
+        assert!(fs::read(dir.join("result"))? == expected);
+        assert!(fs::read(dir.join("end"))? == expected);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
 
     fn exercise(device: Option<usize>) -> TokenResult<()> {
         let dir = std::env::temp_dir().join(format!(
