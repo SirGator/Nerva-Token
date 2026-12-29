@@ -152,8 +152,8 @@ def freeze(binary, root, epoch):
     return path,stats
 
 
-def predict(binary,path,cases,alphabet=SYMBOLS):
-    opts=SimpleNamespace(binary=binary,checkpoint=path,plain=True,device=None,label="sequence")
+def predict(binary,path,cases,alphabet=SYMBOLS,*,wait=0):
+    opts=SimpleNamespace(binary=binary,checkpoint=path,plain=True,device=None,label="sequence",response_wait=wait)
     d=engines.direct(opts,cases)
     values=[]
     for q,row in zip(cases,d.pop("records"),strict=True):

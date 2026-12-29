@@ -152,6 +152,24 @@ impl Format {
     }
 }
 
+/// Insert a single silent interval directly before scoring the first
+/// response. All later outputs use the ordinary drive period, even when
+/// the answer is longer than any example seen in training.
+fn response_gaps(weights: &[Vec<u32>], wait: u32) -> TokenResult<Vec<Vec<usize>>> {
+    weights
+        .iter()
+        .map(|w| {
+            let first = w
+                .iter()
+                .position(|&n| n != 0)
+                .ok_or("missing response target")?;
+            let mut row = vec![0; w.len()];
+            row[first] = wait as usize;
+            Ok(row)
+        })
+        .collect()
+}
+
 // Consecutive rows of equal length share a GPU trajectory recording.
 // Shuffle both within length groups and across batches. No padding
 // transitions can influence local learning or the structural observer.
@@ -411,31 +429,45 @@ impl Recipe {
                     && phase != TrainingPhase::FineTuning
                     && (step - 1).is_multiple_of(stride);
                 let mut observer = editing.then(|| self.observe(&model, step)).transpose()?;
-                let (report, plan) = model.train_activity_language_with_drift_limit(
-                    trace,
-                    &seq,
-                    NeuralBatchConfig {
-                        #[cfg(feature = "cuda")]
-                        device: gpu.as_ref(),
-                        weights: Some(&weights),
-                        growth: (editing && development).then_some(GradientGrowth {
-                            minimum_descent: 0.,
-                            max_neurons: initial + 64,
-                            initial_weight: Weight::new(0.02)?,
-                        }),
-                        pruning: editing.then_some(GradientPruning {
-                            max_weight: Weight::new(if development { 0.01 } else { 0.07 })?,
-                            max_importance: if development { 1e-5 } else { 1e-4 },
-                            max_removals: if development { 1 } else { 4 },
-                        }),
-                        local: self.plastic.then_some(LocalOja {
-                            learning_rate: 0.0005,
-                        }),
-                        formation: observer.as_mut(),
-                    },
-                    self.cuda_padding,
-                    self.slow_drift.and_then(|policy| policy.limit(phase)),
-                )?;
+                let config = NeuralBatchConfig {
+                    #[cfg(feature = "cuda")]
+                    device: gpu.as_ref(),
+                    weights: Some(&weights),
+                    growth: (editing && development).then_some(GradientGrowth {
+                        minimum_descent: 0.,
+                        max_neurons: initial + 64,
+                        initial_weight: Weight::new(0.02)?,
+                    }),
+                    pruning: editing.then_some(GradientPruning {
+                        max_weight: Weight::new(if development { 0.01 } else { 0.07 })?,
+                        max_importance: if development { 1e-5 } else { 1e-4 },
+                        max_removals: if development { 1 } else { 4 },
+                    }),
+                    local: self.plastic.then_some(LocalOja {
+                        learning_rate: 0.0005,
+                    }),
+                    formation: observer.as_mut(),
+                };
+                let limit = self.slow_drift.and_then(|policy| policy.limit(phase));
+                let (report, plan) = if let Some(wait) = snapshots.options.response_wait {
+                    let gaps = response_gaps(&weights, wait)?;
+                    model.train_activity_language_paused_with_limits(
+                        trace,
+                        &seq,
+                        &gaps,
+                        config,
+                        self.cuda_padding,
+                        limit,
+                    )?
+                } else {
+                    model.train_activity_language_with_drift_limit(
+                        trace,
+                        &seq,
+                        config,
+                        self.cuda_padding,
+                        limit,
+                    )?
+                };
                 let n = weights.iter().flatten().map(|&w| u64::from(w)).sum::<u64>();
                 run.loss += report.loss as f64 * n as f64;
                 run.mass += n;
@@ -541,7 +573,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -613,6 +645,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, rest @ ..] if arg == "--cuda-interleave" && !snapshots.cuda_interleave => {
                 snapshots.cuda_interleave = true;
+                remaining = rest;
+            }
+            [arg, n, rest @ ..]
+                if arg == "--response-wait" && snapshots.response_wait.is_none() =>
+            {
+                snapshots.response_wait = Some(n.parse()?);
                 remaining = rest;
             }
             [arg, rest @ ..] if arg == "--ordered" && !snapshots.ordered => {
@@ -711,6 +749,16 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_free_interval_before_the_first_target_only() -> TokenResult<()> {
+        assert_eq!(
+            response_gaps(&[vec![1, 1], vec![0, 0, 1, 1, 1], vec![0, 1]], 2)?,
+            [vec![2, 0], vec![0, 0, 2, 0, 0], vec![0, 2]]
+        );
+        assert!(response_gaps(&[vec![0]], 2).is_err());
+        Ok(())
+    }
 
     #[test]
     fn explicit_symbols_only_supervise_the_requested_continuation() -> TokenResult<()> {

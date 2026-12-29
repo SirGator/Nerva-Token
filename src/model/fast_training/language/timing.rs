@@ -98,8 +98,23 @@ impl NeuralTokenModel {
         gaps: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        let timing = Timing::paused(sequences, gaps, self.inner.fast_drive().period)?;
-        self.train_direct_batch(rule, sequences, config, None, timing, None)
+        self.train_activity_language_paused_with_limits(rule, sequences, gaps, config, 0, None)
+    }
+
+    /// Apply the regular GPU padding and shared slow-state drift options
+    /// to the same timed recordings. Padding is measured in drive periods.
+    pub fn train_activity_language_paused_with_limits(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        gaps: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        max_padding: usize,
+        slow_drift_limit: Option<f64>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        let mut timing = Timing::paused(sequences, gaps, self.inner.fast_drive().period)?;
+        timing.padding = max_padding;
+        self.train_direct_batch(rule, sequences, config, None, timing, slow_drift_limit)
     }
 }
 

@@ -152,10 +152,10 @@ impl TokenModel {
             return Err("resident CUDA needs direct ports".into());
         }
         // A long gap in one lane must not allocate that many ticks in
-        // every other lane. Keep at most one drive period of spare ticks.
+        // every other lane. Allow one drive period unless explicitly raised.
         let period = self.fast_drive().period;
         let limit = if timing.gaps.is_some() {
-            period
+            period.saturating_mul(timing.padding.max(1))
         } else {
             timing.padding
         };

@@ -20,6 +20,7 @@ pub(super) struct Options {
     pub lexicon: Option<Vec<usize>>,
     pub alphabet: Option<String>,
     pub ordered: bool,
+    pub response_wait: Option<u32>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
 }
@@ -111,6 +112,13 @@ impl Plan {
         }
         let data = if options.resume.is_some() || options.every.is_some() {
             let mut inputs = lessons.bind(digest(rows, positions, history));
+            if let Some(ticks) = options.response_wait {
+                let mut sha = Sha256::new();
+                sha.update(b"response-wait-v1");
+                sha.update(inputs);
+                sha.update(ticks.to_le_bytes());
+                inputs = sha.finalize().into();
+            }
             if options.ordered || options.alphabet.is_some() {
                 let mut sha = Sha256::new();
                 sha.update(b"explicit-token-stream-v1");
@@ -389,6 +397,14 @@ mod tests {
         )?;
         let first = path("progress/epoch-000002.nvs");
         assert!(launch("result", vocab, &["--resume", &first]).is_err());
+        assert!(
+            launch(
+                "result",
+                vocab,
+                &["--ordered", "--resume", &first, "--response-wait", "1"]
+            )
+            .is_err()
+        );
         assert!(launch("result", "BA?.", &["--ordered", "--resume", &first]).is_err());
         launch(
             "result",

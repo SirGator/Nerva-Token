@@ -100,6 +100,19 @@ mod tests {
         }
         s.advance_token(6)?;
         assert_eq!(z[1..], s.observe()?.logits);
+        let fmt = Format::Plain(vocab.clone());
+        let reply = fmt.generate_timed(&mut s, "AB", 3, 2)?;
+        assert_eq!(s.ticks(), 22);
+        s.reset_sequence()?;
+        for id in [0, 1] {
+            s.advance_token(id)?;
+        }
+        for _ in 0..2 {
+            s.tick_without_input()?;
+        }
+        for id in reply.ids {
+            assert_eq!(id, s.greedy_next()?);
+        }
         for bad in [
             "\t1\tintact\t\n",
             "41\t-1\tintact\t31\n",

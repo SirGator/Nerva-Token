@@ -633,3 +633,19 @@ oder der mit `--lessons` ausgewählten Bereiche unverändert. Ohne
 diese Option mischt und gruppiert der Trainer nach Länge. Beide
 Varianten unterstützen dieselben Phasen, Exporte und Wiederaufnahmen.
 Siehe [Versuchsplan zu unbekannten Namen](benchmarks/dialog-words-protocol.md).
+
+## Zeit vor der ersten Antwort
+
+`--response-wait N` fügt nach dem vollständigen Prompt genau einmal
+`N` freie Netzwerktakte ein. `train` setzt sie vor die erste
+überwachte Entscheidung. Bei `ask`, `raw` und `batch` steht die
+Option am Ende der Argumentliste. Sie verschiebt keine der weiteren
+Entscheidungen. Ein Beispiel mit einer zusätzlichen Zeiteinheit ist
+`neural_dialog ask modell.nvt 'Frage' 32 --response-wait 1`.
+
+Die Wartezeit dient zur Untersuchung der Signallaufzeit. Sie geht
+in den Abgleich bei der Trainingswiederaufnahme ein. Bei der freien
+Ausgabe wird sie explizit gewählt, der Standard bleibt null. Die
+`.nvt`-Datei legt den Eingabetakt fest und enthält keine Vorgabe
+über den Zeitpunkt der ersten Beobachtung. Bei variabler Zeit und
+`--cuda-pad N` darf die Füllung bis zu `max(1,N)` Reizdauern betragen.

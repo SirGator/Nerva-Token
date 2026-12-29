@@ -61,6 +61,31 @@ impl Format {
         text: &str,
         limit: usize,
     ) -> TokenResult<Reply> {
+        self.continue_timed(stream, text, limit, 0)
+    }
+
+    fn generate_timed(
+        &self,
+        stream: &mut NeuralTokenSession<'_>,
+        text: &str,
+        limit: usize,
+        wait: u32,
+    ) -> TokenResult<Reply> {
+        if wait == 0 {
+            self.generate(stream, text, limit)
+        } else {
+            stream.reset_sequence()?;
+            self.continue_timed(stream, text, limit, wait)
+        }
+    }
+
+    fn continue_timed(
+        &self,
+        stream: &mut NeuralTokenSession<'_>,
+        text: &str,
+        limit: usize,
+        wait: u32,
+    ) -> TokenResult<Reply> {
         if limit == 0 || text.is_empty() {
             return Err("a prompt and positive limit are required".into());
         }
@@ -80,6 +105,9 @@ impl Format {
         };
         for &id in &input {
             stream.advance_token(id)?;
+        }
+        for _ in 0..wait {
+            stream.tick_without_input()?;
         }
         let mut ids = Vec::new();
         let mut reason = "length";
@@ -126,14 +154,14 @@ fn from_hex(raw: &str) -> TokenResult<String> {
 
 // One line per independent request. Hex framing preserves embedded tabs,
 // newlines and invalid model output without turning them into commands.
-fn batch(format: &Format, stream: &mut NeuralTokenSession<'_>) -> TokenResult<()> {
+fn batch(format: &Format, stream: &mut NeuralTokenSession<'_>, wait: u32) -> TokenResult<()> {
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
         let line = line?;
         let (limit, raw) = line
             .split_once('\t')
             .ok_or("expected limit and hex prompt")?;
-        let reply = format.generate(stream, &from_hex(raw)?, limit.parse()?)?;
+        let reply = format.generate_timed(stream, &from_hex(raw)?, limit.parse()?, wait)?;
         write_reply(&mut out, &reply)?;
     }
     Ok(())
@@ -218,11 +246,19 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         _ if gpu.is_some() => model.cuda_session(gpu.as_ref().unwrap(), trace)?,
         _ => model.session(trace)?,
     };
+    let (args, wait) = match args {
+        [rest @ .., flag, n]
+            if flag == "--response-wait" && matches!(mode, "ask" | "batch" | "raw") =>
+        {
+            (rest, n.parse::<u32>()?)
+        }
+        _ => (args, 0),
+    };
     if mode == "ask" {
         let [prompt, count] = args else {
             return Err("expected ask CHECKPOINT PROMPT LIMIT".into());
         };
-        let reply = format.generate(&mut stream, prompt, count.parse()?)?;
+        let reply = format.generate_timed(&mut stream, prompt, count.parse()?, wait)?;
         let answer = String::from_utf8(reply.bytes)?;
         for c in answer.chars() {
             if c.is_control() && !matches!(c, '\n' | '\t') {
@@ -260,7 +296,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if mode == "probe" {
         return probe::run(&format, &mut stream);
     }
-    batch(&format, &mut stream)
+    batch(&format, &mut stream, wait)
 }
 
 fn main() -> TokenResult<()> {
