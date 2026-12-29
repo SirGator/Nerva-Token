@@ -544,6 +544,46 @@ auch mit dem älteren Programm aus `4cc9334` überein. Das prüft die
 Wiederaufnahme auf derselben Maschine. Ein Wechsel zwischen Geräten
 oder Programmversionen kann Rundungsunterschiede verursachen.
 
+## Neues Lernen vom selben Zustand aus untersuchen
+
+Für geordnete Zeichenfolgen mit festen Ports kann ein zweiter Korpus
+ab einem gespeicherten Trainingsstand beginnen. `--save-initial DATEI`
+sichert den Zustand vor dem ersten Update. Der folgende kleine CPU-Test
+zeigt zwei Lernzweige mit identischem Ausgangsgraphen.
+
+~~~sh
+bin=target/release/examples/neural_dialog
+root=$(mktemp -d)
+printf 'AA?\t1.\nAB?\t2.\nBA?\t2.\nBB?\t1.\n' > "$root/a"
+printf 'AA?\t2.\nAB?\t1.\nBA?\t1.\nBB?\t2.\n' > "$root/b"
+set -- 4 2 0 16 12 1 0.005 18001 fixed --ordered --alphabet 'AB12?.' --bias-adam 1
+"$bin" train "$root/a" "$root/a.nvt" "$@" --save-every 4 "$root/states"
+for mode in reset continue
+do
+  "$bin" train "$root/b" "$root/$mode.nvt" "$@" \
+    --branch "$mode" "$root/states/epoch-000004.nvs" --save-initial "$root/$mode.nvs"
+  "$bin" freeze "$root/$mode.nvs" "$root/before-$mode.nvt"
+  cmp "$root/a.nvt" "$root/before-$mode.nvt"
+done
+~~~
+
+- `reset` übernimmt Graph, Portreihenfolge und gelernte Parameter.
+  Graph- und Zelloptimierer beginnen ohne Momentenschätzungen und die
+  drei Lernphasen starten von vorn. Die Wahl der Optimierer bleibt erhalten.
+- `continue` setzt einen Stand der Feinabstimmung mit seinen bisherigen
+  Momenten und seiner Lernphase fort. Die Zähler im Bericht beginnen
+  für beide Zweige beim ersten Batch des neuen Korpus.
+
+Beide wählen zu Beginn einer Folge eine frische Sitzung. Für diese
+Untersuchung werden dieselben Einstellungen mit `--ordered`, `--alphabet`,
+null BPE-Schritten, festem Graphen und einer Zustandskomponente verwendet.
+Die Epochenzahl und die Lernbeispiele dürfen sich ändern. Eine
+Wiederaufnahme **innerhalb** eines Zweigs benötigt neben `--resume`
+dieselbe Angabe von `--branch`. Die Prüfsumme bindet die gewählte Variante
+und den ursprünglichen Graphen einschließlich der Optimierer an den
+neuen Lauf. Der [Regressionstest](../examples/neural_dialog/snapshot.rs)
+vergleicht die Fortsetzung mit einem ununterbrochenen Lauf über A und B.
+
 ## Synapsenwerte gemeinsam lesen
 
 `--cuda-interleave` verwendet beim Training mit `--device 0` die

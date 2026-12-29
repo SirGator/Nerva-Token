@@ -260,14 +260,18 @@ impl Recipe {
             }
         })?;
         model.use_cell_adam(self.bias_adam, Some(1.))?;
-        model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
+        model.use_phase_scheduler(Self::scheduler()?);
+        Ok(model)
+    }
+
+    fn scheduler() -> TokenResult<PhaseScheduler> {
+        Ok(PhaseScheduler::new(TransitionConfig {
             stability_windows: u32::MAX,
             yield_windows: u32::MAX,
             max_development_evaluations: 1,
             max_consolidation_evaluations: 1,
             ..Default::default()
-        })?);
-        Ok(model)
+        })?)
     }
 
     fn observe(self, model: &NeuralTokenModel, step: usize) -> TokenResult<ActivityFormation> {
@@ -375,6 +379,9 @@ impl Recipe {
         let snapshots =
             snapshot::Plan::new(self, options, rows, &positions, history.as_ref(), &lessons)?;
         let (mut model, mut run) = snapshots.start(enc.tokenizer(), &lessons, history.as_mut())?;
+        if let Some(path) = &snapshots.options.initial {
+            snapshots.save(path, &run, &model, enc.tokenizer())?;
+        }
         let mut tail = inspection::Tail::new(&snapshots, steps, run.step)?;
         let prior_seconds = run.seconds;
         let ports = (model.input_ids().to_vec(), model.output_ids().to_vec());
@@ -571,7 +578,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-initial SNAPSHOT] [--branch reset|continue SNAPSHOT] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -635,6 +642,14 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, file, rest @ ..] if arg == "--resume" && snapshots.resume.is_none() => {
                 snapshots.resume = Some(file.into());
+                remaining = rest;
+            }
+            [arg, file, rest @ ..] if arg == "--save-initial" && snapshots.initial.is_none() => {
+                snapshots.initial = Some(file.into());
+                remaining = rest;
+            }
+            [arg, mode, file, rest @ ..] if arg == "--branch" && snapshots.branch.is_none() => {
+                snapshots.branch = Some(snapshot::Branch::load(mode, Path::new(file))?);
                 remaining = rest;
             }
             [arg, epoch, rest @ ..] if arg == "--stop-at" && snapshots.stop.is_none() => {

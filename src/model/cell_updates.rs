@@ -52,6 +52,32 @@ impl CellTraining {
 }
 
 impl NeuralTokenModel {
+    /// Configured AdamW rate factors in (bias, memory) order, excluding moments.
+    pub fn cell_adam_factors(&self) -> (Option<f32>, Option<f32>) {
+        let Some(history) = &self.inner.cell_training else {
+            return (None, None);
+        };
+        (
+            history.bias.as_ref().map(|x| x.0),
+            history.memory.as_ref().map(|x| x.0),
+        )
+    }
+
+    /// Start a new training schedule from a training checkpoint, preserving
+    /// learned parameters, graph, port order and cell optimizer choices.
+    /// Both graph and cell moments start empty. The caller installs the
+    /// new schedule. Use `from_checkpoint` for an exact continuation instead.
+    pub fn for_relearning(checkpoint: &NeuralTokenCheckpoint) -> TokenResult<Self> {
+        let mut model = Self::from_checkpoint(checkpoint)?;
+        model.inner.graph_optimizer = optimizer(model.inner.config.backbone_learning_rate)?;
+        model.inner.phase = None;
+        if model.inner.cell_training.is_some() {
+            let (bias, memory) = model.cell_adam_factors();
+            model.use_cell_adam(bias, memory)?;
+        }
+        Ok(model)
+    }
+
     /// Select AdamW independently for trainable intrinsic bias and memory
     /// offsets. Each factor multiplies the current phase's graph rate.
     /// None keeps plain SGD for the corresponding property. Configure after

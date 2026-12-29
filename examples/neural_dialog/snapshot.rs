@@ -15,6 +15,8 @@ const MAX_HEADER: usize = 4096;
 pub(super) struct Options {
     pub every: Option<(usize, PathBuf)>,
     pub resume: Option<PathBuf>,
+    pub initial: Option<PathBuf>,
+    pub branch: Option<Box<Branch>>,
     pub stop: Option<usize>,
     pub lessons: Option<PathBuf>,
     pub lexicon: Option<Vec<usize>>,
@@ -26,6 +28,80 @@ pub(super) struct Options {
     pub phase_ends: Option<(usize, usize)>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
+}
+
+/// A separate experiment on a new ordered corpus. Unlike an exact resume,
+/// only the learned graph (optionally with optimizer history) crosses over.
+pub(super) struct Branch {
+    source: NeuralTokenCheckpoint,
+    tokenizer: Tokenizer,
+    recipe: Recipe,
+    reset: bool,
+}
+
+impl Branch {
+    pub(super) fn load(mode: &str, path: &Path) -> TokenResult<Box<Self>> {
+        let reset = match mode {
+            "reset" => true,
+            "continue" => false,
+            _ => return Err("expected --branch reset|continue TRAINING.nvs".into()),
+        };
+        let (recipe, state, source, tokenizer) = read(path, None)?;
+        if recipe.plastic || state.background.is_some() {
+            return Err("learning branches require a fixed graph without background".into());
+        }
+        Ok(Box::new(Self {
+            source,
+            tokenizer,
+            recipe,
+            reset,
+        }))
+    }
+
+    fn bind(&self, inputs: [u8; 32]) -> TokenResult<[u8; 32]> {
+        let mut sha = Sha256::new();
+        sha.update(b"dialog-learning-branch-v1");
+        sha.update(inputs);
+        sha.update([u8::from(self.reset)]);
+        // Include all fitted parameters, optimizer state and port identities,
+        // but no file names or wall times from the parent run.
+        self.source
+            .write_with_tokenizer(&self.tokenizer, &mut sha)?;
+        Ok(sha.finalize().into())
+    }
+
+    fn start(&self, recipe: Recipe, tok: &Tokenizer) -> TokenResult<NeuralTokenModel> {
+        // Some optimizer settings are stored only in the checkpoint, not
+        // the v1 recipe. Check the actual choice after restoring the graph.
+        let mut parent = self.recipe;
+        parent.epochs = recipe.epochs;
+        parent.bias_adam = recipe.bias_adam;
+        if parent != recipe || tok != &self.tokenizer {
+            return Err("learning branch requires the same recipe and vocabulary".into());
+        }
+        let mut model = if self.reset {
+            NeuralTokenModel::for_relearning(&self.source)?
+        } else {
+            NeuralTokenModel::from_checkpoint(&self.source)?
+        };
+        if model.cell_adam_factors() != (recipe.bias_adam, Some(1.0))
+            || model
+                .execution()
+                .continuous_params()
+                .is_none_or(|p| p.slow.is_some())
+        {
+            return Err("expected the same cell optimizer and a single-state graph".into());
+        }
+        if self.reset {
+            model.use_phase_scheduler(Recipe::scheduler()?);
+        } else if model
+            .phase_scheduler()
+            .is_none_or(|p| p.phase() != TrainingPhase::FineTuning)
+        {
+            return Err("continued learning requires a fine-tuning checkpoint".into());
+        }
+        Ok(model)
+    }
 }
 
 impl Options {
@@ -124,8 +200,26 @@ impl Plan {
         {
             return Err("use a positive snapshot interval and stop before the last epoch".into());
         }
-        let data = if options.resume.is_some() || options.every.is_some() {
+        if options.initial.is_some() && options.resume.is_some() {
+            return Err("cannot save an initial state on resume".into());
+        }
+        if options.branch.is_some()
+            && (history.is_some()
+                || !options.ordered
+                || options.alphabet.is_none()
+                || recipe.plastic
+                || recipe.slow.is_some()
+                || recipe.merges != 0)
+        {
+            return Err("branching requires ordered plain characters on a fixed graph".into());
+        }
+        let tracked =
+            options.resume.is_some() || options.every.is_some() || options.initial.is_some();
+        let data = if tracked {
             let mut inputs = lessons.bind(digest(rows, positions, history));
+            if let Some(branch) = &options.branch {
+                inputs = branch.bind(inputs)?;
+            }
             // The original policy and an explicit full selection are identical.
             if let Some(profile) = options.plasticity.filter(|p| *p != Plasticity::FULL) {
                 let mut sha = Sha256::new();
@@ -263,6 +357,11 @@ impl Plan {
                 _ => return Err("unexpected background in training snapshot".into()),
             }
             (model, state)
+        } else if let Some(branch) = &self.options.branch {
+            (
+                branch.start(self.recipe, tok)?,
+                State::new(self.recipe.seed),
+            )
         } else {
             (
                 self.recipe.build(tok.vocab_size())?,
@@ -399,6 +498,81 @@ pub(crate) fn freeze(src: &Path, dest: &Path) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_lessons_keep_the_graph_and_distinguish_reset_from_continuation() -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-relearning-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let path = |s: &str| dir.join(s).display().to_string();
+        let a = "AA?\t1.\nAB?\t2.\nBA?\t2.\nBB?\t1.\n";
+        let b = "AA?\t2.\nAB?\t1.\nBA?\t1.\nBB?\t2.\n";
+        fs::write(dir.join("a"), a)?;
+        fs::write(dir.join("b"), b)?;
+        fs::write(dir.join("all"), format!("{a}{b}"))?;
+        fs::write(
+            dir.join("lessons"),
+            "0..4\n".repeat(4) + &"4..8\n".repeat(4),
+        )?;
+        let launch = |src: &str, dest: &str, extra: &[&str]| {
+            let mut args = vec![
+                path(src),
+                path(dest),
+                if src == "all" { "8" } else { "4" }.into(),
+            ];
+            args.extend(
+                "2 0 16 12 1 0.005 18001 fixed --ordered --alphabet AB12?. --bias-adam 1 --response-wait 2 --cell-gate -4 8 -0.5"
+                    .split_whitespace().map(str::to_owned),
+            );
+            args.extend(extra.iter().map(|s| s.to_string()));
+            run(&args, None)
+        };
+        let c0 = path("initial.nvs");
+        let ca = path("save/epoch-000004.nvs");
+        launch(
+            "a",
+            "a.nvt",
+            &["--save-initial", &c0, "--save-every", "4", &path("save")],
+        )?;
+        launch("a", "repeat.nvt", &["--branch", "reset", &c0])?;
+        let expected = fs::read(path("a.nvt"))?;
+        assert!(expected == fs::read(path("repeat.nvt"))?);
+        assert!(launch("b", "bad", &["--branch", "continue", &c0]).is_err());
+        assert!(launch("b", "bad", &["--branch", "unknown", &ca]).is_err());
+        assert!(launch("b", "bad", &["--branch", "reset", &path("a.nvt")]).is_err());
+        launch(
+            "all",
+            "unbroken",
+            &["--lessons", "lessons", "--phase-ends", "2", "4"],
+        )?;
+        for mode in ["reset", "continue"] {
+            let start = path(&format!("start-{mode}"));
+            let mut opts = vec!["--branch", mode, &ca, "--save-initial", &start];
+            let snapshots = path("child");
+            if mode == "reset" {
+                opts.extend(["--save-every", "2", &snapshots]);
+            }
+            launch("b", mode, &opts)?;
+            let frozen = dir.join(format!("prior-{mode}.nvt"));
+            freeze(Path::new(&start), &frozen)?;
+            assert!(fs::read(frozen)? == expected);
+        }
+        assert!(fs::read(path("unbroken"))? == fs::read(path("continue"))?);
+        assert!(fs::read(path("reset"))? != fs::read(path("continue"))?);
+        let mid = path("child/epoch-000002.nvs");
+        assert!(launch("b", "bad", &["--resume", &mid]).is_err());
+        assert!(launch("b", "bad", &["--branch", "continue", &ca, "--resume", &mid]).is_err());
+        assert!(launch("b", "bad", &["--branch", "reset", &c0, "--resume", &mid]).is_err());
+        launch("b", "resume", &["--branch", "reset", &ca, "--resume", &mid])?;
+        assert!(fs::read(path("resume"))? == fs::read(path("reset"))?);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
 
     #[test]
     fn plain_order_and_port_identities_are_bound_to_resume() -> TokenResult<()> {

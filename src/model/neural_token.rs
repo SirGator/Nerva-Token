@@ -10,14 +10,14 @@ pub use inference::NeuralTokenInference;
 mod memory_tests;
 #[cfg(test)]
 mod period_tests;
+mod regions;
 #[cfg(test)]
 mod sensitivity_tests;
-mod regions;
 mod session;
 mod size;
-pub use size::NeuralTokenSize;
 pub use regions::RegionalContacts;
 pub use session::{NeuralTokenPoint, NeuralTokenSession};
+pub use size::NeuralTokenSize;
 
 const TICKS: usize = 4;
 const INHIBITORY_PERIOD: usize = 5;
@@ -1096,6 +1096,51 @@ mod tests {
             restored.execution().edges().amplitudes()
         );
         assert_eq!(restored.inner.host_optimizer.steps(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn relearning_preserves_the_graph_and_resets_optimizer_evidence() -> TokenResult<()> {
+        let mut trained = NeuralTokenModel::from_size(64, 8, 4, NeuralTokenConfig::default())?;
+        trained.enable_trainable_cell_biases()?;
+        trained.set_trainable_cell_memory(|_| 0.3)?;
+        trained.use_cell_adam(Some(0.5), Some(1.0))?;
+        trained.use_phase_scheduler(PhaseScheduler::new(Default::default())?);
+        let batch = [vec![0, 1, 5, 7]];
+        let rule = rule()?;
+        trained.train_activity_language(rule, &batch)?;
+        assert!(trained.cell_optimizer_storage().0 > 0);
+        let checkpoint = trained.training_checkpoint()?;
+        let mut restarted = NeuralTokenModel::for_relearning(&checkpoint)?;
+        assert_eq!(restarted.inner.graph_optimizer.steps(), 0);
+        assert_eq!(restarted.cell_adam_factors(), (Some(0.5), Some(1.0)));
+        assert_eq!(restarted.cell_optimizer_storage(), (0, 0));
+        assert!(restarted.phase_scheduler().is_none());
+        assert!(NeuralTokenModel::for_relearning(&trained.inference_checkpoint()?).is_err());
+        assert_eq!(trained.input_ids(), restarted.input_ids());
+        assert_eq!(trained.output_ids(), restarted.output_ids());
+        assert_eq!(
+            trained.execution().continuous_bias_offsets(),
+            restarted.execution().continuous_bias_offsets()
+        );
+        assert_eq!(
+            trained.execution().continuous_memory_offsets(),
+            restarted.execution().continuous_memory_offsets()
+        );
+        assert_eq!(
+            trained.evaluate_activity_language(rule, &batch)?,
+            restarted.evaluate_activity_language(rule, &batch)?
+        );
+        restarted.train_activity_language(rule, &batch)?;
+        assert_eq!(restarted.inner.graph_optimizer.steps(), 1);
+        assert!(restarted.cell_optimizer_storage().0 > 0);
+        let original = NeuralTokenModel::from_checkpoint(&checkpoint)?;
+        assert_eq!(original.inner.graph_optimizer.steps(), 1);
+        assert!(original.phase_scheduler().is_some());
+        assert_eq!(
+            original.execution().edges().amplitudes(),
+            trained.execution().edges().amplitudes()
+        );
         Ok(())
     }
 
