@@ -22,7 +22,7 @@ use super::{
     TokenResult, TrainingPhase, TransitionConfig, Trial, Weight, density::Density, top, trace,
 };
 use data::{Arm, Books, Library};
-use nerva::runtime::iterative::RoutingConfig;
+use nerva::runtime::iterative::{RoutingConfig, RoutingMode};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
@@ -75,6 +75,11 @@ struct Schedule {
 impl Schedule {
     fn parse(args: &[String]) -> TokenResult<(Self, &[String])> {
         let (routing, args) = match args {
+            [flag, bias, gain, cutoff, rest @ ..] if flag == "--cutoff" => {
+                let r = RoutingConfig::sparse(bias.parse()?, gain.parse()?, cutoff.parse()?);
+                r.validate()?;
+                (Some(r), rest)
+            }
             [flag, bias, gain, rest @ ..] if flag == "--routing" => {
                 let r = RoutingConfig::soft(bias.parse()?, gain.parse()?);
                 r.validate()?;
@@ -190,6 +195,9 @@ fn score(trial: &mut Trial, books: &Books, stage: &str, plan: Schedule) -> Token
             let actual = trial.model.execution().config().routing;
             assert_eq!(actual, expected);
             diagnostics += &format!("	{}	{}", actual.gate_bias, actual.gate_gain);
+            if actual.mode == RoutingMode::Sparse {
+                diagnostics += &format!("\t{}", actual.sparsity_threshold);
+            }
         }
         if let Some(cells) = plan.cells {
             diagnostics += &cells.describe(&trial.model);
@@ -275,10 +283,10 @@ pub fn run(args: &[String]) -> TokenResult<()> {
             || plan.batch != books::BATCH
             || plan.cells.is_some()
             || plan.drive.is_some()
-            || plan.routing.is_some())
+            || (plan.routing.is_some() && !matches!(paired, Some(Study::Cross(_)))))
     {
         return Err(
-            "paired book trial requires --passes 1 16 and the reference cell and routing settings"
+            "paired book trial requires --passes 1 16 and reference cells, with routing changes only after --cross"
                 .into(),
         );
     }
@@ -319,7 +327,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
         _ => (None, args),
     };
     let [seed, n, k, profile, name, split, dir, file] = args else {
-        return Err("expected --library [--routing BIAS GAIN] [--cells BIAS MEMORY] [--drive TICKS TEMP INPUT_GAIN] [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
+        return Err("expected --library [--routing BIAS GAIN | --cutoff BIAS GAIN THRESHOLD] [--cells BIAS MEMORY] [--drive TICKS TEMP INPUT_GAIN] [--passes P B] [--cuda-batch N | --cuda-layout N THREADS LANES | --cuda-reuse N THREADS LANES] SEED CELLS K SCALE STRATEGY validation|test DIR MODEL".into());
     };
     let seed: u64 = seed.parse()?;
     let density = Density::new(n.parse()?, k.parse()?)?;
@@ -337,13 +345,14 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     let data = plan.load(Path::new(dir), split == "test", paired)?;
     let drive = plan.drive.unwrap_or(Drive::REFERENCE);
     let (graph, inputs, outputs) = base(seed, density, profile, drive)?;
+    let routing = plan.routing.unwrap_or_else(|| RoutingConfig::soft(0., 0.5));
     let mut growth_seconds = 0.;
     let mut local_steps = 0;
     let mut skipped = 0;
     let mut model = if let Some(Study::Cross(arm)) = paired {
         local_steps = arm.local_steps();
         skipped = arm.skipped();
-        arm.make(seed, (graph, inputs, outputs), Path::new(file))?
+        arm.make(seed, (graph, inputs, outputs), Path::new(file), routing)?
     } else if let Some(arm) = paired
         && arm != Study::Fixed
     {
@@ -370,7 +379,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
                 ..Default::default()
             },
             drive.ticks,
-            plan.routing.unwrap_or_else(|| RoutingConfig::soft(0., 0.5)),
+            routing,
         )?
     };
     model.enable_trainable_cell_biases()?;
@@ -421,7 +430,9 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     } else {
         ""
     };
-    let routing_fields = if plan.routing.is_some() {
+    let routing_fields = if plan.routing.is_some_and(|r| r.mode == RoutingMode::Sparse) {
+        "\tsource_bias\tsource_gain\tsource_cutoff"
+    } else if plan.routing.is_some() {
         "	source_bias	source_gain"
     } else {
         ""
@@ -565,5 +576,30 @@ fn source_transfer_is_fixed_for_the_whole_run() -> TokenResult<()> {
         assert_eq!(plan.cells, None);
     }
     assert!(Schedule::parse(&["--routing", "1", "inf"].map(String::from)).is_err());
+    Ok(())
+}
+
+#[test]
+fn sparse_source_threshold_distinguishes_the_sign_of_tanh_activity() -> TokenResult<()> {
+    let args = [
+        "--cutoff",
+        "0",
+        "0.5",
+        "0.50000006",
+        "--passes",
+        "1",
+        "16",
+        "end",
+    ]
+    .map(String::from);
+    let (plan, rest) = Schedule::parse(&args)?;
+    assert_eq!(rest, ["end"]);
+    let rule = plan.routing.unwrap().fixed_source_gate().unwrap();
+    assert_eq!(rule.coefficients()[2].to_bits(), 0.5f32.to_bits() + 1);
+    for x in [-1., -0.5, -1e-8, 0.] {
+        assert_eq!(rule.gate(x), 0.);
+    }
+    assert!(rule.gate(0.1) > 0.5);
+    assert!(Schedule::parse(&["--cutoff", "0", "0.5", "2"].map(String::from)).is_err());
     Ok(())
 }

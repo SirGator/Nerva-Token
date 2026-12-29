@@ -28,7 +28,7 @@ def check_replay(rows):
             raise ValueError(f"unmatched replay on {x['stage']}/{x['book']}")
 
 
-def collect(directory, books):
+def prepare(directory, books):
     cross.verify_files(books, True)
     _, sources = cross.growth(cross.ROOT, SEEDS)
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_signal",
@@ -44,6 +44,11 @@ def collect(directory, books):
         write(path, [{k:v for k,v in r.items() if k != "seed"} for r in rows if int(r["seed"]) == s])
         if hashlib.sha256(path.read_bytes()).hexdigest() != sources[s]["sha256"]:
             raise ValueError("formation history changed")
+    return binary
+
+
+def collect(directory, books):
+    binary = prepare(directory, books)
     output = []
     order = [REPLAY]
     for i, seed in enumerate(SEEDS):
@@ -81,8 +86,8 @@ def check_projection(history, receiver, arm, actual):
         raise ValueError(f"unmatched projection at {receiver}, {arm}")
 
 
-def projections(directory, history):
-    counts, seen = dict.fromkeys(TASKS, 21200), set()
+def projections(directory, history, tasks=TASKS):
+    counts, seen = dict.fromkeys(tasks, 21200), set()
     with gzip.open(directory / "channels.tsv.gz", "rt") as f:
         for r in csv.DictReader(f, delimiter="\t"):
             key = s, a = int(r["seed"]), r["arm"]
@@ -93,7 +98,7 @@ def projections(directory, history):
             check_projection(history[s, j], j, a, row)
             seen.add((key, j))
             counts[key] += len(row)
-    if len(seen) != len(TASKS)*135:
+    if len(seen) != len(tasks)*135:
         raise ValueError("missing receiver")
     return counts
 

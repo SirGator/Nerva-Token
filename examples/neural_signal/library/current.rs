@@ -46,7 +46,7 @@ impl Projection {
             || model.output_ids().len() != VOCAB
             || lane.neuron_ids().len() != 526
             || model.ticks_per_token() != 4
-            || lane.config().routing.soft_source_parameters() != Some((0., 0.5))
+            || lane.config().routing.fixed_source_gate().is_none()
             || model.temperature() != 0.02
             || lane.synaptic_read_gate().is_some()
             || lane.transmission_dynamics().is_some()

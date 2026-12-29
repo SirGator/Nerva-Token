@@ -209,6 +209,7 @@ impl Plan {
         seed: u64,
         (mut graph, inputs, outputs): Base,
         archive: &Path,
+        routing: nerva::runtime::iterative::RoutingConfig,
     ) -> TokenResult<NeuralTokenModel> {
         if self.local_steps() > 0 {
             self.apply(
@@ -253,7 +254,7 @@ impl Plan {
                 ..Default::default()
             },
             4,
-            nerva::runtime::iterative::RoutingConfig::soft(0., 0.5),
+            routing,
         )
     }
 }
