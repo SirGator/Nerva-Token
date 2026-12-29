@@ -74,3 +74,6 @@ do
   python3 -B docs/benchmarks/tools/dialog_year_final.py "$a" "$d/final/drift-$v.json.gz"
 done
 ~~~
+
+Die [Beschränkung erst ab der Feinabstimmung](dialog-year-late.md)
+erreicht die beiden Kurzaufgaben mit beiden Startkopplungen.

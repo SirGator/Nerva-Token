@@ -14,6 +14,15 @@ class TestYearCopy(unittest.TestCase):
             with self.assertRaises(ValueError):
                 copy.recipe("mixed",16461,48,bad)
 
+    def test_late_drift_keeps_initial_recipe_and_excludes_simultaneous_limits(self):
+        state = [.95,.05,.75]
+        initial = copy.recipe("mixed",16461,48,state)
+        self.assertEqual(copy.recipe("mixed",16461,48,state,fine_drift=.02),
+                         initial+["--fine-slow-drift",.02])
+        for setting in (dict(slow=None), dict(slow=state,drift=.01), dict(slow=[1.,.05,.75])):
+            with self.assertRaises(ValueError):
+                copy.recipe("mixed",16461,48,fine_drift=.02,**setting)
+
     def test_strict_holdout(self):
         cases=list(copy.panel())
         self.assertEqual(len({c.key for c in cases}),2200)
