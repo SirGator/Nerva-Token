@@ -40,16 +40,16 @@ def streams(row):
             yield f"{site}-{slot}", text[:mid], 1, text[mid:]
 
 
-def requests(seed, code):
+def requests(seed, code, series=streams):
     for row in panel(seed):
         whole = code.encode(row[2])
-        for _, a, n, b in streams(row):
+        for _, a, n, b in series(row):
             if code.encode(a) + code.encode(b) != whole:
                 raise ValueError("changed input segmentation")
             yield f"{a.encode().hex()}\t{n}\tintact\t{b.encode().hex()}\n"
 
 
-def collect(run, root, binary):
+def collect(run, root, binary, series=streams):
     seed, t, wait, code = p.settings(run)
     path = root / run["arm"] / str(seed) / "model.nvt"
     if t != 1 or wait != 2 or p.w.engines.digest(path) != run["final"]:
@@ -60,7 +60,7 @@ def collect(run, root, binary):
         for row in panel(seed):
             animal, _, prompt, _, _ = row
             i, j = (code.index[k[0]] for k in (p.z.CATEGORY[animal], p.z.UNKNOWN))
-            for _, _, gap, _ in streams(row):
+            for _, _, gap, _ in series(row):
                 step, *values = next(f).split()
                 v = list(map(float, values))
                 if (
@@ -77,19 +77,19 @@ def collect(run, root, binary):
 
     obs = p.replay(
         [binary, "timeline", path, "--response-wait", str(wait)],
-        "".join(requests(seed, code)),
+        "".join(requests(seed, code, series)),
         pack,
     )
     return dict(seed=seed, arm=run["arm"], sha256=run["final"], **obs)
 
 
-def measure(data, root, binary, jobs):
+def measure(data, root, binary, jobs, series=streams):
     with ThreadPoolExecutor(jobs) as pool:
-        futures = [pool.submit(collect, run, root, binary) for run in data["runs"]]
+        futures = [pool.submit(collect, run, root, binary, series) for run in data["runs"]]
         return {"engine": p.w.engines.digest(binary), "runs": [x.result() for x in futures]}
 
 
-def grid(run, obs, engine):
+def grid(run, obs, engine, series=streams):
     seed, t, wait, code = p.settings(run)
     if (
         t != 1
@@ -103,13 +103,13 @@ def grid(run, obs, engine):
         raise ValueError("changed reference")
     p.t.decode(raw, code, qs, engine, wait)
     ref = {q.prompt: ids[0] for q, ids in zip(qs, raw["ids"], strict=True)}
-    scores = p.unpack(obs, p.L, "".join(requests(seed, code)))
+    scores = p.unpack(obs, p.L, "".join(requests(seed, code, series)))
     responses = []
     for row in panel(seed):
         animal, same, prompt, _, _ = row
         i, j = (code.index[k[0]] for k in (p.z.CATEGORY[animal], p.z.UNKNOWN))
         result = {}
-        for name, _, _, _ in streams(row):
+        for name, _, _, _ in series(row):
             y, n, v, k = next(scores)
             if k in (i, j) or k >= len(code.vocab) or not all(map(math.isfinite, (y, n, v))):
                 raise ValueError("bad winner")
