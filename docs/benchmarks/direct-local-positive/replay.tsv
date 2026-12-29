@@ -1,0 +1,2 @@
+seed	local_steps	targets	edges	seconds	elapsed_seconds	cpu_seconds	peak_rss_kib	sha256
+16418	80	28160	31891	20.434147	20.954303	20.800167	50432	7c1642d919d749b011d77f2f5ce23557bce25ec2b1fbbb2e52ba734a42ae8fbe

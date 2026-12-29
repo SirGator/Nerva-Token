@@ -92,3 +92,6 @@ beobachteter GPU-Belegung im 500-ms-Raster. Die 32 CPU-Messungen der
 Ströme benötigten summiert 728,63 s Laufzeit, davon 709,83 CPU-s bei
 höchstens 53.868 KiB RSS pro Prozess. Der Aufwand der übernommenen
 lokalen Entwicklung ist [getrennt erfasst](direct-local-polarity-books.md).
+
+Bei [positiver Übertragung ab der lokalen Entwicklung](direct-local-positive.md)
+bleiben 85.163 der 85.528 Quell-Ziel-Paare erhalten.
