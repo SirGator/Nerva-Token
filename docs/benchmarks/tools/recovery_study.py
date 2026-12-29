@@ -17,7 +17,7 @@ def main():
     parser.add_argument("--binary", type=Path, default=Path("target/release/examples/neural_dialog"))
     parser.add_argument("--seeds", nargs="+", type=int, default=[18001, 18002, 18003])
     parser.add_argument("--passes", type=int, default=32)
-    parser.add_argument("--style", choices=("even", "twin", "late"), default="twin")
+    parser.add_argument("--style", choices=("even", "twin", "late", "paired"), default="twin")
     parser.add_argument("--b-passes", type=int, default=8)
     parser.add_argument("--b-mode", choices=("reset", "continue"), default="reset")
     parser.add_argument("--epochs", type=int, default=16)

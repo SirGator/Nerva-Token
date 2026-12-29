@@ -122,11 +122,21 @@ def tasks(seed):
     return [q for groups in panel(seed).values() for group in groups for q in group]
 
 
-def prepare(batches, epochs):
+def prepare(batches, epochs, *, checkpoints=None):
     corpus = "".join(f"{r.prompt}\t{r.answer}\n" for r in chain.from_iterable(batches))
-    length, rest = divmod(sum(map(len, batches)), epochs)
-    assert not rest and all(len(x) == len(batches[0]) for x in batches)
-    plan = "".join(f"{i * length}..{(i + 1) * length}\n" for i in range(epochs))
+    if checkpoints is None:
+        length, rest = divmod(sum(map(len, batches)), epochs)
+        assert not rest and all(len(x) == len(batches[0]) for x in batches)
+        plan = "".join(f"{i * length}..{(i + 1) * length}\n" for i in range(epochs))
+        return corpus, plan
+    if not batches or epochs <= 0 or not batches[0] or any(len(x) != len(batches[0]) for x in batches):
+        raise ValueError("expected equal nonempty batches")
+    if (len(checkpoints) != epochs + 1 or checkpoints[0] != 0 or checkpoints[-1] != len(batches)
+            or any(type(i) is not int for i in checkpoints)
+            or any(i >= j for i, j in zip(checkpoints, checkpoints[1:]))):
+        raise ValueError("invalid update checkpoints")
+    size = len(batches[0])
+    plan = "".join(f"{i * size}..{j * size}\n" for i, j in zip(checkpoints, checkpoints[1:]))
     return corpus, plan
 
 
@@ -176,10 +186,11 @@ def recipe(
 
 
 def execute(
-    root, binary, batches, epochs, settings, save=True, device=None, *, lexicon=None, limits=None
+    root, binary, batches, epochs, settings, save=True, device=None, *, lexicon=None, limits=None,
+    checkpoints=None,
 ):
     root.mkdir(parents=True)
-    corpus, plan = prepare(batches, epochs)
+    corpus, plan = prepare(batches, epochs, checkpoints=checkpoints)
     (root / "train.tsv").write_text(corpus, encoding="utf-8")
     (root / "plan.txt").write_text(plan, encoding="utf-8")
     if lexicon is not None:

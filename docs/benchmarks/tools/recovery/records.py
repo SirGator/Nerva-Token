@@ -4,7 +4,7 @@ from itertools import product
 
 import dialog_roles
 from .experiment import VERSION, check_dose, endpoints
-from .history import Plan, arms, audit, sequence
+from .history import SHORT, SHORT_UPDATES, Plan, arms, audit, grid, sequence
 from .schedule import BATCH, INDIRECT, settings
 from .score import answers, fields, paired, panel, split_panel
 from .tasks import WORLDS, World
@@ -15,6 +15,8 @@ def check_stage(r, plan, w, name, test, deep):
     n = plan.epochs
     count = plan.b_passes if arm.b else plan.passes
     updates = count * (256 if plan.style in INDIRECT else 192)
+    if arm.lesson.removeprefix("early-") in SHORT:
+        updates = SHORT_UPDATES
     if (r["version"] != VERSION or r["name"] != name or r["plan_spec"] != asdict(plan)
             or r["world"] != asdict(w) or r["arm"] != asdict(arm)
             or r["settings"] != settings(w.seed, n)
@@ -113,7 +115,7 @@ def expand(r, *, experiment, revision):
         known = len(w.pairs(domain, split)) * 24
         for obs in values:
             epoch = obs["epoch"]
-            update = int(r["curve"][-1]["update"]) * epoch // n
+            update = grid(r["arm"]["lesson"], int(r["curve"][-1]["update"]), n)[epoch]
             for j, (q, output) in enumerate(zip(cases, answers(obs, cases), strict=True)):
                 data = split if j < known else "novel-" + split
                 group = [w.seed, domain, data, q.kind, q.left, q.right]

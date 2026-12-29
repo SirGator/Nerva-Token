@@ -3,7 +3,7 @@ from dataclasses import replace
 from .tasks import ALPHABET, KINDS, permute
 
 BATCH = 24
-INDIRECT = ("twin", "late")
+INDIRECT = ("twin", "late", "paired")
 
 
 def batches(world, domain, passes, *, style="contrast", reverse=None, split="train"):
@@ -13,8 +13,8 @@ def batches(world, domain, passes, *, style="contrast", reverse=None, split="tra
         raise ValueError("invalid curriculum")
     if style == "even" and (passes % 4 or split != "train"):
         raise ValueError("even requires four equal quarters of training")
-    if style in INDIRECT and (passes % 8 or split != "train"):
-        raise ValueError("paired indirect practice requires eight equal parts of training")
+    if style in INDIRECT and (passes % (6 if style == "paired" else 8) or split != "train"):
+        raise ValueError("paired indirect practice requires complete curriculum blocks")
     if reverse not in (None, "rule", "fact"):
         raise ValueError("unknown reversal")
     if split not in ("train", "practice"):
@@ -74,7 +74,7 @@ def interleaved(blocks, passes, seed, style):
             elif style in INDIRECT:
                 # Direct facts and rules have identical cumulative exposure
                 # for each pair and cue before indirect questions begin.
-                warmup = passes // 4 if style == "late" else passes // 8
+                warmup = passes // {"late": 4, "paired": 6, "twin": 8}[style]
                 if i < warmup:
                     kinds = ("rule",) * 4
                 elif i < 3 * warmup:

@@ -2,11 +2,62 @@ from collections import Counter
 from itertools import chain
 from unittest import TestCase
 
-from recovery.history import Plan, arms, audit, sequence
+import dialog_word_steps as steps
+from recovery.history import EARLY_GRID, SHORT, SHORT_UPDATES, Plan, arms, audit, grid, sequence
 from recovery.tasks import WORLDS
 
 
 class LearningHistory(TestCase):
+    def test_checkpoint_density_changes_only_measurement_times(self):
+        plan = Plan()
+        w = plan.world(18002, "21")
+        for task in SHORT:
+            normal = sequence(w, plan, arms(plan)["AB-" + task])
+            dense = sequence(w, plan, arms(plan)["AB-early-" + task])
+            self.assertEqual(normal, dense)
+            corpus, uniform = steps.prepare(normal, 16)
+            early, schedule = steps.prepare(dense, 16, checkpoints=EARLY_GRID)
+            self.assertEqual(corpus, early)
+            self.assertNotEqual(uniform, schedule)
+            self.assertTrue(schedule.startswith("0..48\n48..96\n"))
+            self.assertTrue(schedule.endswith("9216..12288\n"))
+            self.assertEqual(grid("early-" + task, len(dense), 16), EARLY_GRID)
+            self.assertEqual((corpus, uniform),
+                             steps.prepare(normal, 16, checkpoints=grid(task, len(normal), 16)))
+        for bad in ([1, 200, 512], [0, 0, 512], [0, 1, 511], [0, 128.5, 512]):
+            with self.assertRaises(ValueError):
+                steps.prepare(normal, 2, checkpoints=bad)
+
+    def test_six_part_schedule_matches_every_category_within_each_name_pair(self):
+        plan = Plan(style="paired", passes=6, b_passes=6)
+        w = plan.world(18001, "21")
+        rows = sequence(w, plan, arms(plan)["A"])
+        counts = {k: Counter() for k in ("fact", "rule", "alias", "alias-fact")}
+        for q in chain.from_iterable(rows):
+            counts[q.kind][q.key[1:]] += 1
+        self.assertEqual(len(rows), 1536)
+        self.assertEqual(counts["rule"], counts["fact"])
+        self.assertEqual(counts["alias"], counts["alias-fact"])
+
+    def test_isolate_familiar_associations_from_general_warm_up(self):
+        plan = Plan()
+        w = plan.world(18002, "21")
+        design = arms(plan)
+        old, unseen, untrained = [sequence(w, plan, design["AB-" + k]) for k in SHORT]
+        translation = str.maketrans(w.cues("A"), w.cues("new"))
+        for lesson in SHORT:
+            baseline = sequence(w, plan, design["fresh-" + lesson])
+            self.assertEqual(len(baseline), SHORT_UPDATES)
+            for start in ("onlyB", "priorB", "AB"):
+                self.assertEqual(baseline, sequence(w, plan, design[start + "-" + lesson]))
+        for a,b in zip(chain.from_iterable(unseen), chain.from_iterable(untrained), strict=True):
+            self.assertEqual(a.prompt.translate(translation), b.prompt)
+            self.assertEqual((a.key, a.answer), (b.key, b.answer))
+        self.assertEqual(audit(w, old)["same"], SHORT_UPDATES * 24)
+        for task in (unseen, untrained):
+            self.assertNotIn("same",audit(w,task))
+            self.assertNotIn("name",audit(w,task))
+
     def test_spacing_only_moves_identical_batches_within_a_rate_phase(self):
         plan = Plan(style="late", passes=8)
         w = plan.world(18001, "21")

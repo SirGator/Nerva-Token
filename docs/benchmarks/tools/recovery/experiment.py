@@ -6,7 +6,7 @@ from tempfile import mkdtemp
 from assistant_run import digest
 import dialog_roles
 import dialog_word_steps as steps
-from .history import arms, audit, sequence
+from .history import arms, audit, grid, sequence
 from .schedule import BATCH, settings
 from .score import panel, answers
 from .tasks import ALPHABET
@@ -47,7 +47,7 @@ def train(root, binary, plan, w, name):
     if parent:
         args += ["--branch", arm.mode, str(source)]
     # The Rust example creates the saves directory for --save-every.
-    result = steps.execute(tmp, binary, rows, n, args)
+    result = steps.execute(tmp, binary, rows, n, args, checkpoints=grid(arm.lesson, len(rows), n))
     result["settings"] = opts  # branch, source checksum and initial save encoded separately
     exports, costs = [], []
     for i in range(n + 1):
@@ -68,7 +68,9 @@ def train(root, binary, plan, w, name):
 
 def check_dose(r, rows):
     """Validate supervised mass and true token transitions from the generated lessons."""
-    corpus, plan = steps.prepare(rows, r["plan_spec"]["epochs"])
+    epochs = r["plan_spec"]["epochs"]
+    points = grid(r["arm"]["lesson"], len(rows), epochs)
+    corpus, plan = steps.prepare(rows, epochs, checkpoints=points)
     curve = r["curve"]
     if (r["train"] != steps.sha(corpus) or r["plan"] != steps.sha(plan)
             or int(curve[-1]["update"]) != len(rows)
@@ -99,9 +101,12 @@ def measure(root, binary, r, w, domain, split, epochs):
 def endpoints(plan, arm):
     n = plan.epochs
     domain = arm.lesson if arm.lesson in ("prior", "new") else "A"
+    if arm.lesson.removeprefix("early-") == "untrained":
+        domain = "new"
     schedules = {domain: list(range(n + 1))}
     if arm.b or arm.parent in ("AB", "onlyB", "priorB"):
-        schedules["B"] = list(range(n + 1)) if arm.b else [0, n // 2, n]
+        middle = 14 if arm.lesson.startswith("early-") else n // 2
+        schedules["B"] = list(range(n + 1)) if arm.b else [0, middle, n]
     return schedules
 
 

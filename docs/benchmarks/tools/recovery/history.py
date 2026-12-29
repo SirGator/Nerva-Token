@@ -6,6 +6,20 @@ from itertools import chain, islice
 from .schedule import BATCH, INDIRECT, batches
 from .tasks import World, permute
 
+SHORT = ("old", "unseen", "untrained")
+SHORT_UPDATES = 512
+EARLY_GRID = (0, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160, 192, 256, 384, 512)
+
+
+def grid(lesson, updates, epochs):
+    if lesson.startswith("early-"):
+        if epochs + 1 != len(EARLY_GRID) or updates != EARLY_GRID[-1]:
+            raise ValueError("early curves require 16 intervals over 512 steps")
+        return EARLY_GRID
+    if updates % epochs:
+        raise ValueError("expected equal intervals")
+    return tuple(i * updates // epochs for i in range(epochs + 1))
+
 
 @dataclass(frozen=True)
 class Plan:
@@ -48,18 +62,23 @@ def arms(plan):
         "delayed": Arm("AB-A", "B", True, plan.b_mode),
     }
     for source in ("AB", "onlyB", "priorB", "fresh"):
-        for task in ("A", "new", "practice"):
+        for task in ("A", "new", "practice", *SHORT):
             if source == "fresh" and task == "A":  # already measured by initial acquisition
                 continue
             result[source + "-" + task] = Arm(None if source == "fresh" else source, task)
+            if task in SHORT:
+                result[source + "-early-" + task] = Arm(None if source == "fresh" else source,
+                                                       "early-" + task)
     return result
 
 
-def unique_rule(w, steps):
-    # The practice roster is held out of ALL initial lessons and evaluations.
+def unique_rule(w, steps, domain="A", split="practice"):
     # Cycle through all ordered pairs before reusing one. No factual targets.
-    examples = {p: [w.block("A", "practice", *p, k) for k in ("rule", "alias")]
-                for p in w.pairs("A", "practice")}
+    # Unlike old training pairs, practice names never enter initial lessons or evaluation.
+    if domain not in ("A", "new") or split not in ("train", "practice"):
+        raise ValueError("reserved question set")
+    examples = {p: [w.block(domain, split, *p, k) for k in ("rule", "alias")]
+                for p in w.pairs(domain, split)}
 
     def stream():
         i = 0
@@ -88,7 +107,10 @@ def unrelated(w, rows):
 
 def sequence(w, plan, arm):
     n = plan.b_passes if arm.b else plan.passes
-    task = arm.lesson
+    task = arm.lesson.removeprefix("early-")
+    if task in SHORT:
+        return list(unique_rule(w, SHORT_UPDATES, "new" if task == "untrained" else "A",
+                                "train" if task == "old" else "practice"))
     if task == "practice":
         length = len(w.pairs("A", "train")) * n
         if plan.style in INDIRECT:
