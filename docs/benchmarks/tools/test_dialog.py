@@ -8,12 +8,25 @@ import unittest
 
 import assistant_cases
 import dialog_fields
+import dialog_gate
 import dialog_position as position
 import dialog_practice as practice
 import dialog_results as audit
 
 
 class DialogTest(unittest.TestCase):
+    def test_confirmation_switches_order_with_seed(self):
+        plan = list(dialog_gate.plans(True))
+        self.assertEqual(len(plan),12)
+        for k in range(6):
+            a,b = plan[2*k:2*k+2]
+            self.assertEqual(a[:11],b[:11])
+            self.assertEqual(a[7],16453+k)
+            control,gated = (a,b) if k%2==0 else (b,a)
+            self.assertEqual(control[11:],[])
+            self.assertEqual(gated[11:],["--cell-gate",-1,4,-0.5])
+        self.assertEqual(len(list(dialog_gate.plans(False))),5)
+
     def test_inventory(self):
         data = practice.inventory()
         self.assertEqual(Counter(row[1] for row in data),
