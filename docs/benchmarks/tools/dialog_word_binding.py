@@ -125,6 +125,9 @@ def train(root, binary, jobs):
 def diagnostics(groups, outputs):
     scores = w.score(groups, outputs)
     for group in groups:
+        if len(group) == 1:
+            # Standalone questions have no counterfactual partner.
+            continue
         hits = [q.answer == outputs[q.prompt] for q in group]
         scores["switch"] += sum(a and b for a, b in zip(hits[::2], hits[1::2], strict=True))
         scores["unchanged"] += sum(
