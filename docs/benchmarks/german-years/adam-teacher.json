@@ -1,0 +1,334 @@
+{
+  "conditions": {
+    "cells": {
+      "costs": {
+        "cpu_s": 6.836537,
+        "elapsed_s": 6.852793,
+        "peak_rss_kib": 294276
+      },
+      "decisions": [
+        {
+          "correct": 79,
+          "distinct": 2,
+          "frequency": 97,
+          "gap": 0.3549205232692308,
+          "loss": 0.6918120238583592,
+          "n": 104,
+          "rank": 1.25,
+          "target_high": 0,
+          "target_mean": 0.24336918096153845,
+          "winner": 51,
+          "winner_high": 0,
+          "winner_mean": 0.25046759105769234
+        },
+        {
+          "correct": 51,
+          "distinct": 3,
+          "frequency": 93,
+          "gap": 0.5025865227884615,
+          "loss": 1.5947813290700223,
+          "n": 104,
+          "rank": 2.1923076923076925,
+          "target_high": 0,
+          "target_mean": 0.2097515076923077,
+          "winner": 59,
+          "winner_high": 0,
+          "winner_mean": 0.21980323740384614
+        },
+        {
+          "correct": 22,
+          "distinct": 4,
+          "frequency": 38,
+          "gap": 0.8296658353269231,
+          "loss": 2.264986179512606,
+          "n": 104,
+          "rank": 4.5,
+          "target_high": 0,
+          "target_mean": 0.1979831180769231,
+          "winner": 58,
+          "winner_high": 0,
+          "winner_mean": 0.21457643384615382
+        },
+        {
+          "correct": 9,
+          "distinct": 7,
+          "frequency": 33,
+          "gap": 0.7789777859519231,
+          "loss": 2.5389830124213124,
+          "n": 104,
+          "rank": 5.903846153846154,
+          "target_high": 0,
+          "target_mean": 0.18817698048076922,
+          "winner": 54,
+          "winner_high": 0,
+          "winner_mean": 0.2037565358653846
+        },
+        {
+          "correct": 104,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.0,
+          "loss": 0.021645340636175712,
+          "n": 104,
+          "rank": 1.0,
+          "target_high": 0,
+          "target_mean": 0.3397478458653846,
+          "winner": 1,
+          "winner_high": 0,
+          "winner_mean": 0.3397478458653846
+        }
+      ],
+      "exact": 1,
+      "prefix_tokens": 90817
+    },
+    "empty": {
+      "costs": {
+        "cpu_s": 6.752854,
+        "elapsed_s": 6.770469,
+        "peak_rss_kib": 296388
+      },
+      "decisions": [
+        {
+          "correct": 0,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.7912663269230769,
+          "loss": 3.6257809963000307,
+          "n": 104,
+          "rank": 5.576923076923077,
+          "target_high": 0,
+          "target_mean": 0.023030360653846154,
+          "winner": 53,
+          "winner_high": 0,
+          "winner_mean": 0.038855687
+        },
+        {
+          "correct": 1,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.7567899547115384,
+          "loss": 2.426967607022177,
+          "n": 104,
+          "rank": 4.269230769230769,
+          "target_high": 0,
+          "target_mean": 0.05653759975961538,
+          "winner": 53,
+          "winner_high": 0,
+          "winner_mean": 0.07167339961538463
+        },
+        {
+          "correct": 17,
+          "distinct": 2,
+          "frequency": 84,
+          "gap": 1.5789932871153847,
+          "loss": 2.725924832937342,
+          "n": 104,
+          "rank": 5.038461538461538,
+          "target_high": 0,
+          "target_mean": 0.0823862105,
+          "winner": 53,
+          "winner_high": 0,
+          "winner_mean": 0.11396607749038462
+        },
+        {
+          "correct": 0,
+          "distinct": 2,
+          "frequency": 103,
+          "gap": 4.362230172596154,
+          "loss": 4.599188628618342,
+          "n": 104,
+          "rank": 6.798076923076923,
+          "target_high": 0,
+          "target_mean": 0.10605725042307693,
+          "winner": 1,
+          "winner_high": 0,
+          "winner_mean": 0.19330185288461538
+        },
+        {
+          "correct": 104,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.0,
+          "loss": 0.0003554394231445751,
+          "n": 104,
+          "rank": 1.0,
+          "target_high": 0,
+          "target_mean": 0.37253787528846155,
+          "winner": 1,
+          "winner_high": 0,
+          "winner_mean": 0.37253787528846155
+        }
+      ],
+      "exact": 0,
+      "prefix_tokens": 90817
+    },
+    "intact": {
+      "costs": {
+        "cpu_s": 6.874318,
+        "elapsed_s": 6.891757,
+        "peak_rss_kib": 294488
+      },
+      "decisions": [
+        {
+          "correct": 79,
+          "distinct": 2,
+          "frequency": 97,
+          "gap": 0.35557598182692307,
+          "loss": 0.6873652617807728,
+          "n": 104,
+          "rank": 1.25,
+          "target_high": 0,
+          "target_mean": 0.24467390048076923,
+          "winner": 51,
+          "winner_high": 0,
+          "winner_mean": 0.25178542
+        },
+        {
+          "correct": 52,
+          "distinct": 3,
+          "frequency": 92,
+          "gap": 0.5002979415384615,
+          "loss": 1.6035317517588408,
+          "n": 104,
+          "rank": 2.1826923076923075,
+          "target_high": 0,
+          "target_mean": 0.2102673264423077,
+          "winner": 59,
+          "winner_high": 0,
+          "winner_mean": 0.22027328432692309
+        },
+        {
+          "correct": 25,
+          "distinct": 4,
+          "frequency": 41,
+          "gap": 0.7862164510576922,
+          "loss": 2.243252394549729,
+          "n": 104,
+          "rank": 4.451923076923077,
+          "target_high": 0,
+          "target_mean": 0.19957994365384615,
+          "winner": 59,
+          "winner_high": 0,
+          "winner_mean": 0.2153042726923077
+        },
+        {
+          "correct": 9,
+          "distinct": 7,
+          "frequency": 29,
+          "gap": 0.7880604414423077,
+          "loss": 2.5340093906061862,
+          "n": 104,
+          "rank": 5.884615384615385,
+          "target_high": 0,
+          "target_mean": 0.19026893278846155,
+          "winner": 53,
+          "winner_high": 0,
+          "winner_mean": 0.20603014307692308
+        },
+        {
+          "correct": 104,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.0,
+          "loss": 0.015408375272510199,
+          "n": 104,
+          "rank": 1.0,
+          "target_high": 0,
+          "target_mean": 0.3487092173076923,
+          "winner": 1,
+          "winner_high": 0,
+          "winner_mean": 0.3487092173076923
+        }
+      ],
+      "exact": 1,
+      "prefix_tokens": 90817
+    },
+    "traces": {
+      "costs": {
+        "cpu_s": 6.790352,
+        "elapsed_s": 6.805373,
+        "peak_rss_kib": 296448
+      },
+      "decisions": [
+        {
+          "correct": 0,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.7903947343269231,
+          "loss": 3.6233352764097173,
+          "n": 104,
+          "rank": 5.576923076923077,
+          "target_high": 0,
+          "target_mean": 0.023064493442307692,
+          "winner": 53,
+          "winner_high": 0,
+          "winner_mean": 0.03887238765384615
+        },
+        {
+          "correct": 1,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.7630132950961539,
+          "loss": 2.426857481079583,
+          "n": 104,
+          "rank": 4.269230769230769,
+          "target_high": 0,
+          "target_mean": 0.056621252365384615,
+          "winner": 53,
+          "winner_high": 0,
+          "winner_mean": 0.07188151783653846
+        },
+        {
+          "correct": 17,
+          "distinct": 2,
+          "frequency": 84,
+          "gap": 1.5856906041346155,
+          "loss": 2.7169934894627663,
+          "n": 104,
+          "rank": 4.980769230769231,
+          "target_high": 0,
+          "target_mean": 0.08332496450000001,
+          "winner": 53,
+          "winner_high": 0,
+          "winner_mean": 0.11503877596153847
+        },
+        {
+          "correct": 0,
+          "distinct": 2,
+          "frequency": 103,
+          "gap": 4.6281274221153845,
+          "loss": 4.81715906456758,
+          "n": 104,
+          "rank": 6.836538461538462,
+          "target_high": 0,
+          "target_mean": 0.10763481714423076,
+          "winner": 1,
+          "winner_high": 0,
+          "winner_mean": 0.20019736317307693
+        },
+        {
+          "correct": 104,
+          "distinct": 1,
+          "frequency": 104,
+          "gap": 0.0,
+          "loss": 0.0002648840426490248,
+          "n": 104,
+          "rank": 1.0,
+          "target_high": 0,
+          "target_mean": 0.38020416192307693,
+          "winner": 1,
+          "winner_high": 0,
+          "winner_mean": 0.38020416192307693
+        }
+      ],
+      "exact": 0,
+      "prefix_tokens": 90817
+    }
+  },
+  "device": 0,
+  "engine": "0c34cc54a69b6436e6d4e69cbf4bf1ab492e2d8b4be71b66eb3f0acdd81e1038",
+  "entropy_pooled": 2.193414692676944,
+  "entropy_position": 1.3171368467505,
+  "graph": "134ecdd05bbca153951de395460f39d376f82b3dfe26d6ff4b75a2856f95c5e6",
+  "signature": "c1e0d74bfbe5b6c198cdfb2fed2691943f0f589a6717c626942e7d744c5d8647"
+}

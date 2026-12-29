@@ -121,6 +121,22 @@ def evaluate(parts, split, result):
                 split=split, rows=rows)
 
 
+def reassigned(items, records):
+    """Expected counts when reassigning the actual outputs uniformly to all prompts.
+
+    Repeated mentions within one paragraph count once. Preserve all failed
+    outputs in the denominator. This is a descriptive control, not a p-value.
+    """
+    if not items or len(items)!=len(records):
+        raise ValueError("need equally sized lists of prompts and answers")
+    guesses=Counter(r["text"].strip() for r in records if r["stop"]=="stop"
+                    and YEAR.fullmatch(r["text"].strip()))
+    n=len(items)
+    return (len(guesses),
+            sum(guesses[m] for item in items for m in set(item.candidates()))/n,
+            sum(guesses[item.year] for item in items)/n)
+
+
 def contrasts(rows):
     groups=defaultdict(list)
     for r in rows:
@@ -205,6 +221,8 @@ def main():
         if read(args.archive)!=scored:
             raise ValueError("private replay mismatch")
         report(scored)
+        print("distinct valid; expected mentioned, exact after random reassignment",
+              *reassigned(parts[args.split],raw["records"]))
         return
     if args.archive.exists() or args.private.exists():
         parser.error("use fresh paths")

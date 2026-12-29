@@ -14,6 +14,14 @@ class GermanYears(unittest.TestCase):
                  prompt_tokens=41,tokens=5,text=ans)
         return y.grade(self.item,dict(row,**new),"1999")
 
+    def test_random_reassignment_retains_failures_and_ignores_duplicate_mentions(self):
+        items=[self.item,replace(self.item,context="1999 und 1999."),self.item,self.item]
+        trials=[dict(text=" 1999 ",stop="stop"),dict(text="1981",stop="stop"),
+                dict(text="1999",stop="length"),dict(text="?",stop="stop")]
+        self.assertEqual(y.reassigned(items,trials),(2,1.75,1.0))
+        with self.assertRaises(ValueError):
+            y.reassigned(items,trials[:-1])
+
     def test_pilot_checks_intermediate_training_and_export(self):
         def pilot():
             return [dict(meta=dict(sha256="same"),

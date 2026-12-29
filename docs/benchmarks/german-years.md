@@ -139,3 +139,6 @@ done
 
 Die separate [Kopieraufgabe](dialog-year-copy.md) untersucht die
 Übertragung einer einzelnen, eindeutig sichtbaren Zahl.
+Der [Vergleich der Zelloptimierer](german-year-bias.md) wiederholt
+den Versuch mit korrigierter Summenbildung und prüft das Beenden
+der Antwort getrennt von der Auswahl des Jahres.
