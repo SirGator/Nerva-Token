@@ -95,3 +95,7 @@ Kontrolllauf beanspruchte zusätzlich 47,64 s, 289.672 KiB und
 234 MiB. Die 25 neuen CPU-Messungen der Ströme benötigten in
 Summe 457,13 s Prozesslaufzeit und 453,70 s CPU-Zeit, maximal
 54.372 KiB pro Prozess.
+
+Die [Folgeprüfung mit positiver Übertragung](direct-local-cutoff.md)
+schließt die Umkehr der Stromrichtung aus und wiederholt sowohl das
+gemeinsame Lernen als auch die akute Sperre.

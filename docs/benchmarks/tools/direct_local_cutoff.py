@@ -127,6 +127,8 @@ def report(directory):
     difference = mean(change["both"].values())
     print("loss change", difference, "accuracy change", acc["both"]-base["both"],
           "weakened", difference > .05)
+    print("both differences per graph", lib.fmt([mean(change["both"][s, b] for b in TEST) for s in SEEDS]),
+          "per book", lib.fmt([mean(change["both"][s, b] for s in SEEDS) for b in TEST]))
     print("interaction")
     contrasts.append(retrain.contrast(change, {a: acc[a]-base[a] for a in ARMS}, "prune-i", "both")[0])
     print("specific", all(contrasts))
