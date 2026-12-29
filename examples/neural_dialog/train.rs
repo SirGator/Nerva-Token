@@ -51,7 +51,22 @@ struct Recipe {
     #[serde(skip)]
     slow: Option<SlowState>,
     #[serde(skip)]
-    slow_drift_limit: Option<f64>,
+    slow_drift: Option<SlowDrift>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SlowDrift {
+    All(f64),
+    FineTuning(f64),
+}
+
+impl SlowDrift {
+    fn limit(self, phase: TrainingPhase) -> Option<f64> {
+        match self {
+            Self::All(limit) => Some(limit),
+            Self::FineTuning(limit) => (phase == TrainingPhase::FineTuning).then_some(limit),
+        }
+    }
 }
 
 fn unescape(raw: &str) -> TokenResult<String> {
@@ -340,7 +355,7 @@ impl Recipe {
                         formation: observer.as_mut(),
                     },
                     self.cuda_padding,
-                    self.slow_drift_limit,
+                    self.slow_drift.and_then(|policy| policy.limit(phase)),
                 )?;
                 let n = weights.iter().flatten().map(|&w| u64::from(w)).sum::<u64>();
                 run.loss += report.loss as f64 * n as f64;
@@ -447,7 +462,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -458,16 +473,23 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
     let mut cuda_padding = None;
     let mut bias_adam = None;
     let mut slow = None;
-    let mut slow_drift_limit = None;
+    let mut slow_drift = None;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
-            [arg, value, rest @ ..] if arg == "--slow-drift" && slow_drift_limit.is_none() => {
+            [arg, value, rest @ ..]
+                if (arg == "--slow-drift" || arg == "--fine-slow-drift")
+                    && slow_drift.is_none() =>
+            {
                 let d: f64 = value.parse()?;
                 if !d.is_finite() || d < 0. {
                     return Err("slow drift requires a finite nonnegative limit".into());
                 }
-                slow_drift_limit = Some(d);
+                slow_drift = Some(if arg == "--fine-slow-drift" {
+                    SlowDrift::FineTuning(d)
+                } else {
+                    SlowDrift::All(d)
+                });
                 remaining = rest;
             }
             [arg, retention, gain, coupling, rest @ ..]
@@ -554,7 +576,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             _ => return Err("unknown, incomplete or duplicate training option".into()),
         }
     }
-    if slow_drift_limit.is_some() && slow.is_none_or(|s| !(0.0..1.0).contains(&s.retention)) {
+    if slow_drift.is_some() && slow.is_none_or(|s| !(0.0..1.0).contains(&s.retention)) {
         return Err("slow drift requires --slow-state with retention below one".into());
     }
     let recipe = Recipe {
@@ -573,7 +595,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         cuda_padding: cuda_padding.unwrap_or(0),
         bias_adam,
         slow,
-        slow_drift_limit,
+        slow_drift,
         plastic: match policy.as_str() {
             "plastic" => true,
             "fixed" => false,
@@ -594,6 +616,21 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slow_drift_matches_the_phase_before_the_update() {
+        for phase in [
+            TrainingPhase::Development,
+            TrainingPhase::Consolidation,
+            TrainingPhase::FineTuning,
+        ] {
+            assert_eq!(SlowDrift::All(0.02).limit(phase), Some(0.02));
+            assert_eq!(
+                SlowDrift::FineTuning(0.02).limit(phase),
+                (phase == TrainingPhase::FineTuning).then_some(0.02)
+            );
+        }
+    }
     use std::fs;
 
     #[test]
@@ -652,7 +689,7 @@ mod tests {
                 seed: 16342,
                 cuda_padding: 0,
                 bias_adam: cell_gate.map(|_| 0.5),
-                slow_drift_limit: cell_gate.map(|_| 0.01),
+                slow_drift: cell_gate.map(|_| SlowDrift::FineTuning(0.01)),
                 slow: cell_gate.map(|_| SlowState {
                     retention: 0.91,
                     input_gain: 0.09,

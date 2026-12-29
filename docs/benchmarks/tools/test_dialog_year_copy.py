@@ -61,9 +61,15 @@ class TestYearCopy(unittest.TestCase):
         slow=[0.99,-0.5,0.2]
         before=copy.recipe("mixed",16461,48,slow)
         self.assertEqual(copy.recipe("mixed",16461,48,slow,0.02),before+["--slow-drift",0.02])
+        self.assertEqual(copy.recipe("mixed",16461,48,slow,None,0.02),
+                         before+["--fine-slow-drift",0.02])
+        with self.assertRaises(ValueError):
+            copy.recipe("mixed",16461,48,slow,0.01,0.02)
         for state,d in [(slow,-0.1),(slow,float("nan")),([1,0,1],1),(None,0.1)]:
             with self.assertRaises(ValueError):
                 copy.recipe("mixed",16461,48,state,d)
+            with self.assertRaises(ValueError):
+                copy.recipe("mixed",16461,48,state,None,d)
 
     def test_end_and_answer_are_separate(self):
         c=copy.Case("unseen","end","1950")

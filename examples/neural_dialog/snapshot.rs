@@ -123,9 +123,18 @@ impl Plan {
                 }
                 inputs = sha.finalize().into();
             }
-            if let Some(limit) = recipe.slow_drift_limit {
+            if let Some(policy) = recipe.slow_drift {
                 let mut sha = Sha256::new();
-                sha.update(b"cell-slow-drift-v1");
+                let limit = match policy {
+                    SlowDrift::All(limit) => {
+                        sha.update(b"cell-slow-drift-v1");
+                        limit
+                    }
+                    SlowDrift::FineTuning(limit) => {
+                        sha.update(b"cell-slow-drift-fine-v1");
+                        limit
+                    }
+                };
                 sha.update(inputs);
                 sha.update(limit.to_le_bytes());
                 inputs = sha.finalize().into();
@@ -289,7 +298,7 @@ fn read(
         recipe.cuda_padding = plan.recipe.cuda_padding;
         recipe.bias_adam = plan.recipe.bias_adam;
         recipe.slow = plan.recipe.slow;
-        recipe.slow_drift_limit = plan.recipe.slow_drift_limit;
+        recipe.slow_drift = plan.recipe.slow_drift;
         if recipe != plan.recipe || data != plan.data {
             return Err(
                 "training recipe, reduction policy or examples differ from snapshot".into(),
@@ -463,6 +472,12 @@ mod tests {
             budget[k + 1] = change;
             assert!(launch("lesson-result", &budget).is_err());
         }
+        budget[k + 1] = "0.005";
+        budget[k] = "--fine-slow-drift";
+        assert!(launch("lesson-result", &budget).is_err());
+        let mut both = budget.clone();
+        both.extend(["--slow-drift", "0.005"]);
+        assert!(launch("lesson-result", &both).is_err());
         budget.drain(k..k + 2);
         assert!(launch("lesson-result", &budget).is_err());
         let tail = path("tail");

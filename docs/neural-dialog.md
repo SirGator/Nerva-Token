@@ -202,6 +202,15 @@ ausschließlich die drei gemeinsamen Werte. Der Trainingsstand bindet
 die Grenze für eine spätere Fortsetzung. Zur Generierung genügen die
 eingefrorenen Parameter.
 
+Mit `--fine-slow-drift 0.02` gilt dieselbe Schranke ausschließlich in
+der Feinabstimmung. Die vor dem jeweiligen Schritt aktive Phase
+entscheidet. Entwicklung und Stabilisierung bleiben unverändert.
+Eine Retention von genau eins beim Eintritt in die Feinabstimmung
+liegt außerhalb der Voraussetzung. In diesem Fall bricht das Training
+mit einer Fehlermeldung ab. Die beiden Optionen schließen einander
+aus. Die gewählte Phase ist zusammen mit dem Grenzwert an den
+Trainingsstand gebunden.
+
 ## Wortgrenzen bei der Kodierung
 
 Die ursprüngliche Bytepaar-Regel kann ein vorangehendes Leerzeichen
