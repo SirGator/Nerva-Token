@@ -175,11 +175,15 @@ def recipe(
     return list(map(str, args))
 
 
-def execute(root, binary, batches, epochs, settings, save=True, device=None):
+def execute(root, binary, batches, epochs, settings, save=True, device=None, *, lexicon=None):
     root.mkdir(parents=True)
     corpus, plan = prepare(batches, epochs)
     (root / "train.tsv").write_text(corpus, encoding="utf-8")
     (root / "plan.txt").write_text(plan, encoding="utf-8")
+    if lexicon is not None:
+        if "--lexicon" not in settings or settings[settings.index("--lexicon") + 1] != "vocab.txt":
+            raise ValueError("specify --lexicon vocab.txt for plain subword runs")
+        (root / "vocab.txt").write_text(lexicon, encoding="ascii")
     command = [binary] + ([] if device is None else ["--device", str(device)])
     command += ["train", root / "train.tsv", root / "model.nvt", *settings]
     if save:
@@ -194,6 +198,7 @@ def execute(root, binary, batches, epochs, settings, save=True, device=None):
     return {
         "train": sha(corpus),
         "plan": sha(plan),
+        **({"lexicon": sha(lexicon)} if lexicon is not None else {}),
         "costs": stats,
         "settings": settings,
         "curve": curve,

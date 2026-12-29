@@ -75,3 +75,21 @@ korrekt reagiert, bei höchstens 84 verlorenen vollständigen Namen.
 Der Vergleich von Entwicklung mit Ohne Hinweis ist explorativ. Wir
 berichten alle Bedingungen einschließlich schlechterer Ergebnisse und
 des Aufwands. Ein positiver Befund betrifft genau diese Satzschablone.
+
+## Reproduktion
+
+Der [Versuchscode](tools/dialog_word_foils.py) rekonstruiert die
+[Wortteile](tools/dialog_plain_lexicon.py) unabhängig aus genau den
+ausgewählten Trainingsbeispielen. Vor der Bewertung vergleicht er
+Portreihenfolge, tatsächliche Verwendung und Zahl der überwachten
+Übergänge mit der Rust-Ausgabe. Für die Bedingung Zeichen bleiben
+32 zusätzliche Unicode-Zeichen ausschließlich zur Angleichung der
+Graphgröße im Alphabet. Sie stehen weder in Fragen noch in Zielen.
+Die Ausgabe hat in allen vier Fällen 68 uneingeschränkte Möglichkeiten.
+
+~~~sh
+cargo build --release --locked --example neural_dialog --features checkpoint
+ziel=$(mktemp -d)
+python3 -B docs/benchmarks/tools/dialog_word_foils.py "$ziel/foils.json.gz" \
+  --binary target/release/examples/neural_dialog --train "$ziel/train" --jobs 6
+~~~
