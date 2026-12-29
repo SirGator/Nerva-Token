@@ -85,3 +85,11 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(len(rows), 36)
         self.assertEqual(max(rows, key=timing.rank)["config"], (4,0.3,"positive"))
         self.assertTrue(all(x["complete"] == 0 for x in rows if x["config"][0] == 2))
+
+    def test_timing_check_uses_the_same_renaming_in_all_seven_arms(self):
+        import dialog_role_check as check
+        root = Path(__file__).resolve().parents[1] / "dialog-roles"
+        results = check.verify(task.read(root / "time-check.json.gz"))
+        self.assertEqual(len(results), 7)
+        for key, n in [((3,0.65,"full"),10), ((4,0.3,"full"),23), ((4,0.3,"trace"),3)]:
+            self.assertEqual(sum(r["held"]["complete"] for r in results[key]), n)
