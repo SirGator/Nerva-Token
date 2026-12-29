@@ -125,3 +125,7 @@ target/release/examples/neural_dialog freeze "$dir/snapshots/epoch-000018.nvs" /
 python3 -B "$tools/dialog_wording_runs.py" /tmp/e18-check.json.gz \
   --label crossed-e18-16463 --checkpoint /tmp/e18.nvt
 ~~~
+
+Bei [160 neuen Aufgaben mit zwei Ausgabehinweisen](dialog-instructions.md)
+bricht die Leistung des zwischenzeitlich besten Graphen ein. Dort
+prüfen wir auch, wie einzelne Ports den gewählten Operator beeinflussen.
