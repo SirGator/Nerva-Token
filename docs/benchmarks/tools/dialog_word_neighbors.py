@@ -126,7 +126,7 @@ def train(root, binary, jobs, arms=ARMS, seeds=z.SEEDS):
         }
 
 
-def verify(data):
+def verify_design(data, design, split, unmatched, *, full=False):
     import dialog_word_shortcuts as shortcuts
 
     arms, seeds = data["arms"], data["seeds"]
@@ -142,14 +142,14 @@ def verify(data):
     plans = {}
     for (seed, arm), run in zip(product(seeds, arms), data["runs"], strict=True):
         assert (run["seed"], run["arm"]) == (seed, arm)
-        seq, opts, code, indices = prepare(seed, arm)
+        seq, opts, code, indices = design(seed, arm)
         code.audit(run, seq, z.EPOCHS, opts, indices)
         same = run["vocab"], run["counts"]
         assert exposure.setdefault(seed, same) == same
-        if arm != "uniform":
+        if arm not in unmatched:
             assert plans.setdefault(seed, Counter(seq)) == Counter(seq)
-        seen, names = words(seed)
-        assert len(set(names)) == 84 and set(seen).isdisjoint(names)
+        seen, names = split(seed)
+        assert len(set(seen + names)) == len(seen) + len(names) == 120
         assert all(
             q.prompt.split(" ")[1] in seen or q.prompt.startswith(z.QUERY["value"])
             for q in set(chain.from_iterable(seq))
@@ -157,10 +157,11 @@ def verify(data):
         assert all(q.prompt.split(" ")[-1][:-1] in seen for q in set(chain.from_iterable(seq)))
         rows = []
         for epoch, obs in zip(x.STAGES, run["observations"], strict=True):
-            current = names if epoch == z.EPOCHS else names[:12]
+            current = names if full or epoch == z.EPOCHS else names[:12]
             y = t.decode(obs, code, probes(current), data["engine"], 2)
             ref = x.evaluate(names[:12], names[:12], y)
             main = x.evaluate(current, current, y)
+            main.update(shortcuts.order_effects(current, y, main["specific"]))
             sig = shortcuts.distances(current, y)
             assert sig["123"] == 2 * len(current) ** 2 - main["matched"] - main["missing"]
             sel = h.selectivity(
@@ -174,10 +175,14 @@ def verify(data):
     return take
 
 
+def verify(data):
+    return verify_design(data, prepare, words, {"uniform"})
+
+
 def describe(data):
     take = verify(data)
     print(
-        "seed arm 12-at-epochs match missing complete joint bare category near1/2/3 selective-credit nearest-rule errors nll"
+        "seed arm 12-at-epochs match missing complete joint bare category near1/2/3 selective-credit nearest-rule errors nll swaps-wrong suffix-rule-errors"
     )
     for ((seed, arm), rows), run in zip(take.items(), data["runs"], strict=True):
         _, main, sig, sel, c = rows[-1]
@@ -192,6 +197,8 @@ def describe(data):
             min(sig, key=sig.get),
             min(sig.values()),
             run["curve"][-1]["train_nll"],
+            main["order_bad"],
+            main["suffix_error"],
         )
     for arm in data["arms"]:
         total = sum((take[seed, arm][-1][1] for seed in data["seeds"]), Counter())
@@ -209,6 +216,11 @@ def describe(data):
                     "near1",
                     "near2",
                     "near3",
+                    "order_bad",
+                    "blind1",
+                    "blind2",
+                    "blind3",
+                    "blind_order",
                 )
             ),
         )
