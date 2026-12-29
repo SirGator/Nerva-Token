@@ -649,3 +649,14 @@ Ausgabe wird sie explizit gewählt, der Standard bleibt null. Die
 `.nvt`-Datei legt den Eingabetakt fest und enthält keine Vorgabe
 über den Zeitpunkt der ersten Beobachtung. Bei variabler Zeit und
 `--cuda-pad N` darf die Füllung bis zu `max(1,N)` Reizdauern betragen.
+
+Bei `timeline modell.nvt --response-wait N` ist die Wartezeit
+unabhängig von der Pause in jeder Diagnosezeile. Die vier
+tabgetrennten Felder sind Präfix in Hex, stille Takte, Eingriff und
+Suffix in Hex. Nach dem Suffix folgen `N` weitere Takte bis zur
+Beobachtung. `intact` lässt den Zustand unverändert. `traces` löscht
+die synaptischen Spuren, `cells` setzt die Zellaktivität zurück und
+`empty` kombiniert beides. Für eine unveränderte Frage ohne
+zusätzliche Störung kann das Suffix leer bleiben. Die Beobachtung
+liefert die Taktzahl und die Logits aller Ausgangszellen in
+Portreihenfolge.

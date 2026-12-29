@@ -1,14 +1,20 @@
 //! Replay arbitrary sequences on a plain frozen graph. Scores are in port
-//! order. Only the diagnostic cut intervenes after the requested silence.
+//! order. The optional response delay runs after the complete suffix. It
+//! is independent of the silence before the diagnostic cut.
 use super::*;
 
-pub(super) fn run(format: &Format, stream: &mut NeuralTokenSession<'_>) -> TokenResult<()> {
+pub(super) fn run(
+    format: &Format,
+    stream: &mut NeuralTokenSession<'_>,
+    response_wait: u32,
+) -> TokenResult<()> {
     let Format::Plain(vocab) = format else {
         return Err("plain token graph required".into());
     };
     replay(
         vocab,
         stream,
+        response_wait,
         io::stdin().lock(),
         io::BufWriter::new(io::stdout().lock()),
     )
@@ -17,6 +23,7 @@ pub(super) fn run(format: &Format, stream: &mut NeuralTokenSession<'_>) -> Token
 fn replay(
     vocab: &Tokenizer,
     stream: &mut NeuralTokenSession<'_>,
+    response_wait: u32,
     src: impl BufRead,
     mut out: impl Write,
 ) -> TokenResult<()> {
@@ -57,6 +64,9 @@ fn replay(
         for id in suffix {
             stream.advance_token(id)?;
         }
+        for _ in 0..response_wait {
+            stream.tick_without_input()?;
+        }
         let z = stream.observe()?.logits;
         if z.iter().any(|x| !x.is_finite()) {
             return Err("non-finite output".into());
@@ -75,13 +85,45 @@ fn replay(
 mod tests {
     use super::*;
     #[test]
+    fn response_pause_follows_the_cut_and_the_last_stimulus() -> TokenResult<()> {
+        let vocab = Tokenizer::from_text("ABCDEF12");
+        let mut m = nerva_token::NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        let mut s = m.session(rule()?)?;
+        let mut out = vec![];
+        let requests = b"4142\t2\ttraces\t31\n414231\t0\tintact\t\n";
+        replay(&vocab, &mut s, 1, &requests[..], &mut out)?;
+        let rows = std::str::from_utf8(&out)?.lines().collect::<Vec<_>>();
+        assert_eq!(rows.len(), 2);
+        for (row, cut) in rows.iter().zip([true, false]) {
+            let z = row
+                .split('\t')
+                .map(str::parse)
+                .collect::<Result<Vec<f32>, _>>()?;
+            s.reset_sequence()?;
+            for id in [0, 1] {
+                s.advance_token(id)?;
+            }
+            if cut {
+                s.tick_without_input()?;
+                s.tick_without_input()?;
+                s.clear_synaptic_trace()?;
+            }
+            s.advance_token(6)?;
+            s.tick_without_input()?;
+            assert_eq!(z[0], if cut { 15. } else { 13. });
+            assert_eq!(z[1..], s.observe()?.logits);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn delayed_measures_the_live_trajectory_and_restarts_each_line() -> TokenResult<()> {
         let vocab = Tokenizer::from_text("ABCDEF12");
         let mut m = nerva_token::NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
         let mut s = m.session(rule()?)?;
         let mut out = vec![];
         let requests = b"4142\t6\tintact\t31\n4344\t0\tempty\t32\n4142\t6\tintact\t31\n";
-        replay(&vocab, &mut s, &requests[..], &mut out)?;
+        replay(&vocab, &mut s, 0, &requests[..], &mut out)?;
         let rows = std::str::from_utf8(&out)?.lines().collect::<Vec<_>>();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0], rows[2]);
@@ -119,7 +161,7 @@ mod tests {
             "41\t2\tunknown\t31\n",
             "41\t2\tcells\n",
         ] {
-            assert!(replay(&vocab, &mut s, bad.as_bytes(), io::sink()).is_err());
+            assert!(replay(&vocab, &mut s, 0, bad.as_bytes(), io::sink()).is_err());
         }
         Ok(())
     }

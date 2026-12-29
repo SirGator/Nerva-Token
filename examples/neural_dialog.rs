@@ -248,7 +248,8 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     };
     let (args, wait) = match args {
         [rest @ .., flag, n]
-            if flag == "--response-wait" && matches!(mode, "ask" | "batch" | "raw") =>
+            if flag == "--response-wait"
+                && matches!(mode, "ask" | "batch" | "raw" | "timeline") =>
         {
             (rest, n.parse::<u32>()?)
         }
@@ -288,7 +289,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         return Err("batch mode reads requests from standard input".into());
     }
     if mode == "timeline" {
-        return timeline::run(&format, &mut stream);
+        return timeline::run(&format, &mut stream, wait);
     }
     if mode == "history" {
         return history::run(&format, &mut stream, period);
