@@ -17,7 +17,7 @@ def digest(path):
 
 
 def train(directory,recipe,*,source=None,binary=Path("target/release/examples/neural_dialog"),device=0,
-          checkpoint_every=None):
+          checkpoint_every=None,inspect_tail=None):
     source = source or directory/"train.tsv"
     stem="-".join(str(x) for x in recipe)
     if any(c in stem for c in "/\\") or len(recipe)<9:
@@ -45,6 +45,11 @@ def train(directory,recipe,*,source=None,binary=Path("target/release/examples/ne
             raise ValueError("use a positive checkpoint interval")
         data["checkpoint_every"]=checkpoint_every
         cmd+=["--save-every",str(checkpoint_every),directory/"snapshots"]
+    if inspect_tail is not None:
+        if type(inspect_tail) is not int or inspect_tail<1:
+            raise ValueError("use a positive final update count")
+        data["inspect_tail"]=inspect_tail
+        cmd+=["--inspect-tail",str(inspect_tail),directory/"tail"]
     with path.open("x") as output, tempfile.TemporaryFile(mode="w+") as tmp:
         started=time.monotonic()
         with subprocess.Popen(cmd,stdout=output) as child:

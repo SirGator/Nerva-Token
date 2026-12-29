@@ -17,6 +17,7 @@ pub(super) struct Options {
     pub resume: Option<PathBuf>,
     pub stop: Option<usize>,
     pub lessons: Option<PathBuf>,
+    pub inspect: Option<(usize, PathBuf)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -446,9 +447,41 @@ mod tests {
         assert!(launch("lesson-result", &changed).is_err());
         changed.drain(k..k + 4);
         assert!(launch("lesson-result", &changed).is_err());
+        let tail = path("tail");
+        for count in ["0", "99"] {
+            let mut args = settings.clone();
+            args.extend(["--inspect-tail", count, &tail]);
+            assert!(launch("lesson-result", &args).is_err());
+            assert!(!Path::new(&tail).exists());
+        }
+        settings.extend(["--inspect-tail", "2", &tail]);
         launch("lesson-result", &settings)?;
+        assert!(launch("second", &settings).is_err());
+        let table = fs::read_to_string(dir.join("tail/updates.tsv"))?;
+        let rows: Vec<_> = table
+            .lines()
+            .skip(1)
+            .map(|s| s.split('\t').collect::<Vec<_>>())
+            .collect();
+        assert_eq!(rows.len(), 2);
+        // 5 steps before resume. The last epochs add 3 + 5 + 2 + 3.
+        assert_eq!(&rows[0][..2], &["17", "7"]);
+        assert_eq!(&rows[1][..2], &["18", "7"]);
+        for row in &rows {
+            assert_eq!(row.len(), 10);
+            assert!(
+                row.iter()
+                    .all(|v| v.parse::<f32>().is_ok_and(|s| s.is_finite()))
+            );
+        }
+        assert_eq!(fs::read_dir(&tail)?.count(), 4);
+        for n in 16..=18 {
+            let checkpoint = File::open(dir.join(format!("tail/step-{n:08}.nvt")))?;
+            Writes::read(BufReader::new(checkpoint))?;
+        }
         let continued = fs::read(dir.join("lesson-result"))?;
         assert!(continued != expected);
+        assert!(continued == fs::read(dir.join("tail/step-00000018.nvt"))?);
         assert!(continued == fs::read(dir.join("lesson-control"))?);
         fs::remove_dir_all(dir)?;
         Ok(())

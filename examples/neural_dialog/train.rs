@@ -17,6 +17,8 @@ use nerva_token::{
 use std::io::BufWriter;
 use std::time::Instant;
 
+#[path = "inspection.rs"]
+mod inspection;
 #[path = "lessons.rs"]
 mod lessons;
 #[path = "snapshot.rs"]
@@ -269,6 +271,7 @@ impl Recipe {
         let snapshots =
             snapshot::Plan::new(self, options, rows, &positions, history.as_ref(), &lessons)?;
         let (mut model, mut run) = snapshots.start(enc.tokenizer(), &lessons, history.as_mut())?;
+        let mut tail = inspection::Tail::new(&snapshots, steps, run.step)?;
         let prior_seconds = run.seconds;
         let ports = (model.input_ids().to_vec(), model.output_ids().to_vec());
         // The lifetime growth cap must not increase when loading a larger graph.
@@ -297,6 +300,9 @@ impl Recipe {
             for ids in batches(&mut run.rng, &data, self.batch, lessons.indices(epoch)?) {
                 run.step += 1;
                 let step = run.step;
+                if let Some(tail) = &tail {
+                    tail.before(step, &model, enc.tokenizer())?;
+                }
                 let (mut seq, mut weights): (Vec<_>, Vec<_>) =
                     ids.iter().map(|&i| data[i].clone()).unzip();
                 if let Some(h) = history.as_mut() {
@@ -351,6 +357,9 @@ impl Recipe {
                     || (!editing && !plan.is_empty())
                 {
                     return Err("port identity or phase invariant violated".into());
+                }
+                if let Some(tail) = &mut tail {
+                    tail.after(&run, epoch, (n, report.loss), &model, enc.tokenizer())?;
                 }
                 let boundary = step == steps / 4 || step == steps / 2;
                 if boundary || step == steps || step.is_multiple_of(steps.div_ceil(16)) {
@@ -435,7 +444,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--slow-state RETENTION GAIN COUPLING]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--slow-state RETENTION GAIN COUPLING]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -473,6 +482,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, period, dir, rest @ ..] if arg == "--save-every" && snapshots.every.is_none() => {
                 snapshots.every = Some((period.parse()?, dir.into()));
+                remaining = rest;
+            }
+            [arg, count, dir, rest @ ..]
+                if arg == "--inspect-tail" && snapshots.inspect.is_none() =>
+            {
+                snapshots.inspect = Some((count.parse()?, dir.into()));
                 remaining = rest;
             }
             [arg, file, rest @ ..] if arg == "--resume" && snapshots.resume.is_none() => {

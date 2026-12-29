@@ -398,6 +398,30 @@ bei wechselnder Datenmenge, Zusatztexten und Zelloptimierung nach einem
 Neustart bytegenau. Ohne Plan bleiben Auswahl und bisherige
 Prüfsummen für die Wiederaufnahme erhalten.
 
+## Die letzten Lernschritte einzeln prüfen
+
+Die normale Verlustkurve mittelt über mehrere Batches. Jede
+Vorhersage entsteht vor dem entsprechenden Update. Gerade das
+allerletzte Update kann die freie Ausgabe verändern, ohne dass
+dies in der Kurve sichtbar wird.
+
+Mit `--inspect-tail 2 auslauf` beim Training erhält man im neuen
+Verzeichnis `auslauf` die drei eingefrorenen Graphen vor, zwischen
+und nach den beiden letzten Updates. Die Zahl im Namen
+`step-00000018.nvt` ist die Anzahl bereits ausgeführter Updates.
+`updates.tsv` nennt das Update, die Epoche, die Anzahl gewichteter
+Ziele, den mittleren Verlust des Batches vor der Änderung und die
+gemeinsamen Zellparameter danach. Leere Felder bezeichnen deaktivierte
+Mechanismen. Die Datei enthält keine Eingabe- oder Antworttexte.
+
+Die Beobachtung funktioniert auch mit `--resume`. K muss positiv
+sein und darf die verbleibende Anzahl Updates nicht übersteigen.
+Ein vorzeitiges Ende über `--stop-at` ist damit unvereinbar. Es
+entstehen K + 1 zusätzliche Modelldateien. Für große Graphen die
+entsprechende Plattenkapazität berücksichtigen. Der
+[Regressionstest](../examples/neural_dialog/snapshot.rs) vergleicht den
+letzten Stand bytegenau mit dem ununterbrochenen Lauf ohne Beobachtung.
+
 ## Längeres Training unterbrechen und wiederaufnehmen
 
 `--save-every 2 verzeichnis` erzeugt nach jeder zweiten und nach der
