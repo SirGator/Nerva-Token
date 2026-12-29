@@ -568,7 +568,7 @@ impl TokenModel {
             spikes: 0,
         };
         #[cfg(feature = "cuda")]
-        let sequences = if let Some(device) = options.device {
+        let cpu_sequences = if let Some(device) = options.device {
             if options.homeostasis.is_some() || options.frozen_table.is_some() {
                 return Err("resident CUDA requires a direct next-token objective".into());
             }
@@ -591,14 +591,16 @@ impl TokenModel {
         } else {
             sequences
         };
-        if !sequences.is_empty() {
+        #[cfg(not(feature = "cuda"))]
+        let cpu_sequences = sequences;
+        if !cpu_sequences.is_empty() {
             batch.local = local
                 .map(|rule| LocalUpdates::new(rule, &self.execution))
                 .transpose()?;
         }
         let period = self.fast_drive().period;
         let start = readout_start(&self.readout_rows);
-        for (example, tokens) in sequences.iter().enumerate() {
+        for (example, tokens) in cpu_sequences.iter().enumerate() {
             let input = &tokens[..tokens.len() - 1];
             let timing = options.timing;
             let slots = timing.slots(example, input.len(), period);
@@ -699,17 +701,7 @@ impl TokenModel {
         // must account for the same transitions, including zero-weight targets.
         #[cfg(feature = "cuda")]
         let recorded_steps = if options.device.is_some() {
-            let active = u64::try_from(report.tokens)?
-                .checked_mul(period as u64)
-                .ok_or("device trajectory step count overflow")?;
-            options
-                .timing
-                .gaps
-                .into_iter()
-                .flatten()
-                .flatten()
-                .try_fold(active, |n, &delay| n.checked_add(delay as u64))
-                .ok_or("device pause count overflow")?
+            options.timing.recorded_ticks(sequences, period)?
         } else {
             0
         };

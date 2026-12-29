@@ -85,6 +85,22 @@ impl<'a> Timing<'a> {
         })
     }
 
+    /// Growth uses elapsed physical time, excluding GPU batch padding.
+    /// Timed recordings already count initial silence in their tick slots.
+    #[cfg(feature = "cuda")]
+    pub fn recorded_ticks(self, sequences: &[Vec<usize>], period: usize) -> TokenResult<u64> {
+        let ticks_per_slot = if self.gaps.is_some() { 1 } else { period };
+        let mut total = 0u64;
+        for (index, seq) in sequences.iter().enumerate() {
+            let count = self.slots(index, seq.len() - 1, period);
+            total = u64::try_from(count)?
+                .checked_mul(ticks_per_slot as u64)
+                .and_then(|n| total.checked_add(n))
+                .ok_or("device trajectory step count overflow")?;
+        }
+        Ok(total)
+    }
+
     #[cfg(feature = "cuda")]
     pub fn subset(self, from: usize, to: usize) -> Self {
         Self {
@@ -367,6 +383,43 @@ mod tests {
         let other = regular.train_activity_language(rule, &seq)?;
         assert_eq!(report.loss, other.loss);
         assert!(state(&m) == state(&regular));
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_dates_growth_after_all_real_ticks_in_each_sequence() -> TokenResult<()> {
+        let device = CudaCompute::new(0)?;
+        let (seq, gaps, weights) = example();
+        let train = |device, padding, onset| -> TokenResult<_> {
+            let mut m = model(4)?;
+            let (_, plan) = m.train_activity_language_timed(
+                trace()?,
+                &seq,
+                StimulusTiming { onset, gaps: &gaps },
+                NeuralBatchConfig {
+                    device,
+                    weights: Some(&weights),
+                    growth: Some(GradientGrowth {
+                        minimum_descent: 0.,
+                        max_neurons: 65,
+                        initial_weight: Weight::new(0.02)?,
+                    }),
+                    ..Default::default()
+                },
+                padding,
+                None,
+            )?;
+            assert_eq!(plan.neurons.len(), 1);
+            Ok(plan)
+        };
+        for onset in [0, 3] {
+            let cpu = train(None, 0, onset)?;
+            for padding in [0, 12] {
+                assert_eq!(cpu, train(Some(&device), padding, onset)?);
+            }
+        }
         Ok(())
     }
 
