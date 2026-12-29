@@ -109,3 +109,6 @@ do
   python3 -B docs/benchmarks/tools/german_year_swap.py "$f"
 done
 ~~~
+
+Die [Folgeanalyse](german-sensitivity.md) misst zusätzlich, wie stark
+der Fehler der nächsten Ziffer auf kleine Änderungen der Reize reagiert.
