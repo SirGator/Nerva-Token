@@ -361,6 +361,20 @@ mod tests {
     use super::*;
     #[test]
     fn budgets_hold_for_the_actual_bpe_seed_growth_and_restored_graph() -> TokenResult<()> {
+        check_budgeted_training(&direct::Backend::Cpu)
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn cuda_preserves_budgeted_relay_limits_through_restore() -> TokenResult<()> {
+        let (device, _) =
+            direct::Backend::from_args(&["--device".into(), "0".into(), "train".into()])?;
+        assert!(matches!(device, direct::Backend::Cuda(_)));
+        check_budgeted_training(&device)
+    }
+
+    fn check_budgeted_training(backend: &direct::Backend) -> TokenResult<()> {
         let dir = std::env::temp_dir().join(format!(
             "nerva-trainer-budget-{}-{}",
             std::process::id(),
@@ -394,7 +408,7 @@ mod tests {
                 merges: 3,
                 options,
             }
-            .run(&direct::Backend::Cpu)
+            .run(backend)
         };
 
         let invalid = dir.join("invalid");
