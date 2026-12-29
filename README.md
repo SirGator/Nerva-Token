@@ -50,6 +50,11 @@ im Standardmodell. Wachstum und Pruning können die Kosten ändern.
 Für die Vergleichsarchitektur mit Embedding und Readout gibt es
 `size N L d K C V`.
 
+Im [Versuch bei gleichem Parameter- und Kantenlimit](docs/benchmarks/direct-budget.md)
+löst der Graph mit individuellem Bias 307 von 320 Verbpaaren. Die größere
+Variante mit gemeinsamem Bias löst kein vollständiges Paar. Bei englischer
+Prosa erreicht keine der beiden Varianten den vorab geforderten Vorteil.
+
 ### Trainingsbudget mit dem eigenen Text prüfen
 
 Der Befehl `plan` lernt die BPE-Regeln aus der Trainingsdatei und
