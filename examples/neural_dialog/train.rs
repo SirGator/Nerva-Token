@@ -18,6 +18,7 @@ use std::time::Instant;
 
 #[path = "snapshot.rs"]
 mod snapshot;
+pub(super) use snapshot::freeze;
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Recipe {

@@ -226,6 +226,9 @@ fn main() -> TokenResult<()> {
         other => (None, other),
     };
     match args {
+        [mode, source, dest] if mode == "freeze" && device.is_none() => {
+            train::freeze(Path::new(source), Path::new(dest))
+        }
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
         [mode, path, rest @ ..]
             if matches!(
@@ -235,6 +238,6 @@ fn main() -> TokenResult<()> {
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected [--device ORDINAL] train|ask|batch|raw|probe|history|activity".into()),
+        _ => Err("expected freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|history|activity".into()),
     }
 }

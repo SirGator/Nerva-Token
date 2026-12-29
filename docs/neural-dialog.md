@@ -228,7 +228,14 @@ set -- train fragen.tsv dialog.nvt 8 4 64 48 16 3 0.008 16459 plastic \
   --separate-spaces --save-every 2 staende
 "$bin" "$@" --stop-at 3 > anfang.tsv
 "$bin" "$@" --resume staende/epoch-000003.nvs > fortsetzung.tsv
+"$bin" freeze staende/epoch-000003.nvs nach-epoche-drei.nvt
 ~~~
+
+`freeze` prüft die Integrität eines beliebigen Zwischenstands und
+exportiert dessen eingefrorenen Graphen mit der damaligen
+Tokenisierung und Schreibregel. Dafür genügen die `.nvs` und ein
+neuer Dateiname. Es gibt keinen Lernschritt. Die Ausgabe lässt sich
+mit `batch` und `ask` wie der Endstand verwenden.
 
 Bei CUDA steht `--device 0` jeweils vor `"$@"`. Die Gesamtzahl der
 geplanten Epochen bleibt beim Fortsetzen gleich. Ein vorhandener
@@ -281,11 +288,17 @@ Beispiels und unbewertete Teile der Frage bleiben lernwirksam.
 Für unbewertete Übergänge entfällt die Softmax-Berechnung auf der CPU,
 sofern kein zusätzliches Kontrastziel anliegt.
 
-Die Option verwendet die [begrenzten Aufnahmen im Framework](https://github.com/SirGator/NERVA/blob/6dfdff7/docs/research/cuda-activity.md).
-Das letzte Update der gesamten Gruppe ist weiterhin ein einziger
-Optimiererschritt. Die veränderte Reihenfolge der Gleitkommasummen
-kann zu abweichenden Gewichten führen. Die gewählte Obergrenze ist
-Teil der Prüfsumme des Trainingsstands. Größere gemeinsame Aufnahmen
+Die Option verwendet die [begrenzten Aufnahmen im Framework](https://github.com/SirGator/NERVA/blob/8818f9e/docs/research/cuda-activity.md).
+Jeder Batch bewirkt genau einen Optimiererschritt. Die Rückrechnung
+summiert Gradienten weiterhin getrennt für aufeinanderfolgende
+Beispiele derselben Länge. Das erhält die Gruppierung der
+Gleitkommasummen des Standardlaufs. Die Obergrenze und das
+Summenverfahren sind Teil der Prüfsumme des Trainingsstands.
+
+Bei älteren Ständen mit positivem `--cuda-pad` aus `5c5e01a` muss man
+für eine identische Fortsetzung die damalige Programmversion nutzen.
+`freeze` kann auch diese Stände auslesen. Stände ohne Auffüllung
+bleiben mit `--resume` kompatibel. Größere gemeinsame Aufnahmen
 benötigen zusätzlichen Grafikspeicher. Bei knappen Ressourcen zuerst
 die Batchgröße oder die zulässige Erweiterung reduzieren.
 

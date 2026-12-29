@@ -247,23 +247,28 @@ impl TokenModel {
             }
             seeds.extend(readout.backward_readout_rows(&[], delta)?);
         }
-        let result = recording.backward(&seeds)?;
+        // Keep the FP32 grouping of the unpadded path. Even a small rounding
+        // change can alter subsequent release decisions during long training.
+        let spans = groups(sequences, 0).map(|g| g.len()).collect::<Vec<_>>();
+        let results = recording.backward_groups(&seeds, &spans)?;
         let add = |sum: &mut [f32], part: &[f32]| {
             assert_eq!(sum.len(), part.len());
             for (s, x) in sum.iter_mut().zip(part) {
                 *s += x;
             }
         };
-        add(batch.graph.edge_weights_mut(), &result.weights);
-        add(&mut batch.gate, &result.update_gate);
-        if self.execution.continuous_memory_offsets().is_empty() {
-            batch.memory += result.memories.iter().sum::<f32>();
-        } else {
-            add(&mut batch.memory_rows, &result.memories);
-        }
-        batch.bias += result.biases.iter().sum::<f32>();
-        if !self.execution.continuous_bias_offsets().is_empty() {
-            add(&mut batch.bias_rows, &result.biases);
+        for result in results {
+            add(batch.graph.edge_weights_mut(), &result.weights);
+            add(&mut batch.gate, &result.update_gate);
+            if self.execution.continuous_memory_offsets().is_empty() {
+                batch.memory += result.memories.iter().sum::<f32>();
+            } else {
+                add(&mut batch.memory_rows, &result.memories);
+            }
+            batch.bias += result.biases.iter().sum::<f32>();
+            if !self.execution.continuous_bias_offsets().is_empty() {
+                add(&mut batch.bias_rows, &result.biases);
+            }
         }
         Ok(())
     }
@@ -375,10 +380,15 @@ mod tests {
         assert!(train(None, 1).is_err());
         let (expected, baseline) = train(None, 0)?;
         let mut worst = 0f32;
+        let exact = train(Some(&device), 0)?.1;
         for limit in [0, 1, 3] {
             let (formed, state) = train(Some(&device), limit)?;
             assert_eq!(formed, expected);
             assert_eq!(baseline.len(), state.len());
+            assert!(
+                exact == state,
+                "padded reductions changed the one-step CUDA update"
+            );
             for (&a, b) in baseline.iter().zip(state) {
                 assert!(a.is_finite() && b.is_finite());
                 worst = worst.max((a - b).abs());

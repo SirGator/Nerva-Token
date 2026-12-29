@@ -109,7 +109,7 @@ impl Plan {
             } else {
                 // Preserve unpadded v1 snapshots, bind the numerical reduction policy.
                 let mut sha = Sha256::new();
-                sha.update(b"cuda-padding-v1");
+                sha.update(b"cuda-padding-v2");
                 sha.update(inputs);
                 sha.update((recipe.cuda_padding as u64).to_le_bytes());
                 sha.finalize().into()
@@ -221,42 +221,69 @@ impl Plan {
     }
 
     fn load(&self, path: &Path, tok: &Tokenizer) -> TokenResult<(NeuralTokenModel, State)> {
-        let mut f = File::open(path)?;
-        let len = f
-            .metadata()?
-            .len()
-            .checked_sub(DIGEST_LEN)
-            .ok_or("short training snapshot")?;
-        let mut hash = Sha256::new();
-        io::copy(&mut (&mut f).take(len), &mut hash)?;
-        let mut expected = [0; 32];
-        f.read_exact(&mut expected)?;
-        if <[u8; 32]>::from(hash.finalize()) != expected {
-            return Err("corrupt training snapshot".into());
-        }
-        f.rewind()?;
-        let mut reader = BufReader::new(f.take(len));
-        let mut magic = [0; 8];
-        let mut size = [0; 4];
-        reader.read_exact(&mut magic)?;
-        reader.read_exact(&mut size)?;
-        let n = u32::from_le_bytes(size) as usize;
-        if &magic != MAGIC || n > MAX_HEADER {
-            return Err("invalid training snapshot header".into());
-        }
-        let mut header = vec![0; n];
-        reader.read_exact(&mut header)?;
-        let (mut recipe, data, state): (Recipe, [u8; 32], State) = postcard::from_bytes(&header)?;
-        recipe.cuda_padding = self.recipe.cuda_padding;
-        if recipe != self.recipe || data != self.data {
-            return Err("training recipe or examples differ from snapshot".into());
-        }
-        let (checkpoint, vocab) = NeuralTokenCheckpoint::read_with_tokenizer(reader)?;
+        let (_, state, checkpoint, vocab) = read(path, Some(self))?;
         if &vocab != tok {
             return Err("training vocabulary changed".into());
         }
         Ok((NeuralTokenModel::from_checkpoint(&checkpoint)?, state))
     }
+}
+
+fn read(
+    path: &Path,
+    plan: Option<&Plan>,
+) -> TokenResult<(Recipe, State, NeuralTokenCheckpoint, Tokenizer)> {
+    let mut f = File::open(path)?;
+    let len = f
+        .metadata()?
+        .len()
+        .checked_sub(DIGEST_LEN)
+        .ok_or("short training snapshot")?;
+    let mut hash = Sha256::new();
+    io::copy(&mut (&mut f).take(len), &mut hash)?;
+    let mut expected = [0; 32];
+    f.read_exact(&mut expected)?;
+    if <[u8; 32]>::from(hash.finalize()) != expected {
+        return Err("corrupt training snapshot".into());
+    }
+    f.rewind()?;
+    let mut reader = BufReader::new(f.take(len));
+    let mut magic = [0; 8];
+    let mut size = [0; 4];
+    reader.read_exact(&mut magic)?;
+    reader.read_exact(&mut size)?;
+    let n = u32::from_le_bytes(size) as usize;
+    if &magic != MAGIC || n > MAX_HEADER {
+        return Err("invalid training snapshot header".into());
+    }
+    let mut header = vec![0; n];
+    reader.read_exact(&mut header)?;
+    let (mut recipe, data, state): (Recipe, [u8; 32], State) = postcard::from_bytes(&header)?;
+    if let Some(plan) = plan {
+        recipe.cuda_padding = plan.recipe.cuda_padding;
+        if recipe != plan.recipe || data != plan.data {
+            return Err(
+                "training recipe, reduction policy or examples differ from snapshot".into(),
+            );
+        }
+    }
+    let (checkpoint, vocab) = NeuralTokenCheckpoint::read_with_tokenizer(reader)?;
+    Ok((recipe, state, checkpoint, vocab))
+}
+
+// Exporting has no optimizer step and requires no access to the private
+// training corpus. The recipe and dataset binding is verified on resume.
+pub(crate) fn freeze(src: &Path, dest: &Path) -> TokenResult<()> {
+    let (recipe, state, checkpoint, vocab) = read(src, None)?;
+    let tok = DialogTokenizer::from_tokenizer(vocab)?;
+    let model = NeuralTokenModel::from_checkpoint(&checkpoint)?;
+    recipe.writes.export(
+        &model.inference_checkpoint()?,
+        tok.tokenizer(),
+        BufWriter::new(File::create_new(dest)?),
+    )?;
+    eprintln!("frozen epoch={} updates={}", state.epoch, state.step);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -312,6 +339,7 @@ mod tests {
         for data in [&bad[..], &saved[..saved.len() - 1], &saved[..4]] {
             fs::write(dir.join("broken"), data)?;
             assert!(launch("result", &["--resume", &path("broken")]).is_err());
+            assert!(freeze(&dir.join("broken"), &dir.join("preview")).is_err());
         }
         launch(
             "result",
@@ -347,6 +375,13 @@ mod tests {
             expected == fs::read(dir.join("export"))?,
             "final export differs"
         );
+        let early = dir.join("preview");
+        freeze(Path::new(&first), &early)?;
+        assert!(fs::read(&early)? != expected);
+        assert!(freeze(Path::new(&first), &early).is_err());
+        let last = dir.join("frozen");
+        freeze(&dir.join("progress/epoch-000007.nvs"), &last)?;
+        assert!(fs::read(&last)? == expected);
         fs::remove_dir_all(dir)?;
         Ok(())
     }
