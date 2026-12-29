@@ -1,0 +1,52 @@
+from collections import Counter
+from pathlib import Path
+import tempfile
+import unittest
+
+import dialog_programs as p
+import dialog_program_runs as runs
+
+
+class Programs(unittest.TestCase):
+    def test_equal_supervision_and_lexical_mass(self):
+        for a,b in zip(p.samples(False),p.samples(True),strict=True):
+            self.assertEqual(a.answer,b.answer)
+            self.assertEqual(a.key,b.key)
+            self.assertEqual(Counter(a.prompt.split()),Counter(b.prompt.split()))
+        with tempfile.TemporaryDirectory() as tmp:
+            for variant,digest in runs.HASHES.items():
+                root=Path(tmp)/variant
+                self.assertEqual(p.write(root,variant),digest)
+                with self.assertRaises(FileExistsError):
+                    p.write(root,variant)
+        self.assertEqual(runs.recipe(16459)[1:3],[32,256])
+
+    def test_disjoint_panels(self):
+        full,subset=runs.panel()
+        self.assertEqual(Counter(x.group for x in full),{g:256 for g in p.GROUPS})
+        self.assertEqual(Counter((x.group,x.op) for x in subset),{(g,op):4 for g in p.GROUPS for op in p.OPS})
+        self.assertTrue(set(subset).issubset(full))
+        self.assertEqual(len(set(x.key for x in full)),1280)
+        seen={x.answer for x in p.samples(True)}
+        for x in full:
+            self.assertNotIn(x.answer,seen)
+            self.assertEqual(p.parts(x.answer),(x.name,x.op,x.n))
+
+    def test_only_bounded_syntax_counts(self):
+        for s in ("print(x + 2)","x + 2 # code","x + 2; 3","x[1:3]","x + True","x > 3 < 4",
+                  "data[1+2]","x + 2.0","1 - x","x + (","x or x","x = 2","x // x",
+                  "x.__class__","x+2\nx+3","x"+" "*200+"+2","x+2\x00"):
+            self.assertIsNone(p.parts(s),s)
+        for text,expected in [(" (2+x) ",("x","+",2)),("2>wert",("wert","<",2)),
+                              ("netto[4]",("netto","[]",4)),("i//2",("i","//",2))]:
+            self.assertEqual(p.parts(text),expected)
+        case=next(p.panel())
+        row=dict(key=case.key,prompt=case.prompt,text=case.answer,tokens=5,stop="stop")
+        self.assertEqual(p.grade(case,row)["correct"],1)
+        self.assertEqual(p.grade(case,dict(row,stop="length",tokens=32))["correct"],0)
+        with self.assertRaises(ValueError):
+            p.grade(case,dict(row,prompt="other"))
+
+
+if __name__=="__main__":
+    unittest.main()
