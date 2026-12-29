@@ -8,9 +8,13 @@ import time
 import assistant_run as engines
 
 
-def score(binary,model,device,trials,signals=False):
+def score(binary,model,device,trials,signals=False,*,slow=None):
     """For each mode/question/answer, only correct preceding tokens may affect prediction."""
     command=[binary]+([] if device is None else ["--device",str(device)])+["teacher",model]
+    if slow is not None:
+        if len(slow)!=3 or not all(math.isfinite(x) for x in slow) or not 0<=slow[0]<=1:
+            raise ValueError("invalid slow-state intervention")
+        command+=["--diagnose-slow",*map(str,slow)]
     if signals:
         command.append("--signals")
     trials=list(trials)

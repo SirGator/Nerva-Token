@@ -170,7 +170,24 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     } else {
         Format::Dialog(DialogTokenizer::from_tokenizer(vocab)?)
     };
-    let mut model = NeuralTokenInference::from_checkpoint(&checkpoint)?;
+    let (mut model, args) = match args {
+        [flag, retention, gain, coupling, rest @ ..]
+            if mode == "teacher" && flag == "--diagnose-slow" =>
+        {
+            (
+                NeuralTokenInference::from_checkpoint_probing_slow(
+                    &checkpoint,
+                    nerva::core::continuous::SlowState {
+                        retention: retention.parse()?,
+                        input_gain: gain.parse()?,
+                        coupling: coupling.parse()?,
+                    },
+                )?,
+                rest,
+            )
+        }
+        _ => (NeuralTokenInference::from_checkpoint(&checkpoint)?, args),
+    };
     drop(checkpoint);
     if mode == "gradient" {
         if device.is_some() || !args.is_empty() {
@@ -219,7 +236,10 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         let signals = match args {
             [] => false,
             [s] if s == "--signals" => true,
-            _ => return Err("expected teacher CHECKPOINT [--signals]".into()),
+            _ => return Err(
+                "expected teacher CHECKPOINT [--diagnose-slow RETENTION GAIN COUPLING] [--signals]"
+                    .into(),
+            ),
         };
         return probe::teacher(&format, &mut stream, signals);
     }

@@ -246,6 +246,16 @@ Die Option `teacher dialog.nvt --signals` ergänzt pro Entscheidung
 die Aktivität der Zielzelle und die der stärksten Ausgabezelle
 vor der gemeinsamen Temperaturskalierung.
 
+`teacher dialog.nvt --diagnose-slow R G C` verwendet eine frische
+Kopie des eingefrorenen Modells. Nur in dieser Kopie werden die
+gemeinsame Retention, Eingangsverstärkung und Kopplung des
+vorhandenen langsamen Zustands ersetzt. Alle Werte müssen endlich
+sein und R im Intervall [0,1] liegen. Modelle ohne diesen Zustand
+werden abgelehnt. `--signals` kann nach den drei Werten folgen.
+Die Option ist ausschließlich für `teacher` vorgesehen. Sie dient
+dazu, die Wirkung einzelner Parameteränderungen bei identischen
+Gewichten und Aufgaben zu prüfen.
+
 ~~~sh
 printf 'intact\t416263\t31393930\n' | "$bin" teacher dialog.nvt
 ~~~

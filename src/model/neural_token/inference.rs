@@ -49,6 +49,27 @@ impl NeuralTokenInference {
         Ok(frozen)
     }
 
+    /// Branch from a graph with a slow state and vary only the three shared
+    /// slow coefficients for diagnosis. The source checkpoint and ordinary
+    /// inference sessions retain their fitted parameters. No new state may
+    /// be introduced into a one-state model by this intervention.
+    pub fn from_checkpoint_probing_slow(
+        checkpoint: &NeuralTokenCheckpoint,
+        slow: nerva::core::continuous::SlowState,
+    ) -> TokenResult<Self> {
+        let mut branch = Self::from_checkpoint(checkpoint)?;
+        if branch
+            .execution()
+            .continuous_params()
+            .and_then(|p| p.slow)
+            .is_none()
+        {
+            return Err("diagnostic requires a fitted slow state".into());
+        }
+        branch.0.initialize_slow_state(slow)?;
+        Ok(branch)
+    }
+
     /// The immutable graph view also exposes current transient activity.
     pub fn execution(&self) -> &IterativeExecution {
         self.0.execution()
@@ -224,6 +245,65 @@ impl NeuralTokenCheckpoint {
 mod tests {
     use super::super::tests::rule;
     use super::*;
+
+    #[test]
+    fn slow_intervention_preserves_the_archive_and_requires_two_states() -> TokenResult<()> {
+        use nerva::core::continuous::SlowState;
+        let mut model = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        let initial = SlowState {
+            retention: 0.95,
+            input_gain: 0.1,
+            coupling: -0.8,
+        };
+        let probe = NeuralTokenInference::from_checkpoint_probing_slow;
+        assert!(probe(&model.inference_checkpoint()?, initial).is_err());
+        model.initialize_slow_state(initial)?;
+        model.train_activity_language(rule()?, &[vec![1, 2, 3, 4], vec![7, 2, 6, 4]])?;
+        let archive = model.inference_checkpoint()?;
+        let fitted = model.execution().continuous_params().unwrap();
+        let slow = fitted.slow.unwrap();
+        for bad in [
+            SlowState {
+                input_gain: f32::NAN,
+                ..slow
+            },
+            SlowState {
+                retention: 1.01,
+                ..slow
+            },
+            SlowState {
+                coupling: f32::INFINITY,
+                ..slow
+            },
+        ] {
+            assert!(probe(&archive, bad).is_err());
+        }
+        let mut baseline = probe(&archive, slow)?;
+        let alternate = SlowState {
+            retention: 0.0,
+            ..slow
+        };
+        let mut changed = probe(&archive, alternate)?;
+        let mut restored = NeuralTokenInference::from_checkpoint(&archive)?;
+        assert_eq!(restored.execution().continuous_params(), Some(fitted));
+        assert_eq!(
+            changed.execution().continuous_params().unwrap().slow,
+            Some(alternate)
+        );
+        assert_eq!(restored.input_ids(), changed.input_ids());
+        assert_eq!(restored.output_ids(), changed.output_ids());
+        let mut a = baseline.session(rule()?)?;
+        let mut b = restored.session(rule()?)?;
+        let mut c = changed.session(rule()?)?;
+        let mut difference = false;
+        for token in [1, 2, 3, 4, 0, 6, 7] {
+            let actual = a.push_token(token)?.logits;
+            assert_eq!(b.push_token(token)?.logits, actual);
+            difference |= c.push_token(token)?.logits != actual;
+        }
+        assert!(difference);
+        Ok(())
+    }
 
     #[test]
     fn diagnostic_block_only_affects_the_new_branch() -> TokenResult<()> {
