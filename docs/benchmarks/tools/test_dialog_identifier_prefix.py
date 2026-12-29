@@ -12,12 +12,23 @@ class IdentifierPrefixTest(unittest.TestCase):
         for i in range(x.B):
             self.assertEqual(len(set(rows[i :: x.B])), 1)
         for arm in x.ARMS:
+            rows = x.corpus(arm).splitlines()
+            limits = x.lengths(arm).splitlines()
+            self.assertEqual(len(rows), len(limits))
+            self.assertTrue(x.base.audit.lesson_text(x.lessons(arm), len(rows)))
             exposures = Counter()
             for epoch in x.lessons(arm):
                 order = [j for a, b in epoch for j in range(a, b)]
                 self.assertEqual(sorted(j % x.B for j in order), list(range(x.B)))
                 exposures.update(order)
             self.assertEqual(len(x.lessons(arm)), 18)
+            self.assertEqual(set(exposures), set(range(len(rows))))
+            n, full = x.lex.COUNTS["pair"]
+            observe = Counter()
+            for row, count in exposures.items():
+                observe[limits[row]] += count
+            goals = observe["1"] + 2 * observe["2"] + full * (observe["*"] // x.B)
+            self.assertEqual(x.budget(arm), (18 * (n - full) + goals, goals))
             if arm in x.g.ARMS:
                 self.assertEqual(exposures, dict.fromkeys(range(3 * x.B), 6))
                 self.assertEqual(x.budget(arm), (5308584, 466314))

@@ -11,14 +11,20 @@ ARMS = ("staged", "mixed", "simultaneous", "reverse", "interval", "review", "war
 PANEL = 512
 
 
-def corpus():
-    return base.corpus("pair") * 3
+def levels(arm):
+    if arm not in ARMS:
+        raise ValueError(arm)
+    return {"full": ("*",), "two": ("2", "*")}.get(arm, ("1", "2", "*"))
 
 
-def lengths():
+def corpus(arm="staged"):
+    return base.corpus("pair") * len(levels(arm))
+
+
+def lengths(arm="staged"):
     # Prompts, merge training rows and answers stay byte identical. The
     # shortest response already contains a name, an operation and a number.
-    return "".join((c + "\n") * B for c in ("1", "2", "*"))
+    return "".join((c + "\n") * B for c in levels(arm))
 
 
 def lessons(arm):
@@ -26,7 +32,7 @@ def lessons(arm):
         raise ValueError(arm)
     if arm in g.ARMS:
         return g.lessons(arm)
-    plan = {"warm": "000111" + "2" * 12, "two": "1" * 12 + "2" * 6, "full": "2" * 18}[arm]
+    plan = {"warm": "000111" + "2" * 12, "two": "0" * 12 + "1" * 6, "full": "0" * 18}[arm]
     return [[(int(i) * B, (int(i) + 1) * B)] for i in plan]
 
 
@@ -36,11 +42,11 @@ def budget(arm):
         for a, b in epoch:
             if a // B != (b - 1) // B:
                 raise ValueError("mixed target block")
-            reps[a // B] += b - a
+            reps[levels(arm)[a // B]] += b - a
     if sum(reps.values()) != 18 * B or any(n % B for n in reps.values()):
         raise ValueError("incomplete passes")
     transitions, full = lex.COUNTS["pair"]
-    targets = reps[0] + 2 * reps[1] + full * (reps[2] // B)
+    targets = reps["1"] + 2 * reps["2"] + full * (reps["*"] // B)
     return 18 * (transitions - full) + targets, targets
 
 
@@ -48,22 +54,30 @@ def recipe(seed, ticks, wait):
     return g.e.recipe(seed, ticks, wait) + ["--target-prefix", "lens"]
 
 
+def inventory_budget(arm):
+    transitions, full = lex.COUNTS["pair"]
+    targets = sum(full if level == "*" else int(level) * B for level in levels(arm))
+    return (transitions - full) * len(levels(arm)) + targets, targets
+
+
 def prepare(root, binary, arm):
+    size = len(levels(arm)) * B
+    stages = base.audit.lesson_text(lessons(arm), size)
     root.mkdir(exist_ok=False, parents=True)
-    (root / "train.tsv").write_text(corpus(), encoding="utf-8")
+    (root / "train.tsv").write_text(corpus(arm), encoding="utf-8")
     (root / "words.txt").write_text(lex.selection(), encoding="ascii")
-    (root / "stages").write_text(base.audit.lesson_text(lessons(arm), 3 * B), encoding="ascii")
-    (root / "lens").write_text(lengths(), encoding="ascii")
+    (root / "stages").write_text(stages, encoding="ascii")
+    (root / "lens").write_text(lengths(arm), encoding="ascii")
     ports, _ = lex.coverage.read(
         binary, root / "train.tsv", 256, [], lexicon="words.txt", target_prefix="lens"
     )
     digest = p.sha("".join(f"{i}\t{r.text.hex()}\n" for i, r in enumerate(ports)))
-    counts = (sum(r.prompt + r.answer for r in ports) - 3 * B, sum(r.answer for r in ports))
+    counts = (sum(r.prompt + r.answer for r in ports) - size, sum(r.answer for r in ports))
     if (
         digest != lex.PORTS
-        or ports[0].prompt != 3 * B
+        or ports[0].prompt != size
         or ports[1].answer != B
-        or tuple(n * 6 for n in counts) != budget("staged")
+        or counts != inventory_budget(arm)
     ):
         raise ValueError("unexpected ports, counts or boundaries")
 
@@ -121,7 +135,7 @@ def verify(result):
     if (
         result["options"] != options
         or m["lexicon_sha256"] != p.sha(lex.selection())
-        or m["target_prefix_sha256"] != p.sha(lengths())
+        or m["target_prefix_sha256"] != p.sha(lengths(arm))
         or m["sha256"] != result["sha256"]
         or m["engine_sha256"] != result["engine_sha256"]
         or block["ports"] != lex.PORTS
@@ -130,7 +144,7 @@ def verify(result):
         or m["checkpoint_every"] != 6
     ):
         raise ValueError("unexpected settings, costs or ports")
-    pairs = [tuple(s.split("\t")) for s in corpus().splitlines()]
+    pairs = [tuple(s.split("\t")) for s in corpus(arm).splitlines()]
     base.audit.inspect_run(m, block["curve"], [], pairs, [], "practice", lessons=lessons(arm))
     take = {}
     qs = cases()
