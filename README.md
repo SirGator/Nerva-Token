@@ -67,6 +67,21 @@ Wenn der Platz für die Ports fehlt, meldet der Trainer die benötigte
 Mindestgröße. `windows` zählt die verwendeten Textfenster und `targets`
 die darin enthaltenen Vorhersageziele bei einem Durchlauf.
 
+Falls das Vokabular zu groß ausfällt, begrenzt `--fit-merges` bei
+`plan` und `train` die BPE-Merges auf die noch verfügbaren Tokenplätze.
+Alle Grundzeichen der Trainingsdatei bleiben erhalten. Wenn schon
+dieses Alphabet zu groß ist, bricht der Trainer vor dem Graphaufbau ab.
+Ohne die Option bleibt die angegebene Merge-Grenze unverändert.
+
+~~~bash
+cargo run --release --features checkpoint --example train_neural -- plan train.txt 1000 16 512 --cell-bias --budget 16000 60000 --fit-merges
+~~~
+
+Bei 937 Neuronen und Grad 16 passen höchstens 450 Tokens. Enthält
+die Datei 80 unterschiedliche Zeichen, sind damit bis zu 370 Merges
+möglich. `merges` gibt die tatsächlich gelernten Regeln an. Diese
+Zahl kann kleiner sein, wenn keine häufigen Paare mehr vorkommen.
+
 Mit `--budget` prüft der Trainer die Grenzen auch während der Entwicklung.
 Eine neue Relaiszelle kostet zwei zusätzliche Synapsen und damit acht
 Kantenbesuche pro Token. Bei `--cell-bias` kommt ein trainierbarer Bias

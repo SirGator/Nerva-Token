@@ -58,6 +58,7 @@ struct Job<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TrainingOptions {
     cell_bias: bool,
+    fit_merges: bool,
     batch: usize,
     budget: Option<Budget>,
 }
@@ -65,12 +66,17 @@ struct TrainingOptions {
 impl TrainingOptions {
     fn parse(mut args: &[String]) -> TokenResult<Self> {
         let mut cell_bias = false;
+        let mut fit_merges = false;
         let mut batch = None;
         let mut budget = None;
         while !args.is_empty() {
             match args {
                 [flag, rest @ ..] if flag == "--cell-bias" && !cell_bias => {
                     cell_bias = true;
+                    args = rest;
+                }
+                [flag, rest @ ..] if flag == "--fit-merges" && !fit_merges => {
+                    fit_merges = true;
                     args = rest;
                 }
                 [flag, size, rest @ ..] if flag == "--batch" && batch.is_none() => {
@@ -89,13 +95,14 @@ impl TrainingOptions {
                     args = rest;
                 }
                 _ => return Err(
-                    "expected optional --cell-bias, --batch COUNT and --budget PARAMETERS VISITS"
+                    "expected optional --cell-bias, --fit-merges, --batch COUNT and --budget PARAMETERS VISITS"
                         .into(),
                 ),
             }
         }
         Ok(Self {
             cell_bias,
+            fit_merges,
             batch: batch.unwrap_or(BATCH),
             budget,
         })
@@ -117,20 +124,34 @@ impl TrainingData {
         options: TrainingOptions,
     ) -> TokenResult<Self> {
         let text = read_to_string(path)?;
-        let tokenizer = Tokenizer::train_bpe(&text, &[&text], merges)?;
-        let size = NeuralTokenSize {
-            neurons,
-            vocabulary_size: tokenizer.vocab_size(),
-            degree,
-            cell_biases: options.cell_bias,
-        };
-        let size = match options.budget {
-            Some(budget) => budget.fit(size)?,
-            None => {
-                size.validate()?;
-                size
+        let choose_size = |vocabulary_size| -> TokenResult<NeuralTokenSize> {
+            let size = NeuralTokenSize {
+                neurons,
+                vocabulary_size,
+                degree,
+                cell_biases: options.cell_bias,
+            };
+            match options.budget {
+                Some(budget) => budget.fit(size),
+                None => {
+                    size.validate()?;
+                    Ok(size)
+                }
             }
         };
+        // At fixed degree, bias policy and neuron count the number of ports
+        // changes neither cost. Reserve every character before learning pairs.
+        let limit = if options.fit_merges {
+            let alphabet = Tokenizer::from_text(&text).vocab_size();
+            let seed = choose_size(alphabet)?;
+            let capacity = NeuralTokenSize::maximum_vocabulary(seed.neurons, degree)
+                .ok_or("no direct vocabulary fits the graph")?;
+            merges.min(capacity - alphabet)
+        } else {
+            merges
+        };
+        let tokenizer = Tokenizer::train_bpe(&text, &[&text], limit)?;
+        let size = choose_size(tokenizer.vocab_size())?;
         Ok(Self {
             rows: sequences(&tokenizer, &text)?,
             tokenizer,
@@ -142,9 +163,12 @@ impl TrainingData {
         let cost = self.size.backbone_cost().ok_or("invalid seed cost")?;
         let parameters = self.size.parameter_count().ok_or("invalid seed size")?;
         let targets: usize = self.rows.iter().map(|row| row.len() - 1).sum();
+        let capacity = NeuralTokenSize::maximum_vocabulary(self.size.neurons, self.size.degree)
+            .ok_or("no direct vocabulary fits the graph")?;
         println!(
-            "vocabulary={} windows={} targets={} batch={batch}",
+            "vocabulary={} maximum_vocabulary={capacity} merges={} windows={} targets={} batch={batch}",
             self.size.vocabulary_size,
+            self.tokenizer.merge_count(),
             self.rows.len(),
             targets
         );
@@ -195,7 +219,7 @@ impl Job<'_> {
             self.options,
         )?;
         let validation = sequences(&data.tokenizer, &read_to_string(self.validation)?)?;
-        if self.options.budget.is_some() {
+        if self.options.budget.is_some() || self.options.fit_merges {
             data.report(self.options.batch)?;
         }
         let TrainingData {
@@ -352,7 +376,7 @@ fn main() -> TokenResult<()> {
         }
         [command, checkpoint, prompt, count, rest @ ..] if command == "generate" =>
             generate(&backend, checkpoint, prompt, count.parse()?, direct::sampling(rest)?),
-        _ => Err("expected plan TRAIN NEURONS DEGREE BPE_MERGES [OPTIONS], [--device ORDINAL] train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [OPTIONS], or [--device ORDINAL] generate CHECKPOINT PROMPT COUNT [TEMPERATURE TOP_P SEED]. OPTIONS are --cell-bias, --batch COUNT and --budget PARAMETERS VISITS".into()),
+        _ => Err("expected plan TRAIN NEURONS DEGREE BPE_MERGES [OPTIONS], [--device ORDINAL] train TRAIN VALID CHECKPOINT NEURONS DEGREE UPDATES BPE_MERGES [OPTIONS], or [--device ORDINAL] generate CHECKPOINT PROMPT COUNT [TEMPERATURE TOP_P SEED]. OPTIONS are --cell-bias, --fit-merges, --batch COUNT and --budget PARAMETERS VISITS".into()),
     }
 }
 
@@ -394,6 +418,7 @@ mod tests {
         let validation = valid.to_str().unwrap();
         let options = |parameters, visits| TrainingOptions {
             cell_bias: true,
+            fit_merges: false,
             batch: 3,
             budget: Some(Budget { parameters, visits }),
         };
@@ -410,6 +435,28 @@ mod tests {
             }
             .run(backend)
         };
+
+        // A 50-cell graph has room for 21 tokens: 17 characters and four pairs.
+        let capped = options(451, 1600);
+        let automatic = TrainingOptions {
+            fit_merges: true,
+            ..capped
+        };
+        assert!(TrainingData::prepare(train, 100, 8, 100, capped).is_err());
+        let fitted = TrainingData::prepare(train, 100, 8, usize::MAX, automatic)?;
+        let explicit = TrainingData::prepare(train, 100, 8, 4, capped)?;
+        assert_eq!(fitted.size, explicit.size);
+        assert_eq!(fitted.size.neurons, 50);
+        assert_eq!(fitted.tokenizer, explicit.tokenizer);
+        assert_eq!(fitted.tokenizer.merge_count(), 4);
+        assert_eq!(fitted.rows, explicit.rows);
+        assert_eq!(
+            TrainingData::prepare(train, 100, 8, 1, automatic)?
+                .tokenizer
+                .merge_count(),
+            1
+        );
+        assert!(TrainingData::prepare(train, 41, 8, 100, automatic).is_err());
 
         let invalid = dir.join("invalid");
         let error = run(&invalid, options(432, 1536)).unwrap_err();
@@ -468,6 +515,7 @@ mod tests {
             TrainingOptions {
                 batch: 4,
                 cell_bias: false,
+                fit_merges: false,
                 budget: None,
             }
         );
@@ -476,10 +524,12 @@ mod tests {
             TrainingOptions {
                 batch: 1,
                 cell_bias: true,
+                fit_merges: false,
                 budget: None,
             }
         );
         assert_eq!(options(&["--cell-bias", "--batch", "3"])?.batch, 3);
+        assert!(options(&["--fit-merges", "--budget", "10", "20"])?.fit_merges);
         assert_eq!(
             options(&["--budget", "400", "1440", "--cell-bias"])?.budget,
             Some(Budget {
@@ -488,6 +538,7 @@ mod tests {
             })
         );
         for bad in [
+            vec!["--fit-merges", "--fit-merges"],
             vec!["--budget", "10"],
             vec!["--budget", "10", "20", "--budget", "10", "20"],
             vec!["--budget", "nan", "20"],
@@ -538,6 +589,7 @@ fn uneven_text_round_trips_through_growth_stabilization_and_fine_tuning() -> Tok
                 merges: 0,
                 options: TrainingOptions {
                     cell_bias: true,
+                    fit_merges: false,
                     batch: 3,
                     budget: None,
                 },

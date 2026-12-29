@@ -116,6 +116,11 @@ impl Tokenizer {
         self.symbols.len() + self.merges.len()
     }
 
+    /// Number of learned pairs, which can be below the requested merge limit.
+    pub fn merge_count(&self) -> usize {
+        self.merges.len()
+    }
+
     /// The character behind a base token, if present.
     pub fn symbol(&self, token: usize) -> Option<char> {
         self.symbols.get(token).copied()
