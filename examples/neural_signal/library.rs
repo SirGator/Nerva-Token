@@ -118,6 +118,26 @@ impl Schedule {
         ))
     }
 
+    // A crossed graph imports only the completed contact plan, so
+    // individual cell learning can begin at the joint handoff. The
+    // original live-growth controls still use their reference cells.
+    fn check_paired(self, paired: Option<Study>) -> TokenResult<()> {
+        let Some(study) = paired else { return Ok(()) };
+        let custom = self.cells.is_some() || self.routing.is_some();
+        if !self.repeated_study
+            || self.passes != 1
+            || self.batch != books::BATCH
+            || self.drive.is_some()
+            || (custom && !matches!(study, Study::Cross(_)))
+        {
+            return Err(
+                "paired book trial requires --passes 1 16 and reference drive, with routing and cell changes only after --cross"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
     fn updates(self) -> usize {
         self.passes * data::ROWS / self.batch
     }
@@ -309,19 +329,7 @@ pub fn run(args: &[String]) -> TokenResult<()> {
     }
     let (paired, args) = Study::parse(args)?;
     let (plan, args) = Schedule::parse(args)?;
-    if paired.is_some()
-        && (!plan.repeated_study
-            || plan.passes != 1
-            || plan.batch != books::BATCH
-            || plan.cells.is_some()
-            || plan.drive.is_some()
-            || (plan.routing.is_some() && !matches!(paired, Some(Study::Cross(_)))))
-    {
-        return Err(
-            "paired book trial requires --passes 1 16 and reference cells, with routing changes only after --cross"
-                .into(),
-        );
-    }
+    plan.check_paired(paired)?;
     if let [flag, name, split, dir] = args
         && flag == "--frequencies"
     {
@@ -634,5 +642,50 @@ fn sparse_source_threshold_distinguishes_the_sign_of_tanh_activity() -> TokenRes
     }
     assert!(rule.gate(0.1) > 0.5);
     assert!(Schedule::parse(&["--cutoff", "0", "0.5", "2"].map(String::from)).is_err());
+    Ok(())
+}
+
+#[test]
+fn post_growth_profiles_cannot_change_the_local_lesson() -> TokenResult<()> {
+    let args = [
+        "--cross",
+        "both",
+        "--cutoff",
+        "0",
+        "2",
+        "0.50000006",
+        "--cells",
+        "slow",
+        "adam",
+        "--passes",
+        "1",
+        "16",
+    ]
+    .map(String::from);
+    let (arm, args) = Study::parse(&args)?;
+    let (plan, rest) = Schedule::parse(args)?;
+    assert!(rest.is_empty());
+    assert!(plan.cells.is_some() && plan.routing.is_some());
+    plan.check_paired(arm)?;
+    assert!(plan.check_paired(Some(Study::Local)).is_err());
+    let plain = Schedule {
+        routing: None,
+        ..plan
+    };
+    assert!(plain.check_paired(Some(Study::Fixed)).is_err());
+    let same = Schedule {
+        cells: None,
+        ..plain
+    };
+    same.check_paired(Some(Study::Local))?;
+    for changed in [
+        Schedule {
+            drive: Some(Drive::REFERENCE),
+            ..plan
+        },
+        Schedule { batch: 4, ..plan },
+    ] {
+        assert!(changed.check_paired(arm).is_err());
+    }
     Ok(())
 }
