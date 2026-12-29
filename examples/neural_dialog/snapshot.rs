@@ -18,6 +18,7 @@ pub(super) struct Options {
     pub stop: Option<usize>,
     pub lessons: Option<PathBuf>,
     pub lexicon: Option<Vec<usize>>,
+    pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
 }
 
@@ -361,6 +362,10 @@ mod tests {
             run(&args, device)
         };
         let root = path("progress");
+        assert!(launch("invalid", &["--cuda-interleave", "--cuda-interleave"]).is_err());
+        if device.is_none() {
+            assert!(launch("invalid", &["--cuda-interleave"]).is_err());
+        }
         launch("control", &[])?;
         // 3 batches per epoch. Epoch 1 ends inside development and an
         // unfinished two-update loss window; the sampler is at draw 3 of 8.

@@ -244,15 +244,22 @@ impl Recipe {
         if out.try_exists()? || self.batch == 0 || self.epochs == 0 {
             return Err("expected a fresh path and positive batch size and epochs".into());
         }
-        if self.cuda_padding > 0 && device.is_none() {
-            return Err("--cuda-pad requires --device".into());
+        if (self.cuda_padding > 0 || options.cuda_interleave) && device.is_none() {
+            return Err("CUDA training options require --device".into());
         }
         let begin = Instant::now();
         #[cfg(feature = "cuda")]
         let gpu = device
             .map(nerva::compute::CudaCompute::new)
             .transpose()?
-            .map(|d| d.with_activity_index_reuse());
+            .map(|d| {
+                let d = d.with_activity_index_reuse();
+                if options.cuda_interleave {
+                    d.with_activity_interleaved_edges()
+                } else {
+                    d
+                }
+            });
         #[cfg(not(feature = "cuda"))]
         if device.is_some() {
             return Err("build with cuda for GPU recording".into());
@@ -467,7 +474,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--lessons FILE] [--lexicon INDICES] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -535,6 +542,10 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, epoch, rest @ ..] if arg == "--stop-at" && snapshots.stop.is_none() => {
                 snapshots.stop = Some(epoch.parse()?);
+                remaining = rest;
+            }
+            [arg, rest @ ..] if arg == "--cuda-interleave" && !snapshots.cuda_interleave => {
+                snapshots.cuda_interleave = true;
                 remaining = rest;
             }
             [arg, file, rest @ ..] if arg == "--lexicon" && snapshots.lexicon.is_none() => {

@@ -543,6 +543,18 @@ auch mit dem älteren Programm aus `4cc9334` überein. Das prüft die
 Wiederaufnahme auf derselben Maschine. Ein Wechsel zwischen Geräten
 oder Programmversionen kann Rundungsunterschiede verursachen.
 
+## Synapsenwerte gemeinsam lesen
+
+`--cuda-interleave` verwendet beim Training mit `--device 0` die
+[gemeinsame Kantenanordnung](https://github.com/SirGator/NERVA/blob/93cb80a/docs/research/cuda-activity.md)
+für eine Aufzeichnung mit genau 32 Folgen. Bei unterschiedlich langen
+Beispielen kann eine passende Wahl von `--cuda-pad` nötig sein, um
+den Batch gemeinsam aufzuzeichnen. Kleinere oder größere Aufzeichnungen
+verwenden die bisherige Anordnung. Der Export und die laufende
+Generierung behalten ihr Format. Die Ausführungsoption kann sich
+bei einer Fortsetzung ändern. Der [Vergleich](benchmarks/dialog-interleave.md)
+prüft, ob die Ergebnisse dabei erhalten bleiben.
+
 ## Unterschiedlich lange Beispiele gemeinsam auf der GPU rechnen
 
 Mit `--device 0` vor `train` und `--cuda-pad 128` am Ende des
