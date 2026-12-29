@@ -73,11 +73,21 @@ def score(raw):
     shared={c.key for c in sample}
     styles={hint:Counter() for _,hint in programs.FRAMES}
     styles["Nur ein Python-Ausdruck, bitte."]=Counter()
+    fields=Counter()
     rows={group:Counter() for group in programs.GROUPS}
     part={group:Counter() for group in programs.GROUPS}
     for c,r in zip(cases,raw["records"],strict=True):
         result=programs.grade(c,r)
         rows[c.group]+=result
+        if c.group=="paraphrase" and r["stop"]=="stop" and not r["text"]:
+            fields["empty_paraphrase"]+=1
+        if result["parsed"]:
+            name,_,n=programs.parts(r["text"])
+            if c.group=="digits":
+                fields["single_digit"]+=0<=n<=9
+                fields["one_of_two"]+=n in (c.n//10,c.n%10)
+            elif c.group=="identifier":
+                fields["seen_name"]+=name in programs.NAMES
         if c.key in shared:
             part[c.group]+=result
             hint,=[s for s in styles if s in c.prompt]
@@ -88,6 +98,7 @@ def score(raw):
               part[g]["correct"],part[g]["total"],v["format_only"],part[g]["format_only"])
     print("all",sum(x["correct"] for x in rows.values()),len(cases),
           "common",sum(x["correct"] for x in part.values()),len(sample))
+    print("diagnostics",dict(fields))
     for hint,values in styles.items():
         print(hint,"shared n/strict/format",values["total"],values["correct"],values["format_only"])
     return rows,part
