@@ -98,3 +98,6 @@ python3 -B "$tools/dialog_year_intervention.py" "$a" "$d/final/positive.json.gz"
 python3 -B "$tools/dialog_year_steps.py" "$p/tail.json.gz" "$p/epoch45.json.gz" \
   "$p/steps.json.gz" --last "$p/last.json.gz"
 ~~~
+
+Der [Versuch mit einer Schrittgrenze ab Trainingsbeginn](dialog-year-drift.md)
+prüft die Wirkung auf beide Initialisierungen.
