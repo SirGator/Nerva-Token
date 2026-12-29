@@ -158,7 +158,8 @@ def verify_design(data, design, split, unmatched, *, full=False):
         rows = []
         for epoch, obs in zip(x.STAGES, run["observations"], strict=True):
             current = names if full or epoch == z.EPOCHS else names[:12]
-            y = t.decode(obs, code, probes(current), data["engine"], 2)
+            wait = int(opts[opts.index("--response-wait") + 1]) if "--response-wait" in opts else 0
+            y = t.decode(obs, code, probes(current), data["engine"], wait)
             ref = x.evaluate(names[:12], names[:12], y)
             main = x.evaluate(current, current, y)
             main.update(shortcuts.order_effects(current, y, main["specific"]))

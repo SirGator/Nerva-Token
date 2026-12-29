@@ -108,9 +108,10 @@ def prepare(seed, arm):
     return seq, opts + ["--response-wait", "2", "--lexicon", "vocab.txt"], code, indices
 
 
-def one(root, binary, arm, seed):
+def one(root, binary, arm, seed, *, design=prepare):
     path = root / arm / str(seed)
-    seq, opts, code, indices = prepare(seed, arm)
+    seq, opts, code, indices = design(seed, arm)
+    wait = int(opts[opts.index("--response-wait") + 1]) if "--response-wait" in opts else 0
     row = w.execute(path, binary, seq, z.EPOCHS, opts, lexicon=indices)
     train, names = words(seed)
     info = t.inventory(binary, path, z.ALPHABET, n.MERGES, train + names, code)
@@ -118,17 +119,19 @@ def one(root, binary, arm, seed):
     qs = n.probes(names)
     for epoch in x.STAGES:
         file, cost = w.freeze(binary, path, epoch)
-        obs.append(dict(**t.predict(binary, file, qs, code, 2), freeze=cost))
+        obs.append(dict(**t.predict(binary, file, qs, code, wait), freeze=cost))
     run = dict(arm=arm, seed=seed, **row, **info, observations=obs)
     code.audit(run, seq, z.EPOCHS, opts, indices)
     r.write(path / "measurements.json.gz", run)
     return run
 
 
-def train(root, binary, jobs, arms=ARMS, seeds=z.SEEDS):
+def train(root, binary, jobs, arms=ARMS, seeds=z.SEEDS, *, design=prepare):
     root.mkdir()
     with ThreadPoolExecutor(jobs) as pool:
-        futures = [pool.submit(one, root, binary, a, s) for s, a in product(seeds, arms)]
+        futures = [
+            pool.submit(one, root, binary, a, s, design=design) for s, a in product(seeds, arms)
+        ]
         return {
             "version": 1,
             "engine": w.engines.digest(binary),
@@ -142,8 +145,8 @@ def verify(data):
     return n.verify_design(data, prepare, words, {"changes", "order"}, full=True)
 
 
-def describe(data):
-    rows = verify(data)
+def describe(data, *, audit=verify):
+    rows = audit(data)
     print(
         "seed arm complete-now-per-epoch full-joint bare matched missing order_bad suffix_bad order_n minimal-errors blind1 blind2 blind3 blind-order credit nll"
     )
