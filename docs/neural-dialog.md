@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 ~~~
 
@@ -180,3 +180,22 @@ Störtext. `activity` misst die beteiligten Zellen und Spuren auf der
 CPU vor einer möglichen Frage. Nur diese beiden Diagnosemodi erlauben
 abweichende Schreibparameter an einem eingefrorenen Modell. Das
 [Protokoll](benchmarks/dialog-history.md) beschreibt die Eingriffe.
+
+## Kurze Fragen mit zusätzlichem Hintergrund trainieren
+
+`--background background.txt 32` liest eine UTF-8-Datei mit einem
+unabhängigen Dokument pro Zeile. Relative Pfade beziehen sich auf das
+Verzeichnis der Frage-Antwort-Datei. Die maximale Länge muss mindestens
+16 und durch acht teilbar sein. In jedem vollständigen Block von acht
+Updates beginnen vier direkt mit den Fragen. Je eines erhält ein
+Achtel, ein Viertel, die Hälfte oder das ganze Maximum an zusätzlichen
+Tokens pro Beispiel. Die Auswahl der Ausschnitte erfolgt unabhängig
+von der Aufgabenreihenfolge und endet mit einem Zeilenumbruch.
+Alle Ausschnitte sind gültiges UTF-8.
+
+Diese Tokens werden wie die übrige Frage verarbeitet und erhalten kein
+direktes Vorhersageziel. Das Modell lernt aus den Antworten über die
+ganze zeitliche Folge. Das Trainingsvokabular bleibt unabhängig vom
+Hintergrund. Bei der Generierung wird keine Hintergrunddatei benötigt.
+Der [Versuchsplan](benchmarks/dialog-background-protocol.md) beschreibt
+die Kontrollen.

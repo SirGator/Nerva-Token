@@ -29,6 +29,9 @@ def train(directory,recipe,*,source=None,binary=Path("target/release/examples/ne
     directory.mkdir(parents=True,exist_ok=True)
     data = dict(training_sha256=digest(source),engine_sha256=digest(binary),
                 settings=[str(x) for x in recipe],device=device)
+    if "--background" in data["settings"]:
+        idx=data["settings"].index("--background")
+        data["background_sha256"]=digest(source.parent/data["settings"][idx+1])
     cmd = [binary,"--device",str(device),"train",source,weights,*data["settings"]]
     with path.open("x") as output, tempfile.TemporaryFile(mode="w+") as tmp:
         started=time.monotonic()

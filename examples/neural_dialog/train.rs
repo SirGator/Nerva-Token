@@ -73,14 +73,14 @@ fn pairs(input: impl BufRead) -> TokenResult<Vec<(String, String)>> {
     Ok(rows)
 }
 
-fn shuffle<T>(rng: &mut SplitMix64, rows: &mut [T]) {
+pub(super) fn shuffle<T>(rng: &mut SplitMix64, rows: &mut [T]) {
     for i in (1..rows.len()).rev() {
         let j = (rng.next_u64() % (i as u64 + 1)) as usize;
         rows.swap(i, j);
     }
 }
 
-type Example = (Vec<usize>, Vec<u32>);
+pub(super) type Example = (Vec<usize>, Vec<u32>);
 
 // Consecutive rows of equal length share a GPU trajectory recording.
 // Shuffle both within length groups and across batches. No padding
@@ -194,6 +194,7 @@ impl Recipe {
         rows: &[(String, String)],
         out: &Path,
         device: Option<usize>,
+        background: Option<(&Path, usize)>,
     ) -> TokenResult<()> {
         if out.try_exists()? || self.batch == 0 || self.epochs == 0 {
             return Err("expected a fresh path and positive batch size and epochs".into());
@@ -218,6 +219,16 @@ impl Recipe {
             .iter()
             .map(|(q, a)| enc.example(q, a))
             .collect::<TokenResult<Vec<_>>>()?;
+        let mut history = if let Some((path, cap)) = background {
+            Some(background::Background::new(
+                &enc,
+                BufReader::new(File::open(path)?),
+                cap,
+                self.seed,
+            )?)
+        } else {
+            None
+        };
         let steps = data
             .len()
             .div_ceil(self.batch)
@@ -233,6 +244,7 @@ impl Recipe {
         let mut step = 0usize;
         let mut transitions = 0u64;
         let mut targets = 0u64;
+        let mut background_tokens = 0u64;
         let (mut births, mut relays, mut formed, mut removed, mut retired) = (0, 0, 0, 0, 0);
         let mut loss = 0.;
         let mut mass = 0u64;
@@ -256,7 +268,11 @@ impl Recipe {
         for epoch in 1..=self.epochs {
             for ids in batches(&mut rng, &data, self.batch) {
                 step += 1;
-                let (seq, weights): (Vec<_>, Vec<_>) = ids.iter().map(|&i| data[i].clone()).unzip();
+                let (mut seq, mut weights): (Vec<_>, Vec<_>) =
+                    ids.iter().map(|&i| data[i].clone()).unzip();
+                if let Some(h) = history.as_mut() {
+                    background_tokens += h.augment(&mut seq, &mut weights) as u64;
+                }
                 let phase = model.phase_scheduler().unwrap().phase();
                 let development = phase == TrainingPhase::Development;
                 let editing = self.plastic
@@ -332,6 +348,9 @@ impl Recipe {
         if model.phase_scheduler().unwrap().phase() != TrainingPhase::FineTuning {
             return Err("incomplete schedule".into());
         }
+        if history.is_some() {
+            eprintln!("masked_background_tokens={background_tokens}");
+        }
         self.writes.export(
             &model.inference_checkpoint()?,
             enc.tokenizer(),
@@ -356,14 +375,22 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
+    let mut background = None;
     let mut writes = None;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, file, cap, rest @ ..] if arg == "--background" && background.is_none() => {
+                let base = Path::new(path)
+                    .parent()
+                    .ok_or("training data path has no parent")?;
+                background = Some((base.join(file), cap.parse()?));
+                remaining = rest;
+            }
             [arg, values @ ..] if arg == "--writes" && writes.is_none() && values.len() >= 5 => {
                 writes = Some(Writes::parse(&values[..5])?);
                 remaining = &values[5..];
@@ -407,7 +434,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         },
     };
     let examples = pairs(BufReader::new(File::open(path)?))?;
-    recipe.train(&examples, Path::new(out), device)
+    recipe.train(
+        &examples,
+        Path::new(out),
+        device,
+        background.as_ref().map(|(p, n)| (p.as_path(), *n)),
+    )
 }
 
 #[cfg(test)]
@@ -471,9 +503,12 @@ mod tests {
                 plastic,
             };
             let path = dir.join(format!("graph-{plastic}-{}", cell_gate.is_some()));
-            r.train(&rows, &path, device)?;
+            let source = dir.join("background.txt");
+            fs::write(&source, "Die nächste Lieferung kommt erst am Freitag.\n")?;
+            let history = cell_gate.is_some().then_some((source.as_path(), 16));
+            r.train(&rows, &path, device, history)?;
             let bytes = fs::read(&path)?;
-            assert!(r.train(&rows, &path, device).is_err());
+            assert!(r.train(&rows, &path, device, history).is_err());
             assert_eq!(fs::read(&path)?, bytes);
             let (stored, archive, t) = Writes::read(bytes.as_slice())?;
             assert_eq!(stored, r.writes);

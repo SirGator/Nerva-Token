@@ -7,6 +7,8 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 
+#[path = "neural_dialog/background.rs"]
+mod background;
 #[path = "neural_dialog/history.rs"]
 mod history;
 #[path = "neural_dialog/probe.rs"]
