@@ -14,7 +14,7 @@ class Port:
     text: bytes
 
 
-def parse(lines,words):
+def parse(lines,words,*,partial=False):
     ports=[]
     for line in lines:
         if line=="--":
@@ -26,7 +26,7 @@ def parse(lines,words):
                 bool(value.text)!=(index>1) or index in range(2,258) and value.text!=bytes([index-2])):
             raise ValueError("invalid vocabulary row")
         ports.append(value)
-    if (len(ports)<258 or not ports[0].prompt or ports[0].prompt!=ports[1].answer
+    if (len(ports)<258 or not ports[0].prompt or (ports[0].prompt<ports[1].answer if partial else ports[0].prompt!=ports[1].answer)
             or ports[0].answer or ports[1].prompt):
         raise ValueError("invalid stop or prompt coverage")
     enc={}
@@ -39,14 +39,16 @@ def parse(lines,words):
     return ports,enc
 
 
-def read(binary,source,merges,words,separate=True,*,lexicon=None):
+def read(binary,source,merges,words,separate=True,*,lexicon=None,target_prefix=None):
     cmd=[binary,"corpus",source,str(merges)]+(["--separate-spaces"] if separate else [])
     if lexicon is not None:
         cmd+=["--lexicon",lexicon]
+    if target_prefix is not None:
+        cmd+=["--target-prefix",target_prefix]
     cmd.append("--encode")
     queries="".join(word.encode().hex()+"\n" for word in words)
     lines=subprocess.run(cmd,input=queries,text=True,capture_output=True,check=True).stdout.splitlines()
-    return parse(iter(lines),words)
+    return parse(iter(lines),words,partial=target_prefix is not None)
 
 
 def shortest(word,observed):

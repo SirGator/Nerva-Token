@@ -16,12 +16,22 @@ def digest(path):
         return hashlib.file_digest(f,"sha256").hexdigest()
 
 
+def recipe_stem(recipe):
+    settings = list(map(str,recipe))
+    stem="-".join(settings)
+    if any(c in stem for c in "/\\") or len(recipe)<9:
+        raise ValueError("invalid experiment name")
+    # The longest extension is ".meta". Keep existing short names and
+    # retain the full invocation inside the metadata in both cases.
+    if len(os.fsencode(stem+".meta"))>255:
+        return "run-"+hashlib.sha256(json.dumps(settings).encode()).hexdigest()
+    return stem
+
+
 def train(directory,recipe,*,source=None,binary=Path("target/release/examples/neural_dialog"),device=0,
           checkpoint_every=None,inspect_tail=None):
     source = source or directory/"train.tsv"
-    stem="-".join(str(x) for x in recipe)
-    if any(c in stem for c in "/\\") or len(recipe)<9:
-        raise ValueError("invalid experiment name")
+    stem=recipe_stem(recipe)
     path=directory/(stem+".tsv")
     weights=directory/(stem+".nvt")
     metadata=directory/(stem+".meta")

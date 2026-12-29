@@ -68,8 +68,10 @@ def fit(args):
     return capture(args, path)
 
 
-def capture(args, path):
-    args.label = f"spacing-{args.arm}-{args.seed}-t{args.ticks}w{args.response_wait}"
+def capture(args, path, *, study="spacing", probes=None):
+    if probes is None:
+        probes = [*d.questions(), *base.task.panel()]
+    args.label = f"{study}-{args.arm}-{args.seed}-t{args.ticks}w{args.response_wait}"
     with path.with_suffix(".tsv").open() as f:
         curve = list(csv.DictReader(f, delimiter="\t"))
     meta = json.loads(path.with_suffix(".meta").read_text())
@@ -89,10 +91,10 @@ def capture(args, path):
                     ],
                     check=True,
                 )
-            trajectory.append(base.engines.direct(args, [*d.questions(), *base.task.panel()]))
+            trajectory.append(base.engines.direct(args, probes))
     out = base.engines.direct(args, base.prompts())
     out["panel"] = [base.w.base.ALL, base.w.PANEL, base.PANEL]
-    out["spacing"] = {
+    out[study] = {
         "arm": args.arm,
         "seed": args.seed,
         "ticks": args.ticks,
