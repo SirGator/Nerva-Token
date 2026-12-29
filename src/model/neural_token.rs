@@ -61,6 +61,18 @@ pub struct NeuralTokenSensitivity {
     pub toward_contrast: f64,
 }
 
+/// The external clock for one batch. Quiet ticks execute the complete
+/// graph, including local learning and the backward trajectory, without
+/// any token drive. They do not consume a vocabulary ID or prediction.
+#[derive(Clone, Copy, Debug)]
+pub struct StimulusTiming<'a> {
+    /// Unforced ticks at the beginning of each independent sequence.
+    pub onset: usize,
+    /// Unforced ticks after each input period and before its observation.
+    /// Each row must have exactly one fewer entry than its token sequence.
+    pub gaps: &'a [Vec<usize>],
+}
+
 /// Optional supervision and phase-controlled plasticity for a direct batch.
 /// The default runs the ordinary CPU next-token objective.
 #[derive(Default)]

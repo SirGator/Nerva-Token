@@ -153,6 +153,24 @@ Ausgabetokens bleiben unverändert getaktet. Der Trainingszustand bindet
 auch die genaue Reihenfolge der Liste, damit ein Neustart innerhalb
 eines Blocks reproduzierbar ist.
 
+Mit `--quiet-start 0,1,3 1` entwickelt sich der Graph vor dem ersten
+Eingabereiz eines unabhängigen Trainingsbeispiels für null, einen
+oder drei Takte ohne äußeren Reiz. Die letzte Zahl bezeichnet das
+erste betroffene Update. Alle Beispiele im Batch erhalten denselben
+Vorlauf. Eine eigene, reproduzierbar gemischte Folge deckt in jedem
+Block alle Listeneinträge genau einmal ab. Mindestens ein Eintrag
+muss positiv sein. `--quiet-start 2 1909` ergibt einen festen Vorlauf
+von zwei Takten ab Update 1.909.
+
+Die Option lässt sich mit `--input-pauses` und `--response-wait`
+kombinieren. Der Vorlauf zählt zur entwicklungswirksamen Zeit und zum
+Gradientenpfad. Er erzeugt weder einen Token noch ein zusätzliches
+Lernziel. Die Werte werden beim Fortsetzen des Trainings geprüft. Die
+normale Generierung bleibt unverändert. Für gezielte Tests mit Vorlauf
+versteht `timeline` ein leeres erstes Textfeld. In der Bibliothek
+übergibt `StimulusTiming { onset, gaps }` diese Zeitstruktur an
+`NeuralTokenModel::train_activity_language_timed` auf CPU und CUDA.
+
 ## Erste Ergebnisse
 
 [Wortposition und Verzögerung](benchmarks/dialog-position.md) sowie

@@ -25,6 +25,7 @@ pub(super) struct Options {
     pub plasticity: Option<Plasticity>,
     pub response_wait: Option<u32>,
     pub pauses: Option<pauses::Pauses>,
+    pub onset: Option<pauses::Onset>,
     pub phase_ends: Option<(usize, usize)>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
@@ -166,6 +167,17 @@ impl Plan {
                     }
                 }
                 sha.update((p.start as u64).to_le_bytes());
+                inputs = sha.finalize().into();
+            }
+            if let Some(o) = options.onset.as_ref() {
+                let mut sha = Sha256::new();
+                sha.update(b"stimulus-onset-v1");
+                sha.update(inputs);
+                sha.update((o.start as u64).to_le_bytes());
+                sha.update((o.delays.len() as u64).to_le_bytes());
+                for &delay in &o.delays {
+                    sha.update(delay.to_le_bytes());
+                }
                 inputs = sha.finalize().into();
             }
             if let Some(ticks) = options.response_wait {
@@ -552,6 +564,9 @@ mod tests {
                     .split_whitespace()
                     .map(str::to_owned),
             );
+            if vary.is_some() {
+                args.extend(["--quiet-start", "0,1,3", "1"].map(str::to_string));
+            }
             if let Some((kind, amount)) = vary {
                 args.extend(["--input-pauses", kind, amount, "3"].map(str::to_string));
             }
@@ -707,6 +722,15 @@ mod tests {
             )
             .is_err()
         );
+        for delays in ["1", "1,3,2"] {
+            assert!(
+                launch(
+                    "result",
+                    &["--resume", &first, "--quiet-start", delays, "8"]
+                )
+                .is_err()
+            );
+        }
         for start in ["1", "8", "200"] {
             assert!(
                 launch(

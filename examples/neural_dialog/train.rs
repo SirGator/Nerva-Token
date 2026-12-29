@@ -13,6 +13,7 @@ use nerva::training::{
 };
 use nerva_token::{
     NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, RegionalContacts, SplitMix64,
+    StimulusTiming,
 };
 use std::io::BufWriter;
 use std::time::Instant;
@@ -354,6 +355,9 @@ impl Recipe {
         };
         let lessons = lessons::Lessons::new(options.lessons.as_deref(), data.len(), self)?;
         let steps = lessons.steps;
+        if options.onset.as_ref().is_some_and(|o| o.start > steps) {
+            return Err("first onset update is after training".into());
+        }
         if options.pauses.as_ref().is_some_and(|p| p.start > steps) {
             return Err("first input pause is after training".into());
         }
@@ -441,13 +445,18 @@ impl Recipe {
                     .pauses
                     .as_ref()
                     .filter(|p| step >= p.start);
-                let (report, plan) = if fixed.is_some() || pauses.is_some() {
+                let onset = snapshots
+                    .options
+                    .onset
+                    .as_ref()
+                    .map_or(0, |o| o.ticks(self.seed, step));
+                let (report, plan) = if fixed.is_some() || pauses.is_some() || onset != 0 {
                     let gaps =
                         pauses::schedule(&weights, fixed.unwrap_or(0), pauses, self.seed, step)?;
-                    model.train_activity_language_paused_with_limits(
+                    model.train_activity_language_timed(
                         trace,
                         &seq,
-                        &gaps,
+                        StimulusTiming { onset, gaps: &gaps },
                         config,
                         self.cuda_padding,
                         limit,
@@ -567,7 +576,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--input-pauses even|random|choose COUNT_OR_POSITIONS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--input-pauses even|random|choose COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -650,6 +659,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                 if arg == "--response-wait" && snapshots.response_wait.is_none() =>
             {
                 snapshots.response_wait = Some(n.parse()?);
+                remaining = rest;
+            }
+            [arg, values, start, rest @ ..]
+                if arg == "--quiet-start" && snapshots.onset.is_none() =>
+            {
+                snapshots.onset = Some(pauses::Onset::parse(values, start)?);
                 remaining = rest;
             }
             [arg, kind, n, start, rest @ ..]

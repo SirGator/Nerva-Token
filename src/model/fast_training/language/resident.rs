@@ -261,7 +261,7 @@ impl TokenModel {
         for (b, seq) in sequences.iter().enumerate() {
             let mut slot = b * periods;
             for (t, &target) in seq[1..].iter().enumerate() {
-                let duration = period + timing.gap(b, t);
+                let duration = timing.duration(b, t, period);
                 slot += duration / ticks_per_period;
                 let position = (slot - 1) * vocab;
                 seeds.resize(position, 0.);

@@ -623,7 +623,7 @@ impl TokenModel {
             let mut seeds = Vec::with_capacity(slots);
             let mut tick = 0;
             for (index, &target) in tokens[1..].iter().enumerate() {
-                let duration = period + timing.gap(example, index);
+                let duration = timing.duration(example, index, period);
                 tick += duration;
                 if timing.gaps.is_some() {
                     seeds.resize_with(tick - 1, Vec::new);

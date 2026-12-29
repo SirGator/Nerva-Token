@@ -17,6 +17,42 @@ pub(super) struct Pauses {
     pub start: usize,
 }
 
+/// Choose once per batch in shuffled blocks with exact counts. No
+/// mutable RNG state is shared with the optimizer or topology sampler.
+fn balanced<T: Copy>(list: &[T], seed: u64, step: usize) -> T {
+    let block = step / list.len();
+    let mut order = list.to_vec();
+    let key = SplitMix64::new(block as u64).next_u64();
+    let mut rng = SplitMix64::new(seed ^ key);
+    shuffle(&mut rng, &mut order);
+    order[step % order.len()]
+}
+
+pub(super) struct Onset {
+    pub delays: Vec<u32>,
+    pub start: usize,
+}
+
+impl Onset {
+    pub fn parse(delays: &str, start: &str) -> TokenResult<Self> {
+        let delays = delays
+            .split(',')
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>()?;
+        let start = start.parse()?;
+        if start == 0 || delays.iter().all(|&d| d == 0) || delays.contains(&u32::MAX) {
+            return Err("invalid quiet start or first update".into());
+        }
+        Ok(Self { delays, start })
+    }
+
+    pub fn ticks(&self, seed: u64, step: usize) -> usize {
+        step.checked_sub(self.start).map_or(0, |k| {
+            balanced(&self.delays, seed ^ 0xe2ed908b02309d12, k) as usize
+        })
+    }
+}
+
 impl Pauses {
     pub fn parse(kind: &str, count: &str, start: &str) -> TokenResult<Self> {
         let placement = match kind {
@@ -46,12 +82,7 @@ impl Pauses {
             return None;
         };
         let step = update.checked_sub(self.start)?;
-        let block = step / list.len();
-        let mut order = list.clone();
-        let key = SplitMix64::new(block as u64).next_u64();
-        let mut rng = SplitMix64::new(seed ^ key ^ 0x0d43557347c892b1);
-        shuffle(&mut rng, &mut order);
-        Some(order[step % order.len()])
+        Some(balanced(list, seed ^ 0x0d43557347c892b1, step))
     }
 
     /// The caller passes only the spaces *between* prompt events.
@@ -126,6 +157,23 @@ pub(super) fn schedule(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replayable_silent_start() -> TokenResult<()> {
+        for bad in ["", "0", "0,0", "1,", "-1", "4294967295"] {
+            assert!(Onset::parse(bad, "1").is_err());
+        }
+        assert!(Onset::parse("1", "0").is_err());
+        let onset = Onset::parse("0,0,1,8", "3")?;
+        assert_eq!(onset.ticks(12, 2), 0);
+        for at in (3..48).step_by(4) {
+            let mut steps = (at..at + 4).map(|k| onset.ticks(12, k)).collect::<Vec<_>>();
+            assert_eq!(onset.ticks(12, at + 1), steps[1]);
+            steps.sort();
+            assert_eq!(steps, [0, 0, 1, 8]);
+        }
+        Ok(())
+    }
 
     #[test]
     fn exact_budget_only_in_prompt_and_no_answer_information() -> TokenResult<()> {
