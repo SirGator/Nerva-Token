@@ -76,6 +76,77 @@ pub(super) fn run(
     Ok(())
 }
 
+/// Read-only snapshots of all non-zero transmission paths, with no suffix
+/// or answer symbols. The signed and absolute sums use baseline edge mass.
+pub(super) fn activity(
+    format: &Format,
+    model: &mut NeuralTokenInference,
+    period: u32,
+    trace: ActivityTrace,
+) -> TokenResult<()> {
+    let Format::Dialog(t) = format else {
+        return Err("activity requires a dialogue checkpoint".into());
+    };
+    let mut lane = model.tick_stream(trace)?;
+    let mut out = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let (n, raw) = line
+            .split_once('\t')
+            .ok_or("expected history length and hex prefix")?;
+        let ids = t.encode(&from_hex(raw)?)?;
+        let n = n.parse::<usize>()?;
+        let prefix = &ids[ids.len().checked_sub(n).ok_or("prefix too short")?..];
+        lane.reset_sequence()?;
+        let mut writes = 0_u64;
+        let mut clipped = 0_u64;
+        for &id in prefix {
+            for _ in 0..period {
+                lane.tick_observed(Some(id), |_, s, _, change| {
+                    if change != 0.0 {
+                        writes += 1;
+                        clipped += u64::from((s + change).abs() > 0.9);
+                    }
+                })?;
+            }
+        }
+        let graph = lane.execution();
+        let edges = graph.edges();
+        let mut total = 0usize;
+        let mut nonzero = 0usize;
+        let mut capped = 0usize;
+        let (mut mass, mut abs, mut signed) = (0.0, 0.0, 0.0);
+        for (i, &w) in edges.amplitudes().iter().enumerate() {
+            if w == 0. || !edges.enabled()[i] {
+                continue;
+            }
+            let s = graph.synaptic_trace().get(i).copied().unwrap_or(0.);
+            let weight = f64::from(w.abs());
+            total += 1;
+            nonzero += usize::from(s != 0.);
+            capped += usize::from(s.abs() == 0.9);
+            mass += weight;
+            abs += weight * f64::from(s.abs());
+            signed += weight * f64::from(s);
+        }
+        let mut high = 0;
+        let mut energy = 0.;
+        let outputs = graph.outputs();
+        for &x in outputs {
+            high += usize::from(x.abs() >= 0.95);
+            energy += f64::from(x).powi(2);
+        }
+        writeln!(
+            out,
+            "{n}\t{}\t{writes}\t{clipped}\t{total}\t{nonzero}\t{capped}\t{mass}\t{abs}\t{signed}\t{}\t{high}\t{energy}",
+            lane.ticks(),
+            outputs.len()
+        )?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

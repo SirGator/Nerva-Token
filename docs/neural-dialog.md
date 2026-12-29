@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 ~~~
 
@@ -163,3 +163,20 @@ vollständige Antworten. Der [Kontrastversuch](benchmarks/dialog-contrast.md)
 nutzt zusätzlich den separaten Befehl `probe`. Dort wird ein Teil der
 richtigen Antwort vorgegeben, um eine einzelne Entscheidung gezielt
 zu untersuchen. `ask` und `batch` erzeugen weiterhin alles selbst.
+
+## Schreibparameter und Kontrolle der Vorgeschichte
+
+`--writes 0.65 -0.5 12 9 8` entspricht den bisherigen Einstellungen.
+Die fünf Werte steuern die Stärke und die vier gemeinsamen Koeffizienten
+der [lokalen Schreibentscheidung](benchmarks/dialog-writes.md).
+Bei abweichenden Werten schreibt `train` die Signatur `NVTDYNA1` und
+die fünf `f32`-Werte in Little-Endian vor das bisherige Graphenarchiv.
+`ask` und `batch` verwenden die archivierte Regel. Bestehende
+Graphen bleiben unverändert lesbar und die bisherige Standardregel
+benötigt keinen zusätzlichen Header.
+
+`history` verzweigt einen diagnostischen Lauf nach einem vorgegebenen
+Störtext. `activity` misst die beteiligten Zellen und Spuren auf der
+CPU vor einer möglichen Frage. Nur diese beiden Diagnosemodi erlauben
+abweichende Schreibparameter an einem eingefrorenen Modell. Das
+[Protokoll](benchmarks/dialog-history.md) beschreibt die Eingriffe.

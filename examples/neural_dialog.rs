@@ -14,15 +14,13 @@ mod probe;
 #[path = "neural_dialog/train.rs"]
 mod train;
 
+#[path = "neural_dialog/writes.rs"]
+mod writes;
+use writes::Writes;
+
+#[cfg(test)]
 fn rule() -> TokenResult<ActivityTrace> {
-    Ok(ActivityTrace {
-        gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
-        scale: 0.65,
-        peak_retention: 0.5,
-        release_fraction: 0.5,
-        delayed: false,
-        threshold: 1e-5,
-    })
+    Writes::default().rule()
 }
 
 enum Format {
@@ -155,8 +153,14 @@ fn write_reply(out: &mut impl Write, reply: &Reply) -> io::Result<()> {
 }
 
 fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) -> TokenResult<()> {
-    let (checkpoint, vocab) =
-        NeuralTokenCheckpoint::read_with_tokenizer(BufReader::new(File::open(path)?))?;
+    let (stored, checkpoint, vocab) = Writes::read(BufReader::new(File::open(path)?))?;
+    let (writes, args) = match args {
+        [flag, values @ ..] if flag == "--writes" && matches!(mode, "history" | "activity") => {
+            (Writes::parse(values)?, &args[..0])
+        }
+        _ => (stored, args),
+    };
+    let trace = writes.rule()?;
     let format = if mode == "raw" {
         Format::Plain(vocab)
     } else {
@@ -171,10 +175,16 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         return Err("build with cuda for GPU inference".into());
     }
     let period = model.ticks_per_token();
+    if mode == "activity" {
+        if device.is_some() || !args.is_empty() {
+            return Err("activity observes CPU trajectories from standard input".into());
+        }
+        return history::activity(&format, &mut model, period, trace);
+    }
     let mut stream = match () {
         #[cfg(feature = "cuda")]
-        _ if gpu.is_some() => model.cuda_session(gpu.as_ref().unwrap(), rule()?)?,
-        _ => model.session(rule()?)?,
+        _ if gpu.is_some() => model.cuda_session(gpu.as_ref().unwrap(), trace)?,
+        _ => model.session(trace)?,
     };
     if mode == "ask" {
         let [prompt, count] = args else {
@@ -216,10 +226,13 @@ fn main() -> TokenResult<()> {
     match args {
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
         [mode, path, rest @ ..]
-            if matches!(mode.as_str(), "ask" | "raw" | "batch" | "probe" | "history") =>
+            if matches!(
+                mode.as_str(),
+                "ask" | "raw" | "batch" | "probe" | "history" | "activity"
+            ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected [--device ORDINAL] train|ask|batch|raw|probe|history".into()),
+        _ => Err("expected [--device ORDINAL] train|ask|batch|raw|probe|history|activity".into()),
     }
 }

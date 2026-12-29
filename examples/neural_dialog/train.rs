@@ -27,6 +27,7 @@ struct Recipe {
     initial_memory: f32,
     cell_gate: Option<UpdateGate>,
     separate_spaces: bool,
+    writes: Writes,
     rate: f32,
     seed: u64,
     plastic: bool,
@@ -236,7 +237,7 @@ impl Recipe {
         let mut loss = 0.;
         let mut mass = 0u64;
         let stride = steps.div_ceil(128);
-        let trace = rule()?;
+        let trace = self.writes.rule()?;
         eprintln!(
             "{self:?} device={device:?} pairs={} vocab={} initial={} edges={} total_steps={steps}",
             data.len(),
@@ -331,9 +332,11 @@ impl Recipe {
         if model.phase_scheduler().unwrap().phase() != TrainingPhase::FineTuning {
             return Err("incomplete schedule".into());
         }
-        model
-            .inference_checkpoint()?
-            .write_with_tokenizer(enc.tokenizer(), BufWriter::new(File::create_new(out)?))
+        self.writes.export(
+            &model.inference_checkpoint()?,
+            enc.tokenizer(),
+            BufWriter::new(File::create_new(out)?),
+        )
     }
 }
 
@@ -353,13 +356,18 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
+    let mut writes = None;
     let mut remaining = options;
     while !remaining.is_empty() {
         match remaining {
+            [arg, values @ ..] if arg == "--writes" && writes.is_none() && values.len() >= 5 => {
+                writes = Some(Writes::parse(&values[..5])?);
+                remaining = &values[5..];
+            }
             [arg, rest @ ..] if arg == "--separate-spaces" && !separate_spaces => {
                 separate_spaces = true;
                 remaining = rest;
@@ -389,6 +397,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         initial_memory: initial_memory.unwrap_or(0.3),
         cell_gate,
         separate_spaces,
+        writes: writes.unwrap_or_default(),
         rate: rate.parse()?,
         seed: seed.parse()?,
         plastic: match policy.as_str() {
@@ -452,6 +461,11 @@ mod tests {
                 initial_memory: 0.3,
                 cell_gate,
                 separate_spaces: cell_gate.is_some(),
+                writes: if cell_gate.is_some() {
+                    Writes::parse(&["0.65", "-0.5", "12", "-6", "-12"].map(String::from))?
+                } else {
+                    Writes::default()
+                },
                 rate: 0.002,
                 seed: 16342,
                 plastic,
@@ -461,7 +475,16 @@ mod tests {
             let bytes = fs::read(&path)?;
             assert!(r.train(&rows, &path, device).is_err());
             assert_eq!(fs::read(&path)?, bytes);
-            let (archive, t) = NeuralTokenCheckpoint::read_with_tokenizer(bytes.as_slice())?;
+            let (stored, archive, t) = Writes::read(bytes.as_slice())?;
+            assert_eq!(stored, r.writes);
+            let mut plain = Vec::new();
+            archive.write_with_tokenizer(&t, &mut plain)?;
+            if stored == Writes::default() {
+                assert_eq!(bytes, plain);
+            } else {
+                assert_eq!(bytes[28..], plain);
+            }
+            let trace = stored.rule()?;
             let vocab = t.vocab_size();
             let format = Format::Dialog(DialogTokenizer::from_tokenizer(t)?);
             let mut model = NeuralTokenInference::from_checkpoint(&archive)?;
@@ -474,7 +497,7 @@ mod tests {
             assert_eq!(model.output_ids().len(), vocab);
             assert_eq!(model.execution().edges().rows() > vocab * 2 + 16, plastic);
             let query = "Bär 🌲?";
-            let mut stream = model.session(rule()?)?;
+            let mut stream = model.session(trace)?;
             let before = format.generate(&mut stream, query, 6)?;
             assert_eq!(
                 stream.ticks(),
@@ -488,7 +511,7 @@ mod tests {
             #[cfg(feature = "cuda")]
             if let Some(n) = device {
                 let gpu = nerva::compute::CudaCompute::new(n)?;
-                let mut stream = model.cuda_session(&gpu, rule()?)?;
+                let mut stream = model.cuda_session(&gpu, trace)?;
                 let accelerated = format.generate(&mut stream, query, 6)?;
                 assert_eq!(after.ids, accelerated.ids);
             }

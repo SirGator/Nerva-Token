@@ -1,6 +1,10 @@
 from collections import Counter
 import contextlib
 import hashlib
+import gzip
+import json
+from pathlib import Path
+import dialog_activity as activity
 import io
 import unittest
 
@@ -19,6 +23,25 @@ class History(unittest.TestCase):
             for _,q,_ in queries:
                 self.assertEqual(next(payload).rstrip().split("\t"),[str(h.LIMIT),q.encode().hex()])
         self.assertIsNone(next(payload,None))
+
+    def test_interventions_match_the_measured_checkpoint(self):
+        root=Path(__file__).resolve().parents[1]/"dialog-history"
+        measures=json.loads((root/"activity-mixed.json").read_text())
+        self.assertEqual(set(measures["results"]),set(activity.RULES))
+        with contextlib.redirect_stdout(io.StringIO()):
+            activity.summarize(measures)
+            for name in activity.RULES:
+                label="mixed" if name=="trained" else f"mixed-{name}"
+                data=json.loads(gzip.decompress((root/(label+".json.gz")).read_bytes()))
+                self.assertEqual(data["model"],measures["model"])
+                self.assertEqual(data.get("write_override"),activity.RULES[name])
+                if name!="trained":
+                    self.assertEqual(data["engine"],measures["engine"])
+                h.summarize(data)
+            self.assertTrue(all(r["clipped"]==0 for r in measures["results"]["sensitive"]["rows"]))
+            measures["results"]["sensitive"]["rows"][1]["ticks"]+=1
+            with self.assertRaisesRegex(ValueError,"invalid state"):
+                activity.summarize(measures)
 
     def test_mismatch_and_reset_controls(self):
         lines=[]

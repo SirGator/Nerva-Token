@@ -131,6 +131,9 @@ def record(args):
     cmd=[args.binary]+([] if args.device is None else ["--device",str(args.device)])+["history",args.model]
     data=dict(input=hashlib.sha256(payload.encode()).hexdigest(),model=digest(args.model),
               engine=digest(args.binary),period=args.period,device=args.device)
+    if args.writes is not None:
+        cmd+=["--writes",*map(str,args.writes)]
+        data["write_override"]=args.writes
     with tempfile.TemporaryFile("w+t") as src,tempfile.TemporaryFile("w+t") as dst:
         src.write(payload)
         src.seek(0)
@@ -151,6 +154,7 @@ if __name__=="__main__":
     cli.add_argument("--device",type=int)
     cli.add_argument("--period",type=int,default=3)
     cli.add_argument("--model",type=Path)
+    cli.add_argument("--writes",type=float,nargs=5,help="diagnostic intervention over the whole run")
     args=cli.parse_args()
     if args.model is None:
         summarize(json.loads(gzip.decompress(args.out.read_bytes())))
