@@ -30,11 +30,16 @@ def read_diagnostics(paths):
 
 
 def retrieval_scores(pair, source, condition):
+    observed = {m: rec["observations"][source][condition] for m,rec in pair.items()}
+    return both_scores(pair,observed)
+
+
+def both_scores(pair, observed):
     parts = {}
     for m in WORLDS:
         record = pair[m]
         w,split=World(**record["world"]),record["split"]
-        obs=record["observations"][source][condition]
+        obs=observed[m]
         cases=both(w,split)
         out=answers(obs,cases)
         n=len(panel(w,"A",split))

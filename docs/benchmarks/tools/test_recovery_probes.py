@@ -3,11 +3,35 @@ from unittest import TestCase
 import numpy as np
 
 from recovery.assessment import read_diagnostics
+from recovery.diagnostic_scores import curve, dose_curves, final_scores, signals
 from recovery.doses import compare_units, contact_ids, interventions
 from recovery.signals import margins, ridge
 
 
 class Probes(TestCase):
+    def test_recorded_dose_zero_and_external_readout_are_distinct(self):
+        root=Path(__file__).resolve().parents[1] / "recovery"
+        row=read_diagnostics([root/"dose-development.json.gz",root/"signals-development.json.gz"])[18001]
+        curves=list(dose_curves(row["robustness"]))
+        self.assertEqual(len(curves),240)
+        for r in curves:
+            if r["initial"]:
+                self.assertEqual(r["values"][0],1.)
+                self.assertTrue(0<=r["auc"]<=1)
+            else:
+                self.assertIsNone(r["auc"])
+        z=curve([0,2,4],[1.,0.8,0.6])
+        self.assertEqual(z["below"],4)
+        self.assertAlmostEqual(z["auc"],0.8)
+        values={r["method"]:r for r in signals(row["signals"]) if r["task"]=="new-rule"}
+        self.assertEqual(values["AB-AB"]["native"],529)
+        self.assertEqual(values["A-AB"]["probe"],448)
+        self.assertEqual(values["AB-AB"]["probe"],785)
+        self.assertEqual(values["AB-AB"]["groups"],0)
+        self.assertEqual(values["C0-C0"]["probe"],682)
+        held=final_scores(row["final"],"AB-early-unseen")["new-rule"]
+        self.assertEqual((sum(held.groups.values()),sum(held.items.values())),(0,685))
+
     def test_strongest_false_port_including_ties(self):
         z=np.array([[4.,7.,6.],[6.,6.,2.],[3.,5.,8.]])
         targets=[1,0,0]
