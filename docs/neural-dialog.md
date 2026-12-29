@@ -155,3 +155,11 @@ beiden Stellen dieselben IDs. Das kann die Zahl der Schritte erhöhen
 und die Menge der tatsächlich genutzten Tokens ändern. Alle Bytes
 einschließlich der Leerzeichen bleiben exakt rekonstruierbar.
 Die gespeicherten Zusammenführungen reichen zur Dekodierung aus.
+
+## Getrennte Diagnosen
+
+Das [Experiment mit Zellregel](benchmarks/dialog-gate.md) misst
+vollständige Antworten. Der [Kontrastversuch](benchmarks/dialog-contrast.md)
+nutzt zusätzlich den separaten Befehl `probe`. Dort wird ein Teil der
+richtigen Antwort vorgegeben, um eine einzelne Entscheidung gezielt
+zu untersuchen. `ask` und `batch` erzeugen weiterhin alles selbst.

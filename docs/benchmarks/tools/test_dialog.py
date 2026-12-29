@@ -9,6 +9,7 @@ import unittest
 import assistant_cases
 import dialog_fields
 import dialog_gate
+import dialog_contrast as probes
 import dialog_position as position
 import dialog_practice as practice
 import dialog_results as audit
@@ -26,6 +27,24 @@ class DialogTest(unittest.TestCase):
             self.assertEqual(control[11:],[])
             self.assertEqual(gated[11:],["--cell-gate",-1,4,-0.5])
         self.assertEqual(len(list(dialog_gate.plans(False))),5)
+
+    def test_probe_archive_checks_control_and_candidates(self):
+        from contextlib import redirect_stdout
+        import io
+        root = Path(__file__).resolve().parents[1]
+        models = json.loads(gzip.decompress((root/"dialog-gate.json.gz").read_bytes()))
+        keys = {r["metadata"]["sha256"] for r in models["results"]}
+        for name in ("mixed","reference","current"):
+            data = json.loads(gzip.decompress((root/"dialog-contrast"/(name+".json.gz")).read_bytes()))
+            self.assertIn(data["model"],keys)
+            with redirect_stdout(io.StringIO()):
+                result = probes.summarize(data)
+            self.assertEqual(len(result),32)
+            self.assertEqual(len(result["name","language","intact"]),64)
+            self.assertEqual(len(data["rows"]),2496)
+            data["rows"][6][8]+=1
+            with self.assertRaisesRegex(ValueError,"empty control"):
+                probes.summarize(data)
 
     def test_inventory(self):
         data = practice.inventory()

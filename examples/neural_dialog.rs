@@ -7,6 +7,8 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 
+#[path = "neural_dialog/probe.rs"]
+mod probe;
 #[path = "neural_dialog/train.rs"]
 mod train;
 
@@ -180,6 +182,9 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if !args.is_empty() {
         return Err("batch mode reads requests from standard input".into());
     }
+    if mode == "probe" {
+        return probe::run(&format, &mut stream);
+    }
     batch(&format, &mut stream)
 }
 
@@ -191,9 +196,9 @@ fn main() -> TokenResult<()> {
     };
     match args {
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
-        [mode, path, rest @ ..] if matches!(mode.as_str(), "ask" | "raw" | "batch") => {
+        [mode, path, rest @ ..] if matches!(mode.as_str(), "ask" | "raw" | "batch" | "probe") => {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected [--device ORDINAL] train|ask|batch|raw".into()),
+        _ => Err("expected [--device ORDINAL] train|ask|batch|raw|probe".into()),
     }
 }
