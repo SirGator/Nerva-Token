@@ -25,6 +25,7 @@ pub use archive::{export_declarative_model, export_declarative_model_with_quanti
 #[cfg(feature = "checkpoint")]
 pub use archive::{load_declarative_training_file, save_declarative_training_file};
 pub use attention::{AttentionReadout, DiscardedMassBudget, TokenAttentionSession};
+pub use model::FrozenGroup;
 pub use generation::{
     SamplingOptions, sample_space_boundary, sample_with_options,
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,

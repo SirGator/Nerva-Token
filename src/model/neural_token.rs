@@ -5,7 +5,7 @@ use nerva::development::ActivityFormation;
 use nerva::math::Position3D;
 
 mod inference;
-pub use inference::NeuralTokenInference;
+pub use inference::{FrozenGroup, NeuralTokenInference};
 #[cfg(test)]
 mod memory_tests;
 #[cfg(test)]

@@ -248,6 +248,13 @@ impl EventStream<'_> {
         self.lane.clear_synaptic_trace();
     }
 
+    /// Control the contribution of the stored trace during a diagnostic
+    /// stream. Local writes continue on their usual clock. Dropping the
+    /// stream restores the read flag used before it was attached.
+    pub fn set_synaptic_trace_read(&mut self, enabled: bool) {
+        self.lane.set_synaptic_trace_read(enabled);
+    }
+
     pub(super) fn exchange_synaptic_traces(
         &mut self,
         other: &mut EventStream<'_>,
@@ -295,6 +302,34 @@ impl EventStream<'_> {
         currents: Option<&mut Vec<Vec<f32>>>,
         observe: impl FnMut(usize, f32, f32, f32),
     ) -> TokenResult<()> {
+        self.step_with_drive(token, write, currents, observe, &[])
+    }
+
+    /// A silent CPU tick with a known external current on selected cells.
+    /// This probes a single transition. Receptor impulses already in flight
+    /// keep their normal timing, so the extra drives must be on other cells.
+    pub fn tick_with_probe(&mut self, drives: &[NeuronDrive]) -> TokenResult<()> {
+        if !matches!(self.pending, Pending::Direct(_))
+            || drives.iter().enumerate().any(|(i, &(id, x))| {
+                !x.is_finite()
+                    || self.model.input_ids.contains(&id)
+                    || self.lane.edges().row_of(id).is_none()
+                    || drives[..i].iter().any(|d| d.0 == id)
+            })
+        {
+            return Err("expected distinct finite probes outside the direct input ports".into());
+        }
+        self.step_with_drive(None, true, None, |_, _, _, _| {}, drives)
+    }
+
+    fn step_with_drive(
+        &mut self,
+        token: Option<usize>,
+        write: bool,
+        currents: Option<&mut Vec<Vec<f32>>>,
+        observe: impl FnMut(usize, f32, f32, f32),
+        drives: &[NeuronDrive],
+    ) -> TokenResult<()> {
         let advance = |lane: &mut IterativeExecution, row: &[NeuronDrive]| -> TokenResult<()> {
             if let Some(tape) = currents {
                 tape.push(lane.tick_with_currents(row)?);
@@ -308,7 +343,13 @@ impl EventStream<'_> {
                 let input = token
                     .map(|t| self.model.direct_token_drive(t))
                     .transpose()?;
-                pulse.try_tick(input, |row| advance(self.lane, row))?;
+                pulse.try_tick(input, |row| {
+                    if drives.is_empty() {
+                        advance(self.lane, row)
+                    } else {
+                        advance(self.lane, &[row, drives].concat())
+                    }
+                })?;
             }
             Pending::Dense { rows, kernel, slot } => {
                 let len = kernel.len();

@@ -1,5 +1,7 @@
 //! Frozen direct models with live recurrent and short-term synaptic dynamics.
 use super::*;
+mod intervention;
+pub use intervention::FrozenGroup;
 
 /// A direct model with only inference operations. The long-term graph,
 /// local cell coefficients and port identities are fixed; sessions may
