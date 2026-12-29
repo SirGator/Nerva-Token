@@ -88,7 +88,7 @@ def check_slow(state):
     return state
 
 
-def recipe(variant,seed,epochs=16,slow=None):
+def recipe(variant,seed,epochs=16,slow=None,drift=None):
     if variant not in HASHES or epochs not in (16,48):
         raise ValueError("unexpected copy recipe")
     args=programs.recipe(seed)
@@ -97,6 +97,10 @@ def recipe(variant,seed,epochs=16,slow=None):
     args+=["--cuda-pad",16]
     if slow is not None:
         args+=["--slow-state",*check_slow(slow)]
+    if drift is not None:
+        if slow is None or slow[0]>=1 or not math.isfinite(drift) or drift<0:
+            raise ValueError("drift limit needs shared contractive slow state")
+        args+=["--slow-drift",drift]
     return args
 
 
@@ -118,7 +122,7 @@ def schedule(variant,order,epochs):
 
 
 def fit(directory,variant,args):
-    settings=recipe(variant,args.seed,args.epochs,args.slow_state)
+    settings=recipe(variant,args.seed,args.epochs,args.slow_state,args.slow_drift)
     lessons=schedule(variant,args.order,args.epochs)
     text=corpus(variant)
     if years.data.sha(text)!=HASHES[variant]:
@@ -133,7 +137,7 @@ def fit(directory,variant,args):
         curve=list(csv.DictReader(f,delimiter="\t"))
     meta=json.loads(checkpoint.with_suffix(".meta").read_text())
     return checkpoint,dict(variant=variant,seed=args.seed,epochs=args.epochs,order=args.order,
-                           slow=args.slow_state,metadata=meta,curve=curve)
+                           slow=args.slow_state,drift=args.slow_drift,metadata=meta,curve=curve)
 
 
 def grade(c,r):
@@ -153,7 +157,10 @@ def report(run):
     v=run["training"]["variant"]
     seed=run["training"]["seed"]
     slow=run["training"].get("slow")
-    settings=recipe(v,seed,run["training"].get("epochs",16),slow)
+    drift=run["training"].get("drift")
+    settings=recipe(v,seed,run["training"].get("epochs",16),slow,drift)
+    if drift is not None:
+        print("slow drift limit",drift)
     data=[(c.prompt,c.year) for c in examples(v)]
     curve=run["training"]["curve"]
     order=run["training"].get("order","mixed")
@@ -199,6 +206,7 @@ def main():
     cli.add_argument("--seed",type=int,default=16461)
     cli.add_argument("--epochs",type=int,default=16,choices=(16,48))
     cli.add_argument("--slow-state",nargs=3,type=float,metavar=("RETENTION","GAIN","COUPLING"))
+    cli.add_argument("--slow-drift",type=float)
     args=cli.parse_args()
     if args.train:
         if args.archive.exists():

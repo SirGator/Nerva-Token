@@ -182,6 +182,26 @@ Spalten. Bei `--resume` sind dieselben drei Startwerte anzugeben.
 Der fertige Graph enthält die gelernten Werte und startet jeden
 unabhängigen Dialog im Ruhezustand.
 
+Optional begrenzt `--slow-drift 0.02` beim Training die gemeinsame
+Änderung der drei Werte. Ausgehend von den bisherigen Parametern
+$\rho,\beta,\gamma$ und einem Vorschlag $\sigma,b,c$ prüft das
+[Framework](https://github.com/SirGator/NERVA/blob/196e200/src/core/continuous/drift.rs)
+
+$$
+\frac{|\sigma-\rho|\,|\beta\gamma|/(1-\rho)+|bc-\beta\gamma|}{1-\sigma}\le D.
+$$
+
+Hier ist $D=0{,}02$ ein Versuchsparameter. Überschreitet der Schritt die
+Grenze, wird seine Länge bis zur Einhaltung wiederholt halbiert.
+Diese Option setzt `--slow-state` mit Retention unter eins voraus.
+Der [Beweis](https://github.com/SirGator/NERVA_Math/blob/fa3e172/docs/slow-drift.md)
+gilt für identische begrenzte Eingangsströme und Ruhestart.
+Die rückgekoppelten Ströme können sich beim Lernen verändern.
+Die Begrenzung greift nach der Gradientenberechnung und betrifft
+ausschließlich die drei gemeinsamen Werte. Der Trainingsstand bindet
+die Grenze für eine spätere Fortsetzung. Zur Generierung genügen die
+eingefrorenen Parameter.
+
 ## Wortgrenzen bei der Kodierung
 
 Die ursprüngliche Bytepaar-Regel kann ein vorangehendes Leerzeichen

@@ -20,6 +20,7 @@ struct LanguageUpdate<'a> {
     local: Option<LocalOja>,
     frozen_table: Option<FrozenTable>,
     homeostasis: Option<OutputHomeostasis>,
+    slow_drift_limit: Option<f64>,
 }
 
 // A contiguous readout needs no explicit zero padding on either side of
@@ -70,7 +71,7 @@ impl NeuralTokenModel {
         sequences: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        self.train_direct_batch(rule, sequences, config, None, 0)
+        self.train_direct_batch(rule, sequences, config, None, 0, None)
     }
 
     /// Group independent, nearby-length GPU examples in their original order.
@@ -84,7 +85,21 @@ impl NeuralTokenModel {
         config: NeuralBatchConfig<'_>,
         max_padding: usize,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
-        self.train_direct_batch(rule, sequences, config, None, max_padding)
+        self.train_direct_batch(rule, sequences, config, None, max_padding, None)
+    }
+
+    /// Same optimizer as `train_activity_language_padded` with an optional
+    /// bound on the change of the shared slow contribution per unit of
+    /// common driving current. No extra state survives a training step.
+    pub fn train_activity_language_with_drift_limit(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        max_padding: usize,
+        limit: Option<f64>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan)> {
+        self.train_direct_batch(rule, sequences, config, None, max_padding, limit)
     }
 
     /// Add a training-only comparison between adjacent examples. At the
@@ -116,6 +131,7 @@ impl NeuralTokenModel {
                 mode: PairMode::SkipEqual,
             }),
             0,
+            None,
         )
     }
 
@@ -145,6 +161,7 @@ impl NeuralTokenModel {
                 mode: PairMode::Square,
             }),
             0,
+            None,
         )
     }
 
@@ -155,6 +172,7 @@ impl NeuralTokenModel {
         config: NeuralBatchConfig<'_>,
         paired: Option<PairObjective>,
         max_padding: usize,
+        slow_drift_limit: Option<f64>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         #[cfg(feature = "cuda")]
         let cpu = config.device.is_none();
@@ -168,6 +186,26 @@ impl NeuralTokenModel {
         {
             return Err("install a phase scheduler before structural direct token training".into());
         }
+        if let Some(limit) = slow_drift_limit {
+            let previous = self
+                .execution()
+                .continuous_params()
+                .and_then(|cell| cell.slow)
+                .ok_or("a drift limit requires a slow state")?;
+            if !limit.is_finite()
+                || limit < 0.0
+                || !(0.0..1.0).contains(&previous.retention)
+                || !self
+                    .execution()
+                    .continuous_slow_retention_offsets()
+                    .is_empty()
+                || !self.inner.slow_retention_groups.is_empty()
+            {
+                return Err(
+                    "expected shared retention in [0,1) and finite nonnegative drift limit".into(),
+                );
+            }
+        }
         let mut pending = config.formation.as_deref().cloned();
         let result = self.inner.train_activity_language_impl(
             rule,
@@ -179,6 +217,7 @@ impl NeuralTokenModel {
                 device: config.device,
                 #[cfg(feature = "cuda")]
                 cuda_padding: max_padding,
+                slow_drift_limit,
                 growth: config.growth,
                 pruning: config.pruning,
                 local: config.local,
@@ -491,6 +530,7 @@ impl TokenModel {
         let rows = self.execution.edges().rows();
         let mut batch = Batch::new(self.execution.edges().len(), self.host_parameters(), rows);
         batch.frozen_table = options.frozen_table;
+        batch.slow_drift_limit = options.slow_drift_limit;
         let paired = paired.filter(|objective| objective.weight > 0);
         let normalization = normalization
             .checked_add(
@@ -801,6 +841,52 @@ mod tests {
             TokenModel::from_size_with_seed(size, 12201)?.into_model(),
             rule,
         ))
+    }
+
+    #[test]
+    fn slow_budget_only_limits_the_shared_update() -> TokenResult<()> {
+        use nerva::core::continuous::SlowState;
+        let (_, rule) = language_setup()?;
+        let seq = [vec![1, 3, 2, 1], vec![1, 2, 3, 0]];
+        let mut m = NeuralTokenModel::from_size(64, 8, 8, NeuralTokenConfig::default())?;
+        let run = |m: &mut NeuralTokenModel, budget| {
+            m.train_activity_language_with_drift_limit(
+                rule,
+                &seq,
+                NeuralBatchConfig::default(),
+                0,
+                budget,
+            )
+        };
+        assert!(run(&mut m, Some(1.)).is_err());
+        let start = SlowState {
+            retention: 0.94,
+            input_gain: 0.2,
+            coupling: -0.4,
+        };
+        m.initialize_slow_state(start)?;
+        let original = m.training_checkpoint()?;
+        for invalid in [-1., f64::INFINITY, f64::NAN] {
+            assert!(run(&mut m, Some(invalid)).is_err());
+        }
+        let baseline = m.train_activity_language(rule, &seq)?;
+        let fitted = m.execution().continuous_params().unwrap().slow.unwrap();
+        let delta = start.drift_bound(fitted).unwrap();
+        assert!(delta > 0.);
+        for limit in [0., delta / 3., delta, delta * 2.] {
+            let mut clone = NeuralTokenModel::from_checkpoint(&original)?;
+            let (stats, plan) = run(&mut clone, Some(limit))?;
+            assert!(plan.is_empty());
+            assert_eq!(baseline.loss, stats.loss);
+            let accepted = clone.execution().continuous_params().unwrap().slow.unwrap();
+            assert_eq!(Some(accepted), start.limit_drift(fitted, limit));
+            assert!(start.drift_bound(accepted).unwrap() <= limit);
+            assert_eq!(
+                m.execution().edges().amplitudes(),
+                clone.execution().edges().amplitudes()
+            );
+        }
+        Ok(())
     }
 
     #[test]

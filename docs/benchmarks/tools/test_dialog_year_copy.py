@@ -57,6 +57,14 @@ class TestYearCopy(unittest.TestCase):
             with self.assertRaises(ValueError):
                 copy.audit.lesson_text(plan,5)
 
+    def test_slow_budget_is_explicit(self):
+        slow=[0.99,-0.5,0.2]
+        before=copy.recipe("mixed",16461,48,slow)
+        self.assertEqual(copy.recipe("mixed",16461,48,slow,0.02),before+["--slow-drift",0.02])
+        for state,d in [(slow,-0.1),(slow,float("nan")),([1,0,1],1),(None,0.1)]:
+            with self.assertRaises(ValueError):
+                copy.recipe("mixed",16461,48,state,d)
+
     def test_end_and_answer_are_separate(self):
         c=copy.Case("unseen","end","1950")
         def g(text,stop="stop"):

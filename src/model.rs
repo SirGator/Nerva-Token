@@ -2765,6 +2765,7 @@ impl TokenModel {
             return Err("continuous cell gradient must be finite".into());
         }
         let clip = self.config.gradient_clip;
+        let previous_slow = params.slow;
         let mut params = if backbone_rate > 0.0 {
             let mut slow_gradient = batch.slow.map(|gradient| gradient.clamp(-clip, clip));
             if !self.slow_retention_groups.is_empty() {
@@ -2795,6 +2796,10 @@ impl TokenModel {
             && let Some(slow) = &mut params.slow
         {
             slow.retention = slow.retention.clamp(0.0, 1.0);
+            if let Some(budget) = batch.slow_drift_limit {
+                *slow = previous_slow.and_then(|old| old.limit_drift(*slow, budget))
+                    .ok_or("invalid shared slow state or change budget")?;
+            }
         }
         Ok(params)
     }
@@ -4105,6 +4110,7 @@ struct Batch {
     bias_rows: Vec<f32>,
     gate: [f32; 3],
     slow: [f32; 3],
+    slow_drift_limit: Option<f64>,
     slow_retention_rows: Vec<f32>,
     noise: f32,
 }
@@ -4200,6 +4206,7 @@ impl Batch {
             bias_rows: vec![0.0; rows],
             gate: [0.0; 3],
             slow: [0.0; 3],
+            slow_drift_limit: None,
             slow_retention_rows: Vec::new(),
             noise: 0.0,
         }
