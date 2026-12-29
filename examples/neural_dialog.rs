@@ -15,6 +15,8 @@ mod corpus;
 mod history;
 #[path = "neural_dialog/probe.rs"]
 mod probe;
+#[path = "neural_dialog/recovery.rs"]
+mod recovery;
 #[cfg(feature = "cuda")]
 #[path = "neural_dialog/profile.rs"]
 mod profile;
@@ -364,6 +366,7 @@ fn main() -> TokenResult<()> {
         }
         [mode, rest @ ..] if mode == "roles" && device.is_none() => train::roles::run(rest),
         [mode, rest @ ..] if mode == "corpus" && device.is_none() => corpus::run(rest),
+        [mode, rest @ ..] if mode == "recovery" && device.is_none() => recovery::run(rest),
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
         #[cfg(feature="cuda")]
         [mode, rest @ ..] if mode == "profile" => profile::profile(rest,device),
@@ -375,7 +378,7 @@ fn main() -> TokenResult<()> {
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--encode], freeze TRAINING.nvs OUTPUT.nvt, recovery GRAPH MODE or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|probe|teacher|history|activity|gradient".into()),
     }
 }
 

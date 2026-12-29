@@ -584,6 +584,47 @@ und den ursprünglichen Graphen einschließlich der Optimierer an den
 neuen Lauf. Der [Regressionstest](../examples/neural_dialog/snapshot.rs)
 vergleicht die Fortsetzung mit einem ununterbrochenen Lauf über A und B.
 
+## Abruf an eingefrorenen Graphen prüfen
+
+`neural_dialog recovery MODELL.nvt answers` liest auf der CPU sechs
+tabgetrennte Felder pro Zeile. Verwende einen Zeichenport pro Symbol und
+einen Takt pro Zeichen. Es gibt keine Auswahl zulässiger Antworten. Beide
+Zeichen entstehen durch freie Wahl über alle Ausgangsports.
+
+| Feld | Inhalt |
+|---|---|
+| Beginn | `new` startet in Ruhe. `drive` spielt eine unbewertete Folge ab Ruhe ein. `carry` setzt genau eine solche Folge fort. |
+| Präfix | Hexadezimal codierter Text, gegebenenfalls leer |
+| Pause | Freie Takte vor dem Eingriff |
+| Eingriff | `intact` lässt den Zustand stehen. `cells` löscht Aktivität und Freigabehistorie, `traces` die Synapsenspuren, `empty` beides. |
+| Suffix | Text in Hexcodierung, etwa die Frage nach den Prämissen |
+| Wartezeit | Freie Takte vor der ersten Ausgabe. Bei `drive` immer null. |
+
+Die Ausgabe enthält die Taktzahl bis einschließlich des ersten erzeugten
+Zeichens und die beiden Portindizes. `states` ergänzt die Logits beider
+Entscheidungen und die Aktivitäten unmittelbar vor der ersten Entscheidung.
+`path` protokolliert je Takt die Summe der absoluten Synapsenspuren und
+alle Aktivitäten. `graph` liefert Gate, Zellwerte, Polaritäten sowie
+Kontakt-IDs mit Quelle, Ziel und Gewicht. Beispiel mit dem Modell oben
+
+~~~sh
+printf 'new\t4141\t0\tintact\t3f\t0\n' | "$bin" recovery "$root/a.nvt" answers
+printf '2\t41413f\n' | "$bin" raw "$root/a.nvt"
+~~~
+
+Optional folgt eine technische Intervention pro Aufruf.
+
+- `--no-read` sperrt das Lesen der vergänglichen Spuren. `--write-scale 0`
+  unterdrückt neue Schreibbeiträge.
+- `--pulse ID:WERT,ID:WERT` gibt im ersten Wartetakt einen Strom auf
+  Zellen außerhalb der Eingangsports. `--block ID,ID` sperrt Synapsen.
+- `--gate-delta WERT` ändert den Bias des bereits vorhandenen Update-Gates.
+- `--restore QUELLE.nvt weights,biases,memory,gate` ersetzt alle genannten
+  Parametergruppen auf einer Kopie. Teilmengen sind möglich. Stimmen
+  feste Struktur, Portbelegung, Vokabular oder Schreibregel nicht überein,
+  bricht der Versuch ab. Diese Kontrolle bringt gelernte Werte aus der
+  Quelle ein. Eine Verbesserung belegt ihre Wirksamkeit unter diesen Bedingungen.
+
 ## Synapsenwerte gemeinsam lesen
 
 `--cuda-interleave` verwendet beim Training mit `--device 0` die
