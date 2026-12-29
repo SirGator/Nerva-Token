@@ -39,7 +39,9 @@ def verify(data):
     return v
 
 
-def compare(data, source):
+def compare(data, source, *, starts=None):
+    if starts is None:
+        starts = {k: v[2] for k, v in ARMS.items()}
     known = {q["seed"]: q for q in source["runs"] if q["arm"] == "finish"}
     for record in data["runs"]:
         ref = known[record["seed"]]
@@ -48,7 +50,7 @@ def compare(data, source):
                 raise ValueError(f"{k} changed")
         if ref["settings"] != record["settings"][:-4]:
             raise ValueError("unexpected control condition")
-        if ARMS[record["arm"]][2] > 1:
+        if starts[record["arm"]] > 1:
             for a, b in zip(record["observations"][:2], ref["observations"][:2], strict=True):
                 if any(a[f] != b[f] for f in ("sha256", "questions", "ids")):
                     raise ValueError("acquisition changed before first intervention")

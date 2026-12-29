@@ -145,15 +145,26 @@ impl Plan {
                 sha.update((ends.1 as u64).to_le_bytes());
                 inputs = sha.finalize().into();
             }
-            if let Some(p) = options.pauses {
+            if let Some(p) = options.pauses.as_ref() {
                 let mut sha = Sha256::new();
                 sha.update(b"stimulus-pauses-v1");
                 sha.update(inputs);
-                sha.update([match p.placement {
-                    pauses::Placement::Even => 0,
-                    pauses::Placement::Random => 1,
-                }]);
-                sha.update((p.count as u64).to_le_bytes());
+                match &p.placement {
+                    pauses::Placement::Even(n) | pauses::Placement::Random(n) => {
+                        sha.update([u8::from(matches!(
+                            p.placement,
+                            pauses::Placement::Random(_)
+                        ))]);
+                        sha.update((*n as u64).to_le_bytes());
+                    }
+                    pauses::Placement::Choose(positions) => {
+                        sha.update([2]);
+                        sha.update((positions.len() as u64).to_le_bytes());
+                        for &at in positions {
+                            sha.update((at as u64).to_le_bytes());
+                        }
+                    }
+                }
                 sha.update((p.start as u64).to_le_bytes());
                 inputs = sha.finalize().into();
             }
@@ -507,17 +518,18 @@ mod tests {
     }
 
     fn exercise_subwords(device: Option<usize>) -> TokenResult<()> {
-        subwords_run(device, false, false, false)?;
-        subwords_run(device, true, false, false)?;
-        subwords_run(device, true, true, false)?;
-        subwords_run(device, true, true, true)
+        subwords_run(device, false, false, None)?;
+        subwords_run(device, true, false, None)?;
+        subwords_run(device, true, true, None)?;
+        subwords_run(device, true, true, Some(("random", "1")))?;
+        subwords_run(device, true, true, Some(("choose", "0,1,1")))
     }
 
     fn subwords_run(
         device: Option<usize>,
         partial: bool,
         shared: bool,
-        vary: bool,
+        vary: Option<(&str, &str)>,
     ) -> TokenResult<()> {
         let dir = std::env::temp_dir().join(format!(
             "nerva-subwords-{}-{}",
@@ -533,15 +545,15 @@ mod tests {
             "AB?\tAB.\nBA?\tBA.\nAA?\tAA.\nBB?\tBB.\n",
         )?;
         fs::write(dir.join("select"), "0\n1\n")?;
-        let launch = |dest: &str, extra: &[&str]| {
+        let with_pauses = |dest: &str, extra: &[&str], vary: Option<(&str, &str)>| {
             let mut args = vec![path("words.tsv"), path(dest)];
             args.extend(
                 "4 2 2 16 12 2 0.005 16530 fixed --alphabet AB?. --lexicon select --ordered --prompt-merges limits --response-wait 1"
                     .split_whitespace()
                     .map(str::to_owned),
             );
-            if vary {
-                args.extend(["--input-pauses", "random", "1", "3"].map(str::to_string));
+            if let Some((kind, amount)) = vary {
+                args.extend(["--input-pauses", kind, amount, "3"].map(str::to_string));
             }
             if shared {
                 args.extend(["--shared-input", "both", "--bias-adam", "1"].map(str::to_string));
@@ -555,6 +567,7 @@ mod tests {
             }
             run(&args, device)
         };
+        let launch = |dest: &str, extra: &[&str]| with_pauses(dest, extra, vary);
         let root = path("saves");
         fs::write(dir.join("limits"), "0\n2\n2\n1\n")?;
         let keep = "1\n*\n2\n1\n";
@@ -562,6 +575,16 @@ mod tests {
         launch("control", &[])?;
         launch("result", &["--save-every", "2", &root, "--stop-at", "2"])?;
         let resume = path("saves/epoch-000002.nvs");
+        if vary == Some(("choose", "0,1,1")) {
+            for other in [
+                Some(("choose", "1,0,1")),
+                Some(("choose", "0,1")),
+                Some(("random", "1")),
+                None,
+            ] {
+                assert!(with_pauses("result", &["--resume", &resume], other).is_err());
+            }
+        }
         fs::write(dir.join("limits"), "2\n0\n2\n1\n")?;
         assert!(launch("result", &["--resume", &resume]).is_err());
         fs::write(dir.join("limits"), "0\n2\n2\n1\n")?;

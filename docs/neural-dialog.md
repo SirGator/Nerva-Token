@@ -141,6 +141,18 @@ Der Trainingscheckpoint bindet alle drei Angaben. Bei der Generation
 gilt die gewöhnliche Taktung. Für einen [Vergleich kontrollierter
 Verschiebungen](benchmarks/dialog-words-rhythm.md) eignet sich `timeline`.
 
+Für gezielte Vergleiche wählt `--input-pauses choose 0,3,5 1909`
+ab Update 1.909 pro Batch entweder keine Pause (0) oder einen einzelnen
+stillen Takt nach dem dritten oder fünften Eingabeereignis. In jedem
+Block von drei Updates kommt jeder Listeneintrag genau einmal vor.
+Die Reihenfolge innerhalb eines Blocks hängt nur von Startwert und
+Blocknummer ab. Eine Liste mit Wiederholungen verändert die Häufigkeit.
+Mindestens eine Stelle muss positiv sein. Alle benannten Zwischenräume
+müssen bei jedem betroffenen Beispiel existieren. Die folgenden
+Ausgabetokens bleiben unverändert getaktet. Der Trainingszustand bindet
+auch die genaue Reihenfolge der Liste, damit ein Neustart innerhalb
+eines Blocks reproduzierbar ist.
+
 ## Erste Ergebnisse
 
 [Wortposition und Verzögerung](benchmarks/dialog-position.md) sowie

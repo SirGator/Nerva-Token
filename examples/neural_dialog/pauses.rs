@@ -3,53 +3,88 @@
 //! a minibatch. Resume needs only the seed and the optimizer update number.
 use super::*;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Placement {
-    Even,
-    Random,
+    Even(usize),
+    Random(usize),
+    /// A balanced block of updates. A zero is an unmodified prompt.
+    Choose(Vec<usize>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Pauses {
     pub placement: Placement,
-    pub count: usize,
     pub start: usize,
 }
 
 impl Pauses {
     pub fn parse(kind: &str, count: &str, start: &str) -> TokenResult<Self> {
         let placement = match kind {
-            "even" => Placement::Even,
-            "random" => Placement::Random,
-            _ => return Err("expected even or random stimulus timing".into()),
+            "even" => Placement::Even(count.parse()?),
+            "random" => Placement::Random(count.parse()?),
+            "choose" => {
+                Placement::Choose(count.split(',').map(str::parse).collect::<Result<_, _>>()?)
+            }
+            _ => return Err("expected even, random or choose stimulus timing".into()),
         };
-        let count = count.parse()?;
         let start = start.parse()?;
-        if count == 0 || start == 0 {
+        if start == 0
+            || match &placement {
+                Placement::Even(n) | Placement::Random(n) => *n == 0,
+                Placement::Choose(v) => v.iter().all(|&x| x == 0),
+            }
+        {
             return Err("pause budget and first update must be positive".into());
         }
-        Ok(Self {
-            placement,
-            count,
-            start,
-        })
+        Ok(Self { placement, start })
+    }
+
+    /// Randomize the order within each complete block while keeping
+    /// its histogram exact. This depends on neither targets nor examples.
+    fn chosen(&self, seed: u64, update: usize) -> Option<usize> {
+        let Placement::Choose(list) = &self.placement else {
+            return None;
+        };
+        let step = update.checked_sub(self.start)?;
+        let block = step / list.len();
+        let mut order = list.clone();
+        let key = SplitMix64::new(block as u64).next_u64();
+        let mut rng = SplitMix64::new(seed ^ key ^ 0x0d43557347c892b1);
+        shuffle(&mut rng, &mut order);
+        Some(order[step % order.len()])
     }
 
     /// The caller passes only the spaces *between* prompt events.
-    fn apply(self, slots: &mut [usize], seed: u64, update: usize) {
-        let n = self.count.min(slots.len());
-        if n == 0 || update < self.start {
-            return;
+    fn apply(
+        &self,
+        slots: &mut [usize],
+        seed: u64,
+        update: usize,
+        choice: Option<usize>,
+    ) -> TokenResult<()> {
+        if update < self.start {
+            return Ok(());
         }
-        match self.placement {
-            Placement::Even => {
+        match &self.placement {
+            Placement::Choose(list) => {
+                if list.iter().any(|&at| at > slots.len()) {
+                    return Err("position outside the gaps between prompt events".into());
+                }
+                let at = choice.ok_or("missing selected input gap")?;
+                if at != 0 {
+                    slots[at - 1] = 1;
+                }
+            }
+            Placement::Even(n) => {
+                let n = (*n).min(slots.len());
                 for i in 0..n {
                     let pos =
                         ((2 * i as u128 + 1) * slots.len() as u128 / (2 * n as u128)) as usize;
                     slots[pos] = 1;
                 }
             }
-            Placement::Random => {
+            Placement::Random(n) => {
+                let n = (*n).min(slots.len());
                 slots[..n].fill(1);
                 // No draws from the data-order, topology or background RNGs.
                 let at = SplitMix64::new(update as u64).next_u64();
@@ -57,6 +92,7 @@ impl Pauses {
                 shuffle(&mut rng, slots);
             }
         }
+        Ok(())
     }
 }
 
@@ -65,10 +101,11 @@ impl Pauses {
 pub(super) fn schedule(
     weights: &[Vec<u32>],
     wait: u32,
-    pauses: Option<Pauses>,
+    pauses: Option<&Pauses>,
     seed: u64,
     step: usize,
 ) -> TokenResult<Vec<Vec<usize>>> {
+    let choice = pauses.and_then(|p| p.chosen(seed, step));
     weights
         .iter()
         .map(|w| {
@@ -79,7 +116,7 @@ pub(super) fn schedule(
             let mut row = vec![0; w.len()];
             row[first] = wait as usize;
             if let Some(p) = pauses {
-                p.apply(&mut row[..first], seed, step);
+                p.apply(&mut row[..first], seed, step, choice)?;
             }
             Ok(row)
         })
@@ -101,7 +138,7 @@ mod tests {
                     let mut b = vec![0; k];
                     b.extend([2, 4, 0, 3]);
                     let weights = [a, b];
-                    let make = |step| schedule(&weights, 3, Some(p), 17, step);
+                    let make = |step| schedule(&weights, 3, Some(&p), 17, step);
                     assert_eq!(make(10)?, schedule(&weights, 3, None, 17, 10)?);
                     let x = make(11)?;
                     assert_eq!(x, make(11)?);
@@ -112,6 +149,33 @@ mod tests {
                 }
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn exact_local_gaps_without_a_target_or_row_cue() -> TokenResult<()> {
+        for bad in ["", "0", "0,0", "1,", "-1"] {
+            assert!(Pauses::parse("choose", bad, "2").is_err());
+        }
+        let p = Pauses::parse("choose", "0,3,3,5", "5")?;
+        let w = [vec![0, 0, 0, 0, 0, 1, 1], vec![0, 0, 0, 0, 0, 0, 1]];
+        let make = |step| schedule(&w, 2, Some(&p), 41, step);
+        assert_eq!(make(4)?, schedule(&w, 2, None, 41, 4)?);
+        for block in 0..10 {
+            let mut observed = vec![];
+            for step in 5 + block * 4..9 + block * 4 {
+                let v = make(step)?;
+                assert_eq!(v, make(step)?);
+                assert_eq!(v[0][..5], v[1][..5]);
+                assert_eq!(v[0][5..], [2, 0]);
+                assert_eq!(v[1][5..], [0, 2]);
+                assert!(v[0][..5].iter().sum::<usize>() <= 1);
+                observed.push(v[0][..5].iter().position(|&n| n == 1).map_or(0, |i| i + 1));
+            }
+            observed.sort();
+            assert_eq!(observed, [0, 3, 3, 5]);
+        }
+        assert!(schedule(&[vec![0, 0, 0, 0, 1]], 2, Some(&p), 41, 5).is_err());
         Ok(())
     }
 
@@ -127,11 +191,11 @@ mod tests {
         let mut counts = [0usize; 16];
         for step in 1..=2048 {
             let mut fixed = [0; 16];
-            Pauses::parse("even", "2", "1")?.apply(&mut fixed, 513, step);
+            Pauses::parse("even", "2", "1")?.apply(&mut fixed, 513, step, None)?;
             assert_eq!(fixed.iter().sum::<usize>(), 2);
             assert_eq!((fixed[4], fixed[12]), (1, 1));
             let mut row = [0; 16];
-            Pauses::parse("random", "1", "1")?.apply(&mut row, 513, step);
+            Pauses::parse("random", "1", "1")?.apply(&mut row, 513, step, None)?;
             counts[row.iter().position(|&k| k == 1).unwrap()] += 1;
         }
         assert!(counts.iter().all(|&n| n > 0));
