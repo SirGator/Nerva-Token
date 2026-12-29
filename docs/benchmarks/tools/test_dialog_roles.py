@@ -43,3 +43,9 @@ class RoleTests(unittest.TestCase):
         tables = [task.index(r) for r in task.group(data["runs"], "balanced", "full")]
         tallies = task.combine([task.evaluate(t[480, "intact"]) for t in tables])
         self.assertEqual((tallies["strict"], tallies["same"], tallies["complete"]), (62, 57, 0))
+
+
+    def test_long_runs_match_the_frozen_branches(self):
+        import dialog_role_order as order
+        root = Path(__file__).resolve().parents[1] / "dialog-roles"
+        order.validate(task.read(root / "order.json.gz"), task.read(root / "trial.json.gz"))

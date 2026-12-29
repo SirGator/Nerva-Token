@@ -6,6 +6,44 @@ const ALPHABET: &str = "ABCDEF12";
 const N: usize = 6;
 const UPDATES: usize = 480;
 const BATCH: usize = 12;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Order {
+    Mixed,
+    Cues,
+    Square,
+}
+
+impl Order {
+    fn parse(name: &str) -> TokenResult<Self> {
+        match name {
+            "mixed" => Ok(Self::Mixed),
+            "cues" => Ok(Self::Cues),
+            "square" => Ok(Self::Square),
+            _ => Err("expected mixed, cues or square".into()),
+        }
+    }
+
+    fn shuffle(self, rng: &mut SplitMix64, rows: &mut [Vec<usize>]) {
+        // Related examples travel together in a batch but never share
+        // neural states. No label information is passed to the forward path.
+        let width = match self {
+            Self::Mixed => return shuffle(rng, rows),
+            Self::Cues => 2,
+            Self::Square => 4,
+        };
+        assert_eq!(rows.len() % width, 0);
+        for i in (1..rows.len() / width).rev() {
+            let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+            for k in 0..width {
+                rows.swap(width * i + k, width * j + k);
+            }
+        }
+        for group in rows.chunks_exact_mut(width) {
+            shuffle(rng, group);
+        }
+    }
+}
 const TRAIN: [(usize, usize); 9] = [
     (0, 1),
     (2, 3),
@@ -81,6 +119,7 @@ fn probe(
     model: &NeuralTokenModel,
     rule: ActivityTrace,
     at: usize,
+    last: usize,
 ) -> TokenResult<()> {
     // All cuts are diagnostic. Every normal trial has exactly the same
     // unbroken graph dynamics as in generation, with no supplied role state.
@@ -95,7 +134,7 @@ fn probe(
         "wait6",
         "wait24",
     ] {
-        if at != UPDATES && cut != "intact" {
+        if at != last && cut != "intact" {
             continue;
         }
         for x in 0..N {
@@ -148,11 +187,23 @@ fn probe(
 }
 
 pub(crate) fn run(args: &[String]) -> TokenResult<()> {
-    let [seed, kind, mode, dest] = args else {
-        return Err(
-            "expected roles SEED literal|reverse|balanced plain|gate|trace|full|plastic DIR".into(),
-        );
+    let [seed, kind, mode, opts @ .., dest] = args else {
+        return Err("expected roles SEED PAIRS CELL [ORDER STEPS] DIR".into());
     };
+    let (order, last) = match opts {
+        [] => (Order::Mixed, UPDATES),
+        [name, steps] => (Order::parse(name)?, steps.parse()?),
+        _ => return Err("expected [ORDER STEPS] before directory".into()),
+    };
+    if last < UPDATES
+        || last % 30 != 0
+        || last > 1_000_000
+        || (order == Order::Square && kind == "literal")
+    {
+        return Err(
+            "expected a whole reporting period from 480 steps and compatible grouping".into(),
+        );
+    }
     let setup = recipe(seed.parse()?, mode)?;
     let rule = setup.writes.rule()?;
     let mut model = setup.build(ALPHABET.len())?;
@@ -171,12 +222,12 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
         log,
         "update\tphase\ttargets\ttransitions\tloss\tcells\tedges\tborn\tformed\tpruned\tseconds"
     )?;
-    probe(&mut scores, &model, rule, 0)?;
+    probe(&mut scores, &model, rule, 0, last)?;
     let (mut cursor, mut born, mut formed, mut removed, mut transitions) = (0, 0, 0, 0, 0);
     let mut elapsed = 0.;
     let mut loss = 0.;
     let quarter = UPDATES / 4;
-    for step in 1..=UPDATES {
+    for step in 1..=last {
         let start = Instant::now();
         if step == quarter + 1 {
             assert_eq!(cursor, 0);
@@ -185,7 +236,11 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
         let seq: Vec<_> = (0..BATCH)
             .map(|_| {
                 if cursor == 0 {
-                    shuffle(&mut rng, &mut cases);
+                    if step <= quarter {
+                        shuffle(&mut rng, &mut cases);
+                    } else {
+                        order.shuffle(&mut rng, &mut cases);
+                    }
                 }
                 let s = cases[cursor].clone();
                 cursor = (cursor + 1) % cases.len();
@@ -248,13 +303,13 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
                 model.execution().edges().rows(),
                 model.execution().edges().len()
             )?;
-            if step == quarter || step == 2 * quarter || step == UPDATES {
-                probe(&mut scores, &model, rule, step)?;
+            if step == quarter || step == 2 * quarter || step == UPDATES || step == last {
+                probe(&mut scores, &model, rule, step, last)?;
                 let dest = file(&format!("step-{step}.nvt"))?;
                 setup
                     .writes
                     .export(&model.inference_checkpoint()?, &tokenizer, dest)?;
-                if step != UPDATES {
+                if step < UPDATES {
                     model.observe_training_quality(-avg as f32, PhaseBudgets::default())?;
                 }
             }
@@ -268,6 +323,33 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shuffling_respects_every_batch_without_changing_examples() -> TokenResult<()> {
+        let mut rng = SplitMix64::new(1);
+        for order in [Order::Cues, Order::Square] {
+            let mut rows = examples("balanced", true)?;
+            let mut reference = rows.clone();
+            reference.sort();
+            for _ in 0..20 {
+                order.shuffle(&mut rng, &mut rows);
+                for batch in rows.chunks_exact(BATCH) {
+                    for row in batch {
+                        for i in 0..2 {
+                            assert!(batch.contains(&vec![row[0], row[1], N + i, row[i]]));
+                            if order == Order::Square {
+                                assert!(batch.contains(&vec![row[1], row[0], N + i, row[1 - i]]));
+                            }
+                        }
+                    }
+                }
+                let mut check = rows.clone();
+                check.sort();
+                assert_eq!(check, reference);
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn held_pairs_and_both_selectors_are_balanced() -> TokenResult<()> {
         for select in [false, true] {
