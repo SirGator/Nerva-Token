@@ -53,6 +53,19 @@ def report(history,final,data):
               *(costs[k] for k in ("cpu_s","elapsed_s","peak_rss_kib")))
 
 
+def question_hits(records):
+    """IDs of complete unseen short answers, including the stop decision."""
+    return {c.key for c,row in zip(e.cases(),records,strict=True)
+            if c.group=="unseen" and c.frame=="question"
+            and row[1:-1]==e.target_tokens(c)}
+
+
+def recovery(prior,final,treated):
+    """Partition treated successes by correctness before and after the update."""
+    return (len(treated & (prior-final)),len(treated & prior & final),
+            len(treated & (final-prior)),len(treated - (prior|final)))
+
+
 def compare_last(history,data,interventions):
     prior=data["runs"]["5279"]["records"]
     if (interventions["sha256"]!=history["checkpoints"][-1]
@@ -60,12 +73,19 @@ def compare_last(history,data,interventions):
         raise ValueError("unmatched tail interventions")
     print("against 5279, gained,lost on train,question,long")
     new,old=map(e.values,history["updates"][-1:-3:-1])
+    before=question_hits(prior)
+    hits={}
     for mask in e.MASKS:
         case=interventions["runs"][mask]
         if e.blend(mask,new,old)!=case["slow"]:
             raise ValueError("not a last-update intervention")
         scores=e.summary(case["records"],prior)
+        hits[mask]=question_hits(case["records"])
         print(mask,*(scores[key][metric] for key in ("train","question","long") for metric in ("gained","lost")))
+    final=hits["000"]
+    print("RGC question total recovered retained gained_at_5280 new_after_intervention")
+    for mask,treated in hits.items():
+        print(mask,len(treated),*recovery(before,final,treated))
 
 
 def main():

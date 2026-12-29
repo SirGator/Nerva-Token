@@ -36,9 +36,13 @@ def blend(mask,final,earlier):
     return [b if take=="1" else a for take,a,b in zip(mask,final,earlier,strict=True)]
 
 
+def target_tokens(case):
+    return [*(2+ord(x) for x in case.year),1]
+
+
 def compact(c,record):
     n,items=record
-    if n<=0 or [r[0] for r in items]!=[*(2+ord(x) for x in c.year),1]:
+    if n<=0 or [r[0] for r in items]!=target_tokens(c):
         raise ValueError("unexpected tokenizer for the copy task")
     winners=[e[1] for e in items]
     return [n,*winners,math.fsum(e[3] for e in items)]
@@ -51,7 +55,7 @@ def summary(data,ref=None):
                 not all(isinstance(z,int) and 0<=z<304 for z in row[:-1]) or
                 not math.isfinite(row[-1]) or row[-1]<0):
             raise ValueError("invalid year observation")
-        target=[*(2+ord(x) for x in case.year),1]
+        target=target_tokens(case)
         complete=row[:-1]==target
         old=complete
         if ref is not None:

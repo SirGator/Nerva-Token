@@ -76,6 +76,37 @@ kurzer Frage sinkt von 116 auf 85. Aus der Tabelle lässt sich keine
 allgemeine Auswahlregel für künftige Lernschritte ableiten. Dazu
 dient der [neue Trainingsversuch](dialog-year-drift-protocol.md).
 
+## Welche Antworten kehren zurück?
+
+Diese nachträgliche Auswertung ordnet jede der 220 kurzen Fragen über
+ihre Jahreszahl zu. Der Stand nach Update 5.279 und das unveränderte
+Endmodell nach Update 5.280 teilen die Fragen in vier Gruppen. Die
+Spalten zeigen, wie viele Antworten jeder Gruppe nach dem Eingriff
+vollständig richtig sind. Jede Zeile geht vom selben Endmodell aus.
+
+| RGC | Richtig /220 | Wieder richtig /108 | Beide Male richtig /8 | Erst bei 5.280 richtig /5 | Beide Male falsch /99 |
+|---|---:|---:|---:|---:|---:|
+|000|13|0|8|5|0|
+|001|24|9|8|4|3|
+|010|24|10|7|4|3|
+|011|36|16|7|4|9|
+|100|136|75|6|3|52|
+|101|150|83|8|3|56|
+|110|146|81|8|3|54|
+|111|85|69|3|0|13|
+
+Die Rücknahme von R allein stellt **75 von 108 verlorenen Antworten**
+wieder her (69,4 %). Von den 13 Treffern des Endmodells bleiben neun
+erhalten. Weitere 52 Fragen gelingen nach dem Eingriff erstmals in
+diesem Dreiervergleich. Damit übersteigt die Summe von 136 den alten
+Wert von 116, obwohl 33 verlorene Antworten weiterhin fehlen.
+
+Das zeigt für diesen Graphen, wie stark die aktuelle Dynamik den Abruf
+beeinflusst. Der Eingriff nutzt einen früheren Parameterwert. Ob das
+Netz ohne diese Information selbst zum alten Verhalten zurückfindet
+oder eine übertragbare Regel erhalten hat, bleibt offen. Der letzte
+Befehl unten reproduziert alle vier Gruppen aus den vorhandenen Archiven.
+
 ## Dateien und Ressourcen
 
 Die [Wiederholung](dialog-year-copy/interventions/tail.json.gz)
