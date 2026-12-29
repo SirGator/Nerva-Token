@@ -2,6 +2,9 @@
 //! tokens. Only the training labels and the independent scorer know the rule.
 use super::*;
 
+#[path = "role_wiring.rs"]
+mod wiring;
+
 const ALPHABET: &str = "ABCDEF12";
 const N: usize = 6;
 const UPDATES: usize = 480;
@@ -188,16 +191,19 @@ fn probe(
 
 pub(crate) fn run(args: &[String]) -> TokenResult<()> {
     let [seed, kind, mode, opts @ .., dest] = args else {
-        return Err("expected roles SEED PAIRS CELL [ORDER STEPS] DIR".into());
+        return Err("expected roles SEED PAIRS CELL [ORDER STEPS [PROJECTION]] DIR".into());
+    };
+    let (opts, projection) = match opts {
+        [_, _, projection] => (&opts[..2], projection.as_str()),
+        _ => (opts, "original"),
     };
     let (order, last) = match opts {
         [] => (Order::Mixed, UPDATES),
         [name, steps] => (Order::parse(name)?, steps.parse()?),
-        _ => return Err("expected [ORDER STEPS] before directory".into()),
+        _ => return Err("expected [ORDER STEPS [PROJECTION]] before directory".into()),
     };
-    if last < UPDATES
-        || last % 30 != 0
-        || last > 1_000_000
+    if !(UPDATES..=1_000_000).contains(&last)
+        || !last.is_multiple_of(30)
         || (order == Order::Square && kind == "literal")
     {
         return Err(
@@ -206,7 +212,9 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
     }
     let setup = recipe(seed.parse()?, mode)?;
     let rule = setup.writes.rule()?;
-    let mut model = setup.build(ALPHABET.len())?;
+    let mut model = setup.build_with_projection(ALPHABET.len(), |graph, inputs| {
+        wiring::install(graph, inputs, projection, setup.seed)
+    })?;
     let inputs = model.input_ids().to_vec();
     let outputs = model.output_ids().to_vec();
     let tokenizer = Tokenizer::from_text(ALPHABET);

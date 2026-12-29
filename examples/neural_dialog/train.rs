@@ -138,6 +138,14 @@ fn batches(
 
 impl Recipe {
     fn build(self, v: usize) -> TokenResult<NeuralTokenModel> {
+        self.build_with_projection(v, |_, _| Ok(()))
+    }
+
+    fn build_with_projection(
+        self,
+        v: usize,
+        projection: impl FnOnce(&mut nerva::core::Network, &[nerva::core::NeuronId]) -> TokenResult<()>,
+    ) -> TokenResult<NeuralTokenModel> {
         let n = self
             .core
             .checked_add(v.checked_mul(2).ok_or("too many ports")?)
@@ -159,6 +167,7 @@ impl Recipe {
         };
         let (mut graph, inputs, outputs) =
             NeuralTokenModel::regional_graph(n, v, contacts, self.seed)?;
+        projection(&mut graph, &inputs)?;
         for syn in graph.synapses_mut() {
             let from = syn.pre().get() as usize;
             let factor = if from < v {

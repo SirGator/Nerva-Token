@@ -49,3 +49,22 @@ class RoleTests(unittest.TestCase):
         import dialog_role_order as order
         root = Path(__file__).resolve().parents[1] / "dialog-roles"
         order.validate(task.read(root / "order.json.gz"), task.read(root / "trial.json.gz"))
+
+    def test_exact_intervals_for_both_orientations_and_ties(self):
+        import dialog_role_regions as regions
+        z = {q: [float(k == q[int(q[-1])-1]) for k in task.SYMBOLS]
+             for q in task.queries() if len(q) == 3}
+        self.assertEqual(regions.diagnostic(z), (6, True, -6.0, 6.0))
+        for scores in z.values():
+            scores[0] += 3
+        self.assertEqual(regions.shift_interval(z, "AF"), (-4, -2))
+        self.assertEqual(regions.shift_interval(z, "FA"), (2, 4))
+        self.assertEqual(regions.diagnostic(z), (6, True, -6.0, 6.0))
+        z["AF1"][0] -= 2
+        self.assertEqual(regions.shift_interval(z, "AF"), (-2, -2))
+        self.assertEqual(regions.diagnostic(z)[0], 5)
+
+    def test_region_reference_replays_unchanged(self):
+        import dialog_role_regions as regions
+        root = Path(__file__).resolve().parents[1] / "dialog-roles"
+        regions.validate(task.read(root / "regions.json.gz"), task.read(root / "order.json.gz"))
