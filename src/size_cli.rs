@@ -54,6 +54,10 @@ fn direct(args: &[String]) -> TokenResult<()> {
     );
     println!("minimum_neurons={minimum}");
     println!("maximum_vocabulary={capacity}");
+    match size.cuda_stream_bytes() {
+        Some(bytes) => println!("cuda_stream_bytes={bytes}"),
+        None => println!("cuda_stream_bytes=unsupported"),
+    }
     report(parameters, cost);
     Ok(())
 }

@@ -58,6 +58,30 @@ Phase. Andere CPU-Aufgaben liefen gleichzeitig. Pro Größe liegt eine
 Messung vor. Unterschiedliche Grade und Vokabulargrößen begrenzen
 die Vergleichbarkeit.
 
+## Speicher der aktuellen Sitzung
+
+Die archivierten Tabellen oben stammen aus einer früheren Version.
+Das [aktuelle Routing](https://github.com/SirGator/NERVA/commit/a321627b7627ab5f7a2a6268fff051861bb1c96c)
+belegt drei zusätzliche FP32-Werte. Damit benötigt der Standardgraph
+für eine einzelne Sitzung `4 × (10 N + 6 E + V + 20)` Byte in
+Gerätearrays. Für den Millionengraphen mit vier Millionen Synapsen
+ergibt die Rechnung 136.131.152 Byte. Die Zahl ist eine Projektion
+auf das aktuelle Layout. Treiber, Trainingsdaten, zusätzliche
+Zellmechanismen und Speicherreserven des Allokators sind ausgenommen.
+
+`cargo run -- size direct 1000 135 16` liefert die Schätzung ohne GPU.
+Auf der RTX 3060 bestätigte `neural_device` 424.620 Byte für diese
+Größe und 8.816 Byte für 64 Neuronen, acht Tokens und Grad vier.
+Beide Prüfungen umfassen Upload, Eingabe, freie Ausgabe und Replay.
+Die Auswertung mit `--report` erkennt einheitlich archivierte Tabellen
+mit 17 festen Werten. Gemischte Layouts scheitern an der Prüfung.
+Neue Messungen verlangen 20 feste Werte.
+
+~~~bash
+cargo run --features cuda --example neural_device -- 64 8 4 4 8
+cargo run --features cuda --example neural_device -- --reuse 1000 135 16 22 64
+~~~
+
 ## Wiederholung
 
 ~~~bash

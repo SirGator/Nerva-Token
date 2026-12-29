@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from direct_device import STAGES, read, trial, write
+from direct_device import STAGES, check_stream_bytes, read, trial, write
 
 N, V, FEEDBACK = 1_000_000, 32_768, 128
 ORDER = [(k, pair, mode) for k in (4, 16) for pair in (1, 2)
@@ -16,7 +16,8 @@ LEARNING = [f"{phase}.{i}" for phase in STAGES[2:5] for i in range(1, 4)]
 TRACE = STAGES[:2] + LEARNING + STAGES[5:]
 
 
-def audit(rows):
+def audit(rows, *, archive=False):
+    check_stream_bytes(rows, archive=archive)
     if len(rows) != len(TRACE) * len(ORDER):
         raise ValueError("incomplete study")
     digests, timings = {}, {}
@@ -39,8 +40,6 @@ def audit(rows):
                 raise ValueError("different workload")
             if stage in LEARNING and not 0 <= float(r["nll"]) < math.inf:
                 raise ValueError("invalid training loss")
-            if stage in STAGES[6:] and int(r["device_bytes"]) != 4 * (10*N + 6*N*degree + V + 17):
-                raise ValueError("unexpected inference storage")
             if stage == "cuda_prompt" and not 0 <= float(r["max_logit_error"]) <= 2e-5:
                 raise ValueError("unexpected CPU discrepancy")
         total = sum(float(r["seconds"]) for r in entries if r["stage"] in LEARNING)
@@ -59,7 +58,7 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.report:
-        return audit(read(args.report))
+        return audit(read(args.report), archive=True)
     subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_device",
                     "--features", "cuda,checkpoint"], check=True)
     root = Path(tempfile.mkdtemp(prefix="nerva-device-index-"))

@@ -97,6 +97,27 @@ impl NeuralTokenSize {
         )
     }
 
+    /// Array payload of one default CUDA inference stream, before growth.
+    /// No driver is required for this estimate. Returns None for shapes
+    /// outside the CUDA activity kernel's indexing range. Excludes allocator
+    /// padding, the driver, training tapes and optional gate or slow state.
+    pub fn cuda_stream_bytes(self) -> Option<u128> {
+        let edges = self.backbone_cost()?.synapse_weights;
+        let n = self.neurons as u128;
+        let v = self.vocabulary_size as u128;
+        // Shape::new checks batch=1, events=1, period=1 for a live stream.
+        if n > i32::MAX as u128 - 16
+            || edges > i32::MAX as u128
+            || 2 * n.max(edges) > isize::MAX as u128 / 4
+        {
+            return None;
+        }
+        // One incoming index (N+1 offsets, 4E edge words), seven dimensions,
+        // twelve fixed coefficients, two cell arrays, port rows, amplitudes,
+        // six state/scratch rows, one trace per edge and one output per token.
+        Some(4 * (10 * n + 6 * edges + v + 20))
+    }
+
     /// Largest valid seed up to this neuron count within both budgets.
     /// At fixed degree, both costs are affine, so no search is required.
     pub fn fit_neuron_budget(self, max_parameters: u128, max_edge_visits: u128) -> Option<Self> {

@@ -42,8 +42,10 @@ Platz haben. Bei einer Million Neuronen und Grad vier sind es 432.432.
 
 Die gemeinsame Rückkopplung bleibt trainierbar. Mit `--cell-bias`
 lernt jede Zelle ihren Bias und der gemeinsame Bias bleibt fest.
-Gezählt werden vier Schritte pro Token. Die Byteangaben betreffen
-nur Synapsengewichte. Wachstum und Pruning können die Kosten ändern.
+Gezählt werden vier Schritte pro Token. Die Angaben zu FP32 und FP16
+betreffen nur Synapsengewichte. `cuda_stream_bytes` schätzt zusätzlich
+die Gerätearrays einer einzelnen [CUDA-Inferenzsitzung](docs/benchmarks/direct-device.md#speicher-der-aktuellen-sitzung)
+im Standardmodell. Wachstum und Pruning können die Kosten ändern.
 `NeuralTokenModel::backbone_cost` zählt den aktuellen Graphen.
 Für die Vergleichsarchitektur mit Embedding und Readout gibt es
 `size N L d K C V`.

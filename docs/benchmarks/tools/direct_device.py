@@ -37,17 +37,30 @@ def trial(binary, neurons, vocab, degree, reuse=False, *, probe=None, generated=
     return [dict(**row, sampled_peak_mib=max(values, default="NA"), samples=len(values)) for row in read(path)]
 
 
-def report(rows, probes=PROBES):
+def check_stream_bytes(rows, *, archive=False):
+    """The live graph includes three fixed routing coefficients since a321627."""
+    fixed_bytes = set()
+    for r in rows:
+        if r["stage"] not in STAGES[6:]:
+            continue
+        n, v, d = (int(r[k]) for k in ("neurons", "vocab", "degree"))
+        fixed_bytes.add(int(r["device_bytes"]) - 4 * (10*n + 6*n*d + v))
+    if fixed_bytes == {80}:
+        return
+    if archive and fixed_bytes == {68}:
+        print("Archived stream layout without the three routing coefficients")
+        return
+    raise ValueError(f"unexpected or mixed stream payload: {fixed_bytes}")
+
+
+def report(rows, probes=PROBES, *, archive=False):
+    check_stream_bytes(rows, archive=archive)
     if len(rows) != len(probes) * len(STAGES):
         raise ValueError("unexpected row count")
     for n, v, d in probes:
         group = [r for r in rows if (int(r["neurons"]), int(r["vocab"]), int(r["degree"])) == (n, v, d)]
         if [r["stage"] for r in group] != STAGES:
             raise ValueError("missing stages")
-        table = {r["stage"]: r for r in group}
-        for stage in STAGES[6:]:
-            if int(table[stage]["device_bytes"]) != 4 * (10*n + 6*n*d + v + 17):
-                raise ValueError("unexpected device payload")
         times = sum(float(r["seconds"]) for r in group[2:5])
         if any(int(r["count"]) != 22 for r in group[2:6] + [group[7], group[9]]):
             raise ValueError("invalid input count")
@@ -69,7 +82,7 @@ def main():
     args = parser.parse_args()
     probes = PROBES + ([DENSE_PROBE] if args.include_degree16 else [])
     if args.report:
-        report(read(args.report), probes)
+        report(read(args.report), probes, archive=True)
         return
     if not args.binary:
         subprocess.run(["cargo", "build", "--release", "--locked", "--example", "neural_device",

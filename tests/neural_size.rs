@@ -110,3 +110,27 @@ fn vocabulary_capacity_is_exact_for_port_and_excitatory_limits() {
     }
     assert_eq!(NeuralTokenSize::maximum_vocabulary(100, usize::MAX), None);
 }
+
+#[test]
+fn cuda_stream_size_distinguishes_shared_and_per_cell_storage_from_training() {
+    let seed = NeuralTokenSize {
+        neurons: 64,
+        vocabulary_size: 8,
+        degree: 4,
+        cell_biases: false,
+    };
+    assert_eq!(seed.cuda_stream_bytes(), Some(8_816));
+    let local = NeuralTokenSize {
+        cell_biases: true,
+        ..seed
+    };
+    assert_ne!(seed.parameter_count(), local.parameter_count());
+    // The device materializes a bias and memory entry per cell in both cases.
+    assert_eq!(local.cuda_stream_bytes(), seed.cuda_stream_bytes());
+    let large = NeuralTokenSize {
+        neurons: 600_000_000,
+        ..seed
+    };
+    assert!(large.parameter_count().is_some());
+    assert_eq!(large.cuda_stream_bytes(), None);
+}

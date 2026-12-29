@@ -3,7 +3,7 @@
 use nerva::compute::CudaCompute;
 use nerva::training::{PhaseBudgets, PhaseScheduler, TrainingPhase, TransitionConfig};
 use nerva_token::{
-    ActivityTrace, NeuralTokenConfig, NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult,
+    ActivityTrace, NeuralTokenConfig, NeuralTokenSize, SplitMix64, SynapticWriteGate, TokenResult,
 };
 use std::io::{self, Write};
 use std::time::Instant;
@@ -38,6 +38,15 @@ fn main() -> TokenResult<()> {
             "expected at least two ports, 2..=256 training targets and live feedback".into(),
         );
     }
+    let size = NeuralTokenSize {
+        neurons,
+        vocabulary_size: vocab,
+        degree,
+        cell_biases: false,
+    };
+    let expected_bytes = size
+        .cuda_stream_bytes()
+        .ok_or("unsupported CUDA seed shape")?;
     let rule = ActivityTrace {
         gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
         scale: 0.65,
@@ -90,8 +99,7 @@ fn main() -> TokenResult<()> {
         "neurons\tvocab\tdegree\tstage\tcount\tseconds\tpeak_rss_kib\tnll\tdevice_bytes\tmax_logit_error\tgenerated_types"
     );
     let start = Instant::now();
-    let mut model =
-        NeuralTokenModel::from_size(neurons, vocab, degree, NeuralTokenConfig::default())?;
+    let mut model = size.build(NeuralTokenConfig::default())?;
     model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
         max_development_evaluations: 1,
         max_consolidation_evaluations: 1,
@@ -177,10 +185,7 @@ fn main() -> TokenResult<()> {
     let start = Instant::now();
     let mut session = model.cuda_session(&device, rule)?;
     let bytes = session.device_bytes();
-    assert_eq!(
-        bytes,
-        Some(4 * (10 * neurons + 6 * neurons * degree + vocab + 17))
-    );
+    assert_eq!(bytes, Some(usize::try_from(expected_bytes)?));
     emit("upload", start, 0, None, bytes, None, None)?;
     let start = Instant::now();
     let mut error = 0f32;
