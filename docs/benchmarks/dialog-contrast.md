@@ -114,3 +114,48 @@ mit bekannten Aufgaben.
 python3 -B docs/benchmarks/tools/dialog_spaces.py /tmp/spaces.json.gz \
   --train /tmp/word-boundaries --probes /tmp/boundary-probes
 ~~~
+
+### Ergebnis mit eigenständigem Leerzeichen
+
+Für die 64 Namenspaare bei verändertem Wortlaut steht das erste
+unterscheidende Token nun in **128 von 128** Einzelfragen. Bei der
+Zellregel gewinnt es in acht Einzelfällen und in keinem vollständigen
+Paar. Die vorgegebene korrekte Formatierung bis direkt vor dieses
+Token reicht nicht für eine zuverlässige Ausgabe.
+
+| ID im Eingabetext, Zellregel | Kontrast | Form | Δ positiv /64 | Median Δ | Beide bevorzugt /64 | Beide gewinnen /64 |
+|---|---|---|---:|---:|---:|---:|
+| Ja | Name | geübt |57|1,423|26|0|
+| Ja | Name | neu |46|0,025|9|0|
+| Ja | Zahl | geübt |64|2,577|43|11|
+| Ja | Zahl | neu |59|0,195|12|1|
+
+Bei der ursprünglichen Zellregel wurden auch ohne übereinstimmende
+Namens-ID 39 neue Namenspaare in beiden Richtungen bevorzugt.
+Mit der gemeinsamen ID sind es neun. Für die Ziffer wird bei neuer
+Formulierung aus 30 vollständigen Siegen einer. Die freie Generierung
+im gesamten Entwicklungssatz ergibt folgendes Bild.
+
+| Zellregel | Leerzeichen | Neue Kombination /786 | Neuer Wortlaut /738 | Ausdrücke /96 | JSON /48 |
+|---|---|---:|---:|---:|---:|
+| Aus | Mit Wort verschmelzbar |392|178|4|0|
+| Aus | Getrennt |328|131|0|0|
+| An | Mit Wort verschmelzbar |538|43|87|9|
+| An | Getrennt |474|64|40|2|
+
+Die Anzahl der Neuronen bleibt bei 1.732 nach dem Training.
+Die Portbelegung, die Anzahl der Übergänge (951.144 auf 1.272.876)
+und die überwachten Tokens (255.000 auf 248.496) ändern sich.
+Andere Wortteile und unterschiedliche zeitliche Abstände können
+mitwirken. Eine gemeinsame Token-ID allein reicht hier nicht aus.
+
+Die [Trainingsdaten zum Versuch](dialog-spaces.json.gz) enthalten
+die Kurven und Antwortprotokolle. CUDA-Training ohne und mit Zellregel
+dauerte 309,82 und 288,70 s, RSS 383.532 und 383.012 KiB, beobachtete
+GPU-Spitzen 330 und 298 MiB. Die CPU-Proben [ohne](dialog-contrast/spaces-reference.json.gz)
+und [mit](dialog-contrast/spaces-mixed.json.gz) Zellregel dauerten
+101,20 und 91,15 s bei 67.364 und 66.784 KiB RSS.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_spaces.py docs/benchmarks/dialog-spaces.json.gz
+~~~
