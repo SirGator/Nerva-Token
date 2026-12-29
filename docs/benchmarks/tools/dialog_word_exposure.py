@@ -90,6 +90,7 @@ def train(root, binary, jobs, arms=None, seeds=None):
 
 def verify(data):
     arms, seeds = data["arms"], data["seeds"]
+    assert data["version"] == 1
     assert arms and seeds and len(set(arms)) == len(arms) and len(set(seeds)) == len(seeds)
     take = {}
     plans = {}
@@ -110,6 +111,24 @@ def verify(data):
         ]
         take[seed, arm] = (p.coverage(seed, code, run["counts"][0]), rows)
     return take
+
+
+def compare_original(data, original):
+    reference = {(v["seed"], v["arm"]): v for v in original["runs"]}
+    checked = 0
+    for v in data["runs"]:
+        if v["arm"] != "whole":
+            continue
+        row = reference[v["seed"], "single-75-t1"]
+        for key in ("train", "plan", "vocab", "counts", "lexicon", "final"):
+            assert row[key] == v[key], key
+        for a, b in zip(row["observations"], v["observations"], strict=True):
+            for key in ("sha256", "questions", "ids"):
+                assert a[key] == b[key], key
+        checked += 1
+    if not checked:
+        raise ValueError("missing whole-word control")
+    print("unchanged", checked, "runs")
 
 
 def describe(data):
@@ -142,6 +161,7 @@ if __name__ == "__main__":
     cli.add_argument("archive", type=Path)
     cli.add_argument("--train", type=Path)
     cli.add_argument("--binary", type=Path)
+    cli.add_argument("--original", type=Path)
     cli.add_argument("--jobs", type=int, default=4)
     cli.add_argument("--arms", nargs="+", choices=PLANS)
     cli.add_argument("--seeds", nargs="+", type=int)
@@ -151,4 +171,7 @@ if __name__ == "__main__":
             cli.error("specify --binary and a fresh destination")
         d = train(args.train, args.binary, args.jobs, args.arms, args.seeds)
         r.write(args.archive, d)
-    describe(r.read(args.archive))
+    data = r.read(args.archive)
+    describe(data)
+    if args.original:
+        compare_original(data, r.read(args.original))

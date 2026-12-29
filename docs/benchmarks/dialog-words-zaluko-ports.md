@@ -57,7 +57,7 @@ Die Antworten auf vertraute Namen gelingen bei S mit 32 wie mit 75
 Verschmelzungen in allen 144 Fällen. Die beiden Graphen unterscheiden
 sich unter anderem in Schrittzahl, Portbelegung und Größe. **Inaktive
 Ports sind eine mögliche Erklärung.** Die [Übung verschiedener
-Zerlegungen](tools/dialog_word_exposure.py) hält deshalb den gesamten
+Zerlegungen](dialog-words-exposure.md) hält deshalb den gesamten
 Graphen und alle Texte gleich. Die [Folgeprüfung mit neuen
 Starts](dialog-words-foils-protocol.md) kontrolliert zusätzlich die
 Größe und prüft viel mehr Namen. Ein Treffer bei `?.` ohne vorherige
