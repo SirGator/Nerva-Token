@@ -72,3 +72,6 @@ auf 16418 benötigte weitere 20,95 s und reproduzierte die Datei
 bytegenau. Über 56 GPU-Prozesse fielen 2.166,44 s Laufzeit bei
 höchstens 292.484 KiB RSS und beobachteten 234 MiB GPU-Speicher pro
 Prozess an. Das Abtasten alle 500 ms kann Spitzen übersehen.
+
+Der [Anschlussversuch](direct-local-interaction.md) trennt den
+Beitrag jedes einzelnen Reizes vom Beitrag ihrer Kombination.
