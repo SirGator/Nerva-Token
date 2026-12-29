@@ -106,3 +106,6 @@ Die [Folgeexperimente](dialog-words-development.md) untersuchen
 den Abschluss einer Antwort und die Vielfalt der Namen. In der
 [unabhängigen Prüfung](dialog-words-speed.md) gelingt schließlich
 die Übertragung der Kopierregel auf neue Zweierfolgen.
+Der [Vergleich von Reizdauer und Antwortzeit](dialog-words-timing.md)
+trennt die Wirkung der letzten Eingabe von der gemeinsamen Übung
+und dem strukturellen Wachstum.
