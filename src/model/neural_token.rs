@@ -14,10 +14,13 @@ mod period_tests;
 mod sensitivity_tests;
 mod regions;
 mod session;
+mod size;
+pub use size::NeuralTokenSize;
 pub use regions::RegionalContacts;
 pub use session::{NeuralTokenPoint, NeuralTokenSession};
 
 const TICKS: usize = 4;
+const INHIBITORY_PERIOD: usize = 5;
 
 /// Shared physical and learning parameters. None of these values depends on
 /// the token identity. The decoder applies softmax to activity / temperature.
@@ -100,7 +103,7 @@ pub struct NeuralTokenModel {
 }
 
 fn inhibitory(i: usize, ports: usize) -> bool {
-    i >= ports && (i - ports) % 5 == 4
+    i >= ports && (i - ports) % INHIBITORY_PERIOD == INHIBITORY_PERIOD - 1
 }
 
 fn seed_cells(neurons: usize, ports: usize) -> TokenResult<Network> {
@@ -243,20 +246,16 @@ impl NeuralTokenModel {
         degree: usize,
         seed: u64,
     ) -> TokenResult<(Network, Vec<NeuronId>, Vec<NeuronId>)> {
-        let ports = vocab.checked_mul(2).ok_or("port count overflows")?;
-        let core = neurons.checked_sub(ports).ok_or("missing interior cells")?;
-        let excitatory = core - core / 5;
-        if vocab == 0
-            || degree == 0
-            || degree > core
-            || neurons > u32::MAX as usize
-            || vocab.div_ceil(degree) > excitatory
-            || neurons.checked_mul(degree).is_none()
-        {
-            return Err(
-                "direct seed graph needs live ports and enough interior connection slots".into(),
-            );
+        NeuralTokenSize {
+            neurons,
+            vocabulary_size: vocab,
+            degree,
+            cell_biases: false,
         }
+        .validate()?;
+        let ports = 2 * vocab;
+        let core = neurons - ports;
+        let excitatory = core - core / INHIBITORY_PERIOD;
         let mut network = seed_cells(neurons, ports)?;
         let mut rng = SplitMix64::new(seed);
         let mut order: Vec<_> = (ports..neurons)

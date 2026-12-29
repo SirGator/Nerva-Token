@@ -8,7 +8,7 @@ use nerva::training::{
 };
 use nerva_token::{
     ActivityTrace, NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig,
-    NeuralTokenInference, NeuralTokenModel, SplitMix64, SynapticWriteGate, TokenResult, Tokenizer,
+    NeuralTokenInference, NeuralTokenModel, NeuralTokenSize, SplitMix64, SynapticWriteGate, TokenResult, Tokenizer,
 };
 use std::fs::{File, OpenOptions, read_to_string};
 use std::io::{BufReader, BufWriter};
@@ -117,16 +117,13 @@ impl Job<'_> {
         let tokenizer = Tokenizer::train_bpe(&train, &[&train], self.merges)?;
         let train = sequences(&tokenizer, &train)?;
         let validation = sequences(&tokenizer, &validation)?;
-        let options = NeuralTokenConfig::default();
-        let mut model = NeuralTokenModel::from_size(
-            self.neurons,
-            tokenizer.vocab_size(),
-            self.degree,
-            options,
-        )?;
-        if self.options.cell_bias {
-            model.enable_trainable_cell_biases()?;
+        let mut model = NeuralTokenSize {
+            neurons: self.neurons,
+            vocabulary_size: tokenizer.vocab_size(),
+            degree: self.degree,
+            cell_biases: self.options.cell_bias,
         }
+        .build(NeuralTokenConfig::default())?;
         model.use_phase_scheduler(PhaseScheduler::new(TransitionConfig {
             max_development_evaluations: 1,
             max_consolidation_evaluations: 1,
