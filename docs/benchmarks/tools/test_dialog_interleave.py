@@ -39,3 +39,20 @@ class Interleave(unittest.TestCase):
             self.assertIn("plastic",settings)
             self.assertNotIn("--cuda-interleave",settings)
             self.assertEqual(len(bench.format_pairs(data).splitlines()),512)
+
+    def test_profile_requires_matching_fingerprints_and_complete_rotations(self):
+        import csv
+        import dialog_profile as profile
+        path=Path(__file__).resolve().parents[1]/"dialog-interleave"/"shared-python-29.tsv"
+        with path.open() as f:
+            rows=list(csv.DictReader(f,delimiter="\t"))
+        shape,t=profile.summarize(rows)
+        self.assertEqual(shape,(1220,47620,32,42,3))
+        self.assertEqual(len(t),4)
+        for k,value in [("round","9"),("sha256","0"*64),("edges","5"),("forward_ms","nan")]:
+            bad=rows.copy()
+            bad[0]={**rows[0],k:value}
+            with self.assertRaises(ValueError):
+                profile.summarize(bad)
+        with self.assertRaises(ValueError):
+            profile.summarize(rows[1:])

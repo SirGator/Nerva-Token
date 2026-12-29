@@ -87,6 +87,11 @@ impl NeuralTokenInference {
         self.0.ticks_per_token()
     }
 
+    /// Drive applied to the assigned receptor during a token event.
+    pub fn input_amplitude(&self) -> f32 {
+        self.0.input_amplitude()
+    }
+
     pub fn temperature(&self) -> f32 {
         self.0.temperature()
     }

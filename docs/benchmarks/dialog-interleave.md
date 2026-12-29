@@ -48,3 +48,46 @@ tools=docs/benchmarks/tools
 python3 -B "$tools/dialog_interleave.py" docs/benchmarks/dialog-interleave/pilot.json.gz
 python3 -B "$tools/dialog_interleave.py" /tmp/paired.json.gz --train /tmp/paired --device 0
 ~~~
+
+## Welche Berechnung ändert sich?
+
+Der Befehl `--device 0 profile MODELL.nvt PAARE.tsv 8` trennt
+Vorwärts- und Rückwärtsrechnung. Er wählt die mittleren 32 nach
+Länge sortierten Trainingsbeispiele ohne Hintergrundtext. Auf
+Zielpositionen verwenden wir feste synthetische Ableitungen, auf
+Frage und Auffüllung null. Ein Aufruf mit lokalem Lernen schließt
+das Ermitteln der Oja-Summen über die gültigen Präfixe ein.
+Es gibt keine Optimierungsschritte oder Strukturänderungen.
+
+Vor der Zeitmessung müssen je Paar die Prüfsummen der beobachteten
+und inneren Aktivitäten, Freigaben, letzten Synapsenzustände und
+aller Gradientengruppen übereinstimmen. Bei lokalem Lernen gehen
+zusätzlich die lokal veränderten Gewichte einer **Kopie** ein. Dann
+rotieren vier Varianten achtmal durch die Startpositionen. Die Werte
+sind Mediane in Millisekunden. Die letzte Spalte verwendet die Summe
+jedes einzelnen Messpaars.
+
+| Graph | Kantenanordnung | Oja | Vorwärts | Rückwärts | Zusammen |
+|---|---|---|---:|---:|---:|
+| [Python](dialog-interleave/shared-python-29.tsv) | bisher | aus |83,50|244,92|329,46|
+| Python | neu | aus |72,74|133,09|202,80|
+| Python | bisher | an |138,90|241,27|380,57|
+| Python | neu | an |125,43|134,11|260,07|
+| [Jahre](dialog-interleave/shared-years-29.tsv) | bisher | aus |34,42|94,43|129,76|
+| Jahre | neu | aus |33,63|61,57|96,03|
+| Jahre | bisher | an |65,17|92,88|158,53|
+| Jahre | neu | an |61,60|62,43|123,47|
+
+Gemessen bei gleichzeitigem Training auf der RTX 3060. Der
+[Python-Graph](dialog-labels-protocol.md) war `tied` nach 24 Epochen,
+1.220 Neuronen, 47.620 Synapsen, 42 Eingaben zu je drei Schritten.
+Der [Jahresgraph](dialog-year-drift.md) war `drift-negative`
+nach 48 Epochen, 800 Neuronen, 29.770 Synapsen, 25 Eingaben
+zu je drei Schritten. Die Änderung wirkt sich hier vor allem auf die
+Rückrechnung aus. Die Messung des Vorwärtslaufs mit Oja enthält
+auch die Rückübertragung der lokalen Summen. Der Abstand zur
+Variante ohne Oja ist keine isolierte Kernelzeit.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_profile.py docs/benchmarks/dialog-interleave/shared-*.tsv
+~~~

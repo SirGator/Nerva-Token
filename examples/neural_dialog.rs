@@ -15,6 +15,9 @@ mod corpus;
 mod history;
 #[path = "neural_dialog/probe.rs"]
 mod probe;
+#[cfg(feature = "cuda")]
+#[path = "neural_dialog/profile.rs"]
+mod profile;
 #[path = "neural_dialog/train.rs"]
 mod train;
 
@@ -267,6 +270,8 @@ fn main() -> TokenResult<()> {
         }
         [mode, rest @ ..] if mode == "corpus" && device.is_none() => corpus::run(rest),
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
+        #[cfg(feature="cuda")]
+        [mode, rest @ ..] if mode == "profile" => profile::profile(rest,device),
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
@@ -275,6 +280,6 @@ fn main() -> TokenResult<()> {
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected corpus PAIRS MERGES [--separate-spaces] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|ask|batch|raw|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected corpus PAIRS MERGES [--separate-spaces] [--lexicon INDICES] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|batch|raw|probe|teacher|history|activity|gradient".into()),
     }
 }
