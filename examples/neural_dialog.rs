@@ -47,6 +47,16 @@ struct Reply {
 }
 
 impl Format {
+    fn for_inference(mode: &str, vocab: Tokenizer) -> TokenResult<Self> {
+        match mode {
+            "complete" if DialogTokenizer::from_tokenizer(vocab.clone()).is_ok() => {
+                Err("this model uses dialogue events, use ask".into())
+            }
+            "complete" | "raw" | "timeline" | "separation" => Ok(Self::Plain(vocab)),
+            _ => Ok(Self::Dialog(DialogTokenizer::from_tokenizer(vocab)?)),
+        }
+    }
+
     fn generate(
         &self,
         stream: &mut NeuralTokenSession<'_>,
@@ -205,11 +215,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         _ => (stored, args),
     };
     let trace = writes.rule()?;
-    let format = if matches!(mode, "raw" | "timeline" | "separation") {
-        Format::Plain(vocab)
-    } else {
-        Format::Dialog(DialogTokenizer::from_tokenizer(vocab)?)
-    };
+    let format = Format::for_inference(mode, vocab)?;
     let (mut model, args) = match args {
         [flag, retention, gain, coupling, rest @ ..]
             if mode == "teacher" && flag == "--diagnose-slow" =>
@@ -262,17 +268,20 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     let (args, wait) = match args {
         [rest @ .., flag, n]
             if flag == "--response-wait"
-                && matches!(mode, "ask" | "batch" | "raw" | "timeline") =>
+                && matches!(mode, "ask" | "complete" | "batch" | "raw" | "timeline") =>
         {
             (rest, n.parse::<u32>()?)
         }
         _ => (args, 0),
     };
-    if mode == "ask" {
+    if matches!(mode, "ask" | "complete") {
         let [prompt, count] = args else {
-            return Err("expected ask CHECKPOINT PROMPT LIMIT".into());
+            return Err("expected ask|complete CHECKPOINT PROMPT LIMIT".into());
         };
         let reply = format.generate_timed(&mut stream, prompt, count.parse()?, wait)?;
+        if reply.reason == "unsupported" {
+            return Err("prompt contains a character outside the trained alphabet".into());
+        }
         let answer = String::from_utf8(reply.bytes)?;
         for c in answer.chars() {
             if c.is_control() && !matches!(c, '\n' | '\t') {
@@ -282,7 +291,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
             }
         }
         println!();
-        if reply.reason != "stop" {
+        if mode == "ask" && reply.reason != "stop" {
             eprintln!("finish={}", reply.reason);
         }
         return Ok(());
@@ -331,11 +340,32 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "raw" | "timeline" | "separation" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
+                "ask" | "complete" | "raw" | "timeline" | "separation" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces] [--lexicon INDICES] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|batch|raw|timeline|separation|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces] [--lexicon INDICES] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|probe|teacher|history|activity|gradient".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_text_and_dialogue_cannot_use_each_others_interactive_mode() {
+        let plain = Tokenizer::from_text("ABC12.ß");
+        let dialog = DialogTokenizer::train(["Zwei Wörter"], 3).unwrap();
+        assert!(matches!(
+            Format::for_inference("complete", plain.clone()),
+            Ok(Format::Plain(_))
+        ));
+        assert!(Format::for_inference("ask", plain).is_err());
+        assert!(Format::for_inference("complete", dialog.tokenizer().clone()).is_err());
+        assert!(matches!(
+            Format::for_inference("ask", dialog.tokenizer().clone()),
+            Ok(Format::Dialog(_))
+        ));
     }
 }

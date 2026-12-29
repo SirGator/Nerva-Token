@@ -38,6 +38,7 @@ verweigert das Überschreiben des Ziels.
 ~~~text
 train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
+complete ZEICHENMODELL.nvt TEXT ANZAHL_ZEICHEN [--response-wait N]
 ~~~
 
 | Argument | Bedeutung |
@@ -92,8 +93,8 @@ Präfixlänge, Anzahl erzeugter Tokens, Antwortbytes in Hex und einer
 kommagetrennten Liste der Token-IDs. Auch das vorhergesagte Endereignis
 zählt als Schritt. Ungültige UTF-8-Folgen oder ein unerwarteter
 Antwortbeginn erhalten die Kennzeichnung `invalid`. Der getrennte
-Modus `raw` dient ausschließlich der Kontrolle von älteren
-Prosamodellen ohne Grenzsymbole.
+Modus `raw` verwendet die gleiche Stapelschnittstelle für Zeichen-
+und Prosamodelle ohne Grenzsymbole.
 
 Die [unabhängige Prüfung](benchmarks/assistant-protocol.md) ist vom
 Übungsdatensatz getrennt. Zur Beurteilung einer neuen Einstellung
@@ -624,9 +625,26 @@ gibt kein automatisch eingefügtes Frage-, Antwort- oder Endezeichen.
 Die Spalten in der Trainingsdatei geben den zusammenhängenden
 Zeichenstrom und die überwachten Positionen vor. `AB?` und `AB.`
 bilden zum Beispiel den Strom `AB?AB.`. Nur die letzten drei Zeichen
-sind Lernziele. Für die spätere freie Ausgabe dient `raw`,
-für Pausenmessungen `timeline`. Außerhalb des Alphabets liegende
-Zeichen werden zurückgewiesen.
+sind Lernziele. Für die freie Ausgabe dient `complete` mit direkt
+eingegebenem Text oder `raw` für Stapel. `timeline` misst die Wirkung
+von Pausen. Außerhalb des Alphabets liegende Zeichen führen bei
+`complete` zu einem Fehler. Ein Punkt ist ein gewöhnliches Zeichen.
+Das Modell erzeugt genau die angeforderte Anzahl. Ein abschließendes
+Leerzeichen in der Eingabe zählt als Reiz.
+
+Das [Beispiel mit neuen Namen](benchmarks/dialog-words-german.md)
+lässt sich ohne Modell-Download nachtrainieren. Es nutzt die
+Zeichenzuordnung, enthält keine Antwortliste zur Laufzeit und stellt
+dem Graphen die beiden Rollen in vertauschter Reihenfolge vor.
+
+~~~sh
+cargo build --release --locked --example neural_dialog --features checkpoint
+programm=target/release/examples/neural_dialog
+ziel=$(mktemp -d)
+python3 -B docs/benchmarks/tools/dialog_word_demo.py names "$ziel/namen" --train
+"$programm" complete "$ziel/namen/model.nvt" 'AB1|BA2?AB' 2 --response-wait 2
+"$programm" complete "$ziel/namen/model.nvt" 'AB2|BA1?AB' 2 --response-wait 2
+~~~
 
 `--ordered` lässt die angegebene Reihenfolge der Trainingszeilen
 oder der mit `--lessons` ausgewählten Bereiche unverändert. Ohne
@@ -638,7 +656,7 @@ Siehe [Versuchsplan zu unbekannten Namen](benchmarks/dialog-words-protocol.md).
 
 `--response-wait N` fügt nach dem vollständigen Prompt genau einmal
 `N` freie Netzwerktakte ein. `train` setzt sie vor die erste
-überwachte Entscheidung. Bei `ask`, `raw` und `batch` steht die
+überwachte Entscheidung. Bei `ask`, `complete`, `raw` und `batch` steht die
 Option am Ende der Argumentliste. Sie verschiebt keine der weiteren
 Entscheidungen. Ein Beispiel mit einer zusätzlichen Zeiteinheit ist
 `neural_dialog ask modell.nvt 'Frage' 32 --response-wait 1`.

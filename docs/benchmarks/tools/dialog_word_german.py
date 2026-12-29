@@ -130,14 +130,19 @@ def train(root, binary, jobs):
 
 
 def verify(data):
+    return verify_study(data, ARMS, content, training, settings, lambda arm: VERB)
+
+
+def verify_study(data, arms, make, schedule, options, targets, seeds=b.SEEDS):
     take = {}
     hashes = {}
-    for (seed, arm), run in zip(product(b.SEEDS, ARMS), data["runs"], strict=True):
-        groups = content(seed, arm)
+    for (seed, arm), run in zip(product(seeds, arms), data["runs"], strict=True):
+        groups = make(seed, arm)
+        verbs = targets(arm)
         questions = panel(groups)
-        seq = training(seed, arm, groups)
+        seq = schedule(seed, arm, groups)
         stats = b.check_run(
-            data, run, arm, seed, seq, settings(seed, arm), EPOCHS, questions, ALPHABET
+            data, run, arm, seed, seq, options(seed, arm), EPOCHS, questions, ALPHABET
         )
         if arm in ("german", "interleaved"):
             assert hashes.setdefault(seed, Counter(seq)) == Counter(seq)
@@ -151,7 +156,7 @@ def verify(data):
                     row[part]["all_first"] += all(firsts)
                     for q in block:
                         out = y[q.prompt]
-                        row[part]["invalid"] += out not in VERB.values()
+                        row[part]["invalid"] += out not in verbs.values()
                         row[part]["hybrid"] += out in ("hellt.", "beult.")
                 subsets = {}
                 for block, (a, z) in zip(rows, permutations(n.names(seed, pairs), 2), strict=True):
@@ -161,17 +166,24 @@ def verify(data):
             raw = [y[q.prompt] for q in chain.from_iterable(groups["absent"])]
             # A hidden category is ambiguous. The same completion counts once
             # against either possible continuation, including malformed output.
-            count = sum(v == answer for v in raw for answer in VERB.values())
+            count = sum(v == answer for v in raw for answer in verbs.values())
             assert count <= len(raw)
             row["absent"] = Counter(hits=count, total=2 * len(raw))
+        take.setdefault(arm, []).append(stats)
     return take
 
 
 def describe(data):
+    print_metrics(verify(data), data)
+
+
+def print_metrics(verified, data):
+    if not verified:
+        raise ValueError("empty study")
     print(
         "arm epoch known, novel correct/complete, reverse/same first/same last/different, single both, absent hits"
     )
-    for mode, runs in verify(data).items():
+    for mode, runs in verified.items():
         for i in (3, 5, 7):
             a, x, s, u = (
                 b.aggregate(runs, part, i) for part in ("train", "novel", "single-novel", "absent")
