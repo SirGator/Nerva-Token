@@ -43,6 +43,13 @@ class Swapped(unittest.TestCase):
             self.assertEqual(results["end"]["exact"],89)
             self.assertEqual(scores["reader","intact"],[(1.,True,True)]*45)
             self.assertEqual(scores["article","empty"],[(0.,False,False)]*45)
+            rows[0]["finish"]="stop"
+            rows[0]["output"]=rows[1]["output"]
+            stats,_=sw.aggregate(rows)
+            self.assertEqual(stats["end"]["changed"],44)
+            self.assertEqual(stats["end"]["exact"],89)
+            self.assertEqual(stats["end"]["foil"],1)
+            self.assertEqual(stats["end"]["fixed_member"],1)
             rows[0]["scores"]["empty"][2]=1.
             with self.assertRaisesRegex(ValueError,"reset"):
                 sw.aggregate(rows)

@@ -122,6 +122,10 @@ def aggregate(rows):
             stats["valid"]+=sum(bool(years.YEAR.fullmatch(s)) for s in outputs)
             stats["exact"]+=sum(v==a for v,a in zip(outputs,pair,strict=True))
             stats["both"]+=tuple(outputs)==pair
+            # Exploratory error analysis. One right response can come from
+            # repeating the same member of a pair in both assignments.
+            stats["foil"]+=sum(v==a for v,a in zip(outputs,pair[::-1],strict=True))
+            stats["fixed_member"]+=outputs[0]==outputs[1] and outputs[0] in pair
             for mode in CONFIGS:
                 sa,sb=ra["scores"][mode],rb["scores"][mode]
                 if not all(1<=r[1] and r[0]>=0 and all(map(math.isfinite,r[2:])) and
@@ -145,9 +149,9 @@ def report(result):
     results,scores=aggregate(result["rows"])
     print(result["model"],result["sha256"][:12],"s,KiB",*(v[k] for v in (result,result["probe"])
             for k in ("elapsed_s","peak_rss_kib")))
-    print("frame stops valid exact both changed")
+    print("frame stops valid exact both changed foil fixed_member")
     for frame,stats in results.items():
-        print(frame,*(stats[k] for k in ("stop","valid","exact","both","changed")))
+        print(frame,*(stats[k] for k in ("stop","valid","exact","both","changed","foil","fixed_member")))
         for mode in CONFIGS:
             values=scores[frame,mode]
             delta,preferred,both=zip(*values,strict=True)

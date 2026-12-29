@@ -42,7 +42,7 @@ und 27 auf `2014`.
 Die Stufung beseitigt das häufige Wiederholen am Ende dieses
 Laufs. Das Netz bevorzugt dafür wenige wiederkehrende Zahlen.
 Wie stark die Reihenfolge der Zeichen im Absatz die Wahl beeinflusst,
-prüft der [Zifferntausch](german-swap-protocol.md) gesondert.
+zeigt der [Zifferntausch](german-swap.md) gesondert.
 
 ## Entscheidungen bei vorgegebenem richtigem Präfix
 
