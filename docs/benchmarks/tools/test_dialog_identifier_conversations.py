@@ -2,6 +2,7 @@ import unittest
 from collections import Counter
 
 import dialog_identifier_conversations as x
+import dialog_identifier_cycles as cycles
 
 
 class MultiRequest(unittest.TestCase):
@@ -42,6 +43,15 @@ class MultiRequest(unittest.TestCase):
                 x.p.budget(turns=n)
             with self.assertRaises(ValueError):
                 x.p.base.engines.direct(None, [1], turns=n)
+
+    def test_mixed_counts_include_the_actual_number_of_links(self):
+        for k, links in (("pairs", 72576), ("quarter", 54432), ("half", 36288), ("four", 72576)):
+            self.assertEqual(x.p.scheduled_budget(cycles.recipe(k)), (6109254 + links, 963486))
+        for value in ("0", "1,3", "2,0", "2,", "1", "1,1"):
+            with self.assertRaises(ValueError):
+                x.p.scheduled_budget(["--turns", value])
+        for n in x.COUNTS:
+            self.assertEqual(x.p.scheduled_budget(x.recipe(n)), x.p.budget(turns=n))
 
     def test_isolated_answer_and_resets_are_checked(self):
         old = {

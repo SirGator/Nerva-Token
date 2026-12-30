@@ -65,9 +65,9 @@ def capture(path, binary, count):
     return obs
 
 
-def fit(root, binary, count):
+def fit(root, binary, count, design=recipe):
     p.prepare(root, binary, "mix")
-    path = p.base.jobs.train(root, recipe(count), binary=binary, device=0, checkpoint_every=9)
+    path = p.base.jobs.train(root, design(count), binary=binary, device=0, checkpoint_every=9)
     return capture(path, binary, count)
 
 
@@ -108,7 +108,7 @@ def measure(old, items, answers):
     return totals
 
 
-def verify(obs):
+def verify(obs, design=recipe):
     b = obs["endings"]
     if (b["arm"], b["seed"], b["ticks"], b["wait"], b["metadata"]["device"]) != (
         "mix",
@@ -118,7 +118,7 @@ def verify(obs):
         0,
     ):
         raise ValueError("unexpected training conditions")
-    p.verify(obs, settings=recipe(obs["trained_turns"]))
+    p.verify(obs, settings=design(obs["trained_turns"]))
     stream = obs["stream"]
     if (
         any(obs[k] != stream[k] for k in ("engine_sha256", "sha256", "bytes"))
@@ -130,8 +130,8 @@ def verify(obs):
     return measure(reference(obs), cases(), stream["records"])
 
 
-def describe(obs):
-    c = verify(obs)
+def describe(obs, design=recipe):
+    c = verify(obs, design)
     b = obs["endings"]
     n = obs["trained_turns"]
     m, last = b["metadata"], b["curve"][-1]

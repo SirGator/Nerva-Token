@@ -73,6 +73,20 @@ def budget(passes=9, *, turns=1):
     return transitions + links, targets
 
 
+def scheduled_budget(settings):
+    """Count only links that are actually executed between successive requests."""
+    if "--turns" not in settings:
+        return budget()
+    raw = str(settings[settings.index("--turns") + 1])
+    counts = tuple(int(i) for i in raw.split(","))
+    if any(n <= 0 or 32 % n for n in counts) or max(counts) == 1:
+        raise ValueError("invalid turn cycle")
+    steps = 18 * B // 32
+    links = sum(32 - 32 // counts[j % len(counts)] for j in range(steps))
+    t, y = budget()
+    return t + links, y
+
+
 def probes():
     return list(chain(d.questions(), *(pause.questions(k) for k in CONTROLS)))
 
@@ -169,7 +183,6 @@ def verify(result, *, settings=None):
     options = ["--device", str(m["device"]), "batch"] + (
         ["--response-wait", str(wait)] if wait else []
     )
-    turns = int(settings[settings.index("--turns") + 1]) if "--turns" in settings else 1
     if (
         result["options"] != options
         or m["lexicon_sha256"] != p.sha(lex.selection())
@@ -177,7 +190,7 @@ def verify(result, *, settings=None):
         or m["engine_sha256"] != result["engine_sha256"]
         or block["ports"] != lex.PORTS
         or m["settings"] != list(map(str, settings))
-        or (int(c["transitions"]), int(c["targets"])) != budget(turns=turns)
+        or (int(c["transitions"]), int(c["targets"])) != scheduled_budget(settings)
         or m["checkpoint_every"] != 9
     ):
         raise ValueError("training or evaluation mismatch")
