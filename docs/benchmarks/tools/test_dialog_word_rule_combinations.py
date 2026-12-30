@@ -65,6 +65,8 @@ class Combinations(unittest.TestCase):
         counts = x.score(seed, answers)
         self.assertEqual(counts["novel", "test", "correct"], 47)
         self.assertEqual(counts["novel", "ready"], 12)
+        self.assertEqual(counts["novel", "after-practice", 3], 1)
+        self.assertEqual(counts["novel", "after-practice", 4], 11)
         self.assertEqual(counts["novel", "all"], 11)
         self.assertEqual(counts["novel", "reversal"], 5)
         self.assertEqual(counts["train", "all"], 18)

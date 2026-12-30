@@ -66,13 +66,13 @@ def instructions(seed, plan, index):
             yield v, (v + bit + shift) % 4
 
 
-def batches(seed, plan, n=s.UPDATES):
+def batches(seed, plan, n=s.UPDATES, *, choose=instructions):
     if n <= 0 or n % 16:
         raise ValueError("use complete double passes")
     source = contents(seed)["train"] + [(word, word) for word in WORDS]
     seq = []
     for index in range(n // 8):
-        turns = list(instructions(seed, plan, index))
+        turns = list(choose(seed, plan, index))
         for words in w.arrange(source, seed, f"words/pass/{index}"):
             seq.extend(item(words, *directive) for directive in turns)
     return [tuple(seq[i : i + 24]) for i in range(0, len(seq), 24)]
@@ -148,6 +148,8 @@ def score(seed, outputs):
             counts[label, k, "full"] += complete[k]
         counts[label, "all"] += all(complete.values())
         counts[label, "ready"] += complete["common"] and complete["bridge"]
+        if complete["common"] and complete["bridge"]:
+            counts[label, "after-practice", sum(groups["test"])] += 1
         if (label, pair[::-1]) not in pairs:
             raise ValueError("missing reversal")
         if pair[0] < pair[1]:
@@ -217,6 +219,8 @@ def describe(data):
                     ),
                     *(counts[label, k] for k in ("ready", "all", "reversal")),
                 )
+        for label in ("train", "novel"):
+            print("ready", name, label, *(counts[label, "after-practice", k] for k in range(5)))
         for seed in SEEDS:
             c = by[seed, name, EPOCHS]
             print(
