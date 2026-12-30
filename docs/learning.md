@@ -31,6 +31,8 @@ Die Aufgabe fordert einen Python-Ausdruck wie `preis_gesamt // 3`. Die Syntaxpr�
 
 In der [ersten allgemeinen Prüfung](benchmarks/dialog-practice.md#unabhängige-assistentenprüfung) erreicht der frühe direkte Dialoggraph 2 von 60 Punkten. Die [lokale Qwen3.8-27B-Referenz mit Q4_K_M](benchmarks/assistant-reference.md) erreicht 51. Die Modelle erhalten dieselben Aufgaben. Die vortrainierte Referenz verfügt über einen anderen Trainingsumfang und Tokenizer. Aus den Messungen ergibt sich kein Vorteil bei Trainingskosten für gleiche Qualität. Für das [Lesen deutscher Texte](benchmarks/german-reading.md) und die [Auswahl einer Jahreszahl](benchmarks/german-years.md) gibt es getrennte Vergleichsläufe.
 
+Das [erste gemeinsame Training](benchmarks/dialog-assistant-choice.md) erreicht 374 von 768 richtigen Antworten für neue Kombinationen in vertrauten Fragen und 141 von 768 bei einer Umformulierung. Der [Vergleich bei gleicher Formattoleranz](benchmarks/dialog-assistant-format.md) und die [Untersuchung einzelner Ausgabeneuronen](benchmarks/dialog-assistant-signal.md) trennen Sprachverständnis, Wahl der Operation und Fehler davor oder danach. Die allgemeine Prüfung ist für diese Weiterentwicklung eine bekannte Kontrollaufgabe.
+
 Der [technische Test bis zu einer Million Neuronen](benchmarks/direct-device.md) umfasst einzelne Trainingsschritte und eine fortlaufende Ausgabe. Ob ein derartiges Netz nach vollständigem Training die notwendige Qualität erreicht, ist offen.
 
 ~~~sh
