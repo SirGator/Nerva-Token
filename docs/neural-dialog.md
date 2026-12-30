@@ -641,12 +641,15 @@ printf 'new\t4141\t0\tintact\t3f\t0\n' | "$bin" recovery "$root/a.nvt" answers
 printf '2\t41413f\n' | "$bin" raw "$root/a.nvt"
 ~~~
 
-Optional folgt eine technische Intervention pro Aufruf.
+Die folgenden technischen Eingriffe sind optional. Ein Stromimpuls
+kann zusätzlich nach einer Kontaktsperre stehen, etwa
+`--block 1,3 --pulse 46:0.4`. Alle übrigen Eingriffe gelten einzeln.
 
 - `--no-read` sperrt das Lesen der vergänglichen Spuren. `--write-scale 0`
   unterdrückt neue Schreibbeiträge.
 - `--pulse ID:WERT,ID:WERT` gibt im ersten Wartetakt einen Strom auf
-  Zellen außerhalb der Eingangsports. `--block ID,ID` sperrt Synapsen.
+  Zellen außerhalb der Eingangsports. Dazu ist ein zeitlicher Durchlauf
+  mit mindestens einem Wartetakt nötig. `--block ID,ID` sperrt Synapsen.
 - `--gate-delta WERT` ändert den Bias des bereits vorhandenen Update-Gates.
 - `--restore QUELLE.nvt weights,biases,memory,gate` ersetzt alle genannten
   Parametergruppen auf einer Kopie. Teilmengen sind möglich. Stimmen

@@ -4,13 +4,33 @@ use super::*;
 use nerva::core::{NeuronId, SynapseId};
 use nerva_token::{EventStream, FrozenGroup};
 
+/// A second, matched copy with feedback blocked gets exactly the same pulse.
+/// Other intervention combinations remain unsupported.
+fn split_pulse(opts: &[String]) -> TokenResult<(&[String], Vec<(NeuronId, f32)>)> {
+    let [base @ .., flag, drives] = opts else {
+        return Ok((opts, vec![]));
+    };
+    if flag != "--pulse" {
+        return Ok((opts, vec![]));
+    }
+    if !(base.is_empty() || matches!(base, [k, _] if k == "--block")) {
+        return Err("pulse may follow only a block".into());
+    }
+    let mut pulse = Vec::new();
+    for pair in drives.split(',') {
+        let (i, x) = pair.split_once(':').ok_or("expected ID:CURRENT")?;
+        pulse.push((NeuronId(i.parse()?), x.parse()?));
+    }
+    Ok((base, pulse))
+}
+
 pub(super) fn run(args: &[String]) -> TokenResult<()> {
     let [path, mode, opts @ ..] = args else {
         return Err("expected recovery FILE graph|answers|states|path [INTERVENTION]".into());
     };
     let (mut writes, cp, vocab) = Writes::read(BufReader::new(File::open(path)?))?;
     let mut read = true;
-    let mut pulse = Vec::new();
+    let (opts, pulse) = split_pulse(opts)?;
     let mut model = match opts {
         [] => NeuralTokenInference::from_checkpoint(&cp)?,
         [flag] if flag == "--no-read" => {
@@ -38,13 +58,6 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
                 .collect::<Result<Vec<_>, _>>()?;
             NeuralTokenInference::from_checkpoint_blocking(&cp, &ids)?
         }
-        [flag, drives] if flag == "--pulse" => {
-            for pair in drives.split(',') {
-                let (i, x) = pair.split_once(':').ok_or("expected ID:CURRENT")?;
-                pulse.push((NeuronId(i.parse()?), x.parse()?));
-            }
-            NeuralTokenInference::from_checkpoint(&cp)?
-        }
         [flag, file, groups] if flag == "--restore" => {
             let (rule, donor, tok) = Writes::read(BufReader::new(File::open(file)?))?;
             if rule != writes || tok != vocab {
@@ -66,6 +79,9 @@ pub(super) fn run(args: &[String]) -> TokenResult<()> {
     };
     let out = io::BufWriter::new(io::stdout().lock());
     if mode == "graph" {
+        if !pulse.is_empty() {
+            return Err("a pulse needs a timed measurement".into());
+        }
         return graph(&model, out);
     }
     if model.ticks_per_token() != 1 || !matches!(mode.as_str(), "answers" | "states" | "path") {
@@ -252,6 +268,18 @@ fn replay(
 mod tests {
     use super::*;
     use nerva_token::{NeuralTokenModel, RegionalContacts};
+
+    #[test]
+    fn block_and_current_can_be_crossed_without_changing_the_drive() -> TokenResult<()> {
+        let both = ["--block", "1,3", "--pulse", "15:0.4,16:-0.4"].map(String::from);
+        let expected = vec![(NeuronId(15), 0.4), (NeuronId(16), -0.4)];
+        assert_eq!(split_pulse(&both)?, (&both[..2], expected.clone()));
+        assert_eq!(split_pulse(&both[2..])?, (&both[..0], expected));
+        assert_eq!(split_pulse(&both[..2])?, (&both[..2], vec![]));
+        assert!(split_pulse(&["--gate-delta", "1", "--pulse", "1:0"].map(String::from)).is_err());
+        assert!(split_pulse(&["--block", "1", "--pulse", "0"].map(String::from)).is_err());
+        Ok(())
+    }
 
     fn setup() -> TokenResult<(Tokenizer, NeuralTokenInference)> {
         let tok = Tokenizer::from_text("ABCDEF12");
