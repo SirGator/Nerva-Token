@@ -38,6 +38,13 @@ def assess(rows):
         sizes = [count(s) for s in SEEDS]
         by[k] = [z[0] for z in sizes]
         print(k, *(sum(v) for v in zip(*sizes, strict=True)), sum(v >= 6 for v in by[k]), by[k])
+    for k in ARMS:
+        if ARMS[k][1] == "cue":
+            removed = sum(
+                len(o.intersection(rows[s, k, "removed"], p.STARTS[:3], p.DELAYS[:3]))
+                for s in SEEDS
+            )
+            print("removed", k, removed)
     for k in CONTROL:
         delta = [a - b for a, b in zip(by[MAIN], by[k], strict=True)]
         wins = sum(d > 0 for d in delta)
