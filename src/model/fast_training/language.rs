@@ -193,8 +193,7 @@ impl NeuralTokenModel {
         let cpu = config.device.is_none();
         #[cfg(not(feature = "cuda"))]
         let cpu = true;
-        if timing.padding > 0 && (cpu || paired.is_some_and(|p| p.mode != PairMode::ResponsePrefix))
-        {
+        if timing.padding > 0 && (cpu || paired.is_some_and(|p| !p.mode.is_response())) {
             return Err("padding requires CUDA and a token or response-prefix objective".into());
         }
         if (config.growth.is_some() || config.pruning.is_some() || config.formation.is_some())

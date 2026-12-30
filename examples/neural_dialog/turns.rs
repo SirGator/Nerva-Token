@@ -43,17 +43,20 @@ impl Cycle {
         contrast: bool,
     ) -> TokenResult<()> {
         for &n in &self.counts {
-            if !batch.is_multiple_of(n) || !lessons.complete_turns(n) {
+            // A contrast compares two whole adjacent trajectories. Never
+            // split the pair at an update or a (possibly shorter) epoch end.
+            let block = if contrast {
+                n.checked_mul(2)
+                    .ok_or("pair of trajectories is too large")?
+            } else {
+                n
+            };
+            if !batch.is_multiple_of(block) || !lessons.complete_turns(block) {
                 return Err(
-                    "every group size must divide the batch size and the length of each lesson"
+                    "batch and lesson lengths must contain whole groups, paired for response contrast"
                         .into(),
                 );
             }
-        }
-        if contrast {
-            return Err(
-                "response contrast pairs separate examples and cannot join them into turns".into(),
-            );
         }
         Ok(())
     }

@@ -23,11 +23,63 @@ impl NeuralTokenModel {
         max_padding: usize,
         slow_drift_limit: Option<f64>,
     ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
+        self.train_response_prefixes(
+            rule,
+            sequences,
+            config,
+            contrast,
+            clock,
+            max_padding,
+            slow_drift_limit,
+            PairMode::ResponsePrefix,
+        )
+    }
+
+    /// Compare paired trajectories at the start of **each** answer. A run
+    /// of consecutive positive target weights is one answer. A zero-weight
+    /// transition separates runs, even if a prompt is a single token.
+    /// Both sides must contain the same nonzero number of runs. A longer
+    /// answer on one side never shifts the following comparison.
+    #[allow(clippy::too_many_arguments)]
+    pub fn train_activity_language_turn_responses(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        contrast: ResponseContrast,
+        clock: Option<StimulusTiming<'_>>,
+        max_padding: usize,
+        slow_drift_limit: Option<f64>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
+        self.train_response_prefixes(
+            rule,
+            sequences,
+            config,
+            contrast,
+            clock,
+            max_padding,
+            slow_drift_limit,
+            PairMode::ResponseTurns,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn train_response_prefixes(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        contrast: ResponseContrast,
+        clock: Option<StimulusTiming<'_>>,
+        max_padding: usize,
+        slow_drift_limit: Option<f64>,
+        mode: PairMode,
+    ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
         let objective = PairObjective {
             position: contrast.prefix,
             weight: contrast.weight,
             temperature: contrast.temperature,
-            mode: PairMode::ResponsePrefix,
+            mode,
         };
         objective.validate(sequences)?;
         let mass = objective.response_mass(sequences, config.weights)?;
@@ -56,16 +108,32 @@ struct Site {
     labels: [usize; 2],
 }
 
-fn positive(mask: &[u32]) -> impl Iterator<Item = usize> + '_ {
-    mask.iter()
-        .enumerate()
-        .filter_map(|(i, &weight)| (weight > 0).then_some(i + 1))
+fn spans(mask: &[u32], per_turn: bool) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        if at == mask.len() {
+            return None;
+        }
+        if !per_turn {
+            at = mask.len();
+            return Some(0..at);
+        }
+        at += mask[at..].iter().position(|&w| w != 0)?;
+        let start = at;
+        at += mask[at..].iter().take_while(|&&w| w != 0).count();
+        Some(start..at)
+    })
+}
+
+fn positive(mask: &[u32], range: std::ops::Range<usize>) -> impl Iterator<Item = usize> + '_ {
+    range.filter_map(move |i| (mask[i] > 0).then_some(i + 1))
 }
 
 fn sites<'a>(
     sequences: &'a [Vec<usize>],
     weights: Option<&'a [Vec<u32>]>,
     prefix: usize,
+    per_turn: bool,
 ) -> TokenResult<impl Iterator<Item = Site> + 'a> {
     let masks = weights.ok_or("response contrast needs an explicit target mask")?;
     if masks.len() != sequences.len()
@@ -77,18 +145,30 @@ fn sites<'a>(
     {
         return Err("expected one response mask per sequence in adjacent pairs".into());
     }
+    if per_turn
+        && masks.chunks_exact(2).any(|w| {
+            let n = spans(&w[0], true).count();
+            n == 0 || n != spans(&w[1], true).count()
+        })
+    {
+        return Err("paired trajectories need equal nonzero answer counts".into());
+    }
     Ok(masks.chunks_exact(2).enumerate().flat_map(move |(k, w)| {
         let i = 2 * k;
-        positive(&w[0])
-            .zip(positive(&w[1]))
-            .take(prefix)
-            .filter_map(move |(a, b)| {
-                let labels = [sequences[i][a], sequences[i + 1][b]];
-                (labels[0] != labels[1]).then_some(Site {
-                    rows: [i, i + 1],
-                    at: [a, b],
-                    labels,
-                })
+        spans(&w[0], per_turn)
+            .zip(spans(&w[1], per_turn))
+            .flat_map(move |(left, right)| {
+                positive(&w[0], left)
+                    .zip(positive(&w[1], right))
+                    .take(prefix)
+                    .filter_map(move |(a, b)| {
+                        let labels = [sequences[i][a], sequences[i + 1][b]];
+                        (labels[0] != labels[1]).then_some(Site {
+                            rows: [i, i + 1],
+                            at: [a, b],
+                            labels,
+                        })
+                    })
             })
     }))
 }
@@ -99,10 +179,15 @@ impl PairObjective {
         seq: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
     ) -> TokenResult<usize> {
-        sites(seq, weights, self.position)?
-            .count()
-            .checked_mul(self.weight as usize)
-            .ok_or_else(|| "response assignment weight overflow".into())
+        sites(
+            seq,
+            weights,
+            self.position,
+            self.mode == PairMode::ResponseTurns,
+        )?
+        .count()
+        .checked_mul(self.weight as usize)
+        .ok_or_else(|| "response assignment weight overflow".into())
     }
 
     pub(super) fn responses(
@@ -114,7 +199,13 @@ impl PairObjective {
         timing: Timing<'_>,
         observations: Option<&[f32]>,
     ) -> TokenResult<PairedAdjoints> {
-        let active = sites(sequences, weights, self.position)?.collect::<Vec<_>>();
+        let active = sites(
+            sequences,
+            weights,
+            self.position,
+            self.mode == PairMode::ResponseTurns,
+        )?
+        .collect::<Vec<_>>();
         let mut rows: Vec<Vec<_>> = (0..sequences.len()).map(|_| Vec::new()).collect();
         let margins = if let Some(values) = observations {
             observed(model, sequences, timing, values, &active)?

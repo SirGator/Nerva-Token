@@ -172,7 +172,7 @@ impl TokenModel {
         } else {
             timing.padding
         };
-        let paired_response = paired.is_some_and(|p| p.mode == PairMode::ResponsePrefix);
+        let paired_response = paired.is_some_and(|p| p.mode.is_response());
         let slots = |b, seq: &[usize]| timing.slots(b, seq.len() - 1, period);
         if paired_response
             && sequences.chunks_exact(2).enumerate().any(|(i, pair)| {
@@ -298,7 +298,7 @@ impl TokenModel {
                 let weight = signals.weights.map_or(1, |w| w[b][t]) as f32;
                 // A masked prompt still trains the graph via later adjoints
                 // and local updates, but needs no host softmax at this step.
-                if weight == 0. && paired.is_none_or(|p| p.mode == PairMode::ResponsePrefix) {
+                if weight == 0. && paired.is_none_or(|p| p.mode.is_response()) {
                     batch.updates = batch
                         .updates
                         .saturating_add((duration as u64).saturating_mul(rows as u64));

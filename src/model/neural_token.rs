@@ -74,7 +74,8 @@ pub struct StimulusTiming<'a> {
 }
 
 /// Supplemental swapped-target supervision on adjacent pairs of examples.
-/// Only the first `prefix` positive target positions in each row participate.
+/// The prefix counts supervised positions, either per sequence or per answer
+/// when using `train_activity_language_turn_responses`.
 /// Kept out of the graph and the inference session.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ResponseContrast {

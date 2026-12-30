@@ -566,12 +566,21 @@ mod tests {
             vec![flag, "3"],
             vec![flag, "1,3,2"],
             vec![flag, "1,2", "--lessons", &bad],
-            vec![flag, "1,2", "--contrast-prefix", "1", "1", "1"],
+            vec![flag, "1,4", "--contrast-prefix", "1", "1", "1"],
             vec![flag, "2", flag, "2"],
             vec![flag, "2", "--lessons", &bad],
             vec![gap, "1"],
             vec![flag, "2", gap, "4294967295"],
-            vec![flag, "2", "--contrast-prefix", "1", "1", "1"],
+            vec![
+                flag,
+                "2",
+                "--contrast-prefix",
+                "1",
+                "1",
+                "1",
+                "--lessons",
+                &bad,
+            ],
         ] {
             assert!(launch("invalid", &wrong).is_err());
         }
@@ -631,6 +640,28 @@ mod tests {
             fs::read(dir.join("cycle-control"))?
         );
         assert!(fs::read(dir.join("control"))? != fs::read(dir.join("cycle-control"))?);
+
+        // A two-turn pair contributes one comparison at *each*
+        // first response token, even in a mixed cycle.
+        let path_pairs = path("paired");
+        let term = [flag, "1,2", gap, "3", "--contrast-prefix", "1", "2", "1"];
+        launch("paired-control", &term)?;
+        launch("paired-plain", &[flag, "1,2", gap, "3"])?;
+        assert_ne!(
+            fs::read(dir.join("paired-plain"))?,
+            fs::read(dir.join("paired-control"))?
+        );
+        let mut partial = term.to_vec();
+        partial.extend(["--save-every", "1", &path_pairs, "--stop-at", "1"]);
+        launch("paired-resumed", &partial)?;
+        let saved_pair = path("paired/epoch-000001.nvs");
+        let mut restore = term.to_vec();
+        restore.extend(["--resume", &saved_pair]);
+        launch("paired-resumed", &restore)?;
+        assert_eq!(
+            fs::read(dir.join("paired-control"))?,
+            fs::read(dir.join("paired-resumed"))?
+        );
         fs::remove_dir_all(dir)?;
         Ok(())
     }

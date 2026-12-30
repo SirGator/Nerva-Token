@@ -1014,9 +1014,9 @@ Zeichen zurück ins Netz.
 jeder Epoche müssen durch N teilbar sein. Bei `--lessons` zählt die
 zusammengesetzte Reihenfolge einer Epoche. Ohne `--ordered` werden
 die Runden erst nach dem üblichen Mischen und Sortieren verbunden.
-`--contrast-prefix` arbeitet auf Paaren getrennter Sequenzen und ist
-mit `--turns` unvereinbar. Die Anzahl der Updates und der gewichteten
-Ziele bleibt gleich. Je Gruppe kommen N−1 Übergänge hinzu.
+Die Anzahl der Updates und der regulären Zielgewichte bleibt gleich.
+Je Gruppe kommen N−1 Übergänge hinzu. Mit `--ordered` und
+`--contrast-prefix` lassen sich auch zwei Verläufe paarweise vergleichen.
 Auf CPU und GPU gilt derselbe Verlauf. Eine Wiederaufnahme prüft
 Rundenzahl und Abstand.
 
@@ -1077,9 +1077,27 @@ der längeren Antwort tragen nur zum normalen Sprachverlust bei. Ein positives
 D allein garantiert weder beide richtigen Entscheidungen noch einen Sieg
 gegen die anderen Ausgabeneuronen.
 
-Gerade Batchgröße und `--ordered` halten die Paare zusammen. Die Trainingsdatei
-muss eine gerade Zahl von Beispielen enthalten. Alle Grenzen in `--lessons`
-liegen zwischen Paaren. Bei CUDA müssen beide Verläufe eines Paars in dieselbe
+Ohne `--turns` halten gerade Batchgröße und `--ordered` die Paare zusammen.
+Die Trainingsdatei muss eine gerade Zahl von Beispielen enthalten. Alle
+Grenzen in `--lessons` liegen zwischen Paaren.
+
+Bei `--ordered --turns 2 --contrast-prefix 1 2 1` bilden vier Zeilen
+ein Paar von Verläufen. Zeile eins und zwei sind das erste Gespräch,
+Zeile drei und vier das zweite. Verglichen wird das erste Zieltoken von
+Zeile eins mit dem von Zeile drei und das von Zeile zwei mit dem von
+Zeile vier. Eine längere erste Antwort verschiebt den zweiten Vergleich
+nicht. Bei N Runden müssen die Batchgröße und die zusammengesetzte
+Zeilenzahl jeder Epoche durch 2N teilbar sein. Das gilt auch für jeden
+Eintrag eines gemischten Zyklus.
+
+Die Methode `train_activity_language_turn_responses` erkennt jede
+zusammenhängende Folge positiver Zielgewichte als eine Antwort.
+Mindestens ein Übergang mit Gewicht null trennt die Antworten.
+Die Anzahl der Antworten muss in beiden Verläufen gleich und positiv
+sein. `train_activity_language_responses` behält für Einzelantworten
+die bisherige Zählung über Lücken in der Maske hinweg bei.
+
+Bei CUDA müssen beide Verläufe eines Paars in dieselbe
 Aufzeichnung passen. Die zulässige Zeitdifferenz steuert `--cuda-pad`.
 Auf der CPU durchläuft das Training beteiligte Präfixe einmal zusätzlich.
 Diese Wiederholung beeinflusst weder die Entwicklungszeit noch das lokale
@@ -1090,7 +1108,8 @@ Verluste geteilt durch `interval_mass`. Diese Masse enthält die beobachteten
 Zielgewichte des Berichtsintervalls und einmal das Zusatzgewicht je aktivem
 Vergleich. `targets` zählt weiterhin nur reguläre Ziele seit Trainingsbeginn.
 Ein Trainingscheckpoint bindet alle drei Einstellungen an die Wiederaufnahme.
-Das eingefrorene Modell verarbeitet jede Frage einzeln ohne Zusatzinformationen.
+Das eingefrorene Modell erhält weder die zweite Vergleichsfolge
+noch zusätzliche Information über die Zielzeichen.
 
 ## Zeit vor und während der Antwort
 

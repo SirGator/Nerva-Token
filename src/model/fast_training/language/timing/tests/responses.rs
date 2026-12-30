@@ -288,3 +288,154 @@ fn timed_response_training_matches_device_across_recording_boundaries() -> Token
     }
     Ok(())
 }
+
+fn trajectories() -> ([Vec<usize>; 2], [Vec<u32>; 2], [Vec<usize>; 2]) {
+    // Answers (1,2), (2), (5,0,1) and (3), (4,6), (2).
+    // Flattening the two sets of targets would misalign the middle pair.
+    (
+        [
+            vec![5, 0, 1, 2, 3, 4, 2, 6, 5, 0, 1],
+            vec![0, 3, 2, 5, 4, 6, 4, 1, 2],
+        ],
+        [
+            vec![0, 1, 2, 0, 0, 1, 0, 1, 1, 1],
+            vec![1, 0, 0, 1, 1, 0, 0, 1],
+        ],
+        [
+            vec![1, 2, 0, 0, 0, 3, 0, 1, 0, 0],
+            vec![0, 1, 0, 2, 1, 0, 1, 0],
+        ],
+    )
+}
+
+#[test]
+fn each_turn_uses_its_own_prefix_and_never_borrows_a_target() -> TokenResult<()> {
+    for k in [1, 2, usize::MAX] {
+        let (seq, weights, gaps) = trajectories();
+        let mut m = model(4)?;
+        let rule = trace()?;
+        let mut stream = m.session(rule)?;
+        let mut total = 0f64;
+        let mut scores = Vec::new();
+        for (i, s) in seq.iter().enumerate() {
+            stream.reset_sequence()?;
+            stream.tick_without_input()?;
+            let mut row = vec![];
+            for (j, pair) in s.windows(2).enumerate() {
+                stream.advance_token(pair[0])?;
+                for _ in 0..gaps[i][j] {
+                    stream.tick_without_input()?;
+                }
+                let logits = stream.observe()?.logits;
+                total += f64::from(weights[i][j]) * f64::from(cross_entropy(&logits, pair[1]));
+                row.push(logits);
+            }
+            scores.push(row);
+        }
+        drop(stream);
+        for (t, u, x, y) in [(1, 0, 1, 3), (5, 3, 2, 4), (7, 7, 5, 2)] {
+            let d = |i: usize, j: usize| f64::from(scores[i][j][x]) - f64::from(scores[i][j][y]);
+            total += 7.
+                * ((d(1, u) - d(0, t)) / f64::from(EXTRA.temperature))
+                    .exp()
+                    .ln_1p();
+        }
+        let (r, _, mass) = m.train_activity_language_turn_responses(
+            rule,
+            &seq,
+            NeuralBatchConfig {
+                weights: Some(&weights),
+                ..Default::default()
+            },
+            ResponseContrast { prefix: k, ..EXTRA },
+            Some(StimulusTiming {
+                onset: 1,
+                gaps: &gaps,
+            }),
+            0,
+            None,
+        )?;
+        assert_eq!((r.tokens, mass), (18, 21));
+        // Eleven ordinary targets by weight and three assignments of weight seven.
+        assert!((f64::from(r.loss) - total / 32.).abs() < 1e-6);
+    }
+    Ok(())
+}
+
+#[test]
+fn turn_pair_checks_masks_before_the_update_and_counts_equal_prefix_slots() -> TokenResult<()> {
+    let (mut seq, mut weights, _) = trajectories();
+    let mut m = model(4)?;
+    let before = state(&m);
+    let step = |m: &mut NeuralTokenModel, seq: &[Vec<usize>], w: &[Vec<u32>], k| {
+        m.train_activity_language_turn_responses(
+            trace()?,
+            seq,
+            NeuralBatchConfig {
+                weights: Some(w),
+                ..Default::default()
+            },
+            ResponseContrast { prefix: k, ..EXTRA },
+            None,
+            0,
+            None,
+        )
+    };
+    let mut bad = weights.clone();
+    bad[1][0] = 0;
+    assert!(step(&mut m, &seq, &bad, 1).is_err());
+    for w in &mut bad {
+        w.fill(0);
+    }
+    assert!(step(&mut m, &seq, &bad, 1).is_err());
+    assert_eq!(m.inner.graph_optimizer.steps(), 0);
+    assert_eq!(state(&m), before);
+    seq[1][1] = seq[0][2]; // same first symbol, different second symbol
+    weights[1][1] = 1;
+    let mut other = model(4)?;
+    assert_eq!(step(&mut m, &seq, &weights, 1)?.2, 14);
+    seq[1][2] = 5;
+    assert_eq!(step(&mut other, &seq, &weights, 2)?.2, 21);
+    Ok(())
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC"]
+fn paired_turns_match_timed_cpu_updates_with_different_answer_lengths() -> TokenResult<()> {
+    let device = CudaCompute::new(0)?.with_activity_index_reuse();
+    let (q, w, g) = trajectories();
+    let mut cpu = model(4)?;
+    let mut gpu = model(4)?;
+    for prefix in [1, 3] {
+        let train = |m: &mut NeuralTokenModel, d, padding| {
+            m.train_activity_language_turn_responses(
+                trace()?,
+                &q,
+                NeuralBatchConfig {
+                    device: d,
+                    weights: Some(&w),
+                    local: Some(LocalOja {
+                        learning_rate: 0.03,
+                    }),
+                    ..Default::default()
+                },
+                ResponseContrast { prefix, ..EXTRA },
+                Some(StimulusTiming { onset: 1, gaps: &g }),
+                padding,
+                Some(0.02),
+            )
+        };
+        let (r, plan, mass) = train(&mut cpu, None, 0)?;
+        let (v, actual, n) = train(&mut gpu, Some(&device), 4)?;
+        assert_eq!(n, mass);
+        assert_eq!(actual, plan);
+        assert_eq!(r.tokens, v.tokens);
+        assert!((v.loss - r.loss).abs() < 2e-6);
+        let a = state(&cpu);
+        let b = state(&gpu);
+        assert_eq!(a.len(), b.len());
+        assert!(a.iter().zip(b).all(|(&x, y)| (x - y).abs() < 2e-5));
+    }
+    Ok(())
+}

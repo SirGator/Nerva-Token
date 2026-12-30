@@ -9,6 +9,13 @@ pub(super) enum PairMode {
     SkipEqual,
     Square,
     ResponsePrefix,
+    ResponseTurns,
+}
+
+impl PairMode {
+    pub(super) fn is_response(self) -> bool {
+        matches!(self, Self::ResponsePrefix | Self::ResponseTurns)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -49,11 +56,11 @@ impl PairObjective {
             || self.temperature <= 0.0
             || !self.temperature.is_finite()
             || !sequences.len().is_multiple_of(self.group_size())
-            || (self.mode != PairMode::ResponsePrefix && sequences.iter().any(|seq| seq.len() <= p))
+            || (!self.mode.is_response() && sequences.iter().any(|seq| seq.len() <= p))
         {
             return Err("assignment supervision needs complete groups, a valid target position and a positive finite temperature".into());
         }
-        if self.mode == PairMode::ResponsePrefix {
+        if self.mode.is_response() {
             return Ok(());
         }
         for group in sequences.chunks_exact(self.group_size()) {
@@ -73,7 +80,7 @@ impl PairObjective {
         sequences: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
     ) -> TokenResult<usize> {
-        if self.mode == PairMode::ResponsePrefix {
+        if self.mode.is_response() {
             return self.response_mass(sequences, weights);
         }
         sequences
@@ -94,7 +101,7 @@ impl PairObjective {
         weights: Option<&[Vec<u32>]>,
         timing: Timing<'_>,
     ) -> TokenResult<PairedAdjoints> {
-        if self.mode == PairMode::ResponsePrefix {
+        if self.mode.is_response() {
             return self.responses(model, rule, sequences, weights, timing, observations);
         }
         let mut replays = 0u64;

@@ -359,7 +359,9 @@ impl Recipe {
             t.validate(self.batch, &lessons, contrast.is_some())?;
         }
         if contrast.is_some()
-            && (!options.ordered || !self.batch.is_multiple_of(2) || !lessons.preserves_pairs())
+            && (!options.ordered
+                || (options.turns.is_none()
+                    && (!self.batch.is_multiple_of(2) || !lessons.preserves_pairs())))
         {
             return Err("response contrast requires --ordered, even batches and complete adjacent pairs in every lesson".into());
         }
@@ -492,7 +494,13 @@ impl Recipe {
                 };
                 let clock = gaps.as_deref().map(|gaps| StimulusTiming { onset, gaps });
                 let (report, plan, added) = if let Some(term) = contrast {
-                    model.train_activity_language_responses(
+                    let train = if turns.is_some() {
+                        NeuralTokenModel::train_activity_language_turn_responses
+                    } else {
+                        NeuralTokenModel::train_activity_language_responses
+                    };
+                    train(
+                        &mut model,
                         trace,
                         &seq,
                         config,
