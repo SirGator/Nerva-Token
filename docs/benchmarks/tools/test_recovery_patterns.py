@@ -1,8 +1,10 @@
 from unittest import TestCase
 
 from recovery.patterns import components, matched_groups, pair_scores, partners
+from recovery.confirmation import TARGETS
 from recovery.score import Scores
 from recovery.tasks import WORLDS, World
+from recovery_patterns import report
 
 
 def cases(counts):
@@ -12,6 +14,27 @@ def cases(counts):
 
 
 class Patterns(TestCase):
+    def test_exact_contrast_partitions_and_requires_all_starts(self):
+        baseline = {i:("1.","1.") for i in range(16)}
+        sample = []
+        for task in TARGETS:
+            later = dict(baseline)
+            later[0] = ("1.", "11" if task=="rule" else "2.")
+            sample.append(dict(seed=10, task=task, stage="AB", components=components(baseline,later),
+                               **matched_groups(cases([16]), cases([15]))))
+        tables = list(report(sample, [10], ["AB"]))
+        self.assertEqual(tables[0]["totals"]["complete"], 0)
+        self.assertEqual(tables[0]["distribution"][15], 1)
+        gap = tables[-1]
+        self.assertEqual(gap["task"], "rule-minus-fact")
+        self.assertEqual(gap["exact_rate"]["mean"], 0)
+        self.assertEqual(gap["stop_loss"]["mean"], 1/16)
+        self.assertEqual(gap["first_given_full"]["mean"], 1/16)
+        self.assertIsNone(gap["first_given_full"]["interval"])
+        for rows,seeds in ((sample, [10,11]), (sample[:-1],[10]), (sample*2,[10])):
+            with self.assertRaises(ValueError):
+                list(report(rows, seeds, ["AB"]))
+
     def test_correct_value_with_missing_period_is_not_a_value_error(self):
         baseline = {i:("2.", "2.") for i in range(5)}
         baseline[5] = ("2.", "22")

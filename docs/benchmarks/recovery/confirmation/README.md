@@ -269,6 +269,8 @@ keine Folge ABAB gemessen wird, entfällt dort die Vierertabelle.
 
 ~~~sh
 python3 -B "$tools/recovery_patterns.py" "$p" --starts 18440 > "$root/patterns.jsonl"
+python3 -B "$tools/recovery_patterns.py" "$p" --report > "$root/patterns-all.jsonl"
+python3 -B "$tools/recovery_patterns.py" docs/benchmarks/recovery/assignments --variables --report
 ~~~
 
 Diese nach dem Versuchsstart ergänzte Beschreibung ändert keinen
@@ -298,6 +300,19 @@ vorzeitigen Punkt und sonstige erste Zeichen. `wrong_both` zählt als
 `first_given_first` nimmt auch richtige erste Zeichen mit fehlerhaftem
 Abschluss in den Ausgangsnenner auf. Hauptmaß bleibt die vollständige
 freie Antwort.
+
+Mit `--report` werden die vollständigen 24 Starts benötigt. Die
+Zählungen und die Häufigkeiten von 0 bis 16 Treffern summieren über
+Starts. In die Mittel und ihre 95-%-Intervalle geht jeder Start mit
+definiertem Anteil einmal ein. `rule-minus-fact` vergleicht die
+direkten Fragen auf bekannten Namen im selben Start. Die Differenz
+beim Ziffernerhalt unter früheren Volltreffern ist genau die Summe
+aus der Differenz beim Erhalt vollständiger Antworten und der
+Differenz beim ausschließlichen Verlust des Punktes. Die Intervalle
+werden jeweils aus den gepaarten Differenzen neu geschätzt. `low` und
+`high` addieren die Grenzen für die einzelnen Starts. Ein möglicher
+Überschuss richtiger Antworten in einem Netz gleicht dadurch keine
+fehlenden im anderen aus.
 
 ## Erneute Erzeugung
 
