@@ -1302,13 +1302,15 @@ im Trainingscheckpoint gebunden. Bei der Inferenz mit einer
 
 `--input-wait N` lässt die Dynamik zwischen zwei Eingabereizen um N
 Takte ohne äußeres Signal weiterlaufen. Die Option gilt für `chat`,
-`ask`, `complete`, `batch` und `raw`. Sie steht vor den anderen
+`ask`, `complete`, `batch`, `raw`, `probe` und `teacher`. Sie steht vor den anderen
 Zeitoptionen. Ein Prompt aus L Ereignissen erhält genau L−1 solcher
 Zwischenräume, auch bei aufeinanderfolgenden identischen Zeichen.
 Der Beginn der Antwort ist bei Dialogmodellen das letzte
 Eingabeereignis. Eine zusätzliche Pause vor diesem Ereignis addiert sich
 zum letzten Zwischenraum. Bei jedem neuen Prompt beginnt die Zählung
 von vorn. Der neuronale Zustand bleibt bei `chat` und `--carry` erhalten.
+Bei `probe` und `teacher` liegt ein möglicher diagnostischer Eingriff
+nach dem letzten Zwischenraum, unmittelbar vor dem Antwortmarker.
 
 Für einen Takt Reiz und einen Takt ohne Reiz pro Eingabe- und
 Ausgabeereignis lässt sich bei höchstens vier Zwischenräumen im
@@ -1378,8 +1380,9 @@ zwei mögliche nächste Tokens auf demselben eingefrorenen CPU-Graphen.
 Pro Zeile stehen fünf tabgetrennte Felder für den Eingabetext in Hex,
 zwei verschiedene gültige Portindizes i und j, die Stille vor der
 ersten Entscheidung und die Zahl zusätzlicher Takte nach dem
-zurückgespeisten Reiz. Bei `feedback-dialog` zählt der Antwortmarker
-zum Präfix. Im eigentlichen Modell entscheidet das Netzwerk selbst.
+zurückgespeisten Reiz. Ein optionales sechstes Feld gibt die Zahl der
+Leertakte in jeder Lücke zwischen Eingabeereignissen an. Der Standard
+ist null. Bei `feedback-dialog` zählt der Antwortmarker zum Präfix. Im eigentlichen Modell entscheidet das Netzwerk selbst.
 Die zwei extern vorgegebenen Alternativen gelten nur für diesen Eingriff.
 
 Takt 0 zeigt die ursprüngliche Entscheidung. Ab Takt 1 erhält der

@@ -26,6 +26,17 @@ class FeedbackTest(unittest.TestCase):
         delayed = m.requests(rows, 3).splitlines()
         self.assertEqual(delayed, [v[:-3] + "3\t2" for v in original])
 
+    def test_one_tick_letters_and_gaps_are_expressed_in_physical_ticks(self):
+        plan = m.trainer.recipe("all", 17034)
+        plan[5] = 1
+        plan += ["--input-pauses", "uniform", 2, 1, "--response-wait", 3]
+        rows = m.panel()[:2]
+        self.assertTrue(
+            all(line.endswith("\t3\t3\t2") for line in m.timed_requests(rows, plan).splitlines())
+        )
+        with self.assertRaises(ValueError):
+            m.requests(rows, period=5)
+
     def test_observation_invariants(self):
         m.validate((0, 0, 0.0, 0.0, 42, 42, 1.0, 2.0, 1.0, 2.0), 0)
         m.validate((2, 2, 0.04, 1.0, 1, 2, 1.0, 2.0, 0.0, 3.0), 2)

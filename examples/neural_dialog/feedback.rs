@@ -53,11 +53,19 @@ pub(super) fn run(
     for line in src.lines() {
         let line = line?;
         let fields: Vec<_> = line.split('\t').collect();
-        let &[raw, i, j, wait, extra] = fields.as_slice() else {
+        let &[raw, i, j, wait, extra, ref tail @ ..] = fields.as_slice() else {
             return Err(
                 "expected hex prompt, two port indices, initial wait and extra ticks".into(),
             );
         };
+        let input_wait = match tail {
+            [] => 0,
+            [value] => value.parse::<u32>()?,
+            _ => return Err("only one optional input gap is allowed".into()),
+        };
+        if input_wait == u32::MAX {
+            return Err("invalid input gap".into());
+        }
         let text = from_hex(raw)?;
         let (i, j) = (i.parse::<usize>()?, j.parse::<usize>()?);
         if i >= n || j >= n || i == j || text.is_empty() {
@@ -69,7 +77,12 @@ pub(super) fn run(
             Format::Plain(t) => t.encode(&text)?,
         };
         lane.reset_sequence()?;
-        for id in prompt {
+        for (index, id) in prompt.into_iter().enumerate() {
+            if index > 0 {
+                for _ in 0..input_wait {
+                    lane.tick(None)?;
+                }
+            }
             for _ in 0..period {
                 lane.tick(Some(id))?;
             }
@@ -127,6 +140,8 @@ mod tests {
             "41\t1\t0\t0",
             "\t1\t2\t0\t0",
             "41\t1\t2\t0\t-1",
+            "41\t1\t2\t0\t1\t-1",
+            "41\t1\t2\t0\t1\t1\t1",
         ] {
             assert!(run(&v, &mut f, rule()?, bad.as_bytes(), Vec::new()).is_err());
         }
@@ -135,7 +150,7 @@ mod tests {
             &v,
             &mut f,
             rule()?,
-            &b"4344\t0\t1\t1\t4\n4344\t1\t0\t1\t4\n"[..],
+            &b"4344\t0\t1\t1\t4\t2\n4344\t1\t0\t1\t4\t2\n"[..],
             &mut out,
         )?;
         let rows = std::str::from_utf8(&out)?
@@ -159,6 +174,8 @@ mod tests {
             for (p, id) in [0, 1].into_iter().enumerate() {
                 s.reset_sequence()?;
                 s.advance_token(2)?;
+                s.tick_without_input()?;
+                s.tick_without_input()?;
                 s.advance_token(3)?;
                 s.tick_without_input()?;
                 if k == 1 {

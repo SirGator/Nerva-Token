@@ -461,7 +461,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     let (args, input_wait) = match args {
         [rest @ .., flag, n]
             if flag == "--input-wait"
-                && (matches!(mode, "batch" | "raw" | "chat")
+                && (matches!(mode, "batch" | "raw" | "chat" | "probe" | "teacher")
                     || (matches!(mode, "ask" | "complete") && rest.len() == 2)) =>
         {
             (rest, n.parse::<u32>()?)

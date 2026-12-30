@@ -85,6 +85,19 @@ def profiles(data):
 def delays(settings):
     """Use the same clock for learning and evaluation in this joint dialogue study."""
     result = {}
+    if "--input-pauses" in settings:
+        i = settings.index("--input-pauses")
+        if (
+            settings.count("--input-pauses") != 1
+            or i + 3 >= len(settings)
+            or settings[i + 1] != "uniform"
+            or int(settings[i + 3]) != 1
+        ):
+            raise ValueError("the joint assay expects uniform input gaps from the first update")
+        gap = int(settings[i + 2])
+        if not 0 < gap < 2**32 - 1:
+            raise ValueError("invalid input gap")
+        result["input_wait"] = gap
     for flag in ("--response-wait", "--output-wait"):
         if flag in settings:
             i = settings.index(flag)

@@ -24,10 +24,20 @@ fn branch(t: &DialogTokenizer, expected: &str, foil: &str) -> TokenResult<Branch
     })
 }
 
-fn start(stream: &mut NeuralTokenSession<'_>, prompt: &[usize], mode: &str) -> TokenResult<()> {
+fn start(
+    stream: &mut NeuralTokenSession<'_>,
+    prompt: &[usize],
+    mode: &str,
+    input_wait: u32,
+) -> TokenResult<()> {
     stream.reset_sequence()?;
+    // The answer marker is the final prompt event, so each content
+    // token (including the last one) has a gap before its successor.
     for &id in prompt {
         stream.advance_token(id)?;
+        for _ in 0..input_wait {
+            stream.tick_without_input()?;
+        }
     }
     match mode {
         "intact" => (),
@@ -46,7 +56,7 @@ fn observe(
     mode: &str,
     delays: Delays,
 ) -> TokenResult<Vec<f32>> {
-    start(stream, prompt, mode)?;
+    start(stream, prompt, mode, delays.input)?;
     delays.before_choice(stream, true)?;
     for &id in &alternatives.shared {
         stream.advance_token(id)?;
@@ -91,7 +101,7 @@ fn score(
     delays: Delays,
     out: &mut impl Write,
 ) -> TokenResult<()> {
-    start(stream, prompt, mode)?;
+    start(stream, prompt, mode, delays.input)?;
     write!(out, "{}", prompt.len() + 1)?;
     for (pos, &id) in answer.iter().chain([&DialogTokenizer::END]).enumerate() {
         delays.before_choice(stream, pos == 0)?;
@@ -318,7 +328,7 @@ mod tests {
         };
         let b = branch(&t, "abc", "abd")?;
         let delays = Delays {
-            input: 0,
+            input: 2,
             prompt: 0,
             response: 2,
             output: 1,
@@ -326,6 +336,23 @@ mod tests {
         let qa = t.encode("xx")?;
         let qb = t.encode("yz")?;
         let old = observe(&mut session, &qa, &b, "intact", delays)?;
+        let clock = session.ticks();
+        session.reset_sequence()?;
+        for (i, id) in t.prompt("xx")?.into_iter().enumerate() {
+            if i > 0 {
+                for _ in 0..delays.input {
+                    session.tick_without_input()?;
+                }
+            }
+            session.advance_token(id)?;
+        }
+        delays.before_choice(&mut session, true)?;
+        for &id in &b.shared {
+            session.advance_token(id)?;
+            delays.before_choice(&mut session, false)?;
+        }
+        assert_eq!(clock, session.ticks());
+        assert_eq!(old, session.observe()?.logits);
         let mut row = vec![];
         score(
             &mut session,

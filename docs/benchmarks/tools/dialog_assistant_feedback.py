@@ -29,9 +29,20 @@ def trials(idx):
             yield p, j, i
 
 
-def requests(rows, wait=0):
+def requests(rows, wait=0, period=2, gap=0):
+    if not 1 <= period <= STEPS or min(wait, gap) < 0 or max(wait, gap) >= 2**32 - 1:
+        raise ValueError("invalid input timing")
+    suffix = f"\t{gap}" if gap else ""
     return "".join(
-        f"{q.prompt.encode().hex()}\t{i}\t{j}\t{wait}\t{STEPS - 2}\n" for q, i, j in rows
+        f"{q.prompt.encode().hex()}\t{i}\t{j}\t{wait}\t{STEPS - period}{suffix}\n"
+        for q, i, j in rows
+    )
+
+
+def timed_requests(rows, settings):
+    delays = trainer.delays(settings)
+    return requests(
+        rows, delays.get("response_wait", 0), int(settings[5]), delays.get("input_wait", 0)
     )
 
 
@@ -41,11 +52,12 @@ def capture(record, root, engine, rows):
     digest = b.engines.digest
     if digest(net) != m["sha256"] or digest(engine) != m["engine_sha256"]:
         raise ValueError("different engine or model")
-    wait = trainer.delays(m["settings"]).get("response_wait", 0)
     return dict(
         model=digest(net),
         engine=digest(engine),
-        **s.paths.replay([engine, "feedback-dialog", net], requests(rows, wait), f.pack),
+        **s.paths.replay(
+            [engine, "feedback-dialog", net], timed_requests(rows, m["settings"]), f.pack
+        ),
     )
 
 
@@ -71,16 +83,13 @@ def report(probe, record, rows):
     if (
         m["sha256"] != probe["model"]
         or m["engine_sha256"] != probe["engine"]
-        or (
-            probe["inputs"] != s.paths.w.sha(requests(rows, delays.get("response_wait", 0)))
-            or int(m["settings"][5]) != 2
-        )
+        or probe["inputs"] != s.paths.w.sha(timed_requests(rows, m["settings"]))
     ):
         raise ValueError("changed model, time or probe")
     free = {q["key"]: q for q in record["stages"][-1]["answers"]["pair"]}
     if len(free) != 768 or len(rows) != 556:
         raise ValueError("different question panel")
-    second = 2 + delays.get("output_wait", 0)
+    second = int(m["settings"][5]) + delays.get("output_wait", 0)
     if second > STEPS:
         raise ValueError("time after first stimulus out of range")
     obs = iter(f.FMT.iter_unpack(base64.b64decode(probe["records"], validate=True)))

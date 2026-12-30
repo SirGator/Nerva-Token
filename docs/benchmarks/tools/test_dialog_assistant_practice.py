@@ -37,6 +37,21 @@ class Development(unittest.TestCase):
         ):
             self.assertRaises(ValueError, a.delays, plan + opts)
 
+    def test_uniform_input_spacing_precedes_answer_options(self):
+        plan = a.recipe("all", a.SEED) + ["--output-wait", 3]
+        option = ["--input-pauses", "uniform", 1, 1]
+        self.assertEqual(
+            list(a.delays(plan + option).items()), [("input_wait", 1), ("output_wait", 3)]
+        )
+        for bad in [
+            option + option,
+            option[:-1],
+            ["--input-pauses", "even", 1, 1],
+            ["--input-pauses", "uniform", 2, 4],
+            ["--input-pauses", "uniform", 0, 1],
+        ]:
+            self.assertRaises(ValueError, a.delays, plan + bad)
+
     def test_only_plasticity_settings_change(self):
         settings = a.recipe("all", a.SEED)
         self.assertEqual(settings[8], "plastic")
