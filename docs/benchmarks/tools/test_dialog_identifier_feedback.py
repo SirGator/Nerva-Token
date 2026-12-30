@@ -5,6 +5,14 @@ import dialog_identifier_feedback as x
 
 
 class FeedbackTest(unittest.TestCase):
+    def test_context_and_return_are_independent_contrasts(self):
+        def row(first, second):
+            return [None] * 6 + [first, 0, second, 0]
+
+        self.assertEqual(x.contrast(row(-1, -3), row(-1, -3)), (2, 1, 0))
+        self.assertEqual(x.contrast(row(4, -4), row(4, -4)), (0, 4, 0))
+        self.assertEqual(x.contrast(row(2, 2), row(-2, -2)), (0, 0, 2))
+
     def test_only_equal_length_unmerged_reversals(self):
         for arm in x.CASES:
             qs = list(x.queries(arm))

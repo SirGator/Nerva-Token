@@ -129,6 +129,74 @@ def analyze(arm, source, rows):
     return stats, gaps
 
 
+def contrast(left, right):
+    """Both rows are stored in their own correct-first, reversed order."""
+    aa, ab = left[6] - left[7], left[8] - left[9]
+    ba, bb = right[9] - right[8], right[7] - right[6]
+    context = (ba + bb - aa - ab) / 4
+    repeat = (aa - ab + ba - bb) / 4
+    bias = (aa + bb) / 2
+    return context, repeat, bias
+
+
+def margins(run, arm):
+    rows = list(paths.unpack(run, FMT, requests(arm)))
+    qs = list(queries(arm))
+    stride = END + 1
+    if len(rows) != stride * len(qs):
+        raise ValueError("incomplete trial")
+    print(
+        "arm tick positive-context positive-return over-return over-bias both-second both-prefix med-context med-return med-bias"
+    )
+    first = Counter()
+    first_terms = []
+    for t in range(1, END + 1):
+        above = Counter()
+        controls = []
+        for k in range(0, len(qs), 2):
+            q, other = qs[k : k + 2]
+            if (q.name, q.op, q.n) != (other.name[::-1], other.op, other.n):
+                raise ValueError("mismatched reversals")
+            i, j = ports(q)
+            a, b = k * stride, (k + 1) * stride
+            x, y = rows[a + t], rows[b + t]
+            c, rp, d = contrast(x, y)
+            if t == CASES[arm][1]:
+                context, _, common = contrast(rows[a], rows[b])
+                correct = -context
+                first["positive"] += correct > 0
+                first["beats_bias"] += correct > abs(common)
+                first["wins"] += rows[a][4] == i and rows[b][4] == j
+                first["both_positive"] += correct > 0 and c > rp
+                first["recent"] += correct < 0 and c > rp
+                first["same_sign"] += common * d > 0
+                first_terms.append((correct, abs(common)))
+            both = x[4] == j and y[4] == i
+            controls.append((c, rp, abs(d)))
+            above["context"] += c > 0
+            above["return"] += rp > 0
+            above["excess"] += c > rp
+            above["inner"] += c > rp + abs(d)
+            above["both"] += both
+            above["prefix"] += both and rows[a][4] == i and rows[b][4] == j
+            if (c > rp + abs(d)) != (x[6] < x[7] and y[6] < y[7]):
+                raise ValueError("margin identity failed")
+        print(
+            arm,
+            "gaps",
+            t,
+            *(above[key] for key in ("context", "return", "excess", "inner", "both", "prefix")),
+            *(f"{median(x):.7g}" for x in zip(*controls, strict=True)),
+        )
+
+    print(
+        arm,
+        "first-letter",
+        dict(first),
+        *(f"{median(x):.7g}" for x in zip(*first_terms, strict=True)),
+    )
+
+
 def describe(files, data):
     if len(data["engine"]) != 64 or list(CASES) != [q["arm"] for q in data["runs"]]:
         raise ValueError("unmatched design")
@@ -156,6 +224,7 @@ def describe(files, data):
             ),
         )
         print(arm, run["costs"])
+        margins(run, arm)
 
 
 if __name__ == "__main__":
