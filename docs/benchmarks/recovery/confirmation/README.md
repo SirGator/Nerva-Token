@@ -65,6 +65,56 @@ Starts über alle Stärken und Messzeitpunkte. Hat ein Start keine
 Ausgangstreffer, ist der Erhalt für ihn undefiniert. Er bleibt für
 die Auswertung von Ersterfolgen und absoluten Trefferquoten verfügbar.
 
+## Lernbudget und Messaufwand
+
+~~~sh
+python3 -B "$tools/recovery_budget.py" "$p" --starts 18440
+python3 -B "$tools/recovery_budget.py" "$p"
+python3 -B "$tools/recovery_budget.py" docs/benchmarks/recovery/assignments --variables
+~~~
+
+Die [Abrechnung](../../tools/recovery_budget.py) vergleicht jeden
+Block mit den Summen der zugehörigen Startfamilien. Sie trennt
+Training, Export, Messung im Trainingsprogramm, ergänzende Diagnosen,
+Zellversuche und gemischte Namen. Mit `--core` entfallen die
+beiden letzten Untersuchungen. `arms` summiert die Lernbudgets
+und Trainingskosten eines Zweigs über alle ausgewählten Starts und
+beide Welten. Die gemeinsamen Vorgeschichten zählen nur einmal.
+
+Im Training besteht ein Update aus 24 Beispielen. Jedes hat zwei
+Zielzeichen. Ein Vorwärtsdurchlauf verarbeitet die Eingabe, wartet
+zwei Takte und liest das erste Zielzeichen ein, um den Punkt
+vorherzusagen. Die Trainingszeit in Netztakten ist daher die Zahl
+der Übergänge plus zwei Takte je Beispiel. Das entspricht hier
+zufällig der Summe aus `transitions` und `targets`. In der
+freien Prüfung gibt das Netz beide Zeichen selbst aus.
+
+| Lernabschnitt je Welt | Beispiele | Zielzeichen | Takte, erste Form | Takte, Variablenform |
+|---|---:|---:|---:|---:|
+| A oder A′ mit 48 Durchgängen | 294.912 | 589.824 | 4.055.040 | 4.939.776 |
+| B mit acht Durchgängen | 49.152 | 98.304 | 675.840 | 823.296 |
+| Kurze Regelübung | 12.288 | 24.576 | 196.608 | 233.472 |
+
+Die Variablenform braucht drei Eingabezeichen mehr. In der kurzen
+Übung wechseln direkte Fragen und Verweise mit jedem Update. Alle
+gespeicherten Zeitpunkte liegen nach geraden Updatezahlen. Eine
+Differenz von 1.536 Beispielen in der begrenzten Wartezeit entspricht
+hier 24.576 oder 29.184 Takten. Die Gleichheit der drei kurzen Dosen
+innerhalb jeder Aufgabenform wird pro Welt und Vorgeschichte
+geprüft, ebenso der Kontakt mit geübten Namen und Kategoriezeichen.
+Der technische Start 18704 verwendet nur acht Durchgänge für A und A′.
+
+Das Feld `cpu_s` summiert die erfassten Nutzer- und Systemzeiten
+abgeschlossener Kindprozesse. `elapsed_s` ist die Summe ihrer
+Laufzeiten, auch wenn sie parallel liefen. `peak_rss_kib` ist
+der größte von [wait4](../../tools/assistant_run.py) gelieferte
+Einzelwert. Er erfasst weder den gemeinsamen Spitzenbedarf aller
+Prozesse noch den Speicher des Modells isoliert. `answers` zählt
+freie Ausgaben von zwei Zeichen einschließlich aller Fehlantworten
+und Kontrollwiederholungen. Ausführung der Python-Steuerung,
+unvollständige Versuche, spätere technische Wiederholungen und
+Auswertung sind gesonderter Aufwand.
+
 ## Einen Block bis auf Fall- und Modellebene prüfen
 
 Eine [zweite Rechnung](../../tools/recovery_raw_audit.py) benötigt

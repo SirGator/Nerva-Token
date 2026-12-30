@@ -7,6 +7,11 @@ Zuweisungen und einer abschließenden Frage. Ein gesonderter Interpreter
 prüft die Bedeutung der Aufgaben beim Anlegen der Daten. Die freie
 Antwort des Netzes besteht aus zwei Zeichen. Jede Abweichung zählt.
 
+Das [Lernbudget](../confirmation/README.md#lernbudget-und-messaufwand)
+trennt Beispiele, Zielzeichen, Netztakte und gemessene Prozesszeiten.
+Die [Verlaufsprüfung](../confirmation/README.md#ununterbrochener-erhalt-und-spätere-rückkehr)
+unterscheidet durchgehend richtigen Abruf von späterer Rückkehr.
+
 ## Was an den beiden B-Abschnitten gleich ist
 
 Nach dem ersten Lernen von A werden Modell und Trainingszustand
