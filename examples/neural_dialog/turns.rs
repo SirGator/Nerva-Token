@@ -8,19 +8,47 @@ pub(super) struct Turns {
     pub between: u32,
 }
 
-impl Turns {
+/// One count per optimizer update. A count of one keeps separate examples.
+/// Index by the absolute update number, including when resuming mid-cycle.
+#[derive(Debug)]
+pub(super) struct Cycle {
+    pub counts: Vec<usize>,
+    pub between: u32,
+}
+
+impl Cycle {
+    pub fn parse(raw: &str, between: u32) -> TokenResult<Self> {
+        let counts = raw
+            .split(',')
+            .map(str::parse)
+            .collect::<Result<Vec<_>, _>>()?;
+        if counts.contains(&0) || counts.iter().all(|&n| n == 1) || between == u32::MAX {
+            return Err("expected positive group sizes including at least one multi-turn batch and a valid pause".into());
+        }
+        Ok(Self { counts, between })
+    }
+
+    pub fn at(&self, completed: usize) -> Option<Turns> {
+        let count = self.counts[completed % self.counts.len()];
+        (count > 1).then_some(Turns {
+            count,
+            between: self.between,
+        })
+    }
+
     pub fn validate(
-        self,
+        &self,
         batch: usize,
         lessons: &lessons::Lessons,
         contrast: bool,
     ) -> TokenResult<()> {
-        if self.count < 2
-            || !batch.is_multiple_of(self.count)
-            || !lessons.complete_turns(self.count)
-            || self.between == u32::MAX
-        {
-            return Err("require at least two turns, complete groups in every batch and a valid inter-turn pause".into());
+        for &n in &self.counts {
+            if !batch.is_multiple_of(n) || !lessons.complete_turns(n) {
+                return Err(
+                    "every group size must divide the batch size and the length of each lesson"
+                        .into(),
+                );
+            }
         }
         if contrast {
             return Err(
@@ -29,7 +57,8 @@ impl Turns {
         }
         Ok(())
     }
-
+}
+impl Turns {
     pub fn join(
         self,
         seq: &mut Vec<Vec<usize>>,
@@ -85,6 +114,22 @@ fn combine<T: Copy>(rows: &mut Vec<Vec<T>>, count: usize, link: Option<T>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cycle_keeps_single_examples_and_repeats_counts_in_order() -> TokenResult<()> {
+        for raw in ["", "1", "1,1", "0,2", "2,", "2,zero", ",2"] {
+            assert!(Cycle::parse(raw, 0).is_err());
+        }
+        assert!(Cycle::parse("1,2", u32::MAX).is_err());
+        let seq = Cycle::parse("1,4,4,2", 7)?;
+        for (i, n) in [1, 4, 4, 2, 1, 4, 4, 2, 1].into_iter().enumerate() {
+            assert_eq!(
+                seq.at(i).map(|t| (t.count, t.between)),
+                (n > 1).then_some((n, 7))
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn join_preserves_each_answer_clock_and_does_not_teach_the_next_prompt() -> TokenResult<()> {

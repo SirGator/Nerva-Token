@@ -29,7 +29,7 @@ pub(super) struct Options {
     pub pauses: Option<pauses::Pauses>,
     pub onset: Option<pauses::Onset>,
     pub input_feedback: Option<std::num::NonZeroUsize>,
-    pub turns: Option<turns::Turns>,
+    pub turns: Option<turns::Cycle>,
     pub phase_ends: Option<(usize, usize)>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
@@ -258,11 +258,19 @@ impl Plan {
                 }
                 inputs = sha.finalize().into();
             }
-            if let Some(t) = options.turns {
+            if let Some(t) = &options.turns {
                 let mut sha = Sha256::new();
-                sha.update(b"dialog-turns-v1");
+                if t.counts.len() == 1 {
+                    // Preserve existing fixed-length checkpoints byte for byte.
+                    sha.update(b"dialog-turns-v1");
+                } else {
+                    sha.update(b"dialog-turn-cycle-v1");
+                    sha.update((t.counts.len() as u64).to_le_bytes());
+                }
                 sha.update(inputs);
-                sha.update((t.count as u64).to_le_bytes());
+                for &n in &t.counts {
+                    sha.update((n as u64).to_le_bytes());
+                }
                 sha.update(t.between.to_le_bytes());
                 inputs = sha.finalize().into();
             }
@@ -556,6 +564,9 @@ mod tests {
             vec![flag, "0"],
             vec![flag, "1"],
             vec![flag, "3"],
+            vec![flag, "1,3,2"],
+            vec![flag, "1,2", "--lessons", &bad],
+            vec![flag, "1,2", "--contrast-prefix", "1", "1", "1"],
             vec![flag, "2", flag, "2"],
             vec![flag, "2", "--lessons", &bad],
             vec![gap, "1"],
@@ -590,6 +601,36 @@ mod tests {
         }
         launch("resumed", &[flag, "2", gap, "3", "--resume", &first])?;
         assert!(fs::read(dir.join("resumed"))? == fs::read(dir.join("control"))?);
+        let mixed = path("cycle");
+        let plan = "1,2,4";
+        launch("cycle-control", &[flag, plan, gap, "3"])?;
+        launch(
+            "cycle-resumed",
+            &[
+                flag,
+                plan,
+                gap,
+                "3",
+                "--save-every",
+                "2",
+                &mixed,
+                "--stop-at",
+                "2",
+            ],
+        )?;
+        let second = path("cycle/epoch-000002.nvs");
+        for bad in ["2", "1,4,2", "1,2,4,1"] {
+            assert!(launch("invalid", &[flag, bad, gap, "3", "--resume", &second]).is_err());
+        }
+        launch(
+            "cycle-resumed",
+            &[flag, plan, gap, "3", "--resume", &second],
+        )?;
+        assert_eq!(
+            fs::read(dir.join("cycle-resumed"))?,
+            fs::read(dir.join("cycle-control"))?
+        );
+        assert!(fs::read(dir.join("control"))? != fs::read(dir.join("cycle-control"))?);
         fs::remove_dir_all(dir)?;
         Ok(())
     }

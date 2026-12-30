@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--turns N [--between-turns TAKTE]] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--turns N[,N...] [--between-turns TAKTE]] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 complete MODELL.nvt TEXT ANZAHL_TOKENS [--response-wait N]
 ~~~
@@ -1007,6 +1007,19 @@ mit `--turns` unvereinbar. Die Anzahl der Updates und der gewichteten
 Ziele bleibt gleich. Je Gruppe kommen N−1 Übergänge hinzu.
 Auf CPU und GPU gilt derselbe Verlauf. Eine Wiederaufnahme prüft
 Rundenzahl und Abstand.
+
+Mit `--turns 1,4,4,2` durchlaufen die Updates einen festen Zyklus.
+Das erste Update verarbeitet jede Zeile einzeln, die beiden folgenden
+gruppieren jeweils vier Zeilen, das vierte gruppiert zwei. Dann beginnt
+der Zyklus von vorn. Eine 1 ist innerhalb einer solchen Mischung
+erlaubt. Mindestens eine Gruppengröße muss größer als 1 sein.
+Alle Größen müssen die Batchgröße und die Zeilenzahl jeder Epoche
+teilen. Der Zähler läuft über Epochen- und Phasengrenzen weiter.
+Ein Checkpoint bindet die ganze Folge einschließlich ihrer Reihenfolge.
+Bei einer Wiederaufnahme bestimmt die Zahl abgeschlossener Updates
+die nächste Gruppengröße. Die Gruppierung ist eine Eigenschaft des
+Trainingsmaterials. Sie fügt dem neuronalen Netz keine Steuerzeichen
+hinzu.
 
 `--quiet-start` gilt für den gesamten Verlauf einmal. `--input-pauses`,
 `--response-wait` und `--output-wait` gelten pro Runde. Mit
