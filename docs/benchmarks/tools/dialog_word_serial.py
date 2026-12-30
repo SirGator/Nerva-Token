@@ -71,6 +71,12 @@ def batches(seed, arm, groups):
     first = b.batches_for(source[:6], seed, "single", 150)
     pairs = b.batches_for(source[6:21], seed, "pairs", 450)
     triples = b.batches_for(source[21:], seed, "triples", 900)
+    return schedule(seed, arm, first, pairs, triples)
+
+
+def schedule(seed, arm, first, pairs, triples):
+    if (len(first), len(pairs), len(triples)) != (150, 450, 900) or arm not in ("short", "mixed"):
+        raise ValueError("wrong number of updates per length or unknown order")
     steps = first[:75] + pairs[:300]
     for i in range(3):
         part = (
