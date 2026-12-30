@@ -23,6 +23,20 @@ class Development(unittest.TestCase):
         totals["read"]["right"] = 7
         self.assertFalse(a.objective(totals, joint))
 
+    def test_same_response_timing_during_training_and_assay(self):
+        plan = a.recipe("all", a.SEED)
+        self.assertEqual(a.delays(plan), {})
+        self.assertEqual(
+            a.delays(plan + ["--output-wait", 2, "--response-wait", "1"]),
+            {"response_wait": 1, "output_wait": 2},
+        )
+        for opts in (
+            ["--output-wait"],
+            ["--response-wait", -1],
+            ["--output-wait", 1, "--output-wait", 1],
+        ):
+            self.assertRaises(ValueError, a.delays, plan + opts)
+
     def test_only_plasticity_settings_change(self):
         settings = a.recipe("all", a.SEED)
         self.assertEqual(settings[8], "plastic")

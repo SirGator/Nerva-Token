@@ -82,7 +82,23 @@ def profiles(data):
     return {"seen": sample(data), **b.panels(data)}
 
 
-def assay(net, panels, engine, label, *, final=False, write_scale=None):
+def delays(settings):
+    """Use the same clock for learning and evaluation in this joint dialogue study."""
+    result = {}
+    for flag in ("--response-wait", "--output-wait"):
+        if flag in settings:
+            i = settings.index(flag)
+            if settings.count(flag) != 1 or i + 1 == len(settings):
+                raise ValueError("ambiguous response timing")
+            n = int(settings[i + 1])
+            if not 0 <= n < 2**32 - 1:
+                raise ValueError("invalid waiting time")
+            if n:
+                result[flag[2:].replace("-", "_")] = n
+    return result
+
+
+def assay(net, panels, engine, label, *, final=False, write_scale=None, settings=()):
     items = [q for rows in panels.values() for q in rows]
     if final:
         items += list(b.engines.CASES)
@@ -93,6 +109,7 @@ def assay(net, panels, engine, label, *, final=False, write_scale=None):
         device=0,
         plain=False,
         probe_write_scale=write_scale,
+        **delays(settings),
     )
     obs = b.engines.direct(args, items)
     records = obs.pop("records")
@@ -157,7 +174,14 @@ def examine(root, engine, arm, seed, data, *, setup=recipe):
                 snapshot = root / f"snapshots/epoch-{epoch:06d}.nvs"
                 path = Path(temp) / "stage.nvt"
                 subprocess.run([engine, "freeze", snapshot, path], check=True)
-            result = assay(path, panels, engine, f"{arm}-{seed}-{epoch}", final=final)
+            result = assay(
+                path,
+                panels,
+                engine,
+                f"{arm}-{seed}-{epoch}",
+                final=final,
+                settings=meta["settings"],
+            )
             observations.append(result)
             print(epoch, "s", result["elapsed_s"], flush=True)
     return {"arm": arm, "seed": seed, "meta": meta, "curve": curve, "stages": observations}
@@ -214,6 +238,8 @@ def verify_stage(obs, panels, ports, model, final, *, write_scale=None):
     options = ["--device", "0", "batch"]
     if write_scale is not None:
         options.extend(["--probe-write-scale", str(write_scale)])
+    for name, n in delays(model["settings"]).items():
+        options.extend(["--" + name.replace("_", "-"), str(n)])
     if (
         obs["options"] != options
         or model["engine_sha256"] != obs["engine_sha256"]
