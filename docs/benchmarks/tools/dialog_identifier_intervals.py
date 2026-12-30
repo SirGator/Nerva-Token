@@ -146,6 +146,23 @@ def verify(data):
     return stats, common
 
 
+def check_reference(data, reference):
+    earlier = reference["distance"]
+    if (
+        data["arm"] != "plain"
+        or earlier["arm"] != "terminal"
+        or data["seed"] != earlier["seed"]
+        or data["meta"]["sha256"] != reference["sha256"]
+        or data["common"]["records"] != reference["records"]
+    ):
+        raise ValueError("unmatched prior control or common responses")
+    first = d.ARMS.index("terminal") * 512
+    old = earlier["test"]["records"][first : first + 512]
+    probes = data["measurements"][0]["records"]
+    if len(old) != 512 or probes != [dict(v, key="none-" + v["key"]) for v in old]:
+        raise ValueError("different terminal answers")
+
+
 def describe(data):
     stats, common = verify(data)
     m, c = data["meta"], data["curve"][-1]
@@ -191,10 +208,14 @@ if __name__ == "__main__":
     cli.add_argument("--train", type=Path)
     cli.add_argument("--binary", type=Path)
     cli.add_argument("--arm", choices=ARMS)
+    cli.add_argument("--reference", type=Path)
     cli.add_argument("--seed", type=int, default=16464)
     a = cli.parse_args()
     if a.train:
         if not a.binary or not a.arm or a.archive.exists():
             cli.error("specify --binary, --arm and a new archive")
         r.write(a.archive, fit(a.train, a.binary, a.arm, a.seed))
-    describe(r.read(a.archive))
+    data = r.read(a.archive)
+    if a.reference:
+        check_reference(data, r.read(a.reference))
+    describe(data)
