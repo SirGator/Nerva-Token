@@ -54,7 +54,7 @@ def requests(rows):
     return "".join(f"{text.encode().hex()}\t{gap}\t0\n" for *_, gap, text in rows)
 
 
-def inventory(lines, ports):
+def read_graph(lines, port_count, width, incoming):
     # The program writes cells in execution order, followed by the static
     # input contacts. Preserve stable identities and exclude output rows.
     cells = {}
@@ -87,14 +87,19 @@ def inventory(lines, ports):
     else:
         raise ValueError("missing inventory terminator")
     if (
-        len(cells) != 166
-        or len(core) != WIDTH
-        or set(inputs) != set(range(67))
-        or set(outputs) != set(range(67))
-        or len(edges) != 1608
+        len(cells) != 2 * port_count + width
+        or len(core) != width
+        or set(inputs) != set(range(port_count))
+        or set(outputs) != set(range(port_count))
+        or len(edges) != incoming
         or any(not math.isfinite(w) for w in edges.values())
     ):
         raise ValueError("invalid study graph")
+    return cells, inputs, outputs, core, edges
+
+
+def inventory(lines, ports):
+    cells, inputs, _, core, edges = read_graph(lines, 67, WIDTH, 1608)
     select = [cells[inputs[x]] for x in ports] + [cells[x] for x in core]
     weights = [[edges.get((i, n), 0.0) for n in core] for i in ports]
     return core, select, weights
