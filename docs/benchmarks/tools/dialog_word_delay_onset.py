@@ -41,9 +41,9 @@ def onset_budget(name):
     return k * sum(values) * 24
 
 
-def requests(groups):
+def requests(groups, starts=ONSET, delays=SILENCE):
     qs = d.b.questions({"novel": groups})
-    for start, n, q in product(ONSET, SILENCE, qs):
+    for start, n, q in product(starts, delays, qs):
         left, right = q.prompt[:2], q.prompt[2:]
         yield (
             start,
@@ -53,12 +53,12 @@ def requests(groups):
         )
 
 
-def probe(run, root, binary):
+def probe(run, root, binary, starts=ONSET, delays=SILENCE):
     seed = run["seed"]
     path = root / run["arm"] / str(seed) / "model.nvt"
     if w.engines.digest(path) != run["final"]:
         raise ValueError("modified checkpoint")
-    panel = list(requests(d.e.panel(seed)["novel"]))
+    panel = list(requests(d.e.panel(seed)["novel"], starts, delays))
 
     def pack(stream):
         data = bytearray()
@@ -94,16 +94,18 @@ def train(root, binary, jobs):
         return {"version": 1, "engine": w.engines.digest(binary), "runs": [q.result() for q in fs]}
 
 
-def grid(run, obs):
+def grid(run, obs, starts=ONSET, delays=SILENCE):
     seed = run["seed"]
     if (obs["seed"], obs["arm"], obs["sha256"]) != (seed, run["arm"], run["final"]):
         raise ValueError("mismatched grid")
     groups = d.e.panel(seed)
-    qs = list(requests(groups["novel"]))
+    qs = list(requests(groups["novel"], starts, delays))
     vals = d.paths.unpack(obs, d.PAIR, "".join(q[-1] for q in qs))
     expected = w.decode(run["observations"][-1], d.b.questions(groups))
     outputs = {}
     for (start, n, q, _), ids in zip(qs, vals, strict=True):
+        if any(i >= len(w.SYMBOLS) for i in ids):
+            raise ValueError("unrecognized output")
         reply = "".join(w.SYMBOLS[i] for i in ids)
         if (start, n) == (0, 0) and reply != expected[q.prompt]:
             raise ValueError("standard generation changed")
