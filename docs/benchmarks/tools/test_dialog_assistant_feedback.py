@@ -1,0 +1,37 @@
+import unittest
+from collections import Counter
+
+import dialog_assistant_feedback as m
+
+
+class FeedbackTest(unittest.TestCase):
+    def test_exactly_the_first_decision_branches(self):
+        rows = m.panel()
+        self.assertEqual(len(rows), 556)
+        self.assertEqual(
+            Counter(q.task for q, _, _ in rows),
+            {"word": 96, "change": 96, "evidence": 96, "order": 96, "python": 76, "json": 96},
+        )
+        for (u, i, j), (v, a, b) in zip(rows[::2], rows[1::2], strict=True):
+            self.assertEqual((a, b), (j, i))
+            self.assertNotEqual(i, j)
+            self.assertNotEqual(u.prompt, v.prompt)
+        lines = m.requests(rows).splitlines()
+        self.assertEqual(len(lines), 556)
+        self.assertTrue(all(v.endswith("\t0\t2") for v in lines))
+
+    def test_observation_invariants(self):
+        m.validate((0, 0, 0.0, 0.0, 42, 42, 1.0, 2.0, 1.0, 2.0), 0)
+        m.validate((2, 2, 0.04, 1.0, 1, 2, 1.0, 2.0, 0.0, 3.0), 2)
+        for row in [
+            (0, 1, 1.0, 1.0, 1, 2, 1.0, 1.0, 0.0, 1.0),
+            (0, 0, 0.0, 0.0, 1, 2, 1.0, 1.0, 1.0, 1.0),
+            (0, 0, 0.0, 0.0, 1, 1, 1.0, 1.0, 1.0, float("nan")),
+            (0, 0, 0.0, 0.0, 642, 642, 1.0, 1.0, 1.0, 1.0),
+        ]:
+            self.assertRaises(ValueError, m.validate, row, 0)
+        self.assertRaises(ValueError, m.validate, (2, 2, 0.1, 0.2, 1, 2, 1.0, 2.0, 0.0, 3.0), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
