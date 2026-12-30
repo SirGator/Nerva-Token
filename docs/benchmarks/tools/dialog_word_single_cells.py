@@ -78,7 +78,7 @@ def collect(run, stim, known, root, binary):
 
 
 def replay(run, core, panel, binary, f, code):
-    ids = labels(core)
+    ids = labels(core) if core is not None else [str(i) for i in range(16)]
     seed = run["seed"]
 
     def pack(lines):
