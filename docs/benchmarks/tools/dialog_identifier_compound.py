@@ -135,10 +135,10 @@ def forms(arm):
     return (arm,) if arm in FORMATS else ("terminal", "late")
 
 
-def recipe(arm):
+def recipe(arm, *, seed=SEED):
     if arm not in ARMS:
         raise ValueError("unknown plan")
-    a = e.recipe(SEED)
+    a = e.recipe(seed)
     if arm == "stream":
         a += ["--turns", 2]
     if arm == "fast":
@@ -202,12 +202,12 @@ def prepare(root, binary, arm):
         raise ValueError("changed exposure")
 
 
-def capture(path, binary, arm):
+def capture(path, binary, arm, *, seed=SEED):
     with path.with_suffix(".tsv").open() as f:
         curve = list(csv.DictReader(f, delimiter="\t"))
     meta = json.loads(path.with_suffix(".meta").read_text())
     args = SimpleNamespace(
-        binary=binary, label="compound-" + arm, seed=SEED, plain=False, device=0, response_wait=0
+        binary=binary, label="compound-" + arm, seed=seed, plain=False, device=0, response_wait=0
     )
     panel = cases()
     with tempfile.TemporaryDirectory() as td:
@@ -223,10 +223,12 @@ def capture(path, binary, arm):
     return {"arm": arm, "meta": meta, "curve": curve, "mid": mid, "final": final, "shared": shared}
 
 
-def train(root, binary, arm):
+def train(root, binary, arm, *, seed=SEED):
     prepare(root, binary, arm)
-    path = base.jobs.train(root, recipe(arm), binary=binary, device=0, checkpoint_every=9)
-    return capture(path, binary, arm)
+    path = base.jobs.train(
+        root, recipe(arm, seed=seed), binary=binary, device=0, checkpoint_every=9
+    )
+    return capture(path, binary, arm, seed=seed)
 
 
 def score(items, rows):
@@ -291,10 +293,10 @@ def grades(items, rows):
     return by
 
 
-def verify(record):
+def verify(record, *, seed=SEED):
     arm, m, curve = record["arm"], record["meta"], record["curve"]
     if (
-        m["settings"] != list(map(str, recipe(arm)))
+        m["settings"] != list(map(str, recipe(arm, seed=seed)))
         or m["lexicon_sha256"] != lex.LEXICON
         or m["device"] != 0
         or m["checkpoint_every"] != 9
