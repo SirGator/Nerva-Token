@@ -16,6 +16,7 @@ Speicher und erlauben die Wiederholung der technischen Prüfungen.
 | `probes-*.json.gz` | Aktivitätsauslesen mit Kontrollen, Margen, Graphen, Dosen und Rohantworten |
 | `checks-*.json.gz` | Abruf ohne Updates, Gegenproben, Wiederherstellung, Verweise und zusätzliche Namen mit doppeltem Buchstaben |
 | `summary-*.json.gz` | Neu berechenbare Zusammenfassung je Start samt SHA-256 der drei Eingaben |
+| `cells-*.json.gz` | Getrennter Eingriff an genau denselben Zielen zweier innerer Zellen, mit Kontakten, Kontrollantworten und Aktivität |
 
 `summary` enthält Erhalt, Übergänge, Kontrollzweige, Schwellenzeiten,
 Flächen, vollständige Störkurven und Kosten. `tests`, `validation`,
@@ -190,6 +191,44 @@ Ausführungspfade können sich ändern. Vergleiche bei Wiederholung die
 eingefrorenen Modellbytes, Abfrageprüfsummen und freien Antworten. Zähle
 Wiederholungen derselben Initialisierung nur einmal.
 
+## Dieselben Ziele an zwei verschiedenen Quellen prüfen
+
+Für den [Zusatzvergleich][cells] dienen 18440 bis 18447 der Entwicklung.
+Die beiden Richtungstests verwenden ausschließlich 18448 bis 18463.
+Die Aufteilung liegt innerhalb des dritten Dateiblocks. Die Auswertung
+ohne `--all` verlangt alle 16 vorgesehenen Starts. Die Hauptstudie
+verwendet unabhängig davon alle 24. Für die Kombination beider Studien
+gibt es keine 40 unabhängigen Beobachtungen.
+
+~~~sh
+# Die ersten drei Entwicklungsläufe aus den Archiven nachrechnen
+python3 -B "$tools/recovery_cells_check.py" "$p" --starts 18440 --all > /tmp/nerva-cells.jsonl
+python3 -B "$tools/recovery_cases.py" "$p" 18440 12 paired-cells A common-r --prompt 'ECM|BDN?BD'
+# Nach Erzeugung aller acht Blöcke die zwei vorab festgelegten Vergleiche auswerten
+python3 -B "$tools/recovery_cells_check.py" "$p"
+# Auf lokalen Graphen nach der Messung von signals und robustness erneut erzeugen
+python3 -B "$tools/recovery_cells.py" "$samples" --binary "$instrument" --jobs 2
+~~~
+
+Die Auswahl verwendet für jede Welt 128 Faktenantworten und 448
+Regelantworten auf der Validierung. Die Rangfolge wird aus ganzzahligen
+Trefferzahlen gebildet. Bei Gleichstand entscheidet die kleinere ID.
+Jeder der beiden ausgewählten Ausfälle wird auf der Validierung
+wiederholt. Erst danach werden die Masken einzeln auf A und AB
+angewandt. `common-r` und `common-f` sperren nur die Kontakte mit
+gemeinsamen Zielen. `core-*` und `out-*` zerlegen diese Ziele,
+`all-*` sperrt alle Kontakte der jeweiligen Quelle. `common-both`
+sperrt beide Eingänge je gemeinsamem Ziel. `native` und `release`
+müssen die ursprünglichen Antworten exakt reproduzieren.
+
+Die beiden Spalten in `signals.columns` stammen aus der lokalen
+Aktivitätsmatrix der Hauptstudie. Ihre Prüfsumme wird vor dem Auslesen
+kontrolliert. Sie folgen der ursprünglichen Reihenfolge der 1.664
+A-Testfragen je Welt. Der Betrag der Aktivität wird jeweils vor der
+ersten Antwort über identische Fragen gemittelt. Die Auswahl erhält
+keinen Zugriff auf diese Messung. Die Feldnamen r und f beschreiben
+die Auswahlrichtung und setzen keine Spezialisierung voraus.
+
 ## Einen Start unabhängig wiederholen
 
 Nach dem Bau beider Programme genügt für den Vergleich mit dem ersten
@@ -218,6 +257,7 @@ python3 -B "$tools/recovery_repeat.py" "$p" "$root/replica" --seed 18440 --probe
 ~~~
 
 [protocol]: https://github.com/SirGator/NERVA/blob/cb08b836446dbd4e7de68e78c8d5e5dec7aa6064/docs/research/retention-protocol.md
+[cells]: https://github.com/SirGator/NERVA/blob/a6a5020705f357abb851032e4cc425f475f42769/docs/research/retention-cells-protocol.md
 [pilot]: ../../recovery-interference.md
 [plan]: ../../tools/recovery/confirmation.py
 [timing]: ../../recovery-speed.md

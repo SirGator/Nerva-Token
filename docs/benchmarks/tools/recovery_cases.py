@@ -13,6 +13,7 @@ from recovery.confirmation import PLAN, SEEDS
 from recovery.contrasts import final_names, retrieval, variants
 from recovery.frozen import Request, drive
 from recovery.history import arms, sequence
+from recovery.paired_cells import calibration_panel
 from recovery.records import read
 from recovery.schedule import BATCH
 from recovery.score import answers, fields, panel
@@ -27,7 +28,22 @@ def select(record, stage, condition, dose=None, draw=None):
     kind, split = record["kind"], record["split"]
     w = World(**record["world"])
     requests, prelude = None, ""
-    if kind == "robustness":
+    if kind == "paired-cells":
+        if dose is not None or draw is not None:
+            raise ValueError("use the prespecified mask name")
+        if condition in ("check-r", "check-f"):
+            if stage!="A":
+                raise ValueError("the selection is checked on A")
+            split = "valid"
+            cases = calibration_panel(w)
+            obs = record["checks"][condition[-1]]
+            label = "all-"+condition[-1]
+        else:
+            cases = both(w,split)
+            obs = record["observations"][stage][condition]
+            label = condition
+        obs = dict(obs,dose=len(record["masks"][label]))
+    elif kind == "robustness":
         cases = both(w, split)
         if condition == "calibration":
             if stage != "A" or dose is not None:
@@ -105,8 +121,10 @@ def expand(row, record, stage, condition, *, dose=None, draw=None):
                   checkpoint=obs["sha256"], engine=obs["engine"], probe=kind,
                   intervention=condition, dose=amount, draw=obs.get("draw"),
                   options=obs["opts"], donor=obs.get("donor"), requests=obs["requests"])
-    n = (len(panel(w, "A", split)) if kind in ("retrieval", "robustness")
-         and condition != "calibration" else None)
+    if kind == "paired-cells":
+        common.update(sources=record["ids"],experiment="paired-cells")
+    n = (len(panel(w, "A", split)) if kind in ("retrieval", "robustness", "paired-cells")
+         and condition not in ("calibration", "check-r", "check-f") else None)
     defined = condition not in UNDEFINED
     response = answers(obs, cases)
     for i, (q, req, output) in enumerate(zip(cases, requests, response, strict=True)):
@@ -136,7 +154,7 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("seed", type=int, choices=SEEDS)
     parser.add_argument("world", choices=WORLDS)
-    parser.add_argument("probe", choices=sorted(TAGS))
+    parser.add_argument("probe", choices=sorted(set(TAGS)|{"paired-cells"}))
     parser.add_argument("stage")
     parser.add_argument("condition")
     parser.add_argument("--dose", type=float)
@@ -145,7 +163,7 @@ def main():
     args = parser.parse_args()
     start = SEEDS[(args.seed-SEEDS[0])//3*3]
     _, table = read([args.folder/f"study-{start}.json.gz"], seeds=[args.seed])
-    tag = "probes" if args.probe in ("robustness","signals") else "checks"
+    tag = {"robustness":"probes", "signals":"probes", "paired-cells":"cells"}.get(args.probe, "checks")
     record = read_diagnostics([args.folder/f"{tag}-{start}.json.gz"])[args.seed][args.probe][args.world]
     found = False
     for data in expand(table[args.seed], record, args.stage, args.condition,
