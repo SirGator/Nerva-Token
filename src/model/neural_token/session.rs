@@ -119,6 +119,31 @@ impl NeuralTokenSession<'_> {
         }
     }
 
+    /// Diagnostic substitution at the current tick. The mask follows
+    /// `execution().neuron_ids()` exactly, including hidden and port cells.
+    /// Keep presynaptic release state, pending pulses and synaptic traces
+    /// of the running branch. Restore a common starting point for both
+    /// branches in this session to align physical time as well as tokens.
+    pub fn copy_cells_from(
+        &mut self,
+        donor: &NeuralTokenPoint,
+        selected: &[bool],
+    ) -> TokenResult<()> {
+        match (&mut self.stream, &donor.0) {
+            (DirectStream::Iterative(s), DirectPoint::Iterative(p)) => {
+                let mut mixed = s.point()?;
+                mixed.copy_cells_from(p, selected)?;
+                s.restore_point(&mixed)
+            }
+            #[cfg(feature = "cuda")]
+            (DirectStream::Resident { state, .. }, DirectPoint::Resident(p)) => {
+                Ok(state.copy_cells_from(p, selected)?)
+            }
+            #[cfg(feature = "cuda")]
+            _ => Err("incompatible neural session backend".into()),
+        }
+    }
+
     /// Deliver the entire pulse without downloading any logits. Use this
     /// for processing a prompt whose intermediate predictions are unused.
     pub fn advance_token(&mut self, token: usize) -> TokenResult<()> {
@@ -366,6 +391,72 @@ mod tests {
         assert!(gpu.restore_point(&cpu.point()?).is_err());
         assert_eq!(gpu.observe()?, before);
         assert_eq!(cpu.ticks(), 0);
+        Ok(())
+    }
+
+    fn cell_substitutions(s: &mut NeuralTokenSession<'_>) -> TokenResult<Vec<Vec<f32>>> {
+        s.reset_sequence()?;
+        let initial = s.point()?;
+        for id in [5, 6, 4, 2, 0, 3, 5, 6, 2, 0] {
+            s.advance_token(id)?;
+        }
+        let a = s.point()?;
+        let x = s.observe()?;
+        // Both branches must begin at one physical instant. A new
+        // sequence clears responses but keeps CPU simulation time.
+        s.restore_point(&initial)?;
+        for id in [4, 4, 4, 2, 1, 0, 7, 4, 1, 3] {
+            s.advance_token(id)?;
+        }
+        let b = s.point()?;
+        let y = s.observe()?;
+        assert_ne!(x, y);
+        assert!(s.copy_cells_from(&initial, &[true; 64]).is_err());
+        assert!(s.copy_cells_from(&a, &[true; 63]).is_err());
+        assert_eq!(s.observe()?, y);
+
+        let mut results = Vec::new();
+        for mask in 0..16 {
+            s.restore_point(&a)?;
+            let selected: [bool; 64] = std::array::from_fn(|j| mask & (1 << (j % 4)) != 0);
+            s.copy_cells_from(&b, &selected)?;
+            assert_eq!(s.ticks(), 40);
+            let current = s.observe()?;
+            if mask == 0 {
+                assert_eq!(current, x);
+            }
+            if mask == 15 {
+                assert_eq!(current, y);
+            }
+            let mut probe = current.logits;
+            for id in [1, 5, 3, 7, 5, 3, 6] {
+                probe.extend(s.push_token(id)?.logits);
+            }
+            results.push(probe);
+        }
+        s.restore_point(&b)?;
+        assert_eq!(s.observe()?, y);
+        Ok(results)
+    }
+
+    #[test]
+    fn cell_substitution_is_local_and_preserves_time() -> TokenResult<()> {
+        let mut model = trained()?;
+        cell_substitutions(&mut model.session(rule()?)?)?;
+        Ok(())
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_cell_substitutions_match_cpu_continuations() -> TokenResult<()> {
+        let mut model = trained()?;
+        let device = CudaCompute::new(0)?;
+        let gpu = cell_substitutions(&mut model.cuda_session(&device, rule()?)?)?;
+        let cpu = cell_substitutions(&mut model.session(rule()?)?)?;
+        for (x, y) in gpu.iter().flatten().zip(cpu.iter().flatten()) {
+            assert!((x - y).abs() < 2e-5, "{x} vs {y}");
+        }
         Ok(())
     }
 

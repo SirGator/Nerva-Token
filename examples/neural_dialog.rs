@@ -161,6 +161,18 @@ impl Format {
             }
             stream.advance_token(id)?;
         }
+        self.reply(stream, input.len(), limit, delays)
+    }
+
+    /// Continue from a prompt already present on the live stream. The
+    /// prefix length is reported for diagnostics, never fed to the model.
+    fn reply(
+        &self,
+        stream: &mut NeuralTokenSession<'_>,
+        prefix: usize,
+        limit: usize,
+        delays: Delays,
+    ) -> TokenResult<Reply> {
         let mut ids = Vec::new();
         let mut reason = "length";
         for choice in 0..limit {
@@ -187,7 +199,7 @@ impl Format {
         }
         Ok(Reply {
             reason,
-            prefix: input.len(),
+            prefix,
             ids,
             bytes,
         })
@@ -373,12 +385,6 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
             io::BufWriter::new(io::stdout().lock()),
         );
     }
-    if matches!(mode, "transfer" | "transfer-dialog") {
-        if device.is_some() || !args.is_empty() {
-            return Err("transfer reads aligned CPU branches from standard input".into());
-        }
-        return transfer::run(&format, &mut model, trace);
-    }
     if mode == "separation" {
         if device.is_some() || !args.is_empty() {
             return Err("separation compares CPU trajectories from standard input".into());
@@ -404,11 +410,17 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         }
         return history::activity(&format, &mut model, period, trace);
     }
+    let transfer = matches!(mode, "transfer" | "transfer-dialog")
+        .then(|| transfer::Layout::new(&model))
+        .transpose()?;
     let mut stream = match () {
         #[cfg(feature = "cuda")]
         _ if gpu.is_some() => model.cuda_session(gpu.as_ref().unwrap(), trace)?,
         _ => model.session(trace)?,
     };
+    if let Some(layout) = transfer {
+        return transfer::run(&format, &mut stream, layout, args);
+    }
     let (args, output_wait) = match args {
         [rest @ .., flag, n]
             if flag == "--output-wait"

@@ -1,20 +1,53 @@
-//! Diagnostic counterfactuals on two aligned branches of one CPU stream.
+//! Diagnostic counterfactuals on two aligned branches of one CPU or CUDA stream.
 //! Mask bits: inputs, internal cells, outputs, and all residual state.
 //! Zero picks the first branch throughout, 15 the second. These branches
-//! exist only during the probe and never participate in text generation.
+//! exist only for diagnostics, outside ordinary text generation.
 
 use super::*;
 use nerva_token::EventStream;
 
+pub(super) struct Layout {
+    groups: Vec<usize>,
+    core: Vec<(usize, u64)>,
+}
+
+impl Layout {
+    pub(super) fn new(model: &NeuralTokenInference) -> TokenResult<Self> {
+        let groups = separation::port_groups(model)?;
+        // A single-cell sweep and its positive controls (all core cells).
+        // Only the format of an explicitly requested sweep differs from the
+        // original four-bit group comparison.
+        let core: Vec<_> = model
+            .execution()
+            .neuron_ids()
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, id)| (groups[slot] == 1).then_some((slot, id.get())))
+            .collect();
+        Ok(Self { groups, core })
+    }
+}
+
 pub(super) fn run(
     format: &Format,
-    model: &mut NeuralTokenInference,
-    trace: ActivityTrace,
+    lane: &mut NeuralTokenSession<'_>,
+    layout: Layout,
+    args: &[String],
 ) -> TokenResult<()> {
-    measure(
+    let limit = match args {
+        [] => None,
+        [flag, n] if flag == "--generate" => Some(n.parse::<std::num::NonZeroUsize>()?.get()),
+        _ => {
+            return Err(
+                "transfer reads aligned branches from stdin and accepts [--generate LIMIT]".into(),
+            );
+        }
+    };
+    compare(
         format,
-        model,
-        trace,
+        lane,
+        layout,
+        limit,
         io::stdin().lock(),
         io::BufWriter::new(io::stdout().lock()),
     )
@@ -84,20 +117,49 @@ pub(super) fn play_prefix(
     period: u32,
     gaps: &[(usize, u32)],
 ) -> TokenResult<()> {
+    events(ids, gaps, |token| {
+        if let Some(id) = token {
+            play(lane, &[id], period)
+        } else {
+            lane.tick(None)?;
+            Ok(())
+        }
+    })
+}
+
+fn present(
+    lane: &mut NeuralTokenSession<'_>,
+    ids: &[usize],
+    gaps: &[(usize, u32)],
+) -> TokenResult<()> {
+    events(ids, gaps, |token| match token {
+        Some(id) => lane.advance_token(id),
+        None => lane.tick_without_input(),
+    })
+}
+
+fn events(
+    ids: &[usize],
+    gaps: &[(usize, u32)],
+    mut visit: impl FnMut(Option<usize>) -> TokenResult<()>,
+) -> TokenResult<()> {
     let mut previous = 0;
     for &(at, ticks) in gaps {
-        play(
-            lane,
-            ids.get(previous..at)
-                .ok_or("gap falls outside the prefix")?,
-            period,
-        )?;
+        for &id in ids
+            .get(previous..at)
+            .ok_or("gap falls outside the prefix")?
+        {
+            visit(Some(id))?;
+        }
         for _ in 0..ticks {
-            lane.tick(None)?;
+            visit(None)?;
         }
         previous = at;
     }
-    play(lane, &ids[previous..], period)
+    for &id in &ids[previous..] {
+        visit(Some(id))?;
+    }
+    Ok(())
 }
 
 /// Parse slash-separated groups of stable core cell IDs. A group can
@@ -128,26 +190,27 @@ fn subsets(
         .collect()
 }
 
+#[cfg(test)]
 fn measure(
     format: &Format,
     model: &mut NeuralTokenInference,
     trace: ActivityTrace,
     src: impl BufRead,
+    out: impl Write,
+) -> TokenResult<()> {
+    let layout = Layout::new(model)?;
+    compare(format, &mut model.session(trace)?, layout, None, src, out)
+}
+
+fn compare(
+    format: &Format,
+    lane: &mut NeuralTokenSession<'_>,
+    layout: Layout,
+    limit: Option<usize>,
+    src: impl BufRead,
     mut out: impl Write,
 ) -> TokenResult<()> {
-    let groups = separation::port_groups(model)?;
-    // A single-cell sweep and its positive controls (all core cells).
-    // Only the format of an explicitly requested sweep differs from the
-    // original four-bit group comparison.
-    let core: Vec<_> = model
-        .execution()
-        .neuron_ids()
-        .iter()
-        .enumerate()
-        .filter_map(|(slot, id)| (groups[slot] == 1).then_some((slot, id.get())))
-        .collect();
-    let period = model.ticks_per_token();
-    let mut lane = model.tick_stream(trace)?;
+    let Layout { groups, core } = layout;
     let mut selected = vec![false; groups.len()];
     let mut slots = None;
     for line in src.lines() {
@@ -187,10 +250,10 @@ fn measure(
         let [left, right, suffix] = encode(format, &from_hex(a)?, &from_hex(b)?, &from_hex(tail)?)?;
         lane.reset_sequence()?;
         let start = lane.point()?;
-        play_prefix(&mut lane, &left, period, &gap_a)?;
+        present(lane, &left, &gap_a)?;
         let x = lane.point()?;
         lane.restore_point(&start)?;
-        play_prefix(&mut lane, &right, period, &gap_b)?;
+        present(lane, &right, &gap_b)?;
         let y = lane.point()?;
         let end = if sweep {
             4 + 2 * sets.as_ref().map_or(core.len(), Vec::len)
@@ -226,17 +289,11 @@ fn measure(
                         *take = (mask & (1 << k) != 0) != (mask & 8 != 0);
                     }
                 }
-                let mut hybrid = lane.point()?;
-                hybrid.copy_cells_from(donor, &selected)?;
-                lane.restore_point(&hybrid)?;
+                lane.copy_cells_from(donor, &selected)?;
             }
-            play(&mut lane, &suffix, period)?;
+            present(lane, &suffix, &[])?;
             for _ in 0..pause {
-                lane.tick(None)?;
-            }
-            let z = lane.observe()?.logits;
-            if z.iter().any(|v| !v.is_finite()) {
-                return Err("non-finite intervention result".into());
+                lane.tick_without_input()?;
             }
             if let Some(i) = only {
                 let base = if mask == 2 { "a" } else { "b" };
@@ -247,6 +304,16 @@ fn measure(
                 }
             } else {
                 write!(out, "{}\t{mask}", lane.ticks())?;
+            }
+            if let Some(n) = limit {
+                let reply = format.reply(lane, left.len() + suffix.len(), n, Delays::default())?;
+                write!(out, "\t")?;
+                write_reply(&mut out, &reply)?;
+                continue;
+            }
+            let z = lane.observe()?.logits;
+            if z.iter().any(|v| !v.is_finite()) {
+                return Err("non-finite intervention result".into());
             }
             for x in z {
                 write!(out, "\t{x}")?;
@@ -262,6 +329,81 @@ fn measure(
 mod tests {
     use super::*;
     use nerva_token::NeuralTokenModel;
+    fn generated(
+        format: &Format,
+        lane: &mut NeuralTokenSession<'_>,
+        layout: Layout,
+    ) -> TokenResult<()> {
+        let text = b"4142\t4241\t31\t2\n4241\t4142\t31\t2\n";
+        let mut rows = Vec::new();
+        compare(format, lane, layout, Some(5), &text[..], &mut rows)?;
+        let lines = std::str::from_utf8(&rows)?
+            .lines()
+            .map(|line| {
+                let (time, rest) = line.split_once('\t').unwrap();
+                let (mask, reply) = rest.split_once('\t').unwrap();
+                (time, mask, reply)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(lines.len(), 32);
+        for (i, (time, mask, reply)) in lines.iter().enumerate() {
+            assert_eq!(
+                *time,
+                if matches!(format, Format::Plain(_)) {
+                    "14"
+                } else {
+                    "18"
+                }
+            );
+            assert_eq!(*mask, (i % 16).to_string());
+            assert_eq!(*reply, lines[31 - i].2);
+        }
+        for (k, input) in [(0, "AB1"), (15, "BA1")] {
+            let reply = format.generate_timed(
+                lane,
+                input,
+                5,
+                Delays {
+                    response: 2,
+                    ..Default::default()
+                },
+            )?;
+            let mut encoded = Vec::new();
+            write_reply(&mut encoded, &reply)?;
+            assert_eq!(
+                std::str::from_utf8(&encoded)?.trim_end_matches('\n'),
+                lines[k].2
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn free_answers_match_the_original_generation_on_both_branches() -> TokenResult<()> {
+        for (format, n) in [
+            (Format::Plain(Tokenizer::from_text("ABCDEF12")), 8),
+            (Format::Dialog(DialogTokenizer::train(["AB1"], 0)?), 258),
+        ] {
+            let model = NeuralTokenModel::from_size(2 * n + 32, n, 17, Default::default())?;
+            let mut f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+            let layout = Layout::new(&f)?;
+            generated(&format, &mut f.session(rule()?)?, layout)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "cuda")]
+    #[ignore = "requires NVIDIA GPU and NVRTC"]
+    fn device_free_dialogue_keeps_the_same_endpoints_and_complements() -> TokenResult<()> {
+        let device = nerva::compute::CudaCompute::new(0)?;
+        let format = Format::Dialog(DialogTokenizer::train(["AB1"], 0)?);
+        let model = NeuralTokenModel::from_size(548, 258, 17, Default::default())?;
+        let f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+        let layout = Layout::new(&f)?;
+        generated(&format, &mut f.cuda_session(&device, rule()?)?, layout)
+    }
+
     #[test]
     fn endpoints_match_generation_and_complements_match_reverse() -> TokenResult<()> {
         let model = NeuralTokenModel::from_size(64, 8, 7, Default::default())?;

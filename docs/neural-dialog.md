@@ -975,7 +975,9 @@ Beobachtung greift weder in die Gewichte noch in die Tokenwahl ein.
 
 `transfer MODELL.nvt` für reine Tokenfolgen und `transfer-dialog MODELL.nvt`
 für Dialogfragen vergleichen zwei Vorgeschichten A und B auf demselben
-eingefrorenen CPU-Graphen. Jede Eingabezeile beginnt mit vier durch Tabulatoren
+eingefrorenen Graphen auf der CPU oder mit `--device 0` auf CUDA.
+Beide Zweige beginnen an einem gemeinsamen gespeicherten Zeitpunkt.
+Jede Eingabezeile beginnt mit vier durch Tabulatoren
 getrennten Feldern. Zuerst kommen A, B und die gemeinsame Fortsetzung als
 hexadezimales UTF-8. Danach folgt die Zahl stiller Takte vor der ersten
 Antwort. Beim Dialog folgt auf die Fortsetzung automatisch das
@@ -994,8 +996,14 @@ in A und eine einzige längere Pause in B. Mit `0:2` und
 `2:2` etwa läuft A zwei Takte vor dem ersten Token, B hat nach dem
 zweiten Token zwei stille Takte. Beide Zweige bleiben gleich lang.
 
-Die 16 Ausgabezeilen pro Versuch enthalten Takt, Maske und die vollständigen
-Logits in Portreihenfolge. Jedes gesetzte Bit wählt B für eine Gruppe.
+Standardmäßig enthalten die 16 Ausgabezeilen pro Versuch Takt, Maske und
+die vollständigen Logits in Portreihenfolge. Mit `--generate LIMIT` hinter
+dem Modellpfad erzeugt jeder Verlauf stattdessen eine eigene Fortsetzung.
+Der Takt vor der ersten Auswahl und die Maske stehen vor den üblichen
+fünf Antwortfeldern von `batch`. Die Länge der Eingabe zählt die ganze
+Vorgeschichte, die gemeinsame Fortsetzung und bei Dialogen das
+Antwortereignis. Der Graph erhält jedes selbst gewählte Token unmittelbar
+als nächsten Reiz. Jedes gesetzte Bit wählt B für eine Gruppe.
 
 | Wert | Zustand aus B |
 |---:|---|
@@ -1005,10 +1013,11 @@ Logits in Portreihenfolge. Jedes gesetzte Bit wählt B für eine Gruppe.
 | 8 | Übriger Zustand, darunter Synapsenspuren und lokale Freisetzungshistorien |
 
 `0` und `15` ergeben die beiden unvermischten Verläufe. Bei einem
-Zelltransfer wechseln aktueller und voriger Aktivitätswert sowie, falls
-vorhanden, der langsame Zustand. Das Routing wird aus der kombinierten
-Aktivität berechnet. Die
-[gemeinsame Runtime](https://github.com/SirGator/NERVA/blob/d84d77c/docs/research/cell-transfer.md)
+Zelltransfer wechseln aktueller Aktivitätswert und gegebenenfalls der
+langsame Zustand. Auf der CPU wechselt auch der vorangehende Zellwert,
+auf der GPU wird der entsprechende Arbeitspuffer vor dem nächsten Lesen
+neu beschrieben. Das Routing hängt von der kombinierten Aktivität ab. Die
+[gemeinsame Runtime](https://github.com/SirGator/NERVA/blob/40d006b/docs/research/cell-transfer.md)
 prüft die zeitliche Ausrichtung. Der Test erzeugt gezielt Mischzustände,
 die bei natürlicher Eingabe unerreichbar sein können. Er gehört allein
 zur Diagnose. Bei normaler Generierung werden keine Vergleichsverläufe
