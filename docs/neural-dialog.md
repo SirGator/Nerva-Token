@@ -14,6 +14,11 @@ Die 23 Ein- und 23 Ausgänge sowie alle peripheren Kontakte bleiben
 bei gleichem Start identisch. Die Beschriftung der Gruppen hat keine
 Funktion zur Laufzeit.
 
+Der [Vorversuch mit 25 Ringen](benchmarks/hemispheres/README.md)
+zeigt, wie ein Impuls über die gemeinsame Ausgabe von Gruppe zu
+Gruppe gelangen kann. Die Messung trennt direkte Brücken und
+Rückkontakte und verfolgt einen einzelnen Signalweg bis zum Ziel.
+
 ~~~sh
 cargo build --locked --release --example neural_dialog --features checkpoint
 programm=target/release/examples/neural_dialog
