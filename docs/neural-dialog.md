@@ -1043,8 +1043,12 @@ zusätzliche Störung kann das Suffix leer bleiben. Die Beobachtung
 liefert die Taktzahl und die Logits aller Ausgangszellen in
 Portreihenfolge.
 
-Ein optionales fünftes Feld `generate=K` für ein positives `K`
-wechselt zur freien Fortsetzung. Dann liefert die Zeile den Takt
+Zwei weitere Tabulatorfelder sind optional. `onset=M` lässt das Netz
+direkt nach Beginn der Zeile für M Takte ohne Reiz laufen. Damit
+kann der Abstand zum ersten Reiz unabhängig von der Pause zwischen
+Präfix und Suffix variiert werden. `generate=K` für ein positives `K`
+wechselt zur freien Fortsetzung. Beide Angaben dürfen in beliebiger
+Reihenfolge je einmal vorkommen. Bei freier Ausgabe liefert die Zeile den Takt
 vor der ersten Wahl und die `K` gierig gewählten Token-IDs.
 Jede davon gelangt über ihren Eingangsport zurück in den Graphen.
 Die zusätzliche Wartezeit `N` gilt nur vor der ersten Ausgabe.

@@ -35,25 +35,32 @@ fn replay(
         else {
             return Err("expected hex prefix, silent ticks, cut, hex suffix".into());
         };
-        let generation = match fields.next() {
-            None => None,
-            Some(field) => {
-                let k = field
-                    .strip_prefix("generate=")
-                    .ok_or("expected generate=COUNT")?
-                    .parse::<std::num::NonZeroUsize>()?;
-                if fields.next().is_some() {
-                    return Err("unexpected extra timeline field".into());
+        let mut generation = None;
+        let mut onset = None;
+        for field in fields {
+            if let Some(value) = field.strip_prefix("generate=") {
+                let k = value.parse::<std::num::NonZeroUsize>()?.get();
+                if generation.replace(k).is_some() {
+                    return Err("duplicate generation count".into());
                 }
-                Some(k.get())
+            } else if let Some(value) = field.strip_prefix("onset=") {
+                let n = value.parse::<u32>()?;
+                if n == u32::MAX || onset.replace(n).is_some() {
+                    return Err("invalid or duplicate onset".into());
+                }
+            } else {
+                return Err("expected generate=COUNT or onset=TICKS".into());
             }
-        };
+        }
         let pause = n.parse::<u32>()?;
         let (prefix, suffix) = (vocab.encode(&from_hex(a)?)?, vocab.encode(&from_hex(b)?)?);
         if prefix.is_empty() && suffix.is_empty() {
             return Err("at least one token is required".into());
         }
         stream.reset_sequence()?;
+        for _ in 0..onset.unwrap_or(0) {
+            stream.tick_without_input()?;
+        }
         for id in prefix {
             stream.advance_token(id)?;
         }
@@ -181,6 +188,56 @@ mod tests {
         )?;
         assert_eq!(reply.ids, rows[1][1..]);
         for bad in ["", "generate=0", "generate=-1", "2", "generate=1\t1"] {
+            let line = format!("41\t2\tintact\t31\t{bad}\n");
+            assert!(replay(&vocab, &mut s, 0, line.as_bytes(), io::sink()).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn independent_onset_and_delay_match_manual_stepping() -> TokenResult<()> {
+        let vocab = Tokenizer::from_text("ABCDEF12");
+        let mut m = nerva_token::NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        let mut s = m.session(rule()?)?;
+        let mut out = vec![];
+        let text = b"41\t2\tintact\t42\tonset=3\n41\t2\tintact\t42\tonset=3\tgenerate=3\n41\t2\tintact\t42\tgenerate=3\tonset=3\n\t3\tintact\t4142\tonset=0\n41\t0\tintact\t42\tonset=3\n";
+        replay(&vocab, &mut s, 1, &text[..], &mut out)?;
+        let rows: Vec<_> = std::str::from_utf8(&out)?.lines().collect();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[1], rows[2]);
+        assert_eq!(rows[3], rows[4]);
+        s.reset_sequence()?;
+        for _ in 0..3 {
+            s.tick_without_input()?;
+        }
+        s.advance_token(0)?;
+        for _ in 0..2 {
+            s.tick_without_input()?;
+        }
+        s.advance_token(1)?;
+        s.tick_without_input()?;
+        let scores = rows[0]
+            .split('\t')
+            .map(str::parse)
+            .collect::<Result<Vec<f32>, _>>()?;
+        assert_eq!(scores[0], 14.);
+        assert_eq!(scores[1..], s.observe()?.logits);
+        assert_eq!(
+            rows[1],
+            format!(
+                "14\t{}\t{}\t{}",
+                s.greedy_next()?,
+                s.greedy_next()?,
+                s.greedy_next()?
+            )
+        );
+        for bad in [
+            "onset=",
+            "onset=4294967295",
+            "onset=-1",
+            "onset=0\tonset=1",
+            "generate=2\tgenerate=2",
+        ] {
             let line = format!("41\t2\tintact\t31\t{bad}\n");
             assert!(replay(&vocab, &mut s, 0, line.as_bytes(), io::sink()).is_err());
         }
