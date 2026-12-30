@@ -11,9 +11,28 @@ from recovery.variables import Program, VariablePlan
 from recovery.variable_records import read_block
 from recovery_variables import ARMS, DEVELOPMENT, PLAN
 from recovery_variables_check import validation
+from recovery_variables_dose import DOSES, PILOT, joined, selection, summarize
 
 
 class Assignments(TestCase):
+    def test_longer_interference_reuses_exactly_the_same_acquisition(self):
+        root = Path(__file__).resolve().parents[1]/"recovery"
+        parents = read_block(root/PILOT,PLAN,DEVELOPMENT,ARMS,test=False)
+        reports = [summarize(parents,8)]
+        for n in DOSES:
+            path = root/f"variables-b{n}.json.gz"
+            plan = replace(PLAN,b_passes=n)
+            data = joined(path,plan,root/PILOT,parents)
+            for seed in DEVELOPMENT:
+                self.assertIs(data[seed]["A"],parents[seed]["A"])
+            reports.append(summarize(data,n))
+            with self.assertRaises(ValueError):
+                read_block(path,plan,DEVELOPMENT,("AB",),test=False)
+        self.assertEqual([x["joint"] for x in reports],[1,2,3])
+        self.assertEqual(selection(reports),16)
+        with self.assertRaises(ValueError):
+            selection(reports[1:])
+
     def test_pilot_never_uses_held_out_data(self):
         path = Path(__file__).resolve().parents[1]/"recovery"/"variables-development.json.gz"
         data = read_block(path,PLAN,DEVELOPMENT,ARMS,test=False)

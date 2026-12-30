@@ -94,6 +94,31 @@ bleibt das ursprüngliche Budget mit acht Durchgängen. Erst nach der
 Auswertung der Hauptstudie wird die unabhängige Bestätigung auf neuen
 Startnummern vorab festgelegt.
 
+### Ergebnis der beiden längeren B-Abschnitte
+
+Nach der [vorab festgehaltenen Auswahlregel][rule] wird **B mit 16
+Durchgängen** als Ergänzung übernommen. Bei 24 Durchgängen gab es
+noch einen zusätzlichen Start mit gleichzeitigem A-Erwerb, B-Lernen
+und Verlust der neuen Regel. Die kürzere Ergänzung erfüllt das
+Entwicklungsziel bereits. Bei der unabhängigen Wiederholung bleibt
+das Grundbudget von acht Durchgängen erhalten.
+
+| B-Durchgänge | B gelernt von 4 | B gelernt und A-Regel verloren von 3 mit Erwerb | Erhalt R minus F je Start in Punkten | Mittel und Streuung |
+|---:|---:|---:|---|---:|
+| 8 | 2 | 1 | +8,5 · +23,1 · +6,1 · +14,0 | +12,9 ± 7,5 |
+| [16](recovery/variables-b16.json.gz) | 3 | 2 | +16,4 · +18,7 · −17,0 · +11,1 | +7,3 ± 16,5 |
+| [24](recovery/variables-b24.json.gz) | 4 | 3 | +6,7 · +6,9 · +4,7 · +5,9 | +6,0 ± 1,0 |
+
+Die Streuung ist die Stichprobenstandardabweichung über dieselben vier
+Starts. Bei 18702 kehrt sich der Unterschied mit 16 Durchgängen um.
+Von 896 neuen A-Regelantworten bleiben dort nach B 518 richtig,
+gegenüber 570 mit acht und 479 mit 24 Durchgängen. In allen zwölf
+Fällen bleiben **null vollständige neue Regelgruppen von A**. Die
+neuen B-Regelgruppen bei 18702 erreichen 7, 1 und 8 von 56.
+Auch die Leistung auf B verläuft somit nicht bei jedem Start monoton.
+Die drei Bedingungen unterscheiden sich neben der Anzahl der Updates
+auch in der Dauer der Lernphasen.
+
 ## Aufwand und Kontrolle
 
 16 vollständige Trainingszweige mit 114.688 Updates, 5.505.024
@@ -109,15 +134,25 @@ aus drei unfertigen Zweigen stimmten einschließlich Optimierer und
 Modell-Export mit den Wiederholungen überein. Die Laufzeit der
 abgebrochenen Versuche ist in den obigen Kosten nicht enthalten.
 
+Die beiden Ergänzungen verwenden ausschließlich Kopien des jeweils
+letzten A-Zustands. Insgesamt kamen 16 B-Zweige mit 81.920 Updates,
+3.932.160 Zielzeichen, 28.999.680 Übergängen und 544 Prüfungen hinzu.
+Sie benötigten 1.498,01 CPU-Sekunden. Alle 544 gespeicherten
+Modellstände des Grundversuchs und der Ergänzungen wurden auf ihre
+Updatezahl geprüft und aus den Trainingszuständen bytegleich exportiert.
+
 ~~~sh
 tools=docs/benchmarks/tools
 p=docs/benchmarks/recovery/variables-development.json.gz
 python3 -B "$tools/recovery_variables_check.py" "$p" --deep
 python3 -B "$tools/recovery_variables_check.py" "$p" --all
+python3 -B "$tools/recovery_variables_dose.py" docs/benchmarks/recovery --deep
 python3 -B "$tools/recovery_variables_check.py" "$p" --cases 18700 --arm AB --world 12 > /tmp/nerva-variable-cases.jsonl
 # Neu erzeugen mit dem Trainingsprogramm aus der Anleitung
 root=$(mktemp -d)
 python3 -B "$tools/recovery_variables.py" "$root" --binary "$training" --jobs 2
+python3 -B "$tools/recovery_variables_dose.py" "$root" --binary "$training" --jobs 2
 ~~~
 
 [protocol]: https://github.com/SirGator/NERVA/blob/cb08b836446dbd4e7de68e78c8d5e5dec7aa6064/docs/research/retention-protocol.md
+[rule]: https://github.com/SirGator/Nerva-Token/blob/0121a667dcbabd0a95befc8e723414a90a9d4e56/docs/benchmarks/recovery-variables.md#folgetest-mit-mehr-übung-für-b
