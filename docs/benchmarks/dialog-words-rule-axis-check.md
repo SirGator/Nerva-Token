@@ -2,6 +2,8 @@
 
 **Alle drei [Hauptkriterien](dialog-words-rule-axis-check-protocol.md) sind erfüllt.** Das zusätzliche Trainingssignal für „Gib“ gegenüber „Lass“ hebt die Zahl vollständiger Korrekturgruppen von 684 auf 1.214 von 1.440. In 14 von 20 gepaarten Starts lösen die Netze mehr Gruppen, in fünf gleich viele, in einem weniger. Beim Start 16988 sinkt der Wert von 72 auf 48.
 
+**Nachtrag.** Die [Wiederholung mit weiteren 20 Starts](dialog-words-rule-partners.md) verfehlt das Kriterium für den Verbvergleich. Der Vorteil fällt dort mit 121 zusätzlichen Korrekturgruppen deutlich kleiner aus. Die folgenden Werte gelten für die erste Serie.
+
 ## Die Aufgabe
 
 „Gib den ersten Buchstaben aus. F C?“ verlangt „F.“, „Lass den ersten Buchstaben aus. F C?“ verlangt „C.“. Der jeweilige Wechsel zu „zweiten“ dreht diese Zuordnung wieder um. Im Test sind die vier Anweisungen bekannt. Zwölf gerichtete Paare fehlen je Netz in beiden Richtungen im Training. Auf eine Anweisung folgen mehrere Fragen. Bei Korrekturen erhält das Netz unterwegs eine weitere Anweisung. Alle Antworten werden frei erzeugt und wieder eingegeben. Der Prüfer verlangt auch den abschließenden Punkt.
