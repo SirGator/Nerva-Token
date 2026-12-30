@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from recovery.patterns import matched_groups, pair_scores, partners
+from recovery.patterns import components, matched_groups, pair_scores, partners
 from recovery.score import Scores
 from recovery.tasks import WORLDS, World
 
@@ -12,6 +12,23 @@ def cases(counts):
 
 
 class Patterns(TestCase):
+    def test_correct_value_with_missing_period_is_not_a_value_error(self):
+        baseline = {i:("2.", "2.") for i in range(5)}
+        baseline[5] = ("2.", "22")
+        later = {i:("2.", y) for i, y in enumerate(("2.", "22", "1.", ".M", "AM", "2."))}
+        result = components(baseline, later)
+        for k in ("retained","stop_only","wrong_digit","early_point","other_first"):
+            self.assertEqual(result[k], 1)
+        self.assertEqual(result["wrong_both"], 2)
+        self.assertEqual(result["first_given_full"], 2/5)
+        self.assertEqual(result["first_given_first"], 3/6)
+        later[3] = ("2.", "..")
+        self.assertEqual(components(baseline, later)["wrong_both"], 1)
+        self.assertIsNone(components({}, {})["stop_loss"])
+        later[0] = ("1.", "1.")
+        with self.assertRaises(ValueError):
+            components(baseline, later)
+
     def test_exact_extremes_from_group_retention_proof(self):
         before = cases([16]*56)
         for counts, complete in (([15]*56, 0), ([16]*52 + [2]*4, 52)):

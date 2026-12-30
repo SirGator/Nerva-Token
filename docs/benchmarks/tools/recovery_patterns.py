@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from recovery.confirmation import PLAN
-from recovery.patterns import matched_groups, pattern_changes
+from recovery.patterns import components, matched_groups, pattern_changes, responses
 from recovery.records import read, series
 from recovery_compile import FIRST
 
@@ -14,10 +14,13 @@ STAGES = ("AB", "otherMode", "AA", "outside", "flipR", "flipF", "refresh",
 
 def per_start(row):
     ca = series(row["A"], "A/test")[PLAN.epochs]
+    original = responses(row["A"])
     for stage in STAGES:
         current = series(row[stage], "A/test")[PLAN.epochs]
+        raw = responses(row[stage])
         for task in ca:
             result = dict(stage=stage, task=task, **matched_groups(ca[task], current[task]))
+            result["components"] = components(original[task], raw[task])
             if task in ("new-rule","rule"):
                 result["contrasts"] = pattern_changes(ca[task], current[task])
             yield result

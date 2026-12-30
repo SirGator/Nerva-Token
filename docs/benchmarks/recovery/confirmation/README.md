@@ -105,6 +105,16 @@ bei gegensätzlichen oder übereinstimmenden Kategorien (`switch` und
 Bezug (`order`). Nur `relevant`, `switch` und `assignment` müssen die
 Lösung ändern. Jede Paarung zählt in ihrem Vergleich einmal.
 
+Die nach Sichtung eines Einzelfalls ergänzte Spalte `components` trennt
+innerhalb der ursprünglich vollständigen Einzelantworten den erhaltenen
+Treffer, die richtige Ziffer ohne Punkt, die falsche Ziffer, einen
+vorzeitigen Punkt und sonstige erste Zeichen. `wrong_both` zählt als
+überlappende Zusatzinformation die Fälle mit zwei falschen Zeichen.
+`first_given_full` misst den Ziffernerhalt unter früheren Volltreffern.
+`first_given_first` nimmt auch richtige erste Zeichen mit fehlerhaftem
+Abschluss in den Ausgangsnenner auf. Hauptmaß bleibt die vollständige
+freie Antwort.
+
 ## Erneute Erzeugung
 
 Verwendet wurden die [CPU-Trainingsversion][train], die [Diagnoseversion][diag]

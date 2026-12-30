@@ -3,6 +3,8 @@ from collections import Counter
 
 from .estimates import change
 from .metrics import ratio
+from .score import answers, panel
+from .tasks import WORLDS, World
 
 WIDTH = 16
 
@@ -67,3 +69,58 @@ def pattern_changes(before, after):
     if a.keys() != b.keys():
         raise ValueError("changed pair types")
     return {k:change(a[k], b[k]) for k in a}
+
+
+def responses(pair, domain="A", split="test"):
+    """Keep the original two characters and targets keyed by world and question."""
+    data = {}
+    for m in WORLDS:
+        rec = pair[m]
+        w = World(**rec["world"])
+        cases = panel(w, domain, split)
+        obs = rec["observations"][domain+"/"+split][-1]
+        known = set(w.names(domain))
+        for q, y in zip(cases, answers(obs,cases), strict=True):
+            task = q.kind if q.left in known else "new-"+q.kind
+            items = data.setdefault(task,{})
+            key = (m,q.left,q.right,q.index)
+            if key in items:
+                raise ValueError("ambiguous response identity")
+            items[key] = (q.answer,y)
+    return data
+
+
+def components(before, after):
+    """Disjoint failure causes among exact hits. Also report the first-digit risk set."""
+    if before.keys() != after.keys():
+        raise ValueError("unmatched response IDs")
+    counts = dict(retained=0, stop_only=0, wrong_digit=0, early_point=0, other_first=0)
+    full = first = kept = wrong_both = 0
+    for key, (target, a) in before.items():
+        check, b = after[key]
+        if target != check or target not in ("1.", "2.") or len(a)!=2 or len(b)!=2:
+            raise ValueError("mismatched task or answer length")
+        if a[0] == target[0]:
+            first += 1
+            kept += int(b[0] == target[0])
+        if a != target:
+            continue
+        full += 1
+        if b == target:
+            counts["retained"] += 1
+        elif b[0] == target[0]:
+            counts["stop_only"] += 1
+        elif b[0] in "12":
+            counts["wrong_digit"] += 1
+        elif b[0] == ".":
+            counts["early_point"] += 1
+        else:
+            counts["other_first"] += 1
+        wrong_both += int(b[0] != target[0] and b[1] != ".")
+    if sum(counts.values()) != full:
+        raise ValueError("incomplete partition")
+    return dict(**counts, before=full, first_before=first, first_retained=kept,
+                wrong_both=wrong_both, exact_rate=ratio(counts["retained"],full),
+                stop_loss=ratio(counts["stop_only"],full),
+                first_given_full=ratio(counts["retained"]+counts["stop_only"],full),
+                first_given_first=ratio(kept,first))
