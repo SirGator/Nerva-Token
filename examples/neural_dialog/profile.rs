@@ -7,8 +7,6 @@ use nerva::training::{LocalOja, ParameterBuffers};
 use sha2::{Digest, Sha256};
 use std::time::Instant;
 
-const BATCH: usize = 32;
-
 struct Job<'a> {
     model: &'a NeuralTokenInference,
     input: CudaActivityInput<'a>,
@@ -86,9 +84,17 @@ impl Job<'_> {
 }
 
 pub(super) fn profile(args: &[String], device: Option<usize>) -> TokenResult<()> {
-    let [path, source, count] = args else {
-        return Err("expected --device N profile MODEL.nvt TRAIN.tsv ROUNDS".into());
+    let [path, source, count, options @ ..] = args else {
+        return Err("expected --device N profile MODEL.nvt TRAIN.tsv ROUNDS [BATCH]".into());
     };
+    let batch = match options {
+        [] => 32,
+        [n] => n.parse::<usize>()?,
+        _ => return Err("expected at most one batch size".into()),
+    };
+    if !matches!(batch, 8 | 16 | 32 | 64) {
+        return Err("use a batch size of 8, 16, 32 or 64".into());
+    }
     let count: usize = count.parse()?;
     if count == 0 || !count.is_multiple_of(4) {
         return Err("use a positive multiple of four rounds".into());
@@ -107,11 +113,11 @@ pub(super) fn profile(args: &[String], device: Option<usize>) -> TokenResult<()>
         .collect::<TokenResult<Vec<_>>>()?;
     let first = rows
         .len()
-        .checked_sub(BATCH)
-        .ok_or("need 32 training rows")?
+        .checked_sub(batch)
+        .ok_or("fewer training rows than the requested batch size")?
         / 2;
     rows.sort_by_key(|r| r.0.len());
-    let rows = &rows[first..first + BATCH];
+    let rows = &rows[first..first + batch];
     let lengths = rows
         .iter()
         .map(|(tokens, _)| tokens.len() - 1)
@@ -120,7 +126,7 @@ pub(super) fn profile(args: &[String], device: Option<usize>) -> TokenResult<()>
         .chunk_by(|a, b| a == b)
         .map(<[_]>::len)
         .collect::<Vec<_>>();
-    let periods = lengths[BATCH - 1];
+    let periods = lengths[batch - 1];
     let mut drives = Vec::new();
     let mut seeds = Vec::new();
     for (tokens, mask) in rows {
@@ -182,7 +188,7 @@ pub(super) fn profile(args: &[String], device: Option<usize>) -> TokenResult<()>
             let (gpu, packed, local) = variants[k];
             let (_, f, b) = job.run(gpu, packed, local, false)?;
             print!(
-                "{round}\t{i}\t{packed}\t{local}\t{}\t{}\t{BATCH}\t{periods}\t{}\t{f:.6}\t{b:.6}\t",
+                "{round}\t{i}\t{packed}\t{local}\t{}\t{}\t{batch}\t{periods}\t{}\t{f:.6}\t{b:.6}\t",
                 model.execution().edges().rows(),
                 model.execution().edges().len(),
                 input.ticks_per_period

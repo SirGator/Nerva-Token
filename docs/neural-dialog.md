@@ -768,14 +768,20 @@ oder Programmversionen kann Rundungsunterschiede verursachen.
 ## Synapsenwerte gemeinsam lesen
 
 `--cuda-interleave` verwendet beim Training mit `--device 0` die
-[gemeinsame Kantenanordnung](https://github.com/SirGator/NERVA/blob/cb5f134/docs/research/cuda-activity.md)
-für eine Aufzeichnung mit genau 32 Folgen. Bei unterschiedlich langen
-Beispielen kann eine passende Wahl von `--cuda-pad` nötig sein, um
-den Batch gemeinsam aufzuzeichnen. Kleinere oder größere Aufzeichnungen
-verwenden die bisherige Anordnung. Der Export und die laufende
-Generierung behalten ihr Format. Die Ausführungsoption kann sich
-bei einer Fortsetzung ändern. Der [Vergleich](benchmarks/dialog-interleave.md)
-prüft, ob die Ergebnisse dabei erhalten bleiben.
+[gemeinsame Kantenanordnung](https://github.com/SirGator/NERVA/blob/966a514/docs/research/cuda-activity.md)
+für 8, 16, 32 oder 64 zeitgleich aufgezeichnete Folgen. Andere
+Gruppengrößen verwenden die bisherige Anordnung. Bei `--turns 4`
+und 64 Fragen im Batch entstehen zum Beispiel 16 Folgen. Bei
+unterschiedlich langen Folgen bestimmt `--cuda-pad`, welche davon
+die GPU zusammenfasst. Der Export und die laufende Generierung
+behalten ihr Format. Die Ausführungsoption kann sich bei einer
+Fortsetzung ändern. Der [erste Vergleich](benchmarks/dialog-interleave.md)
+und die [Prüfung aller vier Größen](benchmarks/dialog-interleave-widths.md)
+vergleichen Lernverlauf, Export, Rechenzeit und Speicherverbrauch.
+
+`--device 0 profile MODEL.nvt TRAIN.tsv ROUNDS [BATCH]` stellt ein
+einzelnes festes Trainingspaket nach. `ROUNDS` muss ein positives
+Vielfaches von vier sein. Ohne `BATCH` werden 32 Folgen verwendet.
 
 ## Unterschiedlich lange Beispiele gemeinsam auf der GPU rechnen
 

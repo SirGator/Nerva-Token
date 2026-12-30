@@ -13,13 +13,22 @@ import dialog_year_copy as years
 
 # The pilot is one unbalanced repetition during another process.
 # Replications reverse ABBA to balance the order of invocations.
+DIALOGS={f"turns{turns}":turns for turns in (1,2,4,8)}
 PLANS={
+    "dialogs": (512, [False,True,True,False], list(DIALOGS)),
     "pilot": (256, [True,False], ["python"]),
     "repeat": (512, [False,True,True,False,True,False,False,True], ["python","years"]),
 }
 
 
 def setup(name,n):
+    if name in DIALOGS:
+        rows,settings=setup("python",n)
+        settings[1]=64
+        settings[settings.index("--cuda-pad")+1]=1024
+        if DIALOGS[name]>1:
+            settings+=["--turns",DIALOGS[name]]
+        return rows,settings
     if name=="python":
         rows=list(python.task.samples("crossed"))
         settings=python.recipe(16463)

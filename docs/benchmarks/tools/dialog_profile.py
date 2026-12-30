@@ -23,7 +23,7 @@ def summarize(rows):
                 or not re.fullmatch("[0-9a-f]{64}",key) or keys.setdefault(local,key)!=key):
             raise ValueError("preflight or rotation mismatch")
         dims=tuple(int(row[k]) for k in ("cells","edges","batch","periods","ticks"))
-        if min(dims)<1 or dims[2]!=32 or shape is not None and shape!=dims:
+        if min(dims)<1 or dims[2] not in (8,16,32,64) or shape is not None and shape!=dims:
             raise ValueError("shape mismatch")
         shape=dims
         f,b=(float(row[k]) for k in ("forward_ms","backward_ms"))
