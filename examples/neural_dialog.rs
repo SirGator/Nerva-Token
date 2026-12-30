@@ -51,10 +51,11 @@ enum Format {
     Dialog(DialogTokenizer),
 }
 
-/// Silent neural steps before the answer event, before the first
-/// decision, and between decisions. No interval consumes a port.
+/// Silent neural steps between input events, before the answer marker,
+/// before the first decision and between decisions. No extra tokens.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Delays {
+    input: u32,
     prompt: u32,
     response: u32,
     output: u32,
@@ -153,7 +154,12 @@ impl Format {
         if delays.prompt != 0 && !matches!(self, Self::Dialog(_)) {
             return Err("a pre-event pause requires a dialogue model".into());
         }
-        for &id in &input {
+        for (i, &id) in input.iter().enumerate() {
+            if i > 0 {
+                for _ in 0..delays.input {
+                    stream.tick_without_input()?;
+                }
+            }
             if id == DialogTokenizer::ANSWER {
                 for _ in 0..delays.prompt {
                     stream.tick_without_input()?;
@@ -452,7 +458,18 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         }
         _ => (args, 0),
     };
+    let (args, input_wait) = match args {
+        [rest @ .., flag, n]
+            if flag == "--input-wait"
+                && (matches!(mode, "batch" | "raw" | "chat")
+                    || (matches!(mode, "ask" | "complete") && rest.len() == 2)) =>
+        {
+            (rest, n.parse::<u32>()?)
+        }
+        _ => (args, 0),
+    };
     let delays = Delays {
+        input: input_wait,
         prompt: prompt_wait,
         response: wait,
         output: output_wait,
@@ -577,6 +594,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn input_wait_separates_repeated_letters_with_no_leading_or_trailing_pause() -> TokenResult<()>
+    {
+        for (f, n) in [
+            (Format::Plain(Tokenizer::from_text("ABC12.?ß")), 8),
+            (Format::Dialog(DialogTokenizer::train(["ABC 12?"], 0)?), 258),
+        ] {
+            let mut model =
+                nerva_token::NeuralTokenModel::from_size(2 * n + 32, n, 17, Default::default())?;
+            let mut stream = model.session(rule()?)?;
+            let (ids, marker) = match &f {
+                Format::Plain(t) => (t.encode("AAB")?, 0),
+                Format::Dialog(t) => (t.prompt("AAB")?, 3),
+            };
+            assert_eq!(ids[0], ids[1]);
+            let delays = Delays {
+                input: 1,
+                prompt: marker,
+                response: 2,
+                output: 1,
+            };
+            let actual = f.generate_timed(&mut stream, "AAB", 4, delays)?;
+            let ticks = stream.ticks();
+            let logits = stream.observe()?.logits.to_vec();
+            stream.reset_sequence()?;
+            for (i, &id) in ids.iter().enumerate() {
+                if i > 0 {
+                    stream.tick_without_input()?;
+                }
+                if i + 1 == ids.len() {
+                    for _ in 0..marker {
+                        stream.tick_without_input()?;
+                    }
+                }
+                stream.advance_token(id)?;
+            }
+            let expected = f.reply(&mut stream, ids.len(), 4, delays)?;
+            assert_eq!(actual.prefix, ids.len());
+            assert_eq!(actual.ids, expected.ids);
+            assert_eq!(stream.ticks(), ticks);
+            assert_eq!(stream.observe()?.logits, logits);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn carry_matches_continuous_free_generation_with_and_without_dialogue_tokens() -> TokenResult<()>
     {
         for (f, n) in [
@@ -587,6 +649,7 @@ mod tests {
                 nerva_token::NeuralTokenModel::from_size(2 * n + 32, n, 17, Default::default())?;
             let mut stream = model.session(rule()?)?;
             let delays = Delays {
+                input: 1,
                 prompt: 0,
                 response: 2,
                 output: 1,

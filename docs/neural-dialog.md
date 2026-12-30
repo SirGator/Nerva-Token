@@ -54,7 +54,7 @@ optional und folgen der angegebenen Reihenfolge. `--prompt-wait`
 betrifft nur Dialogmodelle. Auf GPU steht `--device 0` vor `chat`.
 
 ~~~text
-chat MODELL.nvt GRENZE [--prompt-wait N] [--response-wait N] [--output-wait N]
+chat MODELL.nvt GRENZE [--input-wait N] [--prompt-wait N] [--response-wait N] [--output-wait N]
 ~~~
 
 Auf dem Entwicklungsrechner reproduzierte das Training ohne
@@ -102,7 +102,7 @@ verweigert das Überschreiben des Ziels.
 ~~~text
 train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--turns N[,N...] [--between-turns TAKTE]] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
-complete MODELL.nvt TEXT ANZAHL_TOKENS [--response-wait N]
+complete MODELL.nvt TEXT ANZAHL_TOKENS [--input-wait N] [--response-wait N] [--output-wait N]
 ~~~
 
 | Argument | Bedeutung |
@@ -1247,6 +1247,24 @@ Takte. Jede Antwort beginnt mit dem ursprünglichen Eingabetakt,
 gegebenenfalls ergänzt um `--response-wait`. Beide Wartezeiten sind
 im Trainingscheckpoint gebunden. Bei der Inferenz mit einer
 `.nvt`-Datei sind sie ausdrücklich anzugeben, sonst gelten null Takte.
+
+`--input-wait N` lässt die Dynamik zwischen zwei Eingabereizen um N
+Takte ohne äußeres Signal weiterlaufen. Die Option gilt für `chat`,
+`ask`, `complete`, `batch` und `raw`. Sie steht vor den anderen
+Zeitoptionen. Ein Prompt aus L Ereignissen erhält genau L−1 solcher
+Zwischenräume, auch bei aufeinanderfolgenden identischen Zeichen.
+Der Beginn der Antwort ist bei Dialogmodellen das letzte
+Eingabeereignis. Eine zusätzliche Pause vor diesem Ereignis addiert sich
+zum letzten Zwischenraum. Bei jedem neuen Prompt beginnt die Zählung
+von vorn. Der neuronale Zustand bleibt bei `chat` und `--carry` erhalten.
+
+Für einen Takt Reiz und einen Takt ohne Reiz pro Eingabe- und
+Ausgabeereignis lässt sich bei höchstens vier Zwischenräumen im
+Trainingsprompt ein Takt je Token mit `--input-pauses even 4 1
+--response-wait 1 --output-wait 1` trainieren. Die passende Inferenz nutzt
+`--input-wait 1 --response-wait 1 --output-wait 1`. Die Obergrenze im
+Training muss alle vorkommenden Zwischenräume abdecken, wenn die Abstände
+in beiden Betriebsarten gleich sein sollen.
 
 Bei Dialogmodellen kann `ask` oder `batch` zusätzlich
 `--prompt-wait N` vor `--response-wait M` erhalten. Diese N

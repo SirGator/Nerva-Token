@@ -71,6 +71,7 @@ mod tests {
             let mut model = NeuralTokenModel::from_size(2 * n + 32, n, 17, Default::default())?;
             let mut stream = model.session(rule()?)?;
             let delays = Delays {
+                input: 0,
                 prompt: pre,
                 response: 1,
                 output: 2,

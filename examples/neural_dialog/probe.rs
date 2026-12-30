@@ -318,6 +318,7 @@ mod tests {
         };
         let b = branch(&t, "abc", "abd")?;
         let delays = Delays {
+            input: 0,
             prompt: 0,
             response: 2,
             output: 1,

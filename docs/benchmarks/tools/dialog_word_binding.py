@@ -80,9 +80,14 @@ def recipe(seed, name):
     return args
 
 
-def run_graph(root, binary, name, seed, groups, training, settings, epochs, alphabet=w.SYMBOLS):
+def run_graph(
+    root, binary, name, seed, groups, training, settings, epochs, alphabet=w.SYMBOLS, *, input_wait=0
+):
     wait = (
         int(settings[settings.index("--response-wait") + 1]) if "--response-wait" in settings else 0
+    )
+    output = (
+        int(settings[settings.index("--output-wait") + 1]) if "--output-wait" in settings else 0
     )
     qs = questions(groups)
     assert len({q.prompt for q in qs}) == len(qs)
@@ -91,7 +96,8 @@ def run_graph(root, binary, name, seed, groups, training, settings, epochs, alph
     obs = []
     for epoch in range(1, epochs + 1):
         m, stats = w.freeze(binary, path, epoch)
-        obs.append(dict(**w.predict(binary, m, qs, alphabet, wait=wait), freeze=stats))
+        result = w.predict(binary, m, qs, alphabet, wait=wait, input_wait=input_wait, output_wait=output)
+        obs.append(dict(**result, freeze=stats))
     assert obs[-1]["sha256"] == record["final"]
     return dict(arm=name, seed=seed, **record, observations=obs)
 
@@ -143,7 +149,9 @@ def diagnostics(groups, outputs):
     return scores
 
 
-def check_run(data, run, name, seed, training, settings, epochs, groups, alphabet=w.SYMBOLS):
+def check_run(
+    data, run, name, seed, training, settings, epochs, groups, alphabet=w.SYMBOLS, *, input_wait=0
+):
     assert (name, seed) == (run["arm"], run["seed"])
     assert [run["train"], run["plan"]] == list(map(w.sha, w.prepare(training, epochs)))
     assert run["settings"] == settings
@@ -158,8 +166,11 @@ def check_run(data, run, name, seed, training, settings, epochs, groups, alphabe
         len(training),
     ]
     opts = ["raw"]
-    if "--response-wait" in settings:
-        opts += ["--response-wait", settings[settings.index("--response-wait") + 1]]
+    if input_wait:
+        opts += ["--input-wait", str(input_wait)]
+    for option in ("--response-wait", "--output-wait"):
+        if option in settings:
+            opts += [option, settings[settings.index(option) + 1]]
     qs = questions(groups)
     seen = {q.prompt for q in chain.from_iterable(training)}
     assert not any(

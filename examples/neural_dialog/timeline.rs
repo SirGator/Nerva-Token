@@ -210,6 +210,7 @@ mod tests {
             "AB1",
             5,
             Delays {
+                input: 0,
                 prompt: 0,
                 response: 2,
                 output: 0,
@@ -378,6 +379,7 @@ mod tests {
             "AB",
             3,
             Delays {
+                input: 0,
                 prompt: 0,
                 response: 2,
                 output: 3,

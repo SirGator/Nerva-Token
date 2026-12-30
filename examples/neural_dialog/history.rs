@@ -177,6 +177,7 @@ mod tests {
         // Compare independent explicit replay including every unforced tick.
         // No post-response ticks occur after the last generated token.
         let timing = Delays {
+            input: 0,
             prompt: 2,
             response: 1,
             output: 4,
