@@ -17,7 +17,7 @@ Je Gruppe muss das Netz für dasselbe neue Wortpaar unter jeder geprüften Anwei
 
 Auffällig ist `late`. Bereits in der ersten Epoche stimmen **173 von 192 neuen Einzelantworten**. Die vier ungeübten Anweisungen gelingen gleichzeitig bei 38 Wortpaaren. Gleichzeitig schafft dieses Netz bei keinem der 48 Wortpaare alle zwölf geübten Anweisungen. Nach Epoche zwei bleiben nur zwei Gruppen auf den vier neuen Anweisungen und wieder keine vollständige Gruppe. Die gemeinsame Wertung verhindert, dass eine solche Zwischenphase als stabile Übertragung gilt. Der höchste Endwert von 20 vollständigen Gruppen stammt aus zwei der vier Starts.
 
-Die [Anregung aus dem Spracherwerb](https://pubmed.ncbi.nlm.nih.gov/16246241/) betrifft Kinder und eine andere Aufgabe. Der negative Ausgang im Modell lässt keine Folgerung über diesen Befund zu. Die Zuordnung von Startwert und fehlender Verbfamilie ist hier weiterhin gekoppelt. Der [Folgeversuch](dialog-words-rule-contiguity-protocol.md) variiert beides getrennt.
+Die [Anregung aus dem Spracherwerb](https://pubmed.ncbi.nlm.nih.gov/16246241/) betrifft Kinder und eine andere Aufgabe. Der negative Ausgang im Modell lässt keine Folgerung über diesen Befund zu. Die Zuordnung von Startwert und fehlender Verbfamilie ist hier weiterhin gekoppelt. Der [Folgeversuch](dialog-words-rule-contiguity.md) variiert beides getrennt.
 
 ## Reproduktion
 
