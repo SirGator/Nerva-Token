@@ -150,6 +150,17 @@ def capture(directory, root, binary):
     return out
 
 
+def score(panel, rows):
+    # The digit control has no underscore, so no left/right split is defined.
+    counts = Counter()
+    hits = []
+    for q, row in zip(panel, rows, strict=True):
+        grade = x.p.grade(q, row)
+        hits.append(bool(grade["correct"]))
+        counts.update(grade)
+    return counts, hits
+
+
 def describe(directory, data):
     panel = cases()
     check_inputs(data["inventory"], panel)
@@ -172,7 +183,7 @@ def describe(directory, data):
         output = {}
         for j, (cue, style) in enumerate(product(CUES, PARTS)):
             sl = slice(j * BLOCK, (j + 1) * BLOCK)
-            counts, hits = x.score(panel[sl], rows[sl])
+            counts, hits = score(panel[sl], rows[sl])
             flags = [97 in v["ids"] for v in rows[sl]]
             output[cue, style] = flags
             paired = sum(a and b for a, b in zip(hits[::2], hits[1::2], strict=True))

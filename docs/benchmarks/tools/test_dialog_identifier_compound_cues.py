@@ -36,3 +36,17 @@ class TestCues(unittest.TestCase):
             self.assertTrue(any("ß" in q.prompt and t.BASE not in q.prompt for q in rows))
         self.assertEqual(bytes.fromhex(t.s.vocabulary()[326]), "ß".encode())
         self.assertEqual(bytes.fromhex(t.s.vocabulary()[97]), b"_")
+
+    def test_strict_grading_for_digit_names(self):
+        items = t.cases()
+        questions = [items[0], items[768]]
+        results = [
+            {"key": q.key, "prompt": q.prompt, "text": q.answer, "stop": "stop", "tokens": 8}
+            for q in questions
+        ]
+        self.assertEqual(t.score(questions, results)[1], [True, True])
+        self.assertEqual(
+            t.score(questions[:1], results[:1])[1], t.x.score(questions[:1], results[:1])[1]
+        )
+        results[1]["text"] = items[0].answer
+        self.assertEqual(t.score(questions, results)[1], [True, False])
