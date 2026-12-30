@@ -65,6 +65,21 @@ die Auswertung von Ersterfolgen und absoluten Trefferquoten verfügbar.
 
 ## Einen Block bis auf Fall- und Modellebene prüfen
 
+Eine [zweite Rechnung](../../tools/recovery_raw_audit.py) benötigt
+nur die Python-Standardbibliothek. Sie erzeugt die geordneten
+Namenspaare über Kreisindizes, prüft die Hashwerte der vollständigen
+Fragefolgen und ordnet jeder korrekten Zwei-Zeichen-Antwort ein Bit
+zu. 16 gesetzte Bits pro Gruppe bedeuten, dass beide Welten und alle
+Gegenproben stimmen. Diese Rechnung arbeitet unabhängig vom Generator
+und den sonstigen Bewertungsfunktionen. Sie prüft beide Hauptwerte
+pro Start, die Scheinkontrolle, die Schwellen für Erwerb, Verlust,
+B-Lernen und Transfer sowie alle acht beteiligten kurzen Wartezeiten
+einschließlich Zensierung. Für alle Blöcke entfällt `--starts 18440`.
+
+~~~sh
+python3 -I -S -B "$tools/recovery_raw_audit.py" "$p" --starts 18440
+~~~
+
 ~~~sh
 root=$(mktemp -d)
 python3 -B "$tools/recovery_compile.py" "$p" "$p" --starts 18440 --deep
