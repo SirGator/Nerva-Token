@@ -2,12 +2,52 @@ from copy import deepcopy
 from pathlib import Path
 from unittest import TestCase
 
+import dialog_roles
+from recovery.assignment_study import PRACTICE, SEEDS, Block
 from recovery.assessment import read_diagnostics
 from recovery.paired_cells import CONFIRM, activity, audit, choose, masks, selection
+from recovery_assignment_cells import block_data, report as assignment_report
 from recovery_cases import select
 from recovery_cells import KIND
 from recovery_cells_check import compile_one, contrast, report
 from recovery_cell_details import anatomy, comparison, describe, responses
+
+
+class AssignmentCells(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.path = Path(__file__).resolve().parents[1]/"recovery"/"assignments"/"practice"
+        cls.block = Block(PRACTICE)
+        cls.data = dialog_roles.read(cls.block.file(cls.path,"cells"))
+
+    def test_strict_separation_of_grammars_and_pilot(self):
+        records, engine = block_data(self.path,self.block)
+        self.assertEqual(engine, self.data["engine"])
+        self.assertEqual(list(records), [PRACTICE])
+        for stage in records[PRACTICE]["stages"].values():
+            self.assertEqual(stage["native"], stage["release"])
+            self.assertEqual(stage["native"]["B-new-rule"]["transitions"]["items"]["total"],896)
+        for rows in (records, dict.fromkeys(CONFIRM), dict.fromkeys(SEEDS[1:])):
+            with self.assertRaises(ValueError):
+                assignment_report(rows)
+
+    def test_shared_targets_and_assignment_plan(self):
+        for row in self.data["rows"]:
+            probe = row["probe"]
+            ids,groups = selection(probe,plan=self.block.plan)
+            self.assertEqual(ids, row["cells"]["ids"])
+            def targets(role):
+                return {probe["graph_a"]["edges"][str(i)][1] for i in groups["common-"+role]}
+            self.assertEqual(targets("r"),targets("f"))
+            self.assertEqual(len(targets("r")),len(groups["common-r"]))
+            with self.assertRaises(ValueError):
+                selection(probe)
+            with self.assertRaises(ValueError):
+                selection(probe,plan=Block(SEEDS[0]).plan)
+            wrong = deepcopy(row["cells"])
+            wrong["observations"]["AB"]["release"]["outputs"] = ""
+            with self.assertRaises(ValueError):
+                audit(probe,wrong,plan=self.block.plan)
 
 
 class CellPairs(TestCase):

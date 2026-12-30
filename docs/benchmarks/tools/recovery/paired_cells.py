@@ -62,10 +62,10 @@ def requests(cases):
     return sha("".join(Request(q.prompt).wire() for q in cases))
 
 
-def selection(probe):
+def selection(probe, *, plan=PLAN):
     """Recalculate all 32 validation scores from raw responses without using test outcomes."""
-    w = World(**probe["world"])
-    if w != PLAN.world(w.seed,w.mapping) or probe["plan"]!=asdict(PLAN) or probe["split"]!="test":
+    w = plan.world(probe["world"]["seed"],probe["world"]["mapping"])
+    if asdict(w) != probe["world"] or probe["plan"]!=asdict(plan) or probe["split"]!="test":
         raise ValueError("unmatched study")
     cal = probe["calibration"]
     graph = probe["graph_a"]
@@ -115,8 +115,8 @@ def selection(probe):
     return dict(r=r,f=f), selected
 
 
-def audit(probe, data):
-    ids, groups = selection(probe)
+def audit(probe, data, *, plan=PLAN):
+    ids, groups = selection(probe, plan=plan)
     if (data["world"] != probe["world"] or data["plan"] != probe["plan"]
             or data["engine"] != probe["engine"] or data["split"]!="test"
             or data["ids"]!=ids or data["masks"]!=groups or set(data["checks"])!=set(ids)
@@ -128,7 +128,7 @@ def audit(probe, data):
         for field in ("engine","sha256","outputs","opts","questions","requests"):
             if check[field] != expected[field]:
                 raise ValueError("failed to reproduce validation response")
-    cases = both(World(**data["world"]), "test")
+    cases = both(plan.world(data["world"]["seed"],data["world"]["mapping"]), "test")
     digest = questions(cases)
     expected = requests(cases)
     for stage in STAGES:

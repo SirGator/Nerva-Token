@@ -32,11 +32,11 @@ def anatomy(probe, data):
                 weights=weights)
 
 
-def parts(pair, observations):
+def parts(pair, observations, *, world_type=World):
     """Align digit and stop scores separately while preserving both A and B questions."""
     per_task = {}
     for m in WORLDS:
-        world = World(**pair[m]["world"])
+        world = world_type(**pair[m]["world"])
         cases = both(world,"test")
         n = len(panel(world, "A","test"))
         known = {d:set(world.names(d)) for d in ("A","B")}
@@ -52,13 +52,14 @@ def parts(pair, observations):
     return per_task
 
 
-def stage_outcomes(pair, stage):
+def stage_outcomes(pair, stage, *, world_type=World):
     results = {}
-    before = both_scores(pair,{m:r["observations"][stage]["native"] for m,r in pair.items()})
+    before = both_scores(pair,{m:r["observations"][stage]["native"] for m,r in pair.items()},
+                         world_type=world_type)
     for label in pair["12"]["masks"]:
         observations = {m:rec["observations"][stage][label] for m,rec in pair.items()}
-        after = both_scores(pair,observations)
-        summary = parts(pair,observations)
+        after = both_scores(pair,observations,world_type=world_type)
+        summary = parts(pair,observations,world_type=world_type)
         changes = compare(before,after)
         results[label] = {}
         for task, counts in summary.items():
@@ -113,6 +114,11 @@ def compile_blocks(folder, starts):
 def report(rows):
     if set(rows)!=set(CONFIRM):
         raise ValueError("need exactly the sixteen prespecified starts")
+    return paired_report(rows)
+
+
+def paired_report(rows):
+    """Same two contrasts in either grammar, after checking the respective cohort."""
     tests = {}
     detail = {}
     for seed, row in rows.items():

@@ -34,11 +34,11 @@ def retrieval_scores(pair, source, condition):
     return both_scores(pair,observed)
 
 
-def both_scores(pair, observed):
+def both_scores(pair, observed, *, world_type=World):
     parts = {}
     for m in WORLDS:
         record = pair[m]
-        w,split=World(**record["world"]),record["split"]
+        w,split=world_type(**record["world"]),record["split"]
         obs=observed[m]
         cases=both(w,split)
         out=answers(obs,cases)

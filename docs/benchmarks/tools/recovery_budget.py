@@ -13,6 +13,7 @@ from recovery.confirmation import SOURCES
 from recovery.output import PROTOCOL as OUTPUT, stages as output_stages
 from recovery.schedule import BATCH
 from recovery_assignment_compile import joined as replication
+from recovery_assignment_cells import PROTOCOL as ASSIGNMENT_CELLS
 from recovery_compile import FIRST, joined as primary
 from recovery_grid import audit_curve
 from recovery_lineage import read_block
@@ -118,11 +119,20 @@ def extra(folder, start, variables, n):
             or timing["answers"] != timing["calls"]*736):
         raise ValueError("unmatched output measurements")
     output["output"] = timing
-    if not variables:
-        records = dialog_roles.read(folder/f"cells-{start}.json.gz")
+    records = dialog_roles.read(folder/f"cells-{start}.json.gz")
+    output["cells"] = count(measured_calls(records), answers=True)
+    if variables:
+        # Per world 33 calibration runs and two repetitions on 576 validation
+        # cases, plus two sets of eleven interventions and two native repeats.
+        if (records["protocol"] != ASSIGNMENT_CELLS
+                or records["parent"] != inputs[f"assign-{start}.json.gz"]
+                or records["engine"] != dialog_roles.read(folder/f"frozen-{start}.json.gz")["engine"]
+                or output["cells"]["calls"] != n*2*(35+24)
+                or output["cells"]["answers"] != n*2*(35*576+24*3328)):
+            raise ValueError("unmatched assignment cell probes")
+    else:
         if tuple(records["seeds"]) != tuple(range(start, start+n)):
             raise ValueError("unmatched cell probes")
-        output["cells"] = count(measured_calls(records), answers=True)
         if output["cells"]["calls"] != n*2*(2+2*11):
             raise ValueError("unmatched number of cell measurements")
     return output

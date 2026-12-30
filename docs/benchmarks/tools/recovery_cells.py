@@ -10,6 +10,7 @@ from assistant_run import digest
 import dialog_roles
 from recovery.assessment import read_diagnostics
 from recovery.behavior import both, state
+from recovery.confirmation import PLAN
 from recovery.doses import block
 from recovery.frozen import run
 from recovery.paired_cells import STAGES, activity, audit, calibration_panel, selection
@@ -19,11 +20,11 @@ from recovery_compile import FIRST
 KIND = "paired-cells"
 
 
-def measure(folder, binary, probe):
+def measure(folder, binary, probe, *, plan=PLAN):
     if digest(binary) != probe["engine"]:
         raise ValueError("use the same instrument for calibration and testing")
-    ids, groups = selection(probe)
-    w = World(**probe["world"])
+    ids, groups = selection(probe, plan=plan)
+    w = plan.world(probe["world"]["seed"],probe["world"]["mapping"])
     models = {k:state(folder,k)[0] for k in STAGES}
     validation = calibration_panel(w)
     checks = {role:run(binary, models["A"], validation, opts=block(groups["all-"+role]))

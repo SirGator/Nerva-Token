@@ -63,6 +63,7 @@ Prozesses betrug 88.204 KiB.
 | `mixed-*.json.gz` und `transfer-*.json.gz` | [Gesonderte Prüfung](../mixed-names.md) an Paaren aus einem üblichen und einem verdoppelten Namen |
 | `spelling-*.json.gz` | Gegenproben mit gleichen Anfangs- und Endbuchstaben in neuen Kombinationen |
 | `output-*.json.gz` | [Wirkung der Zuordnung vor der ersten freien Antwort](../output.md) |
+| `cells-*.json.gz` | Zwei Zellen gleicher Polarität, Kalibrierung, Kontaktlisten und freie Testantworten mit temporären Sperren |
 
 Die eingefrorenen B-Kontrollen spielen alle B-Prompts, beide
 Wartetakte und das erste Zielzeichen der Lernbeispiele durch. Der
@@ -75,6 +76,44 @@ Die Zeitproben fügen eine Pause unmittelbar vor der dreistelligen
 Frage ein oder ändern die Wartezeit bis zur ersten Ausgabe.
 Der zusätzliche Namenstest ersetzt die acht neuen Testnamen durch
 acht zuvor unbenutzte doppelte Buchstaben.
+
+## Wirken zwei Zellen unterschiedlich auf Fakten und Übertragung?
+
+Die [ergänzende Prüfung](../../tools/recovery_assignment_cells.py)
+übernimmt die [Auswahl und die Kontaktlisten](../../tools/recovery/paired_cells.py)
+der ersten Untersuchung. Sie arbeitet nur am Grundversuch mit acht
+B-Durchgängen. Je Lernwelt bestimmt die A-Validierung zwei innere
+Zellen gleicher Polarität mit möglichst unterschiedlichem Einfluss
+auf Regel- und Faktentreffer. Die Prüfung vergleicht auf dem Test
+die Unterbrechung je einer Quelle für dieselben Zielzellen. Sie
+umfasst auch Sperren nur an inneren Zielen, nur an Ausgabezielen,
+an allen Kontakten einer Quelle und an beiden Quellen gemeinsam
+für die geteilten Ziele. Nach der Freigabe müssen alle ursprünglichen
+Antworten wiederkehren.
+
+Im technischen Beispiel 18704 haben die ausgewählten Zellen in
+Welt 12 genau 14 gemeinsame Ziele und in Welt 21 genau 15. Die
+Auswahl gibt keine Garantie für die Richtung am Test. So ist nach
+dem kurzen A-Abschnitt der Anteil richtiger Regelfragen auf neuen
+Namen bei Sperre von r mit 68,5 % sogar etwas höher als bei Sperre
+von f mit 67,6 %. Diese Zahlen gehören allein zum Test des Verfahrens.
+Die Zusatzprüfung benötigte 118 Aufrufe mit 200.064 freien Antworten
+und insgesamt 56,56 CPU-Sekunden. Die Ausgabe der Graphstruktur
+zählt getrennt von den freien Antworten.
+
+~~~sh
+tools=docs/benchmarks/tools
+p=docs/benchmarks/recovery/assignments
+python3 -B "$tools/recovery_assignment_cells.py" "$p/practice" --practice --all
+python3 -B "$tools/recovery_assignment_cells.py" "$p" --report
+~~~
+
+Der erste Befehl überprüft die technische Probe und gibt die
+Einzelbeiträge aus. Der zweite verlangt alle 24 unabhängigen Starts
+der Variablenform. Die [erste Studie](../confirmation/README.md)
+hat für den entsprechenden Zellvergleich 16 unabhängige Starts
+nach einer eigenen Entwicklungsmenge. Keine Startnummer kommt in
+beiden Gruppen vor.
 
 ## Aus Archiven nachrechnen
 
@@ -124,6 +163,7 @@ mit denselben Einstellungen überprüft die abgeschlossenen Zweige.
 d=$(mktemp -d)
 python3 -B "$tools/recovery_assignments.py" "$d" --practice --binary "$training" --jobs 2
 python3 -B "$tools/recovery_assignment_probes.py" "$d" --practice --binary "$instrument" --jobs 2
+python3 -B "$tools/recovery_assignment_cells.py" "$d" --practice --binary "$instrument" --jobs 2
 python3 -B "$tools/recovery_assignment_compile.py" "$d" "$d" --practice --deep
 python3 -B "$tools/recovery_grid.py" --binary "$training" --models "$d" "$d/assign-18704.json.gz"
 python3 -B "$tools/recovery_grid.py" --binary "$training" --models "$d/dose-16" "$d/longer-18704.json.gz"
