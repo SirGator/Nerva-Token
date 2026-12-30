@@ -53,6 +53,7 @@ Prozesses betrug 88.204 KiB.
 | `longer-*.json.gz` | Zusätzlicher B-Abschnitt mit 16 Durchgängen samt Prüfsumme seines Ausgangsarchivs |
 | `frozen-*.json.gz` | Eingriffe auf getrennten Modellkopien, Zeitvariation, Wiederholung ohne Updates und neue Namen |
 | `summary-*.json.gz` | Aus den drei Archiven neu berechenbare Einzelstatistiken je Start |
+| `mixed-*.json.gz` und `transfer-*.json.gz` | [Gesonderte Prüfung](../mixed-names.md) an Paaren aus einem üblichen und einem verdoppelten Namen |
 
 Die eingefrorenen B-Kontrollen spielen alle B-Prompts, beide
 Wartetakte und das erste Zielzeichen der Lernbeispiele durch. Der

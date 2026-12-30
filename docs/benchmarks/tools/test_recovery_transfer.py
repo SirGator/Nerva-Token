@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest import TestCase
 
 from recovery.assignment_study import PRACTICE, Block
@@ -8,9 +9,41 @@ from recovery.tasks import WORLDS
 from recovery.transfer import (ASSIGNMENT_ARMS, MAIN_ARMS, by_name, compare_times,
                                crossed, domain, series, validate_pair)
 from recovery_transfer import verify_observations
+from recovery_transfer_results import arm_summary, cases, report
 
 
 class MixedSpelling(TestCase):
+    def test_expanded_case_uses_the_actual_early_update(self):
+        root = Path(__file__).resolve().parents[1]/"recovery"/"assignments"/"practice"
+        row = next(cases(root, PRACTICE, True, "AB-early-untrained", "21", 1))
+        self.assertEqual(row["domain"], "new")
+        self.assertEqual(row["split"], "mixed-test")
+        self.assertEqual(row["update"], 2)
+        self.assertEqual(row["examples"], 48)
+        self.assertTrue(row["practice"])
+        self.assertIn("=", row["prompt"])
+        with self.assertRaises(ValueError):
+            report({PRACTICE:None}, True)
+        with self.assertRaises(ValueError):
+            next(cases(root, PRACTICE, False, "AB", "21", 1))
+
+    def test_conditional_and_all_starts_have_different_denominators(self):
+        names = {k:[250,512] for k in ("plain_left","plain_right","double_left","double_right")}
+        base = dict(start=.1, end=.99, group_start=0., groups=.6, auc=.5, group_auc=.3,
+                    hits=[False, True, True], first_by_name=names, last_by_name=names,
+                    items=dict(rate=.9), transitions=dict(rate=None), observed=True, examples=48)
+        x = dict(base, validation=dict(observed=True, examples=48),
+                 at_validation=dict(both=True,durable=True))
+        y = dict(base, validation=dict(observed=False, examples=9216),
+                 at_validation=dict(both=None,durable=None))
+        result = arm_summary({1:x,2:y})
+        self.assertEqual(result["at_validation"]["n"], 1)
+        self.assertEqual(result["joint"]["n"], 2)
+        self.assertEqual(result["joint"]["mean"], .5)
+        self.assertEqual(result["at_validation"]["mean"], 1.)
+        self.assertIsNone(result["transitions"]["mean"])
+        self.assertIsNone(arm_summary({1:y})["through_end"]["mean"])
+
     def test_disjoint_prompts_and_opposite_worlds_in_both_grammars(self):
         for plan in (PLAN, Block(PRACTICE).plan):
             for topic in ("A", "new"):

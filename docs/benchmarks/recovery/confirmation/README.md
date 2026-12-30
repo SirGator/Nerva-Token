@@ -1,7 +1,8 @@
 # Daten zur Bestätigung von Erhalt und Wiedererlernen
 
 [Vorabprotokoll in NERVA][protocol] · [Entwicklung][pilot] ·
-[Zweigplan][plan] · [Zeitmessung][timing] · [Einzelfall mit Zeitverlauf](../../recovery-case.md)
+[Zweigplan][plan] · [Zeitmessung][timing] · [Einzelfall mit Zeitverlauf](../../recovery-case.md) ·
+[Gemischte Namenspaare](../mixed-names.md)
 
 Der vorab festgelegte Versuch umfasst 24 unabhängig initialisierte Starts.
 Pro Start gehören zwei Lernwelten, 29 Trainingszweige je Welt und alle
@@ -17,6 +18,7 @@ Speicher und erlauben die Wiederholung der technischen Prüfungen.
 | `checks-*.json.gz` | Abruf ohne Updates, Gegenproben, Wiederherstellung, Verweise und zusätzliche Namen mit doppeltem Buchstaben |
 | `summary-*.json.gz` | Neu berechenbare Zusammenfassung je Start samt SHA-256 der drei Eingaben |
 | `cells-*.json.gz` | Getrennter Eingriff an genau denselben Zielen zweier innerer Zellen, mit Kontakten, Kontrollantworten und Aktivität |
+| `mixed-*.json.gz` und `transfer-*.json.gz` | Ergänzende Testantworten auf gemischten Namenspaaren und Vergleich mit der Validierung |
 
 `summary` enthält Erhalt, Übergänge, Kontrollzweige, Schwellenzeiten,
 Flächen, vollständige Störkurven und Kosten. `tests`, `validation`,
