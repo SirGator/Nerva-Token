@@ -133,6 +133,17 @@ def curve(rows, arm):
         raise ValueError("training ended early")
 
 
+def observe(run, groups):
+    queries = b.questions(groups)
+    stages = []
+    for obs in run["observations"]:
+        outputs = w.decode(obs, queries, SYMBOLS)
+        result = score(groups["novel"], outputs)
+        result["known"] = score(groups["train"], outputs)["correct"]
+        stages.append(result)
+    return stages
+
+
 def verify(data):
     if data["version"] != 1:
         raise ValueError("unknown archive")
@@ -141,16 +152,9 @@ def verify(data):
         if arm == ARMS[0]:
             groups = panel(seed)
             plan = batches(groups, seed)
-            queries = b.questions(groups)
         b.check_run(data, run, arm, seed, plan, settings(seed, arm), EPOCHS, groups, SYMBOLS)
         curve(run["curve"], arm)
-        stages = []
-        for obs in run["observations"]:
-            outputs = w.decode(obs, queries, SYMBOLS)
-            result = score(groups["novel"], outputs)
-            result["known"] = score(groups["train"], outputs)["correct"]
-            stages.append(result)
-        rows[arm].append(stages)
+        rows[arm].append(observe(run, groups))
     return rows
 
 
