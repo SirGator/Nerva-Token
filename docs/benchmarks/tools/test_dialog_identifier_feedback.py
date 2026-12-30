@@ -14,7 +14,7 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(x.contrast(row(2, 2), row(-2, -2)), (0, 0, 2))
 
     def test_only_equal_length_unmerged_reversals(self):
-        for arm in x.CASES:
+        for arm in x.PROBES:
             qs = list(x.queries(arm))
             self.assertEqual(len(qs), 448)
             for a, b in zip(qs[::2], qs[1::2], strict=True):
@@ -23,6 +23,23 @@ class FeedbackTest(unittest.TestCase):
                 self.assertEqual((a.op, a.n), (b.op, b.n))
                 self.assertTrue({a.name, b.name}.isdisjoint(x.lex.SINGLE))
             self.assertEqual(len(x.requests(arm).splitlines()), 448)
+
+    def test_decision_is_after_stimulus_and_free_dynamics(self):
+        for arm, probe in x.TIMED.items():
+            first = x.requests(arm).splitlines()[0].split("\t")
+            self.assertEqual(list(map(int, first[3:])), [probe.wait, x.END - probe.ticks])
+            qs = list(x.queries(arm))
+            src = [{"ids": list(x.ports(q))} for q in qs]
+
+            def values(qs=qs, probe=probe):
+                for q in qs:
+                    i, j = x.ports(q)
+                    for t in range(x.END + 1):
+                        y = j if t == probe.ticks + probe.output else i
+                        yield (t, 0, 0.0, 0.0, y, y, 0.0, 1.0, 0.0, 1.0)
+
+            stats, _ = x.analyze(arm, src, values())
+            self.assertEqual(stats["same-second"], 448)
 
     def test_response_sensitivity_is_independent_of_top_rank(self):
         arm = "full"

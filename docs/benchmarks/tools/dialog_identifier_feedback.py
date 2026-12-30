@@ -6,17 +6,37 @@ import struct
 from collections import Counter
 from pathlib import Path
 from statistics import median
+from typing import NamedTuple
 
 import dialog_identifier_distance as d
 import dialog_word_order_paths as paths
 
 r, lex, b = d.archive, d.lex, d.base
+
+
+class Probe(NamedTuple):
+    label: str
+    ticks: int
+    source: str = "lexicon"
+    wait: int = 0
+    output: int = 0
+
+    @property
+    def second(self):
+        return self.ticks + self.output
+
+
 CASES = {
-    "full": ("t2-pair-16464", 2),
-    "terminal": ("distance-terminal-16464", 2),
-    "late": ("distance-late-16464", 2),
-    "three": ("pair-16464", 3),
+    "full": Probe("t2-pair-16464", 2),
+    "terminal": Probe("distance-terminal-16464", 2, "distance"),
+    "late": Probe("distance-late-16464", 2, "distance"),
+    "three": Probe("pair-16464", 3),
 }
+TIMED = {
+    f"t{t}w{w}o{o}": Probe(f"emit-full-16464-t{t}w{w}o{o}", t, "prefix", w, o)
+    for t, w, o in [(2, 0, 1), (2, 0, 2), (1, 2, 2), (1, 2, 0), (1, 1, 2), (2, 1, 1)]
+}
+PROBES = CASES | TIMED
 # t, changed, rms, max, top x, top y, xx, xy, yx, yy
 FMT = struct.Struct("<BHddHH4f")
 END = 6
@@ -34,12 +54,23 @@ def queries(arm):
 
 
 def controls(root, arm):
-    label, ticks = CASES[arm]
+    design = PROBES[arm]
+    label, ticks = design.label, design.ticks
     data = r.read(root / f"{label}.json.gz")
-    row = data["distance" if arm in d.ARMS else "lexicon"]
+    row = data[design.source]
     m = row["metadata"]
     if m["sha256"] != data["sha256"] or row["ports"] != lex.PORTS or int(m["settings"][5]) != ticks:
         raise ValueError("unmatched ports or checkpoint")
+    if design.source == "prefix":
+        import dialog_identifier_prefix as pref
+
+        if (
+            row["arm"] != "full"
+            or row["wait"] != design.wait
+            or row.get("output_wait", 0) != design.output
+        ):
+            raise ValueError("wrong response timing")
+        pref.verify(data)
     record = row["test"] if arm in d.ARMS else data
     if record["sha256"] != data["sha256"]:
         raise ValueError("changed reference")
@@ -58,9 +89,9 @@ def ports(q):
 
 
 def requests(arm):
-    ticks = CASES[arm][1]
+    design = PROBES[arm]
     return "".join(
-        f"{q.prompt.encode().hex()}\t{i}\t{j}\t0\t{END - ticks}\n"
+        f"{q.prompt.encode().hex()}\t{i}\t{j}\t{design.wait}\t{END - design.ticks}\n"
         for q in queries(arm)
         for i, j in [ports(q)]
     )
@@ -78,7 +109,7 @@ def pack(lines):
 
 def measure(root, files, binary, arm):
     sha, _ = controls(files, arm)
-    (model,) = (root / CASES[arm][0]).glob("*.nvt")
+    (model,) = (root / PROBES[arm].label).glob("*.nvt")
     if paths.w.engines.digest(model) != sha:
         raise ValueError("wrong frozen graph")
     return dict(
@@ -87,7 +118,7 @@ def measure(root, files, binary, arm):
 
 
 def analyze(arm, source, rows):
-    ticks = CASES[arm][1]
+    ticks = PROBES[arm].second
     stats = Counter()
     gaps = [[] for _ in range(END + 1)]
     for q, ref in zip(queries(arm), source, strict=True):
@@ -161,7 +192,7 @@ def margins(run, arm):
             a, b = k * stride, (k + 1) * stride
             x, y = rows[a + t], rows[b + t]
             c, rp, d = contrast(x, y)
-            if t == CASES[arm][1]:
+            if t == PROBES[arm].second:
                 context, _, common = contrast(rows[a], rows[b])
                 correct = -context
                 first["positive"] += correct > 0
@@ -197,8 +228,8 @@ def margins(run, arm):
     )
 
 
-def describe(files, data):
-    if len(data["engine"]) != 64 or list(CASES) != [q["arm"] for q in data["runs"]]:
+def describe(files, data, design=CASES):
+    if len(data["engine"]) != 64 or list(design) != [q["arm"] for q in data["runs"]]:
         raise ValueError("unmatched design")
     print("arm elapsed any winner candidate positive negative med_max max")
     for run in data["runs"]:
@@ -232,11 +263,13 @@ if __name__ == "__main__":
     cli.add_argument("archive", type=Path)
     cli.add_argument("--root", type=Path)
     cli.add_argument("--binary", type=Path)
+    cli.add_argument("--timed", action="store_true")
     a = cli.parse_args()
+    design = TIMED if a.timed else CASES
     files = a.archive.parent
     if a.root:
         if not a.binary or a.archive.exists():
             cli.error("specify --binary and a new archive")
-        result = [measure(a.root, files, a.binary, k) for k in CASES]
+        result = [measure(a.root, files, a.binary, k) for k in design]
         r.write(a.archive, {"engine": paths.w.engines.digest(a.binary), "runs": result})
-    describe(files, r.read(a.archive))
+    describe(files, r.read(a.archive), design)
