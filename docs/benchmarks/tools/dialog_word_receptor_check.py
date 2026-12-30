@@ -1,7 +1,6 @@
 """Independent 2x2x2 check of neutral lead, slow state and receptor feedback."""
 
 import argparse
-from itertools import product
 from pathlib import Path
 
 import dialog_word_receptor_feedback as x
