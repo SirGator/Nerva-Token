@@ -832,6 +832,27 @@ Zeile mit unterschiedlichen Längen wiederholen und die Blöcke über
 Generierung nutzt weiterhin alle Ausgabeports und benötigt keinen
 Lehrplan.
 
+### Aktivität der einzelnen Zellen
+
+`population MODELL.nvt` und `population-dialog MODELL.nvt` protokollieren
+auf der CPU den gesamten Graphen, auch die internen Zellen. Pro Zeile stehen
+drei durch Tabulatoren getrennte Felder auf der Standardeingabe. Auf die
+UTF-8-Folge in Hex folgen eine Position für einen einzelnen stillen Takt
+(`-` ohne Pause, `0` vor dem ersten Reiz, `n` nach n vollständigen
+Eingabeperioden) und die Anzahl stiller Takte am Ende. Die Dialogvariante
+schließt das Antwortsignal in die Eingabefolge ein. Jede Zeile beginnt
+in einem frischen Sequenzzustand. Mit `--probe-write-scale 0` lässt sich
+die Bildung kurzfristiger Spuren im eingefrorenen Netz ausschalten.
+
+Die Ausgabe beginnt mit je einer Zeile `cell ID Gruppe Port` in
+Ausführungsreihenfolge. Interne Zellen tragen als Port `-`. Danach nennt
+`contact Eingabeport Ziel-ID Amplitude` die aktiven amplitudenführenden
+Verbindungen ab Eingabezellen mit ihrem vorzeichenbehafteten Grundgewicht.
+Der tatsächliche Strom hängt zusätzlich von Aktivität, Weiterleitung und
+synaptischem Zustand ab. Nach `--` folgt pro Anfrage eine Zeile mit der
+Taktzahl und den Aktivitäten in Reihenfolge der `cell`-Zeilen. Diese
+Beobachtung greift weder in die Gewichte noch in die Tokenwahl ein.
+
 ### Zellgruppen im Gegenversuch
 
 `transfer MODELL.nvt` für reine Tokenfolgen und `transfer-dialog MODELL.nvt`

@@ -52,7 +52,7 @@ fn play(lane: &mut EventStream<'_>, ids: &[usize], period: u32) -> TokenResult<(
 
 // A gap is a single silent network tick after the given number of
 // complete prefix tokens. Both branches must have one or neither.
-fn play_prefix(
+pub(super) fn play_prefix(
     lane: &mut EventStream<'_>,
     ids: &[usize],
     period: u32,
