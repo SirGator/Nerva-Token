@@ -41,10 +41,10 @@ def onset_budget(name):
     return k * sum(values) * 24
 
 
-def requests(groups, starts=ONSET, delays=SILENCE):
+def requests(groups, starts=ONSET, delays=SILENCE, *, lead=""):
     qs = d.b.questions({"novel": groups})
     for start, n, q in product(starts, delays, qs):
-        left, right = q.prompt[:2], q.prompt[2:]
+        left, right = lead + q.prompt[:2], q.prompt[2:]
         yield (
             start,
             n,
@@ -53,19 +53,19 @@ def requests(groups, starts=ONSET, delays=SILENCE):
         )
 
 
-def probe(run, root, binary, starts=ONSET, delays=SILENCE):
+def probe(run, root, binary, starts=ONSET, delays=SILENCE, *, lead="", block=None):
     seed = run["seed"]
     path = root / run["arm"] / str(seed) / "model.nvt"
     if w.engines.digest(path) != run["final"]:
         raise ValueError("modified checkpoint")
-    panel = list(requests(d.e.panel(seed)["novel"], starts, delays))
+    panel = list(requests(d.e.panel(seed)["novel"], starts, delays, lead=lead))
 
     def pack(stream):
         data = bytearray()
         for (start, n, q, _), line in zip(panel, stream, strict=True):
             step, *ids = map(int, line.split())
             if (
-                step != len(q.prompt) + 2 + start + n
+                step != len(q.prompt) + len(lead) + 2 + start + n
                 or len(ids) != 2
                 or any(i not in range(11) for i in ids)
             ):
@@ -73,9 +73,14 @@ def probe(run, root, binary, starts=ONSET, delays=SILENCE):
             data.extend(d.PAIR.pack(*ids))
         return bytes(data)
 
+    flag = [] if block is None else ["--block-contacts", block]
     outcome = d.paths.replay(
-        [binary, "timeline", path, "--response-wait", "2"], "".join(q[-1] for q in panel), pack
+        [binary, "timeline", path, *flag, "--response-wait", "2"],
+        "".join(q[-1] for q in panel),
+        pack,
     )
+    if block is not None:
+        outcome["block"] = block
     return dict(seed=seed, arm=run["arm"], sha256=run["final"], **outcome)
 
 
@@ -94,20 +99,24 @@ def train(root, binary, jobs):
         return {"version": 1, "engine": w.engines.digest(binary), "runs": [q.result() for q in fs]}
 
 
-def grid(run, obs, starts=ONSET, delays=SILENCE):
+def grid(run, obs, starts=ONSET, delays=SILENCE, *, lead="", block=None):
+    if block != obs.get("block"):
+        raise ValueError("unexpected blocked contacts")
     seed = run["seed"]
     if (obs["seed"], obs["arm"], obs["sha256"]) != (seed, run["arm"], run["final"]):
         raise ValueError("mismatched grid")
     groups = d.e.panel(seed)
-    qs = list(requests(groups["novel"], starts, delays))
+    qs = list(requests(groups["novel"], starts, delays, lead=lead))
     vals = d.paths.unpack(obs, d.PAIR, "".join(q[-1] for q in qs))
-    expected = w.decode(run["observations"][-1], d.b.questions(groups))
+    if block is None and 0 in starts and 0 in delays:
+        qs0 = [w.Case(lead + q.prompt, q.answer) for q in d.b.questions(groups)]
+        expected = w.decode(run["observations"][-1], qs0)
     outputs = {}
     for (start, n, q, _), ids in zip(qs, vals, strict=True):
         if any(i >= len(w.SYMBOLS) for i in ids):
             raise ValueError("unrecognized output")
         reply = "".join(w.SYMBOLS[i] for i in ids)
-        if (start, n) == (0, 0) and reply != expected[q.prompt]:
+        if block is None and (start, n) == (0, 0) and reply != expected[lead + q.prompt]:
             raise ValueError("standard generation changed")
         outputs.setdefault((start, n), {})[q.prompt] = reply
     return {key: d.assess(groups["novel"], y)[0] for key, y in outputs.items()}

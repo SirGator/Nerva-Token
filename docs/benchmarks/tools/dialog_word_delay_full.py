@@ -88,7 +88,20 @@ def describe(data):
             yes = sum(len(set.intersection(*(by[s, k, n, cut] for n in d.DELAYS))) for s in SEEDS)
             if cut == "intact" and yes != sum(across[k, 64]):
                 raise ValueError("joint score mismatch")
-            print("subset", k, cut, yes)
+            stable_overlap = sum(
+                len(
+                    o.intersection(scores[s, k], (0,), SPAN)
+                    & set.intersection(*(by[s, k, n, cut] for n in d.DELAYS))
+                )
+                for s in SEEDS
+            )
+            print("subset", k, cut, yes, stable_overlap)
+        for limit in TIMES[len(SPAN) - 1 :]:
+            joint = sum(
+                len(o.intersection(scores[s, k], (0,), [n for n in TIMES if n <= limit]))
+                for s in SEEDS
+            )
+            print("through", k, limit, joint)
     primary = totals["wide-r10"]
     for k in ("wide-r8", "fixed-r10", "fixed-r8"):
         print("effect", k, *effect(primary, totals[k]))
