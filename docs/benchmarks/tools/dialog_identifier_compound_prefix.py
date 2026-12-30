@@ -82,10 +82,16 @@ def check(inventory, panel):
 
 
 def capture(model, root, binary):
+    if model["arm"] != "mix":
+        raise ValueError("expected the original mixed run")
+    return capture_checkpoint(model, root, binary, x.recipe("mix"))
+
+
+def capture_checkpoint(model, root, binary, settings):
     m = model["meta"]
-    path = root / (x.base.jobs.recipe_stem(x.recipe("mix")) + ".nvt")
+    path = root / (x.base.jobs.recipe_stem(settings) + ".nvt")
     if (
-        model["arm"] != "mix"
+        list(map(str, settings)) != m["settings"]
         or engines.digest(binary) != m["engine_sha256"]
         or engines.digest(path) != m["sha256"]
         or engines.digest(root / "train.tsv") != m["training_sha256"]
