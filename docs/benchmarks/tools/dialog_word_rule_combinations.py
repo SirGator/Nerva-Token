@@ -184,6 +184,19 @@ def verify(data):
     return out
 
 
+def evaluate(by):
+    def total(arm, group):
+        return [by[seed, arm, EPOCHS]["novel", group, "full"] for seed in SEEDS]
+
+    missing = total("fast-bridge", "test")
+    baseline = total("fast-cycle", "test")
+    gain = sum(missing) - sum(baseline)
+    wins = sum(a > b for a, b in zip(missing, baseline, strict=True))
+    common = sum(total("fast-bridge", "common"))
+    complete = sum(total("fast-full", "test"))
+    return gain, wins, common, complete, gain >= 12 and wins >= 3 and min(common, complete) >= 36
+
+
 def describe(data):
     by = verify(data)
     print(
@@ -213,6 +226,7 @@ def describe(data):
                 *(c["novel", k] for k in ("ready", "all", "reversal")),
                 c["novel", "test", "correct"],
             )
+    print("primary", *evaluate(by))
     w.costs(data["runs"])
 
 

@@ -70,3 +70,17 @@ class Combinations(unittest.TestCase):
         self.assertEqual(counts["train", "all"], 18)
         self.assertEqual(counts["train", "reversal"], 9)
         self.assertEqual(counts["novel", "test", "opposite"], 0)
+
+    def test_primary_uses_both_prerequisites(self):
+        c = Counter({("novel", "test", "full"): 9, ("novel", "common", "full"): 9})
+        by = {(s, a, x.EPOCHS): c.copy() for s in x.SEEDS for a in x.ARMS}
+        for s in list(x.SEEDS)[:3]:
+            by[s, "fast-cycle", x.EPOCHS]["novel", "test", "full"] = 5
+        self.assertEqual(x.evaluate(by), (12, 3, 36, 36, True))
+        for arm, group in (("fast-bridge", "common"), ("fast-full", "test")):
+            row = by[x.SEEDS[0], arm, x.EPOCHS]
+            row["novel", group, "full"] -= 1
+            self.assertFalse(x.evaluate(by)[-1])
+            row["novel", group, "full"] += 1
+        by[x.SEEDS[0], "fast-cycle", x.EPOCHS]["novel", "test", "full"] = 9
+        self.assertFalse(x.evaluate(by)[-1])
