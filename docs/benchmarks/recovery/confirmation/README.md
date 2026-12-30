@@ -1,5 +1,6 @@
 # Daten zur Bestätigung von Erhalt und Wiedererlernen
 
+[Ergebnisse der 24 Starts](../../recovery-confirmation.md) · [Prüfsummen](SHA256SUMS) ·
 [Vorabprotokoll in NERVA][protocol] · [Entwicklung][pilot] ·
 [Zweigplan][plan] · [Zeitmessung][timing] · [Einzelfall mit Zeitverlauf](../../recovery-case.md) ·
 [Gemischte Namenspaare](../mixed-names.md) · [Einzelne Buchstaben](../spelling.md)

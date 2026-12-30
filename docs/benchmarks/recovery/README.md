@@ -1,5 +1,8 @@
 # Erhalt und Wiedererlernen bei NERVA Token
 
+[Ergebnisse der 24 Starts](../recovery-confirmation.md) ·
+[Daten und Reproduktion](confirmation/README.md)
+
 **Welche Information muss das Netz für eine richtige Antwort verwendet
 haben?** Zwei Antworten auf dieselbe Anzeige helfen beim Prüfen. In
 `FGM|FBN?FG` wird die Kategorie von FG gesucht, in `FGM|FBN?FB` die
