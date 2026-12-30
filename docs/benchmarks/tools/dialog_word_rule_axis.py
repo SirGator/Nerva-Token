@@ -98,12 +98,12 @@ def train(root, binary, jobs, resume=False):
     return x.train_cached(root, binary, jobs, ARMS, SEEDS, settings, batches, resume)
 
 
-def describe(source):
-    by = x.describe(source, ARMS, SEEDS, settings, batches)
+def describe(source, arms=ARMS, seeds=SEEDS):
+    by = x.describe(source, arms, seeds, settings, batches)
     previous = None
     for run in source["runs"]:
         seed, name = run["seed"], run["arm"]
-        term, axis = ARMS[name]
+        term, axis = arms[name]
         if (seed, axis) != previous:
             series = batches(seed, axis)
             lengths = widths(seed)
@@ -113,6 +113,8 @@ def describe(source):
         print(
             "graph", seed, name, extra, c[4, "novel", "all"], c["sequence", 8, "full"], c["joint"]
         )
+
+    return by
 
 
 if __name__ == "__main__":
