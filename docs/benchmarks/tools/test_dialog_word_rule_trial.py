@@ -69,7 +69,8 @@ class HeldOutGerman(unittest.TestCase):
                     "final": m.w.engines.digest(dest / "model.nvt"),
                     "observations": [obs],
                 }
-                m.r.write(dest / "measurements.json.gz", v)
+                if seed == 2:
+                    m.r.write(dest / "measurements.json.gz", v)
                 return v
 
             def launch(resume):

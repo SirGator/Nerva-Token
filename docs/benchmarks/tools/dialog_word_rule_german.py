@@ -219,8 +219,12 @@ def train_cached(
             return v
         with tempfile.TemporaryDirectory(dir=directory, prefix=".work-") as work:
             v = execute(Path(work), program, name, seed, spec, training, settings_fn)
+            completed = Path(work) / name / str(seed)
+            measurement = completed / "measurements.json.gz"
+            if not measurement.exists():
+                r.write(measurement, v)
             dest.parent.mkdir(exist_ok=True)
-            (Path(work) / name / str(seed)).rename(dest)
+            completed.rename(dest)
             return v
 
     return s.train_grid(root, binary, jobs, arms, seeds, design, series, publish, resume=resume)
