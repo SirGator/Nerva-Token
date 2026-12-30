@@ -260,6 +260,7 @@ python3 -B "$tools/recovery_cells_check.py" "$p" --starts 18440 --all > /tmp/ner
 python3 -B "$tools/recovery_cases.py" "$p" 18440 12 paired-cells A common-r --prompt 'ECM|BDN?BD'
 # Nach Erzeugung aller acht Blöcke die zwei vorab festgelegten Vergleiche auswerten
 python3 -B "$tools/recovery_cells_check.py" "$p"
+python3 -B "$tools/recovery_cell_details.py" "$p" --figure /tmp/nerva-zellen.svg > /tmp/nerva-zellen.json
 # Auf lokalen Graphen nach der Messung von signals und robustness erneut erzeugen
 python3 -B "$tools/recovery_cells.py" "$samples" --binary "$instrument" --jobs 2
 ~~~
@@ -274,6 +275,25 @@ gemeinsamen Zielen. `core-*` und `out-*` zerlegen diese Ziele,
 `all-*` sperrt alle Kontakte der jeweiligen Quelle. `common-both`
 sperrt beide Eingänge je gemeinsamem Ziel. `native` und `release`
 müssen die ursprünglichen Antworten exakt reproduzieren.
+
+Die [ergänzende Zerlegung](../../tools/recovery_cell_details.py)
+gibt je Zellpaar Zielzahlen, übrige Kontakte, die Summe der gesperrten
+Gewichte, die Summe absoluter Gewichtsänderungen und den mittleren
+Betrag der Quellaktivität vor der ersten Antwort aus. Zuerst werden
+beide Welten jedes Starts gemittelt. Die Intervalle verwenden die 16
+Starts. Bei den Richtungsprüfungen stehen die Treffer mit genau einer
+gesperrten Quelle einander gegenüber. Die Auswertung trennt richtige
+erste Ziffer, Punkt an zweiter Stelle, richtige Gesamtantwort und
+vollständige Gruppen. `wrong_stop_only` zählt den Anteil aller
+Fragen mit richtiger Ziffer und falschem Abschluss.
+
+Die nachträglichen Kontraste `common_minus_core_and_out` und
+`both_minus_single_losses` messen, wie weit die Wirkung einer gemeinsamen
+Sperre von der Summe der Einzelwirkungen abweicht. Der erste arbeitet
+mit gerichteten Unterschieden zwischen r und f, der zweite mit
+Einbußen an der ungestörten Trefferquote. Alle weiteren
+Aufschlüsselungen außerhalb der beiden Richtungstests sind deskriptiv.
+Matplotlib wird nur für die optionale Abbildung benötigt.
 
 Die beiden Spalten in `signals.columns` stammen aus der lokalen
 Aktivitätsmatrix der Hauptstudie. Ihre Prüfsumme wird vor dem Auslesen

@@ -7,6 +7,7 @@ from recovery.paired_cells import CONFIRM, activity, audit, choose, masks, selec
 from recovery_cases import select
 from recovery_cells import KIND
 from recovery_cells_check import compile_one, contrast, report
+from recovery_cell_details import anatomy, comparison, describe, responses
 
 
 class CellPairs(TestCase):
@@ -60,6 +61,29 @@ class CellPairs(TestCase):
         for label,n,d in (("check-r",576,32),("common-r",3328,19),("release",3328,0)):
             cases,_,obs,_ = select(self.data,"A",label)
             self.assertEqual((len(cases),obs["dose"]),(n,d))
+
+    def test_detailed_accounting_keeps_worlds_within_the_same_start(self):
+        trial = compile_one(self.row)
+        rows = {18440:trial}
+        with self.assertRaises(ValueError):
+            describe(rows)
+        summary = anatomy(rows)
+        self.assertEqual(len(summary["pairs"]), 2)
+        self.assertEqual(summary["estimates"]["r_minus_f"]["inner"]["mean"], 0)
+        self.assertEqual(summary["estimates"]["r"]["common"]["n"], 1)
+        first = summary["pairs"][0]
+        self.assertEqual(first["f"]["common"], 19)
+        self.assertEqual(first["r"]["remaining"], 13)
+        outcomes = responses(rows, "A", "common-f", "fact")
+        self.assertGreater(outcomes["wrong_stop_only"]["mean"], 0)
+        self.assertEqual(outcomes["items_changes"]["total"], 512)
+        contrasts = comparison(rows, "A", "fact")
+        self.assertNotIn("common/exact", contrasts)
+        self.assertIn("common/first", contrasts)
+        self.assertIsNone(contrasts["exact_minus_first"]["interval"])
+        trial["cells"]["12"]["weights"]["core-r"]["n"] += 1
+        with self.assertRaises(ValueError):
+            anatomy(rows)
 
     def test_broken_validation_or_test_cannot_change_selection(self):
         for field in ("rank_value","drop_fact","drop_rule"):
