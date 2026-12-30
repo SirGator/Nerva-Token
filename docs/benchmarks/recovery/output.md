@@ -29,9 +29,12 @@ K = (D₁ − D₂ − D₃ + D₄) / 8.
 
 Ein Term, der nur von der Lernwelt und dem Namen abhängt, hat in
 beiden Kategorienanordnungen denselben Wert und hebt sich auf.
-Dasselbe gilt, wenn eine der beiden anderen Größen fehlt. Dieses
-Maß beschreibt eine gemeinsame Wirkung aller drei Faktoren. Es
-gibt keinen einzelnen kausalen Speicherort an.
+Dasselbe gilt, wenn eine der beiden anderen Größen fehlt. Für ein
+Namenspaar ist |K| genau der kleinste erreichbare maximale Fehler,
+wenn man seine acht Werte durch eine Summe beliebiger paarweiser
+Effekte erklären will. Der [Nachweis in Lean][proof] gibt auch
+eine Näherung an, die diesen Fehler erreicht. Die Aussage gilt für
+die acht betrachteten Zahlen und lokalisiert keinen Speicherort.
 
 | Feld | Bedingung pro geordnetem Paar |
 |---|---|
@@ -92,3 +95,4 @@ umfasste 18 Aufrufe mit zusammen 13.248 Antworten, 3,87 CPU-Sekunden
 und einem maximalen Prozesswert von 68.844 KiB.
 
 [protocol]: https://github.com/SirGator/NERVA/blob/7ebd5c2f057e6d7df9a0ef130cb4947011e74bf3/docs/research/retention-output-protocol.md
+[proof]: https://github.com/SirGator/NERVA_Math/blob/6ce1ca70800834d56628f973db03092b701b24ee/docs/output-interaction.md
