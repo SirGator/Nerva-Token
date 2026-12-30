@@ -84,7 +84,7 @@ def category(case):
 def measure(old, items, answers):
     totals = Counter()
     before = {q.key: p.p.grade(q, old[q.key])["correct"] for q in items}
-    retained = {k for k, v in before.items() if v}
+    hits = Counter()
     for i, (q, y) in enumerate(zip(requests(items), answers, strict=True)):
         j = i % LENGTH + 1
         if j == 1:
@@ -95,8 +95,7 @@ def measure(old, items, answers):
             raise ValueError("output length or request tokenization changed")
         g = p.p.grade(q, y)
         clean = clean and bool(g["correct"])
-        if not g["correct"]:
-            retained.discard(q.key)
+        hits[q.key] += g["correct"]
         for key in ("correct", "parsed", "op", "name", "number", "length", "invalid", "exact"):
             totals[j, key] += g[key]
         totals[j, "complete"] += clean
@@ -104,7 +103,12 @@ def measure(old, items, answers):
         totals[j, "new"] += not before[q.key] and g["correct"]
         totals[j, "unchanged"] += y["ids"] == old[q.key]["ids"] and y["stop"] == old[q.key]["stop"]
         totals[j, category(q)] += g["correct"]
-    totals["retained"] = len(retained)
+    for q in items:
+        successes = hits[q.key]
+        totals["positions", successes] += 1
+        if successes == LENGTH:
+            totals["retained", category(q)] += 1
+    totals["retained"] = totals["positions", LENGTH]
     return totals
 
 
@@ -160,6 +164,8 @@ def describe(obs, design=recipe):
     for j in range(1, LENGTH + 1):
         print(j, *(c[j, f] for f in fields + categories))
     print("summary", n, c[1, "correct"], c[LENGTH, "correct"], c["retained"], c[LENGTH, "complete"])
+    print("solved-position-count", n, *(c["positions", j] for j in range(LENGTH + 1)))
+    print("retained-by-category", n, *(c["retained", k] for k in categories))
     tests = [obs, obs["stream"], *b["trajectory"]]
     print(
         "tests",

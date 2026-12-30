@@ -75,6 +75,11 @@ class MultiRequest(unittest.TestCase):
             (3072, 1, 3071, 3070),
         )
         self.assertEqual(c["retained"], 3072 - len({self.order[i].key for i in (1, -1)}))
+        self.assertEqual(sum(c["positions", i] for i in range(9)), 3072)
+        self.assertEqual(sum(i * c["positions", i] for i in range(9)), len(rows) - 2)
+        self.assertEqual(
+            sum(c["retained", k] for k in set(map(x.category, self.cases))), c["retained"]
+        )
         rows[8] = dict(rows[8], text="bad")
         with self.assertRaises(ValueError):
             x.measure(old, self.cases, rows)
