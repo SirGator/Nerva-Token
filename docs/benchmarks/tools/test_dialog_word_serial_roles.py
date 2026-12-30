@@ -15,6 +15,18 @@ class RoleLearningTest(unittest.TestCase):
         self.assertEqual(a.mass(group * 6), 24)
         self.assertRaises(ValueError, a.mass, tuple(reversed(group)) * 6)
 
+    def test_separate_compares_the_same_per_row_alternatives(self):
+        for p, q in (("ABC", "EBA"), ("ABC", "BAD"), ("ABC", "DEF")):
+            group = a.x.block(p, q, "late")
+            rivals = []
+            for order in a.ORDERS.values():
+                by = {}
+                for i, j in zip(order[::2], order[1::2], strict=True):
+                    by[i] = group[j].answer
+                    by[j] = group[i].answer
+                rivals.append(by)
+            self.assertEqual(*rivals)
+
     def test_verified_equal_exposure(self):
         _, batches = a.t.direct(17035)
         weights = list(map(a.mass, batches))

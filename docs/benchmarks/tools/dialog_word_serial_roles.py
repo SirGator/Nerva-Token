@@ -103,8 +103,23 @@ def decision(by):
     )
 
 
+def equality(data):
+    """Compare every exported model and answer, leaving training timings out."""
+    results = {(r["seed"], r["arm"]): r for r in data["runs"]}
+    return [
+        (u["sha256"] == v["sha256"], u["outputs"] == v["outputs"])
+        for seed in x.SEEDS
+        for u, v in zip(
+            results[seed, "cue-separate"]["observations"],
+            results[seed, "order-separate"]["observations"],
+            strict=True,
+        )
+    ]
+
+
 def report(data):
     rows = verify(data, t.r.read(BASE))
+    print("separate pairs with identical model and outputs", Counter(equality(data)))
     for arm, runs in rows.items():
         t.describe(arm, runs)
         z = sum((v[-1] for v in runs), Counter())
