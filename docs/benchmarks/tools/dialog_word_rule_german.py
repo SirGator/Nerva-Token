@@ -180,9 +180,25 @@ def train(root, binary, jobs, arms=ARMS, seeds=SEEDS):
     return s.train_grid(root, binary, jobs, arms, seeds, settings, batches, one)
 
 
-def train_cached(root, binary, jobs, arms, seeds, design, series, resume=False):
+def train_cached(
+    root,
+    binary,
+    jobs,
+    arms,
+    seeds,
+    design,
+    series,
+    resume=False,
+    *,
+    encode=None,
+    execute=None,
+):
     """Publish a whole measured graph at once. Ignore unfinished temporary products."""
     engine = w.engines.digest(binary)
+    if encode is None:
+        encode = vocabulary
+    if execute is None:
+        execute = one
 
     def publish(directory, program, name, seed, spec, training, settings_fn):
         dest = directory / name / str(seed)
@@ -190,7 +206,7 @@ def train_cached(root, binary, jobs, arms, seeds, design, series, resume=False):
             v = r.read(dest / "measurements.json.gz")
             if v["arm"] != name or v["seed"] != seed:
                 raise ValueError("unexpected completed run")
-            code, selection = vocabulary(training)
+            code, selection = encode(training)
             code.audit(v, training, EPOCHS, settings_fn(seed, spec), selection)
             if w.engines.digest(dest / "model.nvt") != v["final"]:
                 raise ValueError("different saved endpoint")
@@ -202,7 +218,7 @@ def train_cached(root, binary, jobs, arms, seeds, design, series, resume=False):
                     raise ValueError("incompatible frozen stage or binary")
             return v
         with tempfile.TemporaryDirectory(dir=directory, prefix=".work-") as work:
-            v = one(Path(work), program, name, seed, spec, training, settings_fn)
+            v = execute(Path(work), program, name, seed, spec, training, settings_fn)
             dest.parent.mkdir(exist_ok=True)
             (Path(work) / name / str(seed)).rename(dest)
             return v
