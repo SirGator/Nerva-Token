@@ -31,7 +31,9 @@ def one(root, engine, arm, seed):
     )
 
 
-def check_curve(curve, arm, weights):
+def check_curve(curve, arm, weights, dimensions=None):
+    if dimensions is None:
+        dimensions = (86, 1329) if arm == "wide" else (54, 945)
     start = 0
     contrasted = arm == "cue-separate"
     for row in curve:
@@ -55,7 +57,7 @@ def check_curve(curve, arm, weights):
         ):
             raise ValueError("wrong number of comparisons")
         if arm != "plastic" and (
-            (int(row["neurons"]), int(row["edges"])) != ((86, 1329) if arm == "wide" else (54, 945))
+            (int(row["neurons"]), int(row["edges"])) != dimensions
             or any(int(row[k]) for k in ("born", "relays", "formed", "pruned", "retired"))
         ):
             raise ValueError("fixed topology changed")
