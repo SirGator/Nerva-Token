@@ -29,6 +29,8 @@ impl Gap {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Placement {
+    /// One fixed duration for each gap between two prompt events.
+    Uniform(u32),
     Even(usize),
     Random(usize),
     /// A balanced block of updates. Zero is an unmodified prompt.
@@ -87,6 +89,7 @@ impl Onset {
 impl Pauses {
     pub fn parse(kind: &str, count: &str, start: &str) -> TokenResult<Self> {
         let placement = match kind {
+            "uniform" => Placement::Uniform(count.parse()?),
             "even" => Placement::Even(count.parse()?),
             "random" => Placement::Random(count.parse()?),
             "choose" => {
@@ -95,11 +98,16 @@ impl Pauses {
             "within" => {
                 Placement::Within(count.split(',').map(Gap::parse).collect::<Result<_, _>>()?)
             }
-            _ => return Err("expected even, random, choose or within stimulus timing".into()),
+            _ => {
+                return Err(
+                    "expected uniform, even, random, choose or within stimulus timing".into(),
+                );
+            }
         };
         let start = start.parse()?;
         if start == 0
             || match &placement {
+                Placement::Uniform(n) => *n == 0 || *n == u32::MAX,
                 Placement::Even(n) | Placement::Random(n) => *n == 0,
                 Placement::Choose(v) | Placement::Within(v) => v.iter().all(|x| x.at == 0),
             }
@@ -163,6 +171,7 @@ impl Pauses {
                     slots[i] = ticks as usize;
                 }
             }
+            Placement::Uniform(ticks) => slots.fill(*ticks as usize),
             Placement::Even(n) => {
                 let n = (*n).min(slots.len());
                 for i in 0..n {
@@ -263,6 +272,31 @@ mod tests {
         assert_eq!(
             schedule(&w[..2], 0, 4, Some(&gap), 7, 1)?,
             [vec![1, 0, 0, 0, 4, 4], vec![1, 0, 0, 4, 4]]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn uniform_timing_matches_inference_gaps_without_changing_answer_delays() -> TokenResult<()> {
+        for invalid in ["", "0", "1,2", "-1", "4294967295"] {
+            assert!(Pauses::parse("uniform", invalid, "1").is_err());
+        }
+        assert!(Pauses::parse("uniform", "2", "0").is_err());
+        let w = [vec![0, 0, 0, 0, 1, 0, 1], vec![0, 9, 1], vec![1]];
+        let p = Pauses::parse("uniform", "2", "8")?;
+        assert_eq!(
+            schedule(&w, 4, 3, Some(&p), 2, 7)?,
+            schedule(&w, 4, 3, None, 2, 7)?
+        );
+        assert_eq!(
+            schedule(&w, 4, 3, Some(&p), 2, 8)?,
+            [vec![2, 2, 2, 2, 4, 3, 3], vec![2, 4, 3], vec![4]]
+        );
+        let one = Pauses::parse("uniform", "1", "1")?;
+        let even = Pauses::parse("even", "4", "1")?;
+        assert_eq!(
+            schedule(&w, 4, 3, Some(&one), 2, 8)?,
+            schedule(&w, 4, 3, Some(&even), 2, 8)?
         );
         Ok(())
     }

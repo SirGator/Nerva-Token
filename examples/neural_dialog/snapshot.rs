@@ -157,6 +157,10 @@ impl Plan {
                 sha.update(b"stimulus-pauses-v1");
                 sha.update(inputs);
                 match &p.placement {
+                    pauses::Placement::Uniform(ticks) => {
+                        sha.update([7]);
+                        sha.update(ticks.to_le_bytes());
+                    }
                     pauses::Placement::Even(n) | pauses::Placement::Random(n) => {
                         sha.update([u8::from(matches!(
                             p.placement,
@@ -836,6 +840,7 @@ mod tests {
         subwords_run(device, false, false, None)?;
         subwords_run(device, true, false, None)?;
         subwords_run(device, true, true, None)?;
+        subwords_run(device, true, true, Some(("uniform", "2")))?;
         subwords_run(device, true, true, Some(("random", "1")))?;
         subwords_run(device, true, true, Some(("choose", "0,1,1")))?;
         subwords_run(device, true, true, Some(("within", "0,1,-1")))?;
@@ -897,6 +902,11 @@ mod tests {
         launch("control", &[])?;
         launch("result", &["--save-every", "2", &root, "--stop-at", "2"])?;
         let resume = path("saves/epoch-000002.nvs");
+        if vary == Some(("uniform", "2")) {
+            for other in [Some(("uniform", "1")), Some(("even", "2")), None] {
+                assert!(with_pauses("result", &["--resume", &resume], other).is_err());
+            }
+        }
         if vary == Some(("choose", "0,1,1")) {
             for other in [
                 Some(("choose", "1,0,1")),

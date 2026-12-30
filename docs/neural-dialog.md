@@ -201,6 +201,16 @@ des eingefrorenen Graphen ändert sich nichts.
 
 ## Reizabstände im Training
 
+`--input-pauses uniform 2 1` setzt ab dem ersten Update genau zwei
+Leertakte in jede Lücke zwischen Eingabereizen. Vier Ziffern und
+ein Fragezeichen erhalten damit vier Pausen, insgesamt acht Takte.
+Ein einzelner Reiz erhält keine Pause. Für dieselbe Taktung bei der
+Ausgabe `--input-wait 2` vor den übrigen Zeitoptionen angeben.
+Der Antwortmarker im Dialog zählt als letzter Eingabereiz.
+Die Pausen vor der ersten Antwort und zwischen den Antwortzeichen
+lassen sich weiterhin mit `--response-wait` und `--output-wait`
+getrennt festlegen.
+
 Mit `--input-pauses random 4 1909` fügt das Training ab einschließlich
 Update 1.909 vier einzelne stille Takte zwischen den Eingabeereignissen
 eines Beispiels ein. Die Stellen sind je Update neu verteilt.
