@@ -7,8 +7,9 @@ use super::*;
 pub(super) enum Placement {
     Even(usize),
     Random(usize),
-    /// A balanced block of updates. A zero is an unmodified prompt.
-    Choose(Vec<usize>),
+    /// A balanced block of updates. Zero is an unmodified prompt.
+    /// Positive gaps count from the left, negative gaps from the right.
+    Choose(Vec<isize>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +78,7 @@ impl Pauses {
 
     /// Randomize the order within each complete block while keeping
     /// its histogram exact. This depends on neither targets nor examples.
-    fn chosen(&self, seed: u64, update: usize) -> Option<usize> {
+    fn chosen(&self, seed: u64, update: usize) -> Option<isize> {
         let Placement::Choose(list) = &self.placement else {
             return None;
         };
@@ -91,19 +92,24 @@ impl Pauses {
         slots: &mut [usize],
         seed: u64,
         update: usize,
-        choice: Option<usize>,
+        choice: Option<isize>,
     ) -> TokenResult<()> {
         if update < self.start {
             return Ok(());
         }
         match &self.placement {
             Placement::Choose(list) => {
-                if list.iter().any(|&at| at > slots.len()) {
+                if list.iter().any(|at| at.unsigned_abs() > slots.len()) {
                     return Err("position outside the gaps between prompt events".into());
                 }
                 let at = choice.ok_or("missing selected input gap")?;
                 if at != 0 {
-                    slots[at - 1] = 1;
+                    let i = if at < 0 {
+                        slots.len() - at.unsigned_abs()
+                    } else {
+                        at as usize - 1
+                    };
+                    slots[i] = 1;
                 }
             }
             Placement::Even(n) => {
@@ -231,7 +237,7 @@ mod tests {
 
     #[test]
     fn exact_local_gaps_without_a_target_or_row_cue() -> TokenResult<()> {
-        for bad in ["", "0", "0,0", "1,", "-1"] {
+        for bad in ["", "0", "0,0", "1,", "--1", "-0"] {
             assert!(Pauses::parse("choose", bad, "2").is_err());
         }
         let p = Pauses::parse("choose", "0,3,3,5", "5")?;
@@ -253,6 +259,37 @@ mod tests {
             assert_eq!(observed, [0, 3, 3, 5]);
         }
         assert!(schedule(&[vec![0, 0, 0, 0, 1]], 2, 0, Some(&p), 41, 5).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn relative_input_gaps_stop_before_the_first_supervised_target() -> TokenResult<()> {
+        let w = [vec![0, 0, 0, 1, 1], vec![0, 0, 0, 0, 0, 1]];
+        let p = Pauses::parse("choose", "-1,-3,1,0", "2")?;
+        let mut got = vec![];
+        for step in 2..6 {
+            let v = schedule(&w, 2, 4, Some(&p), 13, step)?;
+            assert_eq!(v[0][3..], [2, 4]);
+            assert_eq!(v[1][5..], [2]);
+            let location = |row: &[usize]| row.iter().position(|&n| n == 1);
+            got.push((location(&v[0]), location(&v[1])));
+        }
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                (None, None),
+                (Some(0), Some(0)),
+                (Some(0), Some(2)),
+                (Some(2), Some(4))
+            ]
+        );
+        for bad in ["-4".to_string(), isize::MIN.to_string()] {
+            let p = Pauses::parse("choose", &format!("0,{bad}"), "2")?;
+            for step in 2..4 {
+                assert!(schedule(&w, 0, 0, Some(&p), 13, step).is_err());
+            }
+        }
         Ok(())
     }
 

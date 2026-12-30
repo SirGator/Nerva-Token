@@ -161,10 +161,14 @@ impl Plan {
                         sha.update((*n as u64).to_le_bytes());
                     }
                     pauses::Placement::Choose(positions) => {
-                        sha.update([2]);
+                        sha.update([if positions.iter().any(|at| *at < 0) {
+                            3
+                        } else {
+                            2
+                        }]);
                         sha.update((positions.len() as u64).to_le_bytes());
                         for &at in positions {
-                            sha.update((at as u64).to_le_bytes());
+                            sha.update((at as i64).to_le_bytes());
                         }
                     }
                 }
@@ -618,6 +622,7 @@ mod tests {
         if vary == Some(("choose", "0,1,1")) {
             for other in [
                 Some(("choose", "1,0,1")),
+                Some(("choose", "0,-1,-1")),
                 Some(("choose", "0,1")),
                 Some(("random", "1")),
                 None,

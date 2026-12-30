@@ -147,7 +147,11 @@ stillen Takt nach dem dritten oder fünften Eingabeereignis. In jedem
 Block von drei Updates kommt jeder Listeneintrag genau einmal vor.
 Die Reihenfolge innerhalb eines Blocks hängt nur von Startwert und
 Blocknummer ab. Eine Liste mit Wiederholungen verändert die Häufigkeit.
-Mindestens eine Stelle muss positiv sein. Alle benannten Zwischenräume
+Mindestens ein Eintrag muss ungleich null sein. Negative Stellen
+zählen die Lücken vom Ende des Prompts. `--input-pauses choose 0,1,-1 1909`
+wechselt zwischen dem normalen Takt, einer Pause nach dem ersten
+und einer direkt vor dem letzten Eingabeereignis. Im Dialog zählt das
+Ereignis für Antwortbeginn zum Prompt. Alle benannten Zwischenräume
 müssen bei jedem betroffenen Beispiel existieren. Die folgenden
 Ausgabetokens bleiben unverändert getaktet. Der Trainingszustand bindet
 auch die genaue Reihenfolge der Liste, damit ein Neustart innerhalb
