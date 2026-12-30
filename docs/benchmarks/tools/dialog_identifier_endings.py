@@ -153,11 +153,13 @@ def summarize(records):
     return parts
 
 
-def verify(result):
+def verify(result, *, settings=None):
     block = result["endings"]
     arm = block["arm"]
     m, c = block["metadata"], block["curve"][-1]
     wait = block["wait"]
+    if settings is None:
+        settings = recipe(block["seed"], block["ticks"], wait)
     options = ["--device", str(m["device"]), "batch"] + (
         ["--response-wait", str(wait)] if wait else []
     )
@@ -167,7 +169,7 @@ def verify(result):
         or m["sha256"] != result["sha256"]
         or m["engine_sha256"] != result["engine_sha256"]
         or block["ports"] != lex.PORTS
-        or m["settings"] != list(map(str, recipe(block["seed"], block["ticks"], wait)))
+        or m["settings"] != list(map(str, settings))
         or (int(c["transitions"]), int(c["targets"])) != budget()
         or m["checkpoint_every"] != 9
     ):
