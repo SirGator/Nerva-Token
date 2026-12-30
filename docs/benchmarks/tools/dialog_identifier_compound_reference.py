@@ -19,7 +19,7 @@ def items():
     return panel
 
 
-def audit(data):
+def audit(data, *, questions=None):
     # Bind the original local quantization, engine, and generation configuration.
     prior = json.loads(PROFILE.read_text(encoding="utf-8"))
     options = list(data["options"])
@@ -28,7 +28,7 @@ def audit(data):
         raise ValueError("unexpected reference port")
     options[i] = prior["options"][i]
     if (
-        data["panel"] != PANEL
+        data["panel"] != (PANEL if questions is None else x.p.fingerprint(questions))
         or data["sha256"] != engines.SHA
         or data["model"] != engines.GGUF
         or any(data[k] != prior[k] for k in ("engine_sha256", "bytes"))
@@ -37,12 +37,20 @@ def audit(data):
         or min(data["peak_rss_kib"], data["cpu_s"]) <= 0
     ):
         raise ValueError("reference configuration changed")
-    return measure(data["records"])
+    return measure(data["records"], questions=questions)
 
 
-def measure(rows):
-    panel = items()
+def measure(rows, *, questions=None):
+    panel = items() if questions is None else questions
+    if len(panel) != 96:
+        raise ValueError("expected exactly 24 reversal groups")
     counts, hits = x.score(panel, rows)
+    for q, r in zip(panel, rows, strict=True):
+        t = r["text"].strip()
+        assign = f"{q.name} {q.op}= {q.n}"
+        if q.op in ("+", "-") and r["stop"] == "stop" and t in (assign, "`" + assign + "`"):
+            counts["augmented"] += 1
+        counts["hits_" + q.op] += x.p.grade(q, r)["correct"]
     inclusive = [
         ok or bool(x.p.grade(q, y)["format_only"])
         for q, y, ok in zip(panel, rows, hits, strict=True)

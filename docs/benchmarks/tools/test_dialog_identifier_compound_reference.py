@@ -47,3 +47,18 @@ class SameQuestions(unittest.TestCase):
             subject.audit(data)
         with self.assertRaises(ValueError):
             subject.student({"arm": "late"})
+
+    def test_explicit_followup_preserves_answers_and_distinguishes_assignments(self):
+        import dialog_identifier_compound_clarify as alt
+
+        qs = alt.items()
+        for q, b in zip(qs, self.items, strict=True):
+            self.assertEqual((q.key, q.answer, q.prompt), (b.key, b.answer, alt.PREFIX + b.prompt))
+        with self.assertRaises(ValueError):
+            subject.measure(self.rows, questions=qs)
+        self.rows[0]["text"] = "`preis_gesamt += 3`"
+        c, flags = subject.measure(self.rows)
+        self.assertEqual(c["augmented"], 1)
+        self.assertFalse(flags[0])
+        self.assertEqual(c["markdown_allowed"], 95)
+        self.assertEqual(c["hits_+"], 11)
