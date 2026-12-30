@@ -1,15 +1,38 @@
 from dataclasses import asdict, replace
+from pathlib import Path
 from unittest import TestCase
 
 from recovery.confirmation import PLAN as reference, SEEDS
 from recovery.history import audit, grid
+from recovery.records import expand
 from recovery.schedule import batches
 from recovery.tasks import ALPHABET, WORLDS
 from recovery.variables import Program, VariablePlan
-from recovery_variables import DEVELOPMENT, PLAN
+from recovery.variable_records import read_block
+from recovery_variables import ARMS, DEVELOPMENT, PLAN
+from recovery_variables_check import validation
 
 
 class Assignments(TestCase):
+    def test_pilot_never_uses_held_out_data(self):
+        path = Path(__file__).resolve().parents[1]/"recovery"/"variables-development.json.gz"
+        data = read_block(path,PLAN,DEVELOPMENT,ARMS,test=False)
+        with self.assertRaises(ValueError):
+            read_block(path,PLAN,DEVELOPMENT,ARMS,test=True)
+        with self.assertRaises(ValueError):
+            read_block(path,PLAN,DEVELOPMENT[::-1],ARMS,test=False)
+        v = validation(data[18700])
+        self.assertEqual(v["before"]["new-rule"],[862,896,48,56])
+        self.assertEqual(v["after"]["new-rule"],[620,896,0,56])
+        self.assertFalse(validation(data[18703])["loss"])
+        cases = expand(data[18701]["AB"]["21"],experiment="development",revision="pilot",
+                       world_type=Program)
+        first = next(cases)
+        self.assertEqual(first["learning_phase"],"initial")
+        self.assertEqual(first["split"],"valid")
+        self.assertIn("=",first["prompt"])
+        self.assertEqual(first["target"],PLAN.world(18701,"21").solve(first["prompt"],first["domain"]))
+
     def test_world_and_codebook_use_only_explicit_prior_assignments(self):
         for m in WORLDS:
             w = Program(18700, m)

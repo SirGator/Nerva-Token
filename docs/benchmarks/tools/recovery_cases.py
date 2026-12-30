@@ -117,6 +117,7 @@ def expand(row, record, stage, condition, *, dose=None, draw=None):
             amount = requests[0].wait
     common = dict(experiment="confirmation", revision=VERSION, seed=w.seed, world=w.mapping,
                   arm=stage, phase="initial" if initial else model["arm"]["lesson"],
+                  learning_phase="initial" if initial else model["curve"][-1]["phase"],
                   epoch=epoch, update=step, examples=step*BATCH, targets=step*BATCH*2,
                   checkpoint=obs["sha256"], engine=obs["engine"], probe=kind,
                   intervention=condition, dose=amount, draw=obs.get("draw"),

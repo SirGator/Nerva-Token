@@ -1,0 +1,26 @@
+{
+  "snapshots": 33,
+  "branches": [
+    {
+      "graph": "18702-12",
+      "branch": "A",
+      "saves": 11,
+      "states_sha256": "e6b7ab029b8702fe00aef94721fe42021185549dfecf4d73723993fefd7ec5a0",
+      "last_export": "c81cc80d0b1f169e7cdbb534ee60692edb388a5492937b6a68f92c6185abe6e0"
+    },
+    {
+      "graph": "18702-12",
+      "branch": "A",
+      "saves": 12,
+      "states_sha256": "ec806cc6df9c514664befab21d697f3aaf19716fdb181a9b212b8479ae1d6a90",
+      "last_export": "725dfa87d664d1c4bf347948c2084ea0b3ee0d795b23577acab87660e4531c5e"
+    },
+    {
+      "graph": "18702-21",
+      "branch": "A",
+      "saves": 10,
+      "states_sha256": "7163f4428fe5e919b8baae95cc3dbdbd6a6562fbf097f474e9cec25f22ff9794",
+      "last_export": "818dd8933c694f550d3e1f67bf731a9ea711238a9a425a10a2cdc8b162b4b244"
+    }
+  ]
+}

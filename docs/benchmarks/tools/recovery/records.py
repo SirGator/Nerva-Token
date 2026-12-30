@@ -109,9 +109,9 @@ def series(pair, key):
                        for m in WORLDS}) for i in obs["12"]}
 
 
-def expand(r, *, experiment, revision):
+def expand(r, *, experiment, revision, world_type=World):
     """Lossless long table, including world labels, question strings and both output fields."""
-    w = World(**r["world"])
+    w = world_type(**r["world"])
     n = r["plan_spec"]["epochs"]
     for key, values in r["observations"].items():
         domain, split = key.split("/")
@@ -120,11 +120,14 @@ def expand(r, *, experiment, revision):
         for obs in values:
             epoch = obs["epoch"]
             update = grid(r["arm"]["lesson"], int(r["curve"][-1]["update"]), n)[epoch]
+            phase = ("initial" if not update else
+                     next(t["phase"] for t in r["curve"] if int(t["update"])>=update))
             for j, (q, output) in enumerate(zip(cases, answers(obs, cases), strict=True)):
                 data = split if j < known else "novel-" + split
                 group = [w.seed, domain, data, q.kind, q.left, q.right]
                 yield dict(experiment=experiment, revision=revision, seed=w.seed, world=w.mapping,
-                           arm=r["name"], phase=r["arm"]["lesson"], epoch=epoch, update=update,
+                           arm=r["name"], phase=r["arm"]["lesson"], learning_phase=phase,
+                           epoch=epoch, update=update,
                            examples=update * BATCH, targets=2 * update * BATCH, checkpoint=obs["sha256"],
                            split=data, domain=domain, intervention="native", dose=0, kind=q.kind,
                            group=group, id=group + [q.index, w.mapping], prompt=q.prompt, target=q.answer,
