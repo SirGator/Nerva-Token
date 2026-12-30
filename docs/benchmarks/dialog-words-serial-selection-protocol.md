@@ -65,3 +65,17 @@ Gruppen mehr im Aufbau als im gemischten Plan und Gewinne bei
 mindestens drei Starts. Frühere Lernstände und das Voranstellen der
 Ziffer dienen der Fehlersuche. Ein Erfolg betrifft die Wortauswahl
 in dieser kleinen Zeichensprache, keine semantische Deutung.
+
+## Zusätzliche Messung nach Trainingsbeginn
+
+Wir zählen zusätzlich verschiedene Paare der freien Antworten auf `1`
+und `2`. Alle Folgen ohne Punkt erhalten dasselbe Fehlersymbol. Nur bei
+der späten Ziffer ist dies eine [bewiesene Untergrenze](https://github.com/SirGator/NERVA_Math/blob/6f584d5/docs/late-selection.md)
+für die Zahl verschiedener Zustände am Ende des zweiten Wortes.
+Bei der frühen Ziffer unterscheiden sich bereits die Vorgeschichten.
+Dieses Maß verändert keines der vorab festgelegten Ziele.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_word_serial_selection.py words.json.gz \
+  --binary target/release/examples/neural_dialog --train words --jobs 1
+~~~
