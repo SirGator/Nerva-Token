@@ -125,6 +125,10 @@ def score(groups, outputs):
             )
             for i, c in enumerate(word):
                 counts["position", i] += i < len(body) and body[i] == c
+            if len(word) == 3 and len(body) >= 2 and body[1] != word[1]:
+                counts["second_from_last"] += y[1] == word[2]
+                counts["second_from_first"] += y[1] == word[0]
+                counts["second_only"] += y[0] == word[0] and y[2:4] == q.answer[2:]
         counts.update(groups=1, complete=hits == len(block))
     return counts
 
@@ -171,6 +175,12 @@ def describe(data):
                 "|",
                 *(stages[i]["novel"]["complete"] for stages in runs),
             )
+        final = b.aggregate(runs, "novel")
+        print(
+            "novel middle first/last and isolated",
+            *(final[k] for k in ("second_from_first", "second_from_last", "second_only")),
+        )
+        print("exact by seed", *(stages[-1]["novel"]["exact"] for stages in runs))
         scores[a] = [stages[-1]["novel"]["complete"] for stages in runs]
         reliable = sum(n >= 7 for n in scores[a])
         known = b.aggregate(runs, "triple")["exact"]
