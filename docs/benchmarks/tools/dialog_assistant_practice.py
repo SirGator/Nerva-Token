@@ -120,26 +120,29 @@ def expected_ports():
     return lex.verify_entry(active)
 
 
-def learn(root, net, arm, seed, data):
+def learn(root, net, arm, seed, data, *, setup=recipe, lessons=None):
     if root.exists():
         raise FileExistsError(root)
     root.mkdir(parents=True)
     file = root / "train.tsv"
-    file.write_text(lex.format_pairs(lex.exercises(data)), encoding="utf-8")
+    exercises = lex.exercises(data)
+    file.write_text(lex.format_pairs(exercises), encoding="utf-8")
+    if lessons is not None:
+        (root / "plan.txt").write_text(audit.lesson_text(lessons, len(exercises)), encoding="ascii")
     measured, _ = lex.coverage.read(net, file, lex.STANDARD, [])
     if measured != expected_ports():
         raise ValueError("new training program changed the vocabulary")
-    return training.train(root, recipe(arm, seed), binary=net, device=0, checkpoint_every=STAGES[0])
+    return training.train(root, setup(arm, seed), binary=net, device=0, checkpoint_every=STAGES[0])
 
 
-def examine(root, engine, arm, seed, data):
-    graph = root / (training.recipe_stem(recipe(arm, seed)) + ".nvt")
+def examine(root, engine, arm, seed, data, *, setup=recipe):
+    graph = root / (training.recipe_stem(setup(arm, seed)) + ".nvt")
     meta = json.loads(graph.with_suffix(".meta").read_text())
     if (
         meta["sha256"] != b.engines.digest(graph)
         or meta["engine_sha256"] != b.engines.digest(engine)
         or meta["training_sha256"] != b.engines.digest(root / "train.tsv")
-        or meta["settings"] != list(map(str, recipe(arm, seed)))
+        or meta["settings"] != list(map(str, setup(arm, seed)))
     ):
         raise ValueError("changed model, engine, file or setup")
     with graph.with_suffix(".tsv").open() as f:
@@ -160,17 +163,17 @@ def examine(root, engine, arm, seed, data):
     return {"arm": arm, "seed": seed, "meta": meta, "curve": curve, "stages": observations}
 
 
-def verify_curve(record, data, ports):
+def verify_curve(record, data, ports, *, setup=recipe, lessons=None):
     arm, seed, m, curve = (record[k] for k in ("arm", "seed", "meta", "curve"))
     if (
-        m["settings"] != list(map(str, recipe(arm, seed)))
+        m["settings"] != list(map(str, setup(arm, seed)))
         or m["device"] != 0
         or m["checkpoint_every"] != STAGES[0]
         or m["samples"] <= 0
         or m["sampled_peak_mib"] <= 0
     ):
         raise ValueError("wrong training configuration")
-    audit.inspect_run(m, curve, [], lex.exercises(data), [], "practice")
+    audit.inspect_run(m, curve, [], lex.exercises(data), [], "practice", lessons=lessons)
     info = lex.summarise(ports)
     for row in curve:
         if int(row["update"]) % 196 == 0:
@@ -239,10 +242,10 @@ def objective(totals, joint):
     )
 
 
-def report(record, data, verbose=False):
+def report(record, data, verbose=False, *, setup=recipe, lessons=None):
     arm, seed, m, curve = (record[k] for k in ("arm", "seed", "meta", "curve"))
     ports = expected_ports()
-    verify_curve(record, data, ports)
+    verify_curve(record, data, ports, setup=setup, lessons=lessons)
     panels = profiles(data)
     if len({v["sha256"] for v in record["stages"]}) != len(STAGES):
         raise ValueError("duplicated training stage")
@@ -280,7 +283,7 @@ def report(record, data, verbose=False):
         results[epoch] = (by, total, joint)
     print(
         "training",
-        curve[-1]["train_nll"],
+        curve[-1][training.loss_field(m["settings"])],
         *(
             curve[-1][k]
             for k in ("neurons", "edges", "born", "formed", "pruned", "transitions", "targets")
