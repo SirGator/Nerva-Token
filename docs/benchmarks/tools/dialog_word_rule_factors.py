@@ -111,6 +111,33 @@ def evaluate(squares):
     }
 
 
+def repeatability(squares):
+    """Exploratory stability across schedules (rows) and networks (columns)."""
+    if not squares:
+        raise ValueError("empty square list")
+
+    def pairs(positions):
+        changes = [(q[i], q[j]) for q in squares for i, j in positions]
+        return {
+            "both_positive": sum(min(x) > 0 for x in changes),
+            "both_24": sum(min(x) >= 24 for x in changes),
+            "opposite": sum(a * b < 0 for a, b in changes),
+            "worst_sum": sum(min(x) for x in changes),
+        }
+
+    values = [v for square in squares for v in square]
+    energy = [
+        sum(v * v for v in group) / 4
+        for group in zip(*(decompose(*q) for q in squares), strict=True)
+    ]
+    return {
+        "energy": energy,
+        "signs": [sum((v > 0) - (v < 0) == s for v in values) for s in (1, 0, -1)],
+        "fixed_graph": pairs(((0, 1), (2, 3))),
+        "fixed_experience": pairs(((0, 2), (1, 3))),
+    }
+
+
 def describe(data):
     ref = reference(data)
     standard = x.verify(ref, ARMS, SEEDS, t.settings, t.a.batches)
@@ -122,6 +149,7 @@ def describe(data):
         print(measure, arm, estimates)
         results[measure, arm] = estimates
         if measure == "joint" and arm == "benefit":
+            print("exploratory", repeatability(values))
             for pair, row in zip(PAIRS, values, strict=True):
                 print("block", *pair, *row, "x2", *decompose(*row))
     x.w.costs(data["runs"])

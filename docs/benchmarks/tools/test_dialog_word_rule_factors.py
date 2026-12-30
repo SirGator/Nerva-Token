@@ -41,6 +41,17 @@ class FactorTest(unittest.TestCase):
                 extra[s, arm] = {"joint": 15 + 3 * i if arm == "verb" else 2}
         self.assertEqual(f.square(same, extra, f.PAIRS[0], "joint", "benefit"), (3, 16, 13, 6))
 
+    def test_repeatability_preserves_network_rows(self):
+        r = f.repeatability([(30, 42, -5, 0)])
+        self.assertEqual(r["signs"], [2, 1, 1])
+        self.assertEqual(
+            r["fixed_graph"], {"both_positive": 1, "both_24": 1, "opposite": 0, "worst_sum": 25}
+        )
+        self.assertEqual(r["fixed_experience"]["opposite"], 1)
+        self.assertEqual(r["fixed_experience"]["worst_sum"], -5)
+        self.assertEqual(sum(r["energy"]), sum((x - 67 / 4) ** 2 for x in (30, 42, -5, 0)))
+        self.assertRaises(ValueError, f.repeatability, [])
+
     def test_pure_graph_schedule_and_interaction(self):
         for row, expected in [
             ((4, 4, 0, 0), [4, 0, 0]),
