@@ -100,6 +100,15 @@ def score(groups, outputs):
         if len(set(digits)) < 4:
             counts["repeats_n"] += 1
             counts["repeats"] += right
+        else:
+            counts["distinct"] += right
+            for k, wanted in enumerate(digits):
+                if answer[k] != wanted:
+                    # Only the first error has an intact prefix. Four distinct
+                    # digits give one source position per emitted digit.
+                    counts["first_error", k] += 1
+                    counts["source", k, digits.find(answer[k])] += 1
+                    break
         by_set["".join(sorted(digits))].append(right)
         for k in range(4):
             counts["prefix", k + 1] += digits[: k + 1] == answer[: k + 1]
@@ -112,6 +121,7 @@ def score(groups, outputs):
                 counts["unchanged"] += answer == other
     counts["sets"] = len(by_set)
     counts["full"] = sum(all(v) for v in by_set.values())
+    counts["nontrivial"] = sum(len(v) > 1 and all(v) for v in by_set.values())
     return counts
 
 
@@ -203,6 +213,15 @@ def describe(arm, results):
         ],
     )
     print(arm, "prefix", *[z["prefix", j + 1] for j in range(4)], "goal", goals(last))
+    print(arm, "distinct and nontrivial sets", z["distinct"], z["nontrivial"])
+    for k in range(4):
+        print(
+            arm,
+            "first error and sources 1..4,other",
+            k + 1,
+            z["first_error", k],
+            *[z["source", k, r] for r in (0, 1, 2, 3, -1)],
+        )
     return last
 
 

@@ -8,6 +8,7 @@ Für den Einstieg gibt es ein [trainierbares Terminalbeispiel](neural-dialog.md#
 
 | Frage | Beobachtung | Was der Versuch offenlässt |
 | --- | --- | --- |
+| Wie gut bleiben vier Ziffern in der richtigen Reihenfolge? | Beim [Training mit Vertauschungen](benchmarks/dialog-words-serial-digits.md) stimmen 6.933 von 8.000 ersten Ziffern und 1.559 vollständige Antworten. | An zweiter Stelle wird häufig die erste Ziffer wiederholt. |
 | Wie gut lernt es Wiederholungen? | Bei [20 neuen Starts mit 36.000 Updates](benchmarks/dialog-words-serial-practice.md) gelingen mit Zusatzvergleich 588 von 600 geübten ABA-Folgen und 197 von 200 neuen Dreiermengen. | Ohne Zusatzvergleich gelingen schon 571 und 187. Beide Pläne lösen weniger als ein halbes Prozent der ungeübten Vierer. |
 | Unterscheidet das Netz ähnliche Zeichenfolgen? | [224 von 240 neuen Namen](benchmarks/dialog-words-equality.md) bestehen alle zwölf Vergleiche bei passender Übungsreihenfolge. | Ob sich die Reihenfolge beliebig langer Folgen erhält. |
 | Kann das Netz ein neues Wort in der richtigen Reihenfolge ausgeben? | Bei der [Bestätigung mit 20 neuen Startwerten](benchmarks/dialog-words-serial-confirm.md) gelingen mit Eingabepausen 1.191 von 1.200 neuen Dreierfolgen aus verschiedenen Zeichen. | Nur 2 von 7.200 vierstelligen Folgen und keine ungeübten Wiederholungen gelingen mit diesem Plan. |
@@ -44,6 +45,8 @@ In der [ersten allgemeinen Prüfung](benchmarks/dialog-practice.md#unabhängige-
 Im [Vergleich über 1.888 deutsche Fragen](benchmarks/dialog-assistant-transfer.md) löst das dreiphasig trainierte NERVA-Netz eine von 192 Gruppen in allen acht Varianten. Die lokale Qwen-Referenz löst 64. Bei kurzen Textstellen sind es 0 und 33 von 64.
 
 Das [erste gemeinsame Training](benchmarks/dialog-assistant-choice.md) erreicht 374 von 768 richtigen Antworten für neue Kombinationen in vertrauten Fragen und 141 von 768 bei einer Umformulierung. Der [Vergleich bei gleicher Formattoleranz](benchmarks/dialog-assistant-format.md) und die [Untersuchung einzelner Ausgabeneuronen](benchmarks/dialog-assistant-signal.md) trennen Sprachverständnis, Wahl der Operation und Fehler davor oder danach. Der [Vergleich von vier Trainingsplänen](benchmarks/dialog-assistant-joint.md) zeigt beim erneuten Formulieren höchstens eine vollständig gelöste Achtergruppe von 192. [Zusätzliche Stille vor der ursprünglichen Frage](benchmarks/dialog-assistant-length.md) bildet 42 von 280 verlorenen Antworten nach. Die allgemeine Prüfung ist für diese Weiterentwicklung eine bekannte Kontrollaufgabe.
+
+Bei [kurzen Textantworten](benchmarks/dialog-assistant-reading-steps.md) bleibt die Fortsetzung auch mit vorgegebenem richtigem Anfang schwierig. Beim [Vertauschen von Jahresziffern](benchmarks/dialog-assistant-year-order.md) bleibt die gewählte Ziffer in 524 von 525 Vergleichen desselben Netzes gleich.
 
 Der [technische Test bis zu einer Million Neuronen](benchmarks/direct-device.md) umfasst einzelne Trainingsschritte und eine fortlaufende Ausgabe. Ob ein derartiges Netz nach vollständigem Training die notwendige Qualität erreicht, ist offen.
 

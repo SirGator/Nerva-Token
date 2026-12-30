@@ -47,6 +47,21 @@ class DigitsTest(unittest.TestCase):
             self.assertEqual(broken["unchanged"], 2700)
             self.assertEqual(broken["switch"], 0)
 
+    def test_first_error_before_free_response_can_propagate(self):
+        g = d.panel(d.SEEDS[0])["novel"]
+        outputs = {q.prompt: q.answer for (q,) in g}
+        results = d.score(g, outputs)
+        self.assertEqual((results["distinct"], results["nontrivial"]), (1008, 141))
+        # Sum 6 matches seed 17111 mod 5. The third digit is already
+        # downstream of the error at the second, so it must be ignored.
+        outputs.update({"0123?": "0033.", "3210?": "3?10.", "0114?": "0000."})
+        results = d.score(g, outputs)
+        self.assertEqual(results["first_error", 1], 2)
+        self.assertEqual(results["source", 1, 0], 1)
+        self.assertEqual(results["source", 1, -1], 1)
+        self.assertEqual(results["first_error", 2], 0)
+        self.assertEqual(results["nontrivial"], 139)
+
     def test_gates(self):
         good = [Counter(correct=1800, known=7600) for _ in range(4)]
         self.assertTrue(d.goals(good))
