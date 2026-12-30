@@ -1,0 +1,173 @@
+"""Separate a planned second output from sensitivity to the first token."""
+
+import argparse
+import math
+import struct
+from collections import Counter
+from pathlib import Path
+from statistics import median
+
+import dialog_identifier_distance as d
+import dialog_word_order_paths as paths
+
+r, lex, b = d.archive, d.lex, d.base
+CASES = {
+    "full": ("t2-pair-16464", 2),
+    "terminal": ("distance-terminal-16464", 2),
+    "late": ("distance-late-16464", 2),
+    "three": ("pair-16464", 3),
+}
+# t, changed, rms, max, top x, top y, xx, xy, yx, yy
+FMT = struct.Struct("<BHddHH4f")
+END = 6
+
+
+def pairs():
+    for q in b.task.panel():
+        if not {q.name, q.name[::-1]} & lex.SINGLE:
+            yield q
+
+
+def queries(arm):
+    for q in pairs():
+        yield d.render(q, arm) if arm in d.ARMS else q
+
+
+def controls(root, arm):
+    label, ticks = CASES[arm]
+    data = r.read(root / f"{label}.json.gz")
+    row = data["distance" if arm in d.ARMS else "lexicon"]
+    m = row["metadata"]
+    if m["sha256"] != data["sha256"] or row["ports"] != lex.PORTS or int(m["settings"][5]) != ticks:
+        raise ValueError("unmatched ports or checkpoint")
+    record = row["test"] if arm in d.ARMS else data
+    if record["sha256"] != data["sha256"]:
+        raise ValueError("changed reference")
+    by_key = {q["key"]: q for q in record["records"]}
+    rows = [by_key[q.key] for q in queries(arm)]
+    if len(rows) != 448 or any(
+        q.prompt != a["prompt"] for q, a in zip(queries(arm), rows, strict=True)
+    ):
+        raise ValueError("missing question")
+    return data["sha256"], rows
+
+
+def ports(q):
+    i, j = q.name
+    return ord(i) + 2, ord(j) + 2
+
+
+def requests(arm):
+    ticks = CASES[arm][1]
+    return "".join(
+        f"{q.prompt.encode().hex()}\t{i}\t{j}\t0\t{END - ticks}\n"
+        for q in queries(arm)
+        for i, j in [ports(q)]
+    )
+
+
+def pack(lines):
+    out = []
+    for line in lines:
+        t, n, rms, high, u, v, *values = line.split()
+        out.append(
+            FMT.pack(int(t), int(n), float(rms), float(high), int(u), int(v), *map(float, values))
+        )
+    return b"".join(out)
+
+
+def measure(root, files, binary, arm):
+    sha, _ = controls(files, arm)
+    (model,) = (root / CASES[arm][0]).glob("*.nvt")
+    if paths.w.engines.digest(model) != sha:
+        raise ValueError("wrong frozen graph")
+    return dict(
+        arm=arm, sha256=sha, **paths.replay([binary, "feedback-dialog", model], requests(arm), pack)
+    )
+
+
+def analyze(arm, source, rows):
+    ticks = CASES[arm][1]
+    stats = Counter()
+    gaps = [[] for _ in range(END + 1)]
+    for q, ref in zip(queries(arm), source, strict=True):
+        i, j = ports(q)
+        for t in range(END + 1):
+            k, n, rms, high, u, v, aa, ab, ba, bb = next(rows)
+            same = n == 0
+            if (
+                t != k
+                or n > 514
+                or max(u, v) >= 514
+                or not all(map(math.isfinite, (aa, ab, ba, bb, rms, high)))
+                or not 0 <= rms <= high
+                or same != (high == 0)
+                or (same and (aa, ab, u) != (ba, bb, v))
+                or (t == 0 and not same)
+                or max(abs(aa - ba), abs(ab - bb)) > high
+            ):
+                raise ValueError("invalid branch observation")
+            stats[t, "any"] += not same
+            stats[t, "winner"] += u != v
+            stats[t, "pair"] += (aa, ab) != (ba, bb)
+            interaction = (aa - ab) - (ba - bb)
+            stats[t, "self"] += interaction > 0
+            stats[t, "other"] += interaction < 0
+            gaps[t].append(high)
+            if t == 0:
+                first = u
+                stats["first"] += int(u == i)
+                stats["same-first"] += int(u == ref["ids"][0])
+            if t == ticks:
+                stats["forced"] += int(u == j)
+                stats["prefix"] += int(first == i and u == j)
+                if first in (i, j) and len(ref["ids"]) > 1:
+                    stats["checked"] += 1
+                    stats["same-second"] += int((u if first == i else v) == ref["ids"][1])
+    if next(rows, None) is not None:
+        raise ValueError("extra probe")
+    return stats, gaps
+
+
+def describe(files, data):
+    if len(data["engine"]) != 64 or list(CASES) != [q["arm"] for q in data["runs"]]:
+        raise ValueError("unmatched design")
+    print("arm elapsed any winner candidate positive negative med_max max")
+    for run in data["runs"]:
+        arm = run["arm"]
+        sha, refs = controls(files, arm)
+        if sha != run["sha256"]:
+            raise ValueError("mismatched source")
+        counts, gaps = analyze(arm, refs, paths.unpack(run, FMT, requests(arm)))
+        for t in range(END + 1):
+            print(
+                arm,
+                t,
+                *(counts[t, k] for k in ("any", "winner", "pair", "self", "other")),
+                f"{median(gaps[t]):.7g}",
+                f"{max(gaps[t]):.7g}",
+            )
+        print(
+            arm,
+            "first forced prefix matched_first checked matched_second",
+            *(
+                counts[k]
+                for k in ("first", "forced", "prefix", "same-first", "checked", "same-second")
+            ),
+        )
+        print(arm, run["costs"])
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("archive", type=Path)
+    cli.add_argument("--root", type=Path)
+    cli.add_argument("--binary", type=Path)
+    a = cli.parse_args()
+    files = a.archive.parent
+    if a.root:
+        if not a.binary or a.archive.exists():
+            cli.error("specify --binary and a new archive")
+        result = [measure(a.root, files, a.binary, k) for k in CASES]
+        r.write(a.archive, {"engine": paths.w.engines.digest(a.binary), "runs": result})
+    describe(files, r.read(a.archive))

@@ -925,6 +925,25 @@ zusätzliche Störung kann das Suffix leer bleiben. Die Beobachtung
 liefert die Taktzahl und die Logits aller Ausgangszellen in
 Portreihenfolge.
 
+## Rückwirkung eines ausgegebenen Tokens messen
+
+`feedback modell.nvt` und `feedback-dialog modell.nvt` vergleichen
+zwei mögliche nächste Tokens auf demselben eingefrorenen CPU-Graphen.
+Pro Zeile stehen fünf tabgetrennte Felder für den Eingabetext in Hex,
+zwei verschiedene gültige Portindizes i und j, die Stille vor der
+ersten Entscheidung und die Zahl zusätzlicher Takte nach dem
+zurückgespeisten Reiz. Bei `feedback-dialog` zählt der Antwortmarker
+zum Präfix. Im eigentlichen Modell entscheidet das Netzwerk selbst.
+Die zwei extern vorgegebenen Alternativen gelten nur für diesen Eingriff.
+
+Takt 0 zeigt die ursprüngliche Entscheidung. Ab Takt 1 erhält der
+erste Zweig i und der zweite j für eine Reizdauer. Anschließend laufen
+beide ohne weitere Eingabe weiter. Jede Zeile enthält Takt, Anzahl
+veränderter Logits, quadratischen Mittelwert der Differenzen als RMS,
+größte absolute Differenz, beide Gewinnerindizes und die Logits an
+i und j des ersten und dann des zweiten Zweigs. Die Messung belegt
+Speicher für zwei Vergleichszustände unabhängig von der Textlänge.
+
 ## Zwei Verläufe am selben Zeitpunkt vergleichen
 
 `separation modell.nvt` liest auf der CPU je Zeile zwei hexadezimal

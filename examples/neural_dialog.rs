@@ -11,6 +11,8 @@ use std::path::Path;
 mod background;
 #[path = "neural_dialog/corpus.rs"]
 mod corpus;
+#[path = "neural_dialog/feedback.rs"]
+mod feedback;
 #[path = "neural_dialog/history.rs"]
 mod history;
 #[path = "neural_dialog/input_pulse.rs"]
@@ -64,7 +66,9 @@ impl Format {
             "complete" if DialogTokenizer::from_tokenizer(vocab.clone()).is_ok() => {
                 Err("this model uses dialogue events, use ask".into())
             }
-            "complete" | "raw" | "timeline" | "separation" | "transfer" => Ok(Self::Plain(vocab)),
+            "complete" | "raw" | "timeline" | "separation" | "transfer" | "feedback" => {
+                Ok(Self::Plain(vocab))
+            }
             _ => Ok(Self::Dialog(DialogTokenizer::from_tokenizer(vocab)?)),
         }
     }
@@ -297,6 +301,18 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         _ => (NeuralTokenInference::from_checkpoint(&checkpoint)?, args),
     };
     drop(checkpoint);
+    if matches!(mode, "feedback" | "feedback-dialog") {
+        if device.is_some() || !args.is_empty() {
+            return Err("feedback reads CPU comparisons from standard input".into());
+        }
+        return feedback::run(
+            &format,
+            &mut model,
+            trace,
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     if matches!(mode, "transfer" | "transfer-dialog") {
         if device.is_some() || !args.is_empty() {
             return Err("transfer reads aligned CPU branches from standard input".into());
@@ -422,12 +438,12 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "complete" | "raw" | "timeline" | "separation" | "transfer" | "transfer-dialog" | "input-pulse" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
+                "ask" | "complete" | "raw" | "timeline" | "separation" | "transfer" | "transfer-dialog" | "feedback" | "feedback-dialog" | "input-pulse" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|transfer|transfer-dialog|input-pulse|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|transfer|transfer-dialog|feedback|feedback-dialog|input-pulse|probe|teacher|history|activity|gradient".into()),
     }
 }
 
