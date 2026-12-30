@@ -82,11 +82,18 @@ def profiles(data):
     return {"seen": sample(data), **b.panels(data)}
 
 
-def assay(net, panels, engine, label, *, final=False):
+def assay(net, panels, engine, label, *, final=False, write_scale=None):
     items = [q for rows in panels.values() for q in rows]
     if final:
         items += list(b.engines.CASES)
-    args = SimpleNamespace(binary=engine, checkpoint=net, label=label, device=0, plain=False)
+    args = SimpleNamespace(
+        binary=engine,
+        checkpoint=net,
+        label=label,
+        device=0,
+        plain=False,
+        probe_write_scale=write_scale,
+    )
     obs = b.engines.direct(args, items)
     records = obs.pop("records")
     pos = 0
@@ -185,9 +192,12 @@ def verify_curve(record, data, ports):
         raise ValueError("wrong cell count")
 
 
-def verify_stage(obs, panels, ports, model, final):
+def verify_stage(obs, panels, ports, model, final, *, write_scale=None):
+    options = ["--device", "0", "batch"]
+    if write_scale is not None:
+        options.extend(["--probe-write-scale", str(write_scale)])
     if (
-        obs["options"] != ["--device", "0", "batch"]
+        obs["options"] != options
         or model["engine_sha256"] != obs["engine_sha256"]
         or (obs["sha256"] == model["sha256"]) != final
         or (final and obs["bytes"] != model["bytes"])
