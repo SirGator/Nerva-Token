@@ -964,6 +964,16 @@ Die Kontrolle mit Tauschen der ganzen Gruppe erlaubt Wechselwirkungen
 zwischen mehreren ersetzten Zellen. Ihre Wirkung muss sich daher nicht
 aus den Einzelwirkungen addieren.
 
+Das Abschlussfeld `sets=22,25/25,27,41` prüft zwei vorgegebene Gruppen
+nach denselben vier Kontrollzeilen. Die Kennungen müssen interne
+Neuronen des geladenen Modells bezeichnen. Innerhalb einer Gruppe
+sind sie eindeutig, zwischen Gruppen darf es Überschneidungen geben.
+`a/set/0` und `b/set/0` tauschen die Zellen 22 und 25 gemeinsam,
+`a/set/1` und `b/set/1` die zweite Gruppe. Der Rest des Zustands wird
+vor jedem einzelnen Eingriff aus dem jeweiligen Originalverlauf
+wiederhergestellt. Die beiden Listen von Pausen können auch hier
+direkt vor dem Abschlussfeld stehen.
+
 ### Beispiel für neue Namen
 
 Das [Beispiel mit neuen Namen](benchmarks/dialog-words-german.md)

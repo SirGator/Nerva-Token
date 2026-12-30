@@ -100,6 +100,34 @@ pub(super) fn play_prefix(
     play(lane, &ids[previous..], period)
 }
 
+/// Parse slash-separated groups of stable core cell IDs. A group can
+/// overlap others, but repeating an ID inside one group is ambiguous.
+fn subsets(
+    field: &str,
+    slots: &std::collections::BTreeMap<u64, usize>,
+) -> TokenResult<Vec<Vec<usize>>> {
+    field
+        .split('/')
+        .map(|group| {
+            let mut row = group
+                .split(',')
+                .map(|value| {
+                    let id = value.parse::<u64>()?;
+                    slots
+                        .get(&id)
+                        .copied()
+                        .ok_or_else(|| "expected an internal cell ID".into())
+                })
+                .collect::<TokenResult<Vec<usize>>>()?;
+            row.sort_unstable();
+            if row.windows(2).any(|p| p[0] == p[1]) {
+                return Err("duplicate internal cell".into());
+            }
+            Ok(row)
+        })
+        .collect()
+}
+
 fn measure(
     format: &Format,
     model: &mut NeuralTokenInference,
@@ -121,14 +149,26 @@ fn measure(
     let period = model.ticks_per_token();
     let mut lane = model.tick_stream(trace)?;
     let mut selected = vec![false; groups.len()];
+    let mut slots = None;
     for line in src.lines() {
         let line = line?;
         let mut fields: Vec<_> = line.split('\t').collect();
-        let sweep = fields.last() == Some(&"single");
+        let sets = fields
+            .last()
+            .and_then(|v| v.strip_prefix("sets="))
+            .map(|raw| {
+                subsets(
+                    raw,
+                    slots
+                        .get_or_insert_with(|| core.iter().map(|&(slot, id)| (id, slot)).collect()),
+                )
+            })
+            .transpose()?;
+        let sweep = fields.last() == Some(&"single") || sets.is_some();
         if sweep {
             fields.pop();
             if core.is_empty() {
-                return Err("single-cell transfer needs at least one internal cell".into());
+                return Err("cell transfer needs at least one internal cell".into());
             }
         }
         let (a,b,tail,wait,gap_a,gap_b) = match fields.as_slice() {
@@ -152,26 +192,35 @@ fn measure(
         lane.restore_point(&start)?;
         play_prefix(&mut lane, &right, period, &gap_b)?;
         let y = lane.point()?;
-        let end = if sweep { 4 + 2 * core.len() } else { 16 };
+        let end = if sweep {
+            4 + 2 * sets.as_ref().map_or(core.len(), Vec::len)
+        } else {
+            16
+        };
         for index in 0..end {
-            // Single-cell branches come in complementary pairs, in the
-            // same order as the cell inventory. Reuse masks 2 and 13 as
-            // the whole-core switches, restricted below to a single ID.
+            // The whole-core controls use masks 2 and 13. Further
+            // complementary pairs swap one cell or one requested set.
             let (mask, only) = if !sweep {
                 (index as u8, None)
             } else if index < 4 {
                 ([0, 15, 2, 13][index], None)
             } else {
-                ([2, 13][index % 2], Some(core[(index - 4) / 2]))
+                ([2, 13][index % 2], Some((index - 4) / 2))
             };
             // The residual branch determines the edge state, release history
             // and any pending pulses. Start from it anew for every subset.
             let (base, donor) = if mask & 8 == 0 { (&x, &y) } else { (&y, &x) };
             lane.restore_point(base)?;
             if mask != 0 && mask != 15 {
-                if let Some((slot, _)) = only {
+                if let Some(i) = only {
                     selected.fill(false);
-                    selected[slot] = true;
+                    if let Some(subsets) = &sets {
+                        for &slot in &subsets[i] {
+                            selected[slot] = true;
+                        }
+                    } else {
+                        selected[core[i].0] = true;
+                    }
                 } else {
                     for (take, &k) in selected.iter_mut().zip(&groups) {
                         *take = (mask & (1 << k) != 0) != (mask & 8 != 0);
@@ -189,9 +238,13 @@ fn measure(
             if z.iter().any(|v| !v.is_finite()) {
                 return Err("non-finite intervention result".into());
             }
-            if let Some((_, id)) = only {
+            if let Some(i) = only {
                 let base = if mask == 2 { "a" } else { "b" };
-                write!(out, "{}\t{base}/{id}", lane.ticks())?;
+                if sets.is_some() {
+                    write!(out, "{}\t{base}/set/{i}", lane.ticks())?;
+                } else {
+                    write!(out, "{}\t{base}/{}", lane.ticks(), core[i].1)?;
+                }
             } else {
                 write!(out, "{}\t{mask}", lane.ticks())?;
             }
@@ -310,6 +363,39 @@ mod tests {
             effect |= row[2..] != forward[0][2..];
         }
         assert!(effect);
+        Ok(())
+    }
+
+    #[test]
+    fn subset_controls_match_single_and_complete_swaps() -> TokenResult<()> {
+        let model = NeuralTokenModel::from_size(24, 8, 7, Default::default())?;
+        let mut f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+        let vocab = Format::Plain(Tokenizer::from_text("ABCDEF12"));
+        let prefix = "4142\t4241\t31\t2\t1\t0\t";
+        for bad in [
+            "", "22,", ",23", "16//17", "16,16", "15", "24", "0/18", "1a",
+        ] {
+            let line = format!("{prefix}sets={bad}\n");
+            assert!(measure(&vocab, &mut f, rule()?, line.as_bytes(), Vec::new()).is_err());
+        }
+        let line =
+            format!("{prefix}single\n{prefix}sets=19/18,20/20,18/23,22,21,20,19,18,17,16/16\n");
+        let mut out = vec![];
+        measure(&vocab, &mut f, rule()?, line.as_bytes(), &mut out)?;
+        let rows: Vec<_> = std::str::from_utf8(&out)?
+            .lines()
+            .map(|s| s.split('\t').collect::<Vec<_>>())
+            .collect();
+        let (single, sets) = rows.split_at(20);
+        assert_eq!(sets.len(), 14);
+        assert_eq!(&sets[..4], &single[..4]);
+        for i in 0..2 {
+            assert_eq!(sets[4 + i][1], ["a/set/0", "b/set/0"][i]);
+            assert_eq!(sets[4 + i][2..], single[10 + i][2..]);
+            assert_eq!(sets[6 + i][2..], sets[8 + i][2..]);
+            assert_eq!(sets[10 + i][2..], single[2 + i][2..]);
+            assert_eq!(sets[12 + i][2..], single[4 + i][2..]);
+        }
         Ok(())
     }
 
