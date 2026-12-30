@@ -138,6 +138,47 @@ python3 -B "$tools/recovery_cases.py" "$p" 18440 12 signals AB evaluation > "$ro
 python3 -B "$tools/recovery_cases.py" "$p" 18440 12 final AB-A doubled > "$root/final.jsonl"
 ~~~
 
+## Ununterbrochener Erhalt und spätere Rückkehr
+
+~~~sh
+python3 -B "$tools/recovery_lineage.py" "$p" --all --starts 18440 > "$root/lineage.jsonl"
+python3 -B "$tools/recovery_lineage.py" "$p" > "$root/all-paths.jsonl"
+~~~
+
+Die ergänzende [Verlaufsprüfung](../../tools/recovery_lineage.py)
+verfolgt Fragen und vollständige Gruppen über dieselben IDs. Sie wurde
+während des Hauptlaufs entwickelt. Für die Validierung enthält
+`retained` an jeder der 17 Messungen die Zahl der zu Beginn und
+jetzt richtigen Fälle. `uninterrupted` verlangt zusätzlich alle
+dazwischenliegenden Messungen. `regained` ist die Differenz der
+beiden Endquoten unter den zu Beginn richtigen Fällen. Ein Rückfall
+zwischen den Messpunkten wäre unsichtbar. `minimum` und
+`first_minimum` beruhen auf dem jeweils ersten Tiefpunkt pro Start,
+einschließlich Zeitpunkt null. Die jeweiligen Flächen sind auf die
+Zahl der Lernbeispiele des Abschnitts normiert. Für `delayed` ist
+der Beginn das Ende der vollständigen Wiederübung.
+
+Für den **Test** gibt es vier aufeinanderfolgende Endpunkte nach A,
+AB, ABA und ABAB. In `counts` steht etwa `1011` für einen Treffer
+nach A, einen Verlust nach B und eine richtige Antwort nach beiden
+weiteren Lernabschnitten. Bei einer B-Frage bezeichnet das erste Bit
+die Antwort vor der ersten B-Übung. `third_and_final_given_loss`
+teilt die Zahl `1011` durch alle mit `10` beginnenden Muster.
+`final_given_return` verwendet nur die mit `101` beginnenden
+Muster als Nenner. Der erste Quotient erfasst, wie häufig nach
+einem Verlust beide späteren Messungen gelingen. Der zweite erfasst,
+wie oft eine bereits zurückgekehrte Antwort die erneute B-Übung
+übersteht.
+
+Die Zähltabelle summiert über Starts. Die Quoten und ihre
+beschreibenden Intervalle verwenden gleich gewichtete Starts mit
+positivem Nenner. `--all` gibt jeden Start einzeln aus. Ohne diese
+Option muss die vollständige Stichprobe vorliegen. Die
+[zweite Grammatik](../assignments/README.md) lässt sich mit
+`--variables` prüfen. Dort ersetzen die 16 B-Durchgänge in einem
+eigenständigen Zweig die zweite B-Phase in der Kurvenanalyse. Da
+keine Folge ABAB gemessen wird, entfällt dort die Vierertabelle.
+
 ## Ergänzende Auswertung von Gegenproben
 
 ~~~sh
