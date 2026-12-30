@@ -890,6 +890,17 @@ die bei natürlicher Eingabe unerreichbar sein können. Er gehört allein
 zur Diagnose. Bei normaler Generierung werden keine Vergleichsverläufe
 gespeichert.
 
+Ein abschließendes Tabulatorfeld `single` wählt gezielte Zellwechsel.
+Die Ausgabe beginnt dann mit den vier Kontrollmasken `0`, `15`, `2` und
+`13` für beide unvermischten Verläufe und den vollständigen Austausch
+der internen Zellen in beiden Richtungen. Danach folgt in
+Ausführungsreihenfolge ein Zeilenpaar pro interner Zelle. `a/ID`
+ersetzt diese Zelle in A durch ihren Zustand aus B, `b/ID` arbeitet
+umgekehrt. Die ID ist die stabile Neuronenkennung aus `population`.
+Die Kontrolle mit Tauschen der ganzen Gruppe erlaubt Wechselwirkungen
+zwischen mehreren ersetzten Zellen. Ihre Wirkung muss sich daher nicht
+aus den Einzelwirkungen addieren.
+
 ### Beispiel für neue Namen
 
 Das [Beispiel mit neuen Namen](benchmarks/dialog-words-german.md)

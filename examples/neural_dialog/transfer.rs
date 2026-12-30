@@ -78,12 +78,29 @@ fn measure(
     mut out: impl Write,
 ) -> TokenResult<()> {
     let groups = separation::port_groups(model)?;
+    // A single-cell sweep and its positive controls (all core cells).
+    // Only the format of an explicitly requested sweep differs from the
+    // original four-bit group comparison.
+    let core: Vec<_> = model
+        .execution()
+        .neuron_ids()
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, id)| (groups[slot] == 1).then_some((slot, id.get())))
+        .collect();
     let period = model.ticks_per_token();
     let mut lane = model.tick_stream(trace)?;
     let mut selected = vec![false; groups.len()];
     for line in src.lines() {
         let line = line?;
-        let fields: Vec<_> = line.split('\t').collect();
+        let mut fields: Vec<_> = line.split('\t').collect();
+        let sweep = fields.last() == Some(&"single");
+        if sweep {
+            fields.pop();
+            if core.is_empty() {
+                return Err("single-cell transfer needs at least one internal cell".into());
+            }
+        }
         let (a,b,tail,wait,gap_a,gap_b) = match fields.as_slice() {
             [a,b,tail,wait] => (a,b,tail,wait,None,None),
             [a,b,tail,wait,x,y] => (a,b,tail,wait,Some(x.parse()?),Some(y.parse()?)),
@@ -98,14 +115,30 @@ fn measure(
         lane.restore_point(&start)?;
         play_prefix(&mut lane, &right, period, gap_b)?;
         let y = lane.point()?;
-        for mask in 0u8..16 {
+        let end = if sweep { 4 + 2 * core.len() } else { 16 };
+        for index in 0..end {
+            // Single-cell branches come in complementary pairs, in the
+            // same order as the cell inventory. Reuse masks 2 and 13 as
+            // the whole-core switches, restricted below to a single ID.
+            let (mask, only) = if !sweep {
+                (index as u8, None)
+            } else if index < 4 {
+                ([0, 15, 2, 13][index], None)
+            } else {
+                ([2, 13][index % 2], Some(core[(index - 4) / 2]))
+            };
             // The residual branch determines the edge state, release history
             // and any pending pulses. Start from it anew for every subset.
             let (base, donor) = if mask & 8 == 0 { (&x, &y) } else { (&y, &x) };
             lane.restore_point(base)?;
             if mask != 0 && mask != 15 {
-                for (take, &k) in selected.iter_mut().zip(&groups) {
-                    *take = (mask & (1 << k) != 0) != (mask & 8 != 0);
+                if let Some((slot, _)) = only {
+                    selected.fill(false);
+                    selected[slot] = true;
+                } else {
+                    for (take, &k) in selected.iter_mut().zip(&groups) {
+                        *take = (mask & (1 << k) != 0) != (mask & 8 != 0);
+                    }
                 }
                 let mut hybrid = lane.point()?;
                 hybrid.copy_cells_from(donor, &selected)?;
@@ -119,7 +152,12 @@ fn measure(
             if z.iter().any(|v| !v.is_finite()) {
                 return Err("non-finite intervention result".into());
             }
-            write!(out, "{}\t{mask}", lane.ticks())?;
+            if let Some((_, id)) = only {
+                let base = if mask == 2 { "a" } else { "b" };
+                write!(out, "{}\t{base}/{id}", lane.ticks())?;
+            } else {
+                write!(out, "{}\t{mask}", lane.ticks())?;
+            }
             for x in z {
                 write!(out, "\t{x}")?;
             }
@@ -178,6 +216,63 @@ mod tests {
             assert_eq!(session.observe()?.logits, rows[mask][2..]);
         }
         assert_ne!(rows[0][2..], rows[15][2..]);
+        Ok(())
+    }
+
+    #[test]
+    fn single_cells_use_stable_ids_and_swap_only_one_cell() -> TokenResult<()> {
+        let model = NeuralTokenModel::from_size(24, 8, 7, Default::default())?;
+        let mut f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+        let vocab = Format::Plain(Tokenizer::from_text("ABCDEF12"));
+        let kinds = separation::port_groups(&f)?;
+        let ids = f.execution().neuron_ids().to_vec();
+        let core: Vec<_> = (0..ids.len()).filter(|&j| kinds[j] == 1).collect();
+        assert_eq!(core.len(), 8);
+        let mut out = vec![];
+        measure(&vocab, &mut f, rule()?, &b"4142\t4241\t31\t2\t1\t0\n4142\t4241\t31\t2\t1\t0\tsingle\n4241\t4142\t31\t2\t0\t1\tsingle\n"[..],&mut out)?;
+        let rows: Vec<_> = std::str::from_utf8(&out)?
+            .lines()
+            .map(|s| s.split('\t').collect::<Vec<_>>())
+            .collect();
+        assert_eq!(rows.len(), 16 + 2 * (4 + 2 * core.len()));
+        let forward = &rows[16..36];
+        let reverse = &rows[36..];
+        for (i, k) in [0, 15, 2, 13].into_iter().enumerate() {
+            assert_eq!(forward[i], rows[k]);
+        }
+        for i in 0..forward.len() {
+            assert_eq!(forward[i][2..], reverse[i ^ 1][2..]);
+        }
+        let mut lane = f.tick_stream(rule()?)?;
+        lane.reset_sequence()?;
+        let start = lane.point()?;
+        play_prefix(&mut lane, &[0, 1], 4, Some(1))?;
+        let x = lane.point()?;
+        lane.restore_point(&start)?;
+        play_prefix(&mut lane, &[1, 0], 4, Some(0))?;
+        let y = lane.point()?;
+        let mut effect = false;
+        for (index, &j) in core.iter().enumerate() {
+            let row = &forward[4 + 2 * index];
+            assert_eq!(row[1], format!("a/{}", ids[j].get()));
+            assert_eq!(forward[5 + 2 * index][1], format!("b/{}", ids[j].get()));
+            lane.restore_point(&x)?;
+            let mut mixed = lane.point()?;
+            let mut pick = vec![false; ids.len()];
+            pick[j] = true;
+            mixed.copy_cells_from(&y, &pick)?;
+            lane.restore_point(&mixed)?;
+            play(&mut lane, &[6], 4)?;
+            lane.tick(None)?;
+            lane.tick(None)?;
+            let actual = row[2..]
+                .iter()
+                .map(|s| s.parse())
+                .collect::<Result<Vec<f32>, _>>()?;
+            assert_eq!(lane.observe()?.logits, actual);
+            effect |= row[2..] != forward[0][2..];
+        }
+        assert!(effect);
         Ok(())
     }
 
