@@ -365,6 +365,7 @@ fn main() -> TokenResult<()> {
             train::freeze(Path::new(source), Path::new(dest))
         }
         [mode, rest @ ..] if mode == "roles" && device.is_none() => train::roles::run(rest),
+        [mode, rest @ ..] if mode == "hemispheres" && device.is_none() => train::hemispheres::run(rest),
         [mode, rest @ ..] if mode == "corpus" && device.is_none() => corpus::run(rest),
         [mode, rest @ ..] if mode == "recovery" && device.is_none() => recovery::run(rest),
         [mode, rest @ ..] if mode == "train" => train::run(rest, device),
@@ -378,7 +379,7 @@ fn main() -> TokenResult<()> {
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--encode], freeze TRAINING.nvs OUTPUT.nvt, recovery GRAPH MODE or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected hemispheres SEED H B MODE OUTPUT.nvt, roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--encode], freeze TRAINING.nvs OUTPUT.nvt, recovery GRAPH MODE or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|probe|teacher|history|activity|gradient".into()),
     }
 }
 

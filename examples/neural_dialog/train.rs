@@ -17,6 +17,8 @@ use nerva_token::{
 use std::io::BufWriter;
 use std::time::Instant;
 
+#[path = "hemispheres.rs"]
+pub(super) mod hemispheres;
 #[path = "inspection.rs"]
 mod inspection;
 #[path = "lessons.rs"]

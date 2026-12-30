@@ -5,6 +5,35 @@ Es enthält kein vortrainiertes allgemeines Sprachmodell. Es trainiert
 den vorhandenen NERVA-Graphen auf vollständigen Frage-Antwort-Folgen
 und kann dessen Antworten selbständig fortsetzen.
 
+Für den [Architekturversuch][hemispheres] exportiert der Unterbefehl
+`hemispheres` auch untrainierte Graphen mit einem aufgeteilten Kern.
+Er verwendet denselben Konstruktor wie das Training und verändert nur
+die Quellen der 2.880 rekurrenten Kontakte. Jede der 240 inneren
+Zellen behält zwölf Eingänge und erhält zwölf ausgehende Kernkontakte.
+Die 23 Ein- und 23 Ausgänge sowie alle peripheren Kontakte bleiben
+bei gleichem Start identisch. Die Beschriftung der Gruppen hat keine
+Funktion zur Laufzeit.
+
+~~~sh
+cargo build --locked --release --example neural_dialog --features checkpoint
+programm=target/release/examples/neural_dialog
+ziel=$(mktemp -d)
+"$programm" hemispheres 19080 16 3 ring "$ziel/ring.nvt"
+"$programm" recovery "$ziel/ring.nvt" graph > "$ziel/ring.tsv"
+~~~
+
+Die drei Zahlen sind Start, Zahl der Hemisphären und Brücken je
+Zielzelle. Erlaubt sind 1, 2, 3, 4, 6, 8 und 16 Gruppen mit je
+0, 1, 3 oder 6 Eingängen aus der Vorgängergruppe. Bei einer einzigen
+Gruppe sind es immer null. `swap1` und `swap2` tauschen die Quellen
+gleich gepolter Kontakte innerhalb derselben gerichteten Gruppenpaare.
+Die zwei ausgegebenen Zahlen zählen angenommene und verworfene
+Tauschvorschläge. `labels` mit Brückenzahl null verwendet unabhängig
+von der Beschriftung immer den Ein-Gruppen-Ring. Die Ausgabedatei
+muss neu sein. Die Konstruktion führt keine Trainingsschritte aus.
+
+[hemispheres]: https://github.com/SirGator/NERVA/blob/e222342894f480a58a395eafdf49954e16548f5a/docs/architecture-research-goal.md
+
 ## Einen ersten Graphen trainieren
 
 Vom Stammverzeichnis des Token-Repositories aus erzeugt dieser Versuch
