@@ -5,6 +5,13 @@ import dialog_identifier_prefix as x
 
 
 class IdentifierPrefixTest(unittest.TestCase):
+    def test_inter_output_wait_is_distinct_from_prompt_wait(self):
+        plan = x.recipe(16464, 2, 0)
+        self.assertNotIn("--output-wait", plan)
+        self.assertEqual(x.recipe(16464, 2, 0, 1), plan + ["--output-wait", 1])
+        self.assertEqual(x.physical_ticks("full", 2, 0, 1), 2 * 5805756 + 963486 - x.B * 18)
+        self.assertEqual(x.physical_ticks("full", 1, 2, 2), 5805756 + 2 * 963486)
+
     def test_equal_input_and_supervision_budgets(self):
         rows = x.corpus().splitlines()
         self.assertEqual(len(rows), 3 * x.B)

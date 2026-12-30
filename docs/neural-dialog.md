@@ -887,14 +887,32 @@ diese Option mischt und gruppiert der Trainer nach Länge. Beide
 Varianten unterstützen dieselben Phasen, Exporte und Wiederaufnahmen.
 Siehe [Versuchsplan zu unbekannten Namen](benchmarks/dialog-words-protocol.md).
 
-## Zeit vor der ersten Antwort
+## Zeit vor und während der Antwort
 
 `--response-wait N` fügt nach dem vollständigen Prompt genau einmal
 `N` freie Netzwerktakte ein. `train` setzt sie vor die erste
 überwachte Entscheidung. Bei `ask`, `complete`, `raw` und `batch` steht die
-Option am Ende der Argumentliste. Sie verschiebt keine der weiteren
-Entscheidungen. Ein Beispiel mit einer zusätzlichen Zeiteinheit ist
+Option nach den Eingabeoptionen. Der Abstand zwischen späteren
+Entscheidungen bleibt gleich. Ein Beispiel mit einer zusätzlichen Zeiteinheit ist
 `neural_dialog ask modell.nvt 'Frage' 32 --response-wait 1`.
+
+Mit `--output-wait K` läuft der Graph nach jedem zurückgespeisten
+Ausgabetoken noch K Takte ohne äußeren Reiz, bevor er die nächste
+Entscheidung trifft. Die Dauer der Eingabereize bleibt unverändert.
+Nach dem letzten Token der Generation folgen keine weiteren Pausen.
+Beide Zeitangaben sind auch bei `probe` und `teacher` verfügbar.
+Ein Beispiel für zwei Takte vor der ersten und je einen zusätzlichen
+Takt vor jeder Folgeentscheidung ist
+`neural_dialog ask modell.nvt 'Frage' 32 --response-wait 2 --output-wait 1`.
+Bei der Inferenz steht `--output-wait` als letzte Option.
+
+Bei `train` zählt `--output-wait` auch vor der Entscheidung über
+das Ende einer Antwort. Bei N positiven Zielpositionen einer
+zusammenhängenden Antwort lernt das Netz über K(N−1) zusätzliche
+Takte. Jede Antwort beginnt mit dem ursprünglichen Eingabetakt,
+gegebenenfalls ergänzt um `--response-wait`. Beide Wartezeiten sind
+im Trainingscheckpoint gebunden. Bei der Inferenz mit einer
+`.nvt`-Datei sind sie ausdrücklich anzugeben, sonst gelten null Takte.
 
 Bei Dialogmodellen kann `ask` oder `batch` zusätzlich
 `--prompt-wait N` vor `--response-wait M` erhalten. Diese N

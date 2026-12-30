@@ -24,6 +24,7 @@ pub(super) struct Options {
     pub ordered: bool,
     pub plasticity: Option<Plasticity>,
     pub response_wait: Option<u32>,
+    pub output_wait: Option<u32>,
     pub pauses: Option<pauses::Pauses>,
     pub onset: Option<pauses::Onset>,
     pub phase_ends: Option<(usize, usize)>,
@@ -178,6 +179,13 @@ impl Plan {
                 for &delay in &o.delays {
                     sha.update(delay.to_le_bytes());
                 }
+                inputs = sha.finalize().into();
+            }
+            if let Some(ticks) = options.output_wait {
+                let mut sha = Sha256::new();
+                sha.update(b"output-wait-v1");
+                sha.update(inputs);
+                sha.update(ticks.to_le_bytes());
                 inputs = sha.finalize().into();
             }
             if let Some(ticks) = options.response_wait {
@@ -565,7 +573,9 @@ mod tests {
                     .map(str::to_owned),
             );
             if vary.is_some() {
-                args.extend(["--quiet-start", "0,1,3", "1"].map(str::to_string));
+                args.extend(
+                    ["--quiet-start", "0,1,3", "1", "--output-wait", "2"].map(str::to_string),
+                );
             }
             if let Some((kind, amount)) = vary {
                 args.extend(["--input-pauses", kind, amount, "3"].map(str::to_string));
@@ -722,6 +732,7 @@ mod tests {
             )
             .is_err()
         );
+        assert!(launch("result", &["--resume", &first, "--output-wait", "1"]).is_err());
         for delays in ["1", "1,3,2"] {
             assert!(
                 launch(

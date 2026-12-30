@@ -50,8 +50,17 @@ def budget(arm):
     return 18 * (transitions - full) + targets, targets
 
 
-def recipe(seed, ticks, wait):
-    return g.e.recipe(seed, ticks, wait) + ["--target-prefix", "lens"]
+def recipe(seed, ticks, wait, output_wait=0):
+    plan = g.e.recipe(seed, ticks, wait) + ["--target-prefix", "lens"]
+    if output_wait:
+        plan += ["--output-wait", output_wait]
+    return plan
+
+
+def physical_ticks(arm, ticks, wait, output_wait):
+    transitions, targets = budget(arm)
+    first = B * 18
+    return ticks * transitions + wait * first + output_wait * (targets - first)
 
 
 def inventory_budget(arm):
@@ -90,12 +99,15 @@ def fit(args):
     prepare(args.train, args.binary, args.arm)
     path = base.jobs.train(
         args.train,
-        recipe(args.seed, args.ticks, args.response_wait),
+        recipe(args.seed, args.ticks, args.response_wait, getattr(args, "output_wait", 0)),
         binary=args.binary,
         device=args.device,
         checkpoint_every=6,
     )
-    return g.capture(args, path, study="prefix", probes=cases())
+    out = g.capture(args, path, study="prefix", probes=cases())
+    if getattr(args, "output_wait", 0):
+        out["prefix"]["output_wait"] = args.output_wait
+    return out
 
 
 def stats(qs, rows, *, paired):
@@ -132,6 +144,9 @@ def verify(result):
     options = ["--device", str(m["device"]), "batch"] + (
         ["--response-wait", str(wait)] if wait else []
     )
+    output_wait = block.get("output_wait", 0)
+    if output_wait:
+        options += ["--output-wait", str(output_wait)]
     if (
         result["options"] != options
         or m["lexicon_sha256"] != p.sha(lex.selection())
@@ -139,7 +154,7 @@ def verify(result):
         or m["sha256"] != result["sha256"]
         or m["engine_sha256"] != result["engine_sha256"]
         or block["ports"] != lex.PORTS
-        or m["settings"] != list(map(str, recipe(block["seed"], block["ticks"], wait)))
+        or m["settings"] != list(map(str, recipe(block["seed"], block["ticks"], wait, output_wait)))
         or (int(c["transitions"]), int(c["targets"])) != budget(arm)
         or m["checkpoint_every"] != 6
     ):
@@ -202,6 +217,14 @@ def score(result):
         m["peak_rss_kib"],
         m["sampled_peak_mib"],
     )
+    if "output_wait" in block:
+        o = block["output_wait"]
+        print(
+            "output-wait",
+            o,
+            "ticks",
+            physical_ticks(block["arm"], block["ticks"], block["wait"], o),
+        )
     print("epoch group", *FIELDS)
     for epoch, (seen, new) in take.items():
         for label, s in (("train", seen), ("new", new)):
@@ -218,6 +241,7 @@ if __name__ == "__main__":
     cli.add_argument("--device", type=int, default=0)
     cli.add_argument("--ticks", type=int, choices=(1, 2, 3), default=2)
     cli.add_argument("--response-wait", type=int, choices=range(4), default=0)
+    cli.add_argument("--output-wait", type=int, choices=range(6), default=0)
     cli.add_argument("--binary", type=Path, default=Path("target/release/examples/neural_dialog"))
     cli.set_defaults(plain=False)
     args = cli.parse_args()

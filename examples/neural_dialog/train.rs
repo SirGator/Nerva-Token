@@ -440,6 +440,7 @@ impl Recipe {
                 };
                 let limit = self.slow_drift.and_then(|policy| policy.limit(phase));
                 let fixed = snapshots.options.response_wait;
+                let output = snapshots.options.output_wait.unwrap_or(0);
                 let pauses = snapshots
                     .options
                     .pauses
@@ -450,26 +451,33 @@ impl Recipe {
                     .onset
                     .as_ref()
                     .map_or(0, |o| o.ticks(self.seed, step));
-                let (report, plan) = if fixed.is_some() || pauses.is_some() || onset != 0 {
-                    let gaps =
-                        pauses::schedule(&weights, fixed.unwrap_or(0), pauses, self.seed, step)?;
-                    model.train_activity_language_timed(
-                        trace,
-                        &seq,
-                        StimulusTiming { onset, gaps: &gaps },
-                        config,
-                        self.cuda_padding,
-                        limit,
-                    )?
-                } else {
-                    model.train_activity_language_with_drift_limit(
-                        trace,
-                        &seq,
-                        config,
-                        self.cuda_padding,
-                        limit,
-                    )?
-                };
+                let (report, plan) =
+                    if fixed.is_some() || pauses.is_some() || onset != 0 || output != 0 {
+                        let gaps = pauses::schedule(
+                            &weights,
+                            fixed.unwrap_or(0),
+                            output,
+                            pauses,
+                            self.seed,
+                            step,
+                        )?;
+                        model.train_activity_language_timed(
+                            trace,
+                            &seq,
+                            StimulusTiming { onset, gaps: &gaps },
+                            config,
+                            self.cuda_padding,
+                            limit,
+                        )?
+                    } else {
+                        model.train_activity_language_with_drift_limit(
+                            trace,
+                            &seq,
+                            config,
+                            self.cuda_padding,
+                            limit,
+                        )?
+                    };
                 let n = weights.iter().flatten().map(|&w| u64::from(w)).sum::<u64>();
                 run.loss += report.loss as f64 * n as f64;
                 run.mass += n;
@@ -576,7 +584,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--input-pauses even|random|choose COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -659,6 +667,10 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                 if arg == "--response-wait" && snapshots.response_wait.is_none() =>
             {
                 snapshots.response_wait = Some(n.parse()?);
+                remaining = rest;
+            }
+            [arg, n, rest @ ..] if arg == "--output-wait" && snapshots.output_wait.is_none() => {
+                snapshots.output_wait = Some(n.parse()?);
                 remaining = rest;
             }
             [arg, values, start, rest @ ..]
@@ -799,13 +811,14 @@ mod tests {
             pauses::schedule(
                 &[vec![1, 1], vec![0, 0, 1, 1, 1], vec![0, 1]],
                 2,
+                0,
                 None,
                 11,
                 1
             )?,
             [vec![2, 0], vec![0, 0, 2, 0, 0], vec![0, 2]]
         );
-        assert!(pauses::schedule(&[vec![0]], 2, None, 11, 1).is_err());
+        assert!(pauses::schedule(&[vec![0]], 2, 0, None, 11, 1).is_err());
         Ok(())
     }
 

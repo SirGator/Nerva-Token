@@ -44,10 +44,13 @@ fn observe(
     prompt: &[usize],
     alternatives: &Branch,
     mode: &str,
+    delays: Delays,
 ) -> TokenResult<Vec<f32>> {
     start(stream, prompt, mode)?;
+    delays.before_choice(stream, true)?;
     for &id in &alternatives.shared {
         stream.advance_token(id)?;
+        delays.before_choice(stream, false)?;
     }
     let scores = stream.observe()?.logits;
     if scores.iter().any(|v| !v.is_finite()) {
@@ -85,11 +88,13 @@ fn score(
     prompt: &[usize],
     answer: &[usize],
     signals: bool,
+    delays: Delays,
     out: &mut impl Write,
 ) -> TokenResult<()> {
     start(stream, prompt, mode)?;
     write!(out, "{}", prompt.len() + 1)?;
-    for &id in answer.iter().chain([&DialogTokenizer::END]) {
+    for (pos, &id) in answer.iter().chain([&DialogTokenizer::END]).enumerate() {
+        delays.before_choice(stream, pos == 0)?;
         let step = stream.observe()?;
         let scores = &step.logits;
         let (top, rank, log_z) = statistics(scores, id)?;
@@ -109,6 +114,7 @@ pub(super) fn teacher(
     format: &Format,
     stream: &mut NeuralTokenSession<'_>,
     signals: bool,
+    delays: Delays,
 ) -> TokenResult<()> {
     let Format::Dialog(t) = format else {
         return Err("teacher requires a dialogue checkpoint".into());
@@ -127,7 +133,7 @@ pub(super) fn teacher(
         };
         let prompt = t.encode(&from_hex(q)?)?;
         let answer = t.encode(&from_hex(answer)?)?;
-        score(stream, mode, &prompt, &answer, signals, &mut out)?;
+        score(stream, mode, &prompt, &answer, signals, delays, &mut out)?;
     }
     out.flush()?;
     Ok(())
@@ -141,7 +147,11 @@ fn ids(tokens: &[usize]) -> String {
         .join(",")
 }
 
-pub(super) fn run(format: &Format, stream: &mut NeuralTokenSession<'_>) -> TokenResult<()> {
+pub(super) fn run(
+    format: &Format,
+    stream: &mut NeuralTokenSession<'_>,
+    delays: Delays,
+) -> TokenResult<()> {
     let Format::Dialog(t) = format else {
         return Err("probe requires a dialogue checkpoint".into());
     };
@@ -160,7 +170,7 @@ pub(super) fn run(format: &Format, stream: &mut NeuralTokenSession<'_>) -> Token
         };
         let prompt = t.encode(&from_hex(q)?)?;
         let branch = branch(t, &from_hex(a)?, &from_hex(b)?)?;
-        let scores = observe(stream, &prompt, &branch, mode)?;
+        let scores = observe(stream, &prompt, &branch, mode, delays)?;
         let (top, rank, log_z) = statistics(&scores, branch.expected)?;
         let x = scores[branch.expected];
         let y = scores[branch.foil];
@@ -307,9 +317,14 @@ mod tests {
             _ => graph.session(rule()?)?,
         };
         let b = branch(&t, "abc", "abd")?;
+        let delays = Delays {
+            prompt: 0,
+            response: 2,
+            output: 1,
+        };
         let qa = t.encode("xx")?;
         let qb = t.encode("yz")?;
-        let old = observe(&mut session, &qa, &b, "intact")?;
+        let old = observe(&mut session, &qa, &b, "intact", delays)?;
         let mut row = vec![];
         score(
             &mut session,
@@ -317,6 +332,7 @@ mod tests {
             &qa,
             &t.encode("abc")?,
             false,
+            delays,
             &mut row,
         )?;
         let row = String::from_utf8(row)?;
@@ -340,17 +356,18 @@ mod tests {
             &qa,
             &t.encode("abde")?,
             false,
+            delays,
             &mut other,
         )?;
         let other = String::from_utf8(other)?;
         assert!(other.split('\t').take(3).eq(cells[..3].iter().copied()));
         let mut blank = vec![];
-        score(&mut session, "empty", &qb, &[], true, &mut blank)?;
+        score(&mut session, "empty", &qb, &[], true, delays, &mut blank)?;
         let blank = String::from_utf8(blank)?;
         assert!(blank.starts_with("3\t1,"));
         let fields = blank.trim().split(',').collect::<Vec<_>>();
         assert_eq!(fields.len(), 7);
-        let empty = observe(&mut session, &qb, &branch(&t, "", "x")?, "empty")?;
+        let empty = observe(&mut session, &qb, &branch(&t, "", "x")?, "empty", delays)?;
         let temperature = nerva_token::NeuralTokenConfig::default().temperature;
         assert_eq!(fields[5].parse::<f32>()?, empty[1] * temperature);
         assert_eq!(
@@ -358,15 +375,15 @@ mod tests {
             empty[fields[1].parse::<usize>()?] * temperature
         );
         let swapped = branch(&t, "abd", "abc")?;
-        assert_eq!(old, observe(&mut session, &qa, &swapped, "intact")?);
+        assert_eq!(old, observe(&mut session, &qa, &swapped, "intact", delays)?);
         assert_eq!(
-            observe(&mut session, &qa, &b, "empty")?,
-            observe(&mut session, &qb, &b, "empty")?
+            observe(&mut session, &qa, &b, "empty", delays)?,
+            observe(&mut session, &qb, &b, "empty", delays)?
         );
-        assert_ne!(old, observe(&mut session, &qb, &b, "intact")?);
+        assert_ne!(old, observe(&mut session, &qb, &b, "intact", delays)?);
         for mode in ["cells", "traces"] {
-            let first = observe(&mut session, &qa, &b, mode)?;
-            assert_eq!(first, observe(&mut session, &qa, &b, mode)?);
+            let first = observe(&mut session, &qa, &b, mode, delays)?;
+            assert_eq!(first, observe(&mut session, &qa, &b, mode, delays)?);
         }
         Ok(())
     }

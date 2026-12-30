@@ -62,6 +62,8 @@ def direct(args,cases=CASES):
         options.extend(["--prompt-wait",str(args.prompt_wait)])
     if getattr(args,"response_wait",0):
         options.extend(["--response-wait",str(args.response_wait)])
+    if getattr(args,"output_wait",0):
+        options.extend(["--output-wait",str(args.output_wait)])
     command = [args.binary,*settings,mode,args.checkpoint,*options]
     result = dict(model=args.label,engine_sha256=digest(args.binary),
                   sha256=digest(args.checkpoint),bytes=args.checkpoint.stat().st_size,
@@ -164,6 +166,8 @@ def main():
     native.add_argument("--binary",type=Path,default=Path("target/release/examples/neural_dialog"))
     native.add_argument("--plain",action="store_true")
     native.add_argument("--device",type=int)
+    native.add_argument("--response-wait",type=int,default=0)
+    native.add_argument("--output-wait",type=int,default=0)
     reference_cli=sub.add_parser("reference")
     reference_cli.add_argument("root",type=Path)
     reference_cli.add_argument("--port",type=int,default=18973)

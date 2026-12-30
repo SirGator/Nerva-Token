@@ -128,10 +128,12 @@ impl Pauses {
 }
 
 /// Keep the ordinary response delay after the final prompt event.
-/// Subsequent transitions remain at the unmodified model period.
+/// The requested inter-output silence follows each supervised prefix
+/// token, independent of its identity or the value of the next target.
 pub(super) fn schedule(
     weights: &[Vec<u32>],
     wait: u32,
+    output: u32,
     pauses: Option<&Pauses>,
     seed: u64,
     step: usize,
@@ -146,6 +148,7 @@ pub(super) fn schedule(
                 .ok_or("missing response target")?;
             let mut row = vec![0; w.len()];
             row[first] = wait as usize;
+            row[first + 1..].fill(output as usize);
             if let Some(p) = pauses {
                 p.apply(&mut row[..first], seed, step, choice)?;
             }
@@ -176,6 +179,32 @@ mod tests {
     }
 
     #[test]
+    fn independent_response_and_feedback_delays() -> TokenResult<()> {
+        let w = [
+            vec![0, 0, 0, 1, 1, 1],
+            vec![0, 0, 2, 0, 3],
+            vec![1],
+            vec![0, 1],
+        ];
+        let timed = schedule(&w, 3, 2, None, 7, 1)?;
+        assert_eq!(
+            timed,
+            [
+                vec![0, 0, 0, 3, 2, 2],
+                vec![0, 0, 3, 2, 2],
+                vec![3],
+                vec![0, 3]
+            ]
+        );
+        let gap = Pauses::parse("choose", "1", "1")?;
+        assert_eq!(
+            schedule(&w[..2], 0, 4, Some(&gap), 7, 1)?,
+            [vec![1, 0, 0, 0, 4, 4], vec![1, 0, 0, 4, 4]]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn exact_budget_only_in_prompt_and_no_answer_information() -> TokenResult<()> {
         for kind in ["even", "random"] {
             for n in 1..=12 {
@@ -186,8 +215,8 @@ mod tests {
                     let mut b = vec![0; k];
                     b.extend([2, 4, 0, 3]);
                     let weights = [a, b];
-                    let make = |step| schedule(&weights, 3, Some(&p), 17, step);
-                    assert_eq!(make(10)?, schedule(&weights, 3, None, 17, 10)?);
+                    let make = |step| schedule(&weights, 3, 0, Some(&p), 17, step);
+                    assert_eq!(make(10)?, schedule(&weights, 3, 0, None, 17, 10)?);
                     let x = make(11)?;
                     assert_eq!(x, make(11)?);
                     assert_eq!(x[0], x[1][..=k]);
@@ -207,8 +236,8 @@ mod tests {
         }
         let p = Pauses::parse("choose", "0,3,3,5", "5")?;
         let w = [vec![0, 0, 0, 0, 0, 1, 1], vec![0, 0, 0, 0, 0, 0, 1]];
-        let make = |step| schedule(&w, 2, Some(&p), 41, step);
-        assert_eq!(make(4)?, schedule(&w, 2, None, 41, 4)?);
+        let make = |step| schedule(&w, 2, 0, Some(&p), 41, step);
+        assert_eq!(make(4)?, schedule(&w, 2, 0, None, 41, 4)?);
         for block in 0..10 {
             let mut observed = vec![];
             for step in 5 + block * 4..9 + block * 4 {
@@ -223,7 +252,7 @@ mod tests {
             observed.sort();
             assert_eq!(observed, [0, 3, 3, 5]);
         }
-        assert!(schedule(&[vec![0, 0, 0, 0, 1]], 2, Some(&p), 41, 5).is_err());
+        assert!(schedule(&[vec![0, 0, 0, 0, 1]], 2, 0, Some(&p), 41, 5).is_err());
         Ok(())
     }
 

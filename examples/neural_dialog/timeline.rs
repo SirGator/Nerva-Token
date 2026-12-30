@@ -150,9 +150,10 @@ mod tests {
             Delays {
                 prompt: 0,
                 response: 2,
+                output: 3,
             },
         )?;
-        assert_eq!(s.ticks(), 22);
+        assert_eq!(s.ticks(), 28);
         s.reset_sequence()?;
         for id in [0, 1] {
             s.advance_token(id)?;
@@ -160,9 +161,15 @@ mod tests {
         for _ in 0..2 {
             s.tick_without_input()?;
         }
-        for id in reply.ids {
+        for (k, id) in reply.ids.into_iter().enumerate() {
+            if k != 0 {
+                for _ in 0..3 {
+                    s.tick_without_input()?;
+                }
+            }
             assert_eq!(id, s.greedy_next()?);
         }
+        assert_eq!(s.ticks(), 28);
         for bad in [
             "\t1\tintact\t\n",
             "41\t-1\tintact\t31\n",

@@ -45,12 +45,22 @@ enum Format {
     Dialog(DialogTokenizer),
 }
 
-/// Silent neural steps before the dialogue answer event and before
-/// the first decision. Neither interval consumes a vocabulary port.
+/// Silent neural steps before the answer event, before the first
+/// decision, and between decisions. No interval consumes a port.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Delays {
     prompt: u32,
     response: u32,
+    output: u32,
+}
+
+impl Delays {
+    fn before_choice(self, stream: &mut NeuralTokenSession<'_>, first: bool) -> TokenResult<()> {
+        for _ in 0..if first { self.response } else { self.output } {
+            stream.tick_without_input()?;
+        }
+        Ok(())
+    }
 }
 
 struct Reply {
@@ -142,12 +152,10 @@ impl Format {
             }
             stream.advance_token(id)?;
         }
-        for _ in 0..delays.response {
-            stream.tick_without_input()?;
-        }
         let mut ids = Vec::new();
         let mut reason = "length";
-        for _ in 0..limit {
+        for choice in 0..limit {
+            delays.before_choice(stream, choice == 0)?;
             let id = stream.greedy_next()?;
             ids.push(id);
             if matches!(self, Self::Dialog(_)) && id <= DialogTokenizer::END {
@@ -349,10 +357,20 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         _ if gpu.is_some() => model.cuda_session(gpu.as_ref().unwrap(), trace)?,
         _ => model.session(trace)?,
     };
+    let (args, output_wait) = match args {
+        [rest @ .., flag, n]
+            if flag == "--output-wait"
+                && (matches!(mode, "batch" | "raw" | "probe" | "teacher")
+                    || (matches!(mode, "ask" | "complete") && rest.len() >= 2)) =>
+        {
+            (rest, n.parse::<u32>()?)
+        }
+        _ => (args, 0),
+    };
     let (args, wait) = match args {
         [rest @ .., flag, n]
             if flag == "--response-wait"
-                && (matches!(mode, "batch" | "raw" | "timeline")
+                && (matches!(mode, "batch" | "raw" | "timeline" | "probe" | "teacher")
                     || (matches!(mode, "ask" | "complete") && rest.len() >= 2)) =>
         {
             (rest, n.parse::<u32>()?)
@@ -371,6 +389,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     let delays = Delays {
         prompt: prompt_wait,
         response: wait,
+        output: output_wait,
     };
     if matches!(mode, "ask" | "complete") {
         let [prompt, count] = args else {
@@ -403,7 +422,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
                     .into(),
             ),
         };
-        return probe::teacher(&format, &mut stream, signals);
+        return probe::teacher(&format, &mut stream, signals, delays);
     }
     if !args.is_empty() {
         return Err("batch mode reads requests from standard input".into());
@@ -415,7 +434,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         return history::run(&format, &mut stream, period);
     }
     if mode == "probe" {
-        return probe::run(&format, &mut stream);
+        return probe::run(&format, &mut stream, delays);
     }
     batch(&format, &mut stream, delays)
 }
