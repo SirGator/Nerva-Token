@@ -231,11 +231,12 @@ def run(directory, binary, root, arm, seed):
     r.write(target, extra)
 
 
-def compare(directory):
+def compare(directory, pilot_only=False):
     by = {}
     engines = set()
     print("seed plan", *METRICS)
-    for seed, arm in product((PILOT, *SEEDS), ARMS):
+    seeds = (PILOT,) if pilot_only else (PILOT, *SEEDS)
+    for seed, arm in product(seeds, ARMS):
         extra = r.read(saved(directory, arm, seed))
         pilot = None
         if seed == PILOT:
@@ -249,6 +250,8 @@ def compare(directory):
         by[seed, arm] = measure(model, extra, seed, pilot)
     if len(engines) != 1:
         raise ValueError("changed training engine")
+    if pilot_only:
+        return by
     totals, wins, checks = decision(by)
     for arm, c in totals.items():
         print("total", arm, *(c[k] for k in METRICS))
@@ -261,7 +264,11 @@ if __name__ == "__main__":
     cli.add_argument("directory", type=Path)
     cli.add_argument("--root", type=Path)
     cli.add_argument("--binary", type=Path)
-    cli.add_argument("--arm", choices=ARMS)
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--arm", choices=ARMS)
+    mode.add_argument(
+        "--pilot-only", action="store_true", help="audit only the two archived pilot runs"
+    )
     cli.add_argument("--seed", type=int, choices=(PILOT, *SEEDS))
     args = cli.parse_args()
     fresh.check_split()
@@ -270,4 +277,4 @@ if __name__ == "__main__":
             cli.error("specify --binary, --root, and --seed")
         run(args.directory, args.binary, args.root, args.arm, args.seed)
     else:
-        compare(args.directory)
+        compare(args.directory, pilot_only=args.pilot_only)

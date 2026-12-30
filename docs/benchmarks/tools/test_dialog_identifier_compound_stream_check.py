@@ -2,6 +2,7 @@ import unittest
 from collections import Counter
 from itertools import product
 from pathlib import Path
+from unittest.mock import patch
 
 import dialog_identifier_compound_stream_check as t
 
@@ -32,6 +33,15 @@ class Transfer(unittest.TestCase):
             t.x.p.fingerprint(turns),
             "acf003da68674c179cbe06e6c5910900dc7443c259a057df5b6bb3f3ee8f077d",
         )
+
+    def test_pilot_audit_excludes_new_graphs_and_repetition_decision(self):
+        directory = Path(__file__).resolve().parents[1] / "dialog-lexicon"
+        with patch("builtins.print"), patch.object(t, "decision", side_effect=AssertionError):
+            results = t.compare(directory, pilot_only=True)
+        self.assertEqual(set(results), {(t.PILOT, arm) for arm in t.ARMS})
+        for arm, expected in zip(t.ARMS, (8, 65), strict=True):
+            self.assertEqual(results[t.PILOT, arm]["series"], expected)
+            self.assertEqual(results[t.PILOT, arm]["new_strict"], 0)
 
     def test_matched_learning(self):
         for seed in t.SEEDS:
