@@ -162,9 +162,9 @@ def one(root, binary, name, seed, spec, training, design=settings):
     return run
 
 
-def train_grid(root, binary, jobs, arms, seeds, design, series, execute):
+def train_grid(root, binary, jobs, arms, seeds, design, series, execute, *, resume=False):
     """Queue identifiers only. Construct lessons for active workers, in seed order."""
-    root.mkdir()
+    root.mkdir(exist_ok=resume)
     # Concurrent requests for the same plan should see the same immutable
     # batches. Bound retained training data independently of the sweep size.
     lessons = lru_cache(maxsize=3)(series)

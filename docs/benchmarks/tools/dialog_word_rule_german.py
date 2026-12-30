@@ -1,6 +1,7 @@
 """Follow German instructions to output or omit a letter, including later corrections."""
 
 import argparse
+import tempfile
 from collections import Counter
 from itertools import chain, product
 from pathlib import Path
@@ -179,6 +180,36 @@ def train(root, binary, jobs, arms=ARMS, seeds=SEEDS):
     return s.train_grid(root, binary, jobs, arms, seeds, settings, batches, one)
 
 
+def train_cached(root, binary, jobs, arms, seeds, design, series, resume=False):
+    """Publish a whole measured graph at once. Ignore unfinished temporary products."""
+    engine = w.engines.digest(binary)
+
+    def publish(directory, program, name, seed, spec, training, settings_fn):
+        dest = directory / name / str(seed)
+        if resume and dest.exists():
+            v = r.read(dest / "measurements.json.gz")
+            if v["arm"] != name or v["seed"] != seed:
+                raise ValueError("unexpected completed run")
+            code, selection = vocabulary(training)
+            code.audit(v, training, EPOCHS, settings_fn(seed, spec), selection)
+            if w.engines.digest(dest / "model.nvt") != v["final"]:
+                raise ValueError("different saved endpoint")
+            for i, obs in enumerate(v["observations"], 1):
+                if (
+                    obs["engine_sha256"] != engine
+                    or w.engines.digest(dest / f"{i}.nvt") != obs["sha256"]
+                ):
+                    raise ValueError("incompatible frozen stage or binary")
+            return v
+        with tempfile.TemporaryDirectory(dir=directory, prefix=".work-") as work:
+            v = one(Path(work), program, name, seed, spec, training, settings_fn)
+            dest.parent.mkdir(exist_ok=True)
+            (Path(work) / name / str(seed)).rename(dest)
+            return v
+
+    return s.train_grid(root, binary, jobs, arms, seeds, design, series, publish, resume=resume)
+
+
 def unpack(record, code, outputs):
     seed = record["seed"]
     ticks = int(record["settings"][5])
@@ -212,6 +243,7 @@ def unpack(record, code, outputs):
 
 def outcomes(observations):
     c = Counter()
+    retained = {}
     for kind, age, words, at, by in observations:
         if set(by) != set(product(DIRECTIVES, repeat=len(at))):
             raise ValueError("missing instruction")
@@ -236,10 +268,18 @@ def outcomes(observations):
                 ] += all(hits)
         c[kind, age, "full"] += all(full.values())
         if kind == "neutral":
+            # Pair exactly the same history and final ordered pair across delays.
+            key = words[: at[1]], words[-1]
+            trials = retained.setdefault(key, {})
+            if age in trials:
+                raise ValueError("duplicate neutral history and delay")
+            trials[age] = all(full.values())
             for verb in range(2):
                 c[age, "fixed", verb] += all(
                     y for (i, j), y in full.items() if i[0] == j[0] == verb
                 )
+    c["families"] = len(retained)
+    c["joint"] = sum(delays == {0: True, 3: True, 15: True} for delays in retained.values())
     return c
 
 
@@ -258,6 +298,8 @@ def scores(v, code, engine):
                 c[i, group, "lass"] += all(hits[2:])
                 c[i, group, "pair"] += sum(all(hits[k::2]) for k in range(2))
     c.update(outcomes(unpack(v, code, output)))
+    if c["families"] != 72:
+        raise ValueError("missing matched neutral controls")
     if c[EPOCHS, "novel", "answers"] * 12 != c["sequence", "round", 1]:
         raise ValueError("fresh hit totals differ from first turn")
     return c
@@ -307,6 +349,7 @@ def describe(data, arms=ARMS, seeds=SEEDS, design=settings, series=batches):
                 *(c[a, k] for k in ("same-verb", "changed-verb", "same-role", "changed-role")),
                 *(c[a, "fixed", i] for i in range(2)),
             )
+        print("all-delays", name, c["joint"], c["families"])
     w.costs(data["runs"])
     costs = [v["stream"]["costs"] for v in data["runs"]]
     print(
