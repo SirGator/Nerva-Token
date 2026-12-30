@@ -14,6 +14,13 @@ cargo run --release --features checkpoint --example train_neural -- train train.
 cargo run --release --features checkpoint --example train_neural -- generate model.bin 'der hund' 32
 ~~~
 
+Im separaten Zeichenmodell untersucht die
+[Studie zum Erhalt und Wiedererlernen](docs/benchmarks/recovery/README.md),
+wie sich zuvor richtige Antworten beim Weiterlernen verändern.
+Der [Versuch zu Hemisphären](docs/benchmarks/hemispheres/README.md)
+prüft an 25 untrainierten Graphen, über welche Wege ein Signal
+zwischen Teilnetzen gelangen kann.
+
 ### Größe des direkten Startgraphen
 
 `size direct N V d` berechnet die Kosten ohne Graphaufbau. Es gelten

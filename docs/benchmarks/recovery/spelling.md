@@ -39,6 +39,9 @@ kann höchstens eine von zwei Fragen richtig sein. Eine ganze Gruppe
 enthält vier solche Paare und acht weitere Fragen. Daher können
 höchstens 12 der 16 Antworten richtig sein, wenn das Netz auf den
 jeweils unterscheidenden Buchstaben überhaupt nicht reagiert.
+Die [in Lean geprüfte Grenze][proof] liefert für 16 Gruppen mit
+gleichem Anfang oder gleichem Ende mindestens 39 beidseitig richtige
+Bezugswechsel von 64, sobald 90 % der Antworten gelingen.
 
 ## Nachrechnung
 
@@ -106,3 +109,4 @@ zunächst nur für die hier kombinierten Listen.
 
 [protocol]: https://github.com/SirGator/NERVA/blob/98479cf97943e50864a94a3edf0e59b9d68fb30a/docs/research/retention-spelling-protocol.md
 [implementation]: ../tools/recovery/spelling.py
+[proof]: https://github.com/SirGator/NERVA_Math/blob/a53fd799b8a1db9a393ebc675eabd2557ecfd7ca/docs/reference-switch.md
