@@ -48,11 +48,62 @@ keine Gleichwertigkeit als Assistent. In der strengeren gemeinsamen
 Wertung aus vier geänderten Anfragen führt die Referenz bereits
 vor jeder Erleichterung.
 
+## Gleiche Frage mit geändertem Wortlaut
+
+Für die [zweite Serie](dialog-assistant/qwen-phrase.json.gz) bleiben
+beide Inhalte, ihre Reihenfolge und die richtigen Antworten jeweils
+gleich. Jede Aufgabe erscheint in einem neuen Satz. Die Satzlängen und
+die ausdrücklich verlangten Antwortformate können sich ändern.
+
+| 96 Fragen je Bereich | NERVA `all` streng | NERVA mit Formattoleranz | Qwen streng | Qwen mit Formattoleranz |
+| --- | ---: | ---: | ---: | ---: |
+| Wort | 4 | 4 | 96 | 96 |
+| Änderung | 2 | 2 | 96 | 96 |
+| Beleg | 48 | 48 | 96 | 96 |
+| Zahlenvergleich | 49 | 49 | 74 | 95 |
+| Python lesen | 38 | 38 | 96 | 96 |
+| JSON | 0 | 0 | 48 | 48 |
+| Ausdruck | 0 | 0 | 58 | 73 |
+| Zusammengesetzter Name | 0 | 0 | 60 | 67 |
+| **Einzelfragen /768** | **141** | **141** | **624** | **667** |
+| **Vollständige Vierergruppen /192** | **1** | **1** | **125** | **148** |
+
+Beim Netz `all` erreichen 122 Ausgaben das Limit. Davon entfallen
+96 auf JSON. Bei Qwen erreicht keine umformulierte Frage das Limit.
+Unter den verbleibenden Fehlern der Referenz sind beispielsweise
+ein Objekt statt eines verlangten Arrays sowie eine Zuweisung wie
+`x += 1` anstelle des Ausdrucks `x + 1`.
+
+## Bleibt dieselbe Antwort richtig?
+
+Die ersten vier Zahlenspalten teilen alle 768 Aufgaben auf. Eine
+vollständige Achtergruppe verlangt vier inhaltliche Variationen
+mit jeweils zwei Formulierungen. Die beiden Formatregeln ergeben
+bei allen vier [NERVA-Läufen](dialog-assistant-joint.md) dieselben
+Werte.
+
+| Modell und Bewertung | Beide | Nur vertraut | Nur neu | Keine | Alle acht /192 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| NERVA `all` | 94 | 280 | 47 | 347 | 1 |
+| NERVA `fixed` | 90 | 275 | 50 | 353 | 0 |
+| NERVA `oja` | 94 | 333 | 49 | 292 | 0 |
+| NERVA `structure` | 101 | 264 | 30 | 373 | 1 |
+| Qwen streng | 314 | 39 | 310 | 105 | 64 |
+| Qwen mit Formattoleranz | 513 | 43 | 154 | 58 | 102 |
+
+Der Unterschied zwischen 374 und 141 verdeckt also, dass `all`
+280 Antworten verliert und 47 gewinnt. Qwen profitiert bei
+mehreren Aufgaben von den ausführlicheren Anweisungen. Eine
+solche Umformulierung isoliert weder den Einfluss einzelner
+Wörter noch die Wirkung der Länge.
+
 ## Nachprüfung
 
 Die [CPU-Messung mit Qwen3.8-27B Q4_K_M](dialog-assistant/qwen-pair.json.gz)
 verwendet 4.392,16 s einschließlich Laden, 40.966,82 CPU-Sekunden
-und maximal 29.618.776 KiB Prozessspeicher. Die
+und maximal 29.618.776 KiB Prozessspeicher. Die zweite Serie
+benötigte 3.194,78 s einschließlich Laden, 30.664,03 CPU-Sekunden
+und maximal 29.582.776 KiB Prozessspeicher. Die
 [NERVA-Antworten](dialog-assistant/all-17034.json.gz) stammen aus dem
 [gemeinsamen Dialogtraining](dialog-assistant-choice.md) auf der GPU.
 Die Laufzeiten bei verschiedener Hardware und gleichzeitiger Nutzung
@@ -62,7 +113,7 @@ Inferenzvorteil bei gleicher Leistung ableiten.
 ~~~sh
 d=docs/benchmarks
 python3 -B "$d/tools/dialog_assistant_format.py" "$d/dialog-assistant" \
-  --arms all --panels pair --data "$GERMANQUAD"
+  --arms all fixed oja structure --panels pair phrase --data "$GERMANQUAD"
 ~~~
 
 [Bewertung](tools/dialog_assistant_format.py) · [Grenzfälle](tools/test_dialog_assistant_format.py)

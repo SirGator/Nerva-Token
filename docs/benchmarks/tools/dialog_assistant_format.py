@@ -95,6 +95,27 @@ def show(label, part, items, answers):
     return by
 
 
+def rephrasing(items, answers, allowed):
+    """Match the same request under two wordings before grouping by four."""
+    left, right = (items[section] for section in t.HELD)
+    for section in t.HELD:
+        b.detail(items[section], answers[section])
+    if not left or len(left) % 4 or len({q.key for q in left}) != len(left):
+        raise ValueError("expected distinct requests in sets of four")
+    transfers = Counter()
+    agree = []
+    for q, r, y, z in zip(left, right, answers["pair"], answers["phrase"], strict=True):
+        if (q.key.replace("-pair-", "-phrase-"), q.task, q.answer) != (r.key, r.task, r.answer):
+            raise ValueError("mismatched content")
+        hits = (credit(q, y) in allowed, credit(r, z) in allowed)
+        transfers[hits] += 1
+        agree.append(all(hits))
+    return (
+        *(transfers[k] for k in ((True, True), (True, False), (False, True), (False, False))),
+        sum(all(agree[i : i + 4]) for i in range(0, len(left), 4)),
+    )
+
+
 def report(folder, root, arms, panels, ref=True):
     sections = b.panels(root)
     values = {}
@@ -116,6 +137,11 @@ def report(folder, root, arms, panels, ref=True):
     for section in panels:
         for arm, answers in values.items():
             show(arm, section, sections[section], answers[section])
+    if all(section in panels for section in t.HELD):
+        print("model score both pair_only phrase_only neither complete_eight")
+        for arm, answers in values.items():
+            for kind, allowed in (("primary", ("strict",)), ("secondary", STYLES)):
+                print(arm, kind, *rephrasing(sections, answers, allowed))
 
 
 if __name__ == "__main__":

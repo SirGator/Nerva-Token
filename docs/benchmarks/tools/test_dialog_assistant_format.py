@@ -27,6 +27,30 @@ class Formatting(unittest.TestCase):
         self.assertEqual(self.grade("expression", "n + 4", "N + 4"), "other")
         self.assertEqual(self.grade("expression", "n + 4", "4 + n"), "strict")
 
+    def test_rewording_requires_the_same_question_and_answer(self):
+        items = {s: list(f.t.cases("order", s))[:4] for s in f.t.HELD}
+        answers = {
+            s: [
+                {
+                    "text": q.answer.capitalize() if s == "phrase" else q.answer,
+                    "key": q.key,
+                    "prompt_sha256": f.b.sha(q.prompt),
+                    "tokens": 1,
+                    "prompt_tokens": 2,
+                    "stop": "stop",
+                }
+                for q in qs
+            ]
+            for s, qs in items.items()
+        }
+        self.assertEqual(f.rephrasing(items, answers, ("strict",)), (0, 4, 0, 0, 0))
+        self.assertEqual(f.rephrasing(items, answers, f.STYLES), (4, 0, 0, 0, 1))
+        answers["pair"][0]["stop"] = "length"
+        self.assertEqual(f.rephrasing(items, answers, f.STYLES), (3, 0, 1, 0, 0))
+        items["phrase"].reverse()
+        answers["phrase"].reverse()
+        self.assertRaises(ValueError, f.rephrasing, items, answers, f.STYLES)
+
     def test_aggregate_leaves_primary_failures_visible(self):
         items = list(f.t.cases("order", "pair"))[:4]
         rows = [
