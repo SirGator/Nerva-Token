@@ -94,8 +94,8 @@ exe=target/release/examples/neural_dialog
 python3 -B "$d/tools/dialog_assistant_tokens.py" work/ports.json.gz \
   --binary "$exe" --data "$GERMANQUAD"
 for arm in all fixed structure oja; do
-  python3 -B "$d/tools/dialog_assistant_practice.py" "work/$arm.json.gz" \
-    --data "$GERMANQUAD" --binary "$exe" --arm "$arm" --train "work/$arm"
+  python3 -B "$d/tools/dialog_assistant_practice.py" "work/$arm-17034.json.gz" \
+    --data "$GERMANQUAD" --binary "$exe" --arm "$arm" --train "work/$arm-17034"
 done
 ~~~
 
@@ -104,3 +104,28 @@ von `--train` die gespeicherten Zustände erneut prüfen. Zur Auswertung
 eines fertigen Messarchivs genügen dessen Pfad und `--data`.
 
 [Trainingslauf](tools/dialog_assistant_practice.py) · [Prüfung der Portfolge](tools/test_dialog_assistant_tokens.py) · [Prüfung der Bedingungen](tools/test_dialog_assistant_practice.py)
+## Gepaarte Auswertung
+
+Die [gemeinsame Prüfung](tools/dialog_assistant_joint.py) liest die vier
+Archive `all-17034.json.gz`, `fixed-17034.json.gz`, `oja-17034.json.gz`
+und `structure-17034.json.gz`. Sie prüft alle vier mit dem einzelnen
+Messprotokoll und vergleicht zusätzlich die Prüfsummen von Trainingsdatei
+und ausführbarem Programm. Für jede Kennzahl werden die Gewinne durch
+lokales Lernen mit und ohne Wachstum, die Gewinne durch Wachstum mit und
+ohne lokales Lernen und die Differenz der Gewinne ausgegeben.
+
+Für denselben Auftrag in zwei Formulierungen zählt `both` die einzelnen
+übereinstimmenden Erfolge. `eight` verlangt davon alle vier Varianten pro
+Gruppe. Die Spalten `both lost gained neither` beschreiben beim Wechsel
+zwischen zwei Zuständen die vorher und nachher gelösten, die verlorenen,
+die hinzugewonnenen und die beide Male ungelösten Fälle. Diese ergänzende
+Analyse unterscheidet den Erhalt einzelner Fähigkeiten von einer stabilen
+Gesamtzahl. Sie ändert keine Erfolgsschwelle.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_assistant_joint.py work \
+  --data "$GERMANQUAD" --reference work/reference
+~~~
+
+Ohne `--reference` werden allein die vier neuronalen Läufe verglichen.
+Das Programm startet kein Modell. [Kontrolltests](tools/test_dialog_assistant_joint.py)
