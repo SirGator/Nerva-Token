@@ -83,6 +83,27 @@ die einzelnen Anfragen und beide freien Zeichen für den gewählten Zweig.
 Die Rohdaten enthalten auch die fehlgeschlagenen Fälle. Auf dem Test
 liegen die Endpunkte vor, auf der Validierung zusätzlich die Lernkurven.
 
+Die kurze Regelübung schreibt 16 Trainingsprotokollzeilen im Abstand
+von 32 Updates. Die gespeicherten **Modelle** liegen zu anderen Zeiten
+vor. So gehört die erste Protokollzeile zum siebten gespeicherten
+Zeitpunkt nach dem Start, während der erste gespeicherte Fortschritt
+bereits bei zwei Updates liegt. Der folgende Aufruf gleicht sämtliche
+Phasen, Updatezahlen und Zielmengen im Protokoll mit dem vorgesehenen
+Plan ab. Bei `--models` liest er zusätzlich jeden lokalen Zustand mit
+dem Trainingsprogramm, prüft dessen eigene Updatezahl und exportiert
+ihn zum Bytevergleich neu. Die Kosten dieser Nachprüfung sind separat.
+
+~~~sh
+python3 -B "$tools/recovery_grid.py" "$p"/study-*.json.gz
+python3 -B "$tools/recovery_grid.py" "$p"/study-*.json.gz --models "$samples" --binary "$training"
+~~~
+
+`points` zählt alle gespeicherten Modelle einschließlich der
+Ausgangszustände, `irregular` die Teilmenge der kurzen Lernzweige.
+Die Prüfsumme über alle Zustände entsteht aus den binären
+Zweigprüfsummen wie beim Kontrolllauf, in der Reihenfolge Start,
+Welt und Zweig des Archivs. Ohne lokale Modelle bleibt sie leer.
+
 Für diagnostische Kopien rekonstruiert `recovery_cases.py` zusätzlich
 die an das Instrument gesendeten Zeichen, Pausen, Zustandswechsel und
 Optionen. Es vergleicht den Hash der kompletten Eingabe mit dem Archiv,
