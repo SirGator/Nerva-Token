@@ -9,6 +9,8 @@ use std::path::Path;
 
 #[path = "neural_dialog/background.rs"]
 mod background;
+#[path = "neural_dialog/chat.rs"]
+mod chat;
 #[path = "neural_dialog/contact_block.rs"]
 mod contact_block;
 #[path = "neural_dialog/corpus.rs"]
@@ -77,6 +79,10 @@ struct Reply {
 impl Format {
     fn for_inference(mode: &str, vocab: Tokenizer) -> TokenResult<Self> {
         match mode {
+            "chat" => match DialogTokenizer::from_tokenizer(vocab.clone()) {
+                Ok(t) => Ok(Self::Dialog(t)),
+                Err(_) => Ok(Self::Plain(vocab)),
+            },
             "complete" if DialogTokenizer::from_tokenizer(vocab.clone()).is_ok() => {
                 Err("this model uses dialogue events, use ask".into())
             }
@@ -406,7 +412,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     let (args, output_wait) = match args {
         [rest @ .., flag, n]
             if flag == "--output-wait"
-                && (matches!(mode, "batch" | "raw" | "probe" | "teacher")
+                && (matches!(mode, "chat" | "batch" | "raw" | "probe" | "teacher")
                     || (matches!(mode, "ask" | "complete") && rest.len() >= 2)) =>
         {
             (rest, n.parse::<u32>()?)
@@ -416,8 +422,10 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     let (args, wait) = match args {
         [rest @ .., flag, n]
             if flag == "--response-wait"
-                && (matches!(mode, "batch" | "raw" | "timeline" | "probe" | "teacher")
-                    || (matches!(mode, "ask" | "complete") && rest.len() >= 2)) =>
+                && (matches!(
+                    mode,
+                    "chat" | "batch" | "raw" | "timeline" | "probe" | "teacher"
+                ) || (matches!(mode, "ask" | "complete") && rest.len() >= 2)) =>
         {
             (rest, n.parse::<u32>()?)
         }
@@ -426,7 +434,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     let (args, prompt_wait) = match args {
         [rest @ .., flag, n]
             if flag == "--prompt-wait"
-                && (mode == "batch" || (mode == "ask" && rest.len() == 2)) =>
+                && (matches!(mode, "batch" | "chat") || (mode == "ask" && rest.len() == 2)) =>
         {
             (rest, n.parse::<u32>()?)
         }
@@ -437,6 +445,20 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         response: wait,
         output: output_wait,
     };
+    if mode == "chat" {
+        let [count] = args else {
+            return Err("expected chat CHECKPOINT LIMIT".into());
+        };
+        return chat::run(
+            &format,
+            &mut stream,
+            delays,
+            count.parse()?,
+            io::stdin().lock(),
+            io::stdout().lock(),
+            io::stderr().lock(),
+        );
+    }
     if matches!(mode, "ask" | "complete") {
         let [prompt, count] = args else {
             return Err("expected ask|complete CHECKPOINT PROMPT LIMIT".into());
@@ -529,12 +551,12 @@ fn main() -> TokenResult<()> {
         [mode, path, rest @ ..]
             if matches!(
                 mode.as_str(),
-                "ask" | "complete" | "raw" | "timeline" | "separation" | "transfer" | "transfer-dialog" | "feedback" | "feedback-dialog" | "population" | "population-dialog" | "input-pulse" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
+                "chat" | "ask" | "complete" | "raw" | "timeline" | "separation" | "transfer" | "transfer-dialog" | "feedback" | "feedback-dialog" | "population" | "population-dialog" | "input-pulse" | "batch" | "probe" | "teacher" | "history" | "activity" | "gradient"
             ) =>
         {
             inference(Path::new(path), mode, rest, device)
         }
-        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|ask|complete|batch|raw|timeline|separation|transfer|transfer-dialog|feedback|feedback-dialog|population|population-dialog|input-pulse|probe|teacher|history|activity|gradient".into()),
+        _ => Err("expected roles SEED PAIRS CELL DIR, corpus PAIRS MERGES [--separate-spaces|--alphabet SYMBOLS] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--encode], freeze TRAINING.nvs OUTPUT.nvt or [--device ORDINAL] train|profile|chat|ask|complete|batch|raw|timeline|separation|transfer|transfer-dialog|feedback|feedback-dialog|population|population-dialog|input-pulse|probe|teacher|history|activity|gradient".into()),
     }
 }
 

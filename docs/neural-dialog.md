@@ -5,6 +5,67 @@ Es enthält kein vortrainiertes allgemeines Sprachmodell. Es trainiert
 den vorhandenen NERVA-Graphen auf vollständigen Frage-Antwort-Folgen
 und kann dessen Antworten selbständig fortsetzen.
 
+## Eine Regel im laufenden Netz ändern
+
+Mit `chat` kann man einen eingefrorenen Graphen direkt im Terminal
+ausprobieren. Die folgenden Befehle trainieren ein bewusst ausgewähltes
+[kleines Beispiel](benchmarks/dialog-words-rule-lessons.md) mit
+deutschen Anweisungen und den Buchstaben A bis F. Der Versuch braucht
+Python 3.11 oder neuer und die CPU-Version von `neural_dialog`.
+Das Trainingsskript legt das neue Verzeichnis selbst an.
+
+~~~sh
+cargo build --locked --release --example neural_dialog --features checkpoint
+python3 -B docs/benchmarks/tools/dialog_word_rule_demo.py target/regel
+target/release/examples/neural_dialog chat target/regel/model.nvt 2 --response-wait 1
+~~~
+
+Jede Eingabezeile löst eine Antwort aus. Für dieses Beispiel sind
+Buchstabe und Punkt als Länge vorgegeben. Die vier deutschen
+Anweisungen sind bekannt. Alle hier verwendeten gerichteten
+Buchstabenpaare blieben mit ihren Umkehrungen beim Training ausgespart.
+
+| Eingabe | Beobachtete Antwort |
+| --- | --- |
+| Gib den ersten Buchstaben aus. F C? | F. |
+| A B? | A. |
+| Lass den ersten Buchstaben aus. F C? | C. |
+| A B? | B. |
+| Lass den zweiten Buchstaben aus. A D? | A. |
+| E F? | E. |
+| Gib den zweiten Buchstaben aus. D E? | E. |
+| C B? | B. |
+
+Eine **Leerzeile** setzt das Gespräch zurück. Dateiende
+beendet das Programm. Ein unbekanntes Zeichen bei einem eingeschränkten
+Alphabet überspringt die ganze Zeile. Eingaben einschließlich
+Leerzeichen werden unverändert verarbeitet. Der Zustand zwischen zwei
+Eingaben umfasst auch die selbst erzeugten Tokens. Beim Warten auf die
+nächste Zeile verstreicht keine simulierte Zeit.
+
+Für UTF-8-Dialogmodelle erkennt `chat` die Antwortmarken aus dem
+gespeicherten Tokenizer. Die Zahl hinter dem Modell begrenzt dann die
+Antwortlänge einschließlich Abschluss. Bei einfachen Textmodellen
+werden genau so viele Tokens ausgegeben. Die Zeitoptionen sind
+optional und folgen der angegebenen Reihenfolge. `--prompt-wait`
+betrifft nur Dialogmodelle. Auf GPU steht `--device 0` vor `chat`.
+
+~~~text
+chat MODELL.nvt GRENZE [--prompt-wait N] [--response-wait N] [--output-wait N]
+~~~
+
+Auf dem Entwicklungsrechner reproduzierte das Training ohne
+Zwischenexport den ursprünglichen Graphen bytegenau in 91,4 Sekunden
+(83,0 CPU-Sekunden, 50.352 KiB Prozessspitze). Die 232.320 Byte große
+Modelldatei hatte SHA-256
+`4c4f507acc000a13001fba1e4ab725d5982bb262498117a1d058aec5ebcd6062`.
+Für die acht Zeilen oben lieferten CPU und CUDA dieselben Antworten.
+
+Die Terminalfunktion verarbeitet nur die aktuelle Zeile und verwendet
+die normale gierige Auswahl an allen Ausgabeneuronen. Das deutsche
+Beispiel zeigt eine begrenzte erlernte Regel. Andere Formulierungen
+oder ein anderer Trainingsstart können scheitern.
+
 ## Einen ersten Graphen trainieren
 
 Vom Stammverzeichnis des Token-Repositories aus erzeugt dieser Versuch

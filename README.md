@@ -18,7 +18,10 @@ cargo run --release --features checkpoint --example train_neural -- generate mod
 
 [Direktes Dialogtraining](docs/neural-dialog.md) unterstützt
 UTF-8, getrennte Verlustgewichte für Frage und Antwort und einen
-eingefrorenen Export. Ein kleiner Wortwahlversuch dient als Einstieg.
+eingefrorenen Export. Mit [`neural_dialog chat`](docs/neural-dialog.md#eine-regel-im-laufenden-netz-ändern)
+lässt sich ein kleines Netz trainieren und direkt ausprobieren.
+Es behält eine Anweisung über mehrere Fragen und kann sie während
+des Gesprächs ändern. Das Beispiel wurde aus mehreren Trainingsläufen ausgewählt.
 
 ### Trainieren und fortsetzen auf CUDA
 
