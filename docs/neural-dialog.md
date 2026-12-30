@@ -972,7 +972,9 @@ sind sie eindeutig, zwischen Gruppen darf es Überschneidungen geben.
 `a/set/1` und `b/set/1` die zweite Gruppe. Der Rest des Zustands wird
 vor jedem einzelnen Eingriff aus dem jeweiligen Originalverlauf
 wiederhergestellt. Die beiden Listen von Pausen können auch hier
-direkt vor dem Abschlussfeld stehen.
+direkt vor dem Abschlussfeld stehen. Eine [Messreihe zur Regelkorrektur](benchmarks/dialog-words-rule-order.md)
+vergleicht Zellen nach ihrer Aktivität bei einer bestätigten Anweisung
+mit zufällig ausgewählten Gruppen gleicher Größe.
 
 ### Beispiel für neue Namen
 

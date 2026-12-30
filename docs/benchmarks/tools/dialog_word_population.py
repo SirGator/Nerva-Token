@@ -91,7 +91,7 @@ def read_graph(lines, port_count, width, incoming):
         or len(core) != width
         or set(inputs) != set(range(port_count))
         or set(outputs) != set(range(port_count))
-        or len(edges) != incoming
+        or (incoming is not None and len(edges) != incoming)
         or any(not math.isfinite(w) for w in edges.values())
     ):
         raise ValueError("invalid study graph")
