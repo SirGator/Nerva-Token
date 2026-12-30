@@ -105,19 +105,22 @@ def check_mass(run, batches, arm):
         raise ValueError("incomplete or uneven training")
 
 
-def one(root, engine, arm, seed):
+def one(root, engine, arm, seed, setup=settings, objective=None):
     parts = h.partitions(seed)
     plan = program(seed, parts)
-    args, wait = settings(seed, arm)
+    args, wait = setup(seed, arm)
     run = b.run_graph(root, engine, arm, seed, h.pool(parts), plan, args, v.EPOCHS, input_wait=wait)
-    check_mass(run, plan, arm)
+    check_mass(run, plan, objective or arm)
     return run
 
 
-def train(root, engine, jobs):
+def train(root, engine, jobs, *, arms=ARMS, setup=settings, objective=None):
     root.mkdir()
     with ThreadPoolExecutor(jobs) as worker:
-        tasks = [worker.submit(one, root, engine, c, seed) for seed, c in product(s.SEEDS, ARMS)]
+        tasks = [
+            worker.submit(one, root, engine, c, seed, setup, objective)
+            for seed, c in product(s.SEEDS, arms)
+        ]
         return {
             "version": 1,
             "engine": w.engines.digest(engine),
@@ -125,27 +128,27 @@ def train(root, engine, jobs):
         }
 
 
-def verify(data):
+def verify(data, *, arms=ARMS, setup=settings, objective=None):
     if data["version"] != 1:
         raise ValueError("unrecognized matched contrast archive")
-    rows = {k: [] for k in ARMS}
+    rows = {k: [] for k in arms}
     it = iter(data["runs"])
     for seed in s.SEEDS:
         p = h.partitions(seed)
         batches = program(seed, p)
         groups = h.pool(p)
-        for arm in ARMS:
+        for arm in arms:
             run = next(it)
-            args, wait = settings(seed, arm)
+            args, wait = setup(seed, arm)
             b.check_run(data, run, arm, seed, batches, args, v.EPOCHS, groups, input_wait=wait)
-            check_mass(run, batches, arm)
+            check_mass(run, batches, objective or arm)
             for obs in run["observations"]:
                 y = w.decode(obs, b.questions(groups))
                 stats = v.x.row({k: s.score(g, y) for k, g in p.items()})
                 rows[arm].append(stats)
     if next(it, None) is not None:
         raise ValueError("additional graph")
-    return {k: [v[i::4] for i in range(4)] for k, v in rows.items()}
+    return {k: [values[i :: v.EPOCHS] for i in range(v.EPOCHS)] for k, values in rows.items()}
 
 
 def effect(treatment, reference):
@@ -164,8 +167,7 @@ def effect(treatment, reference):
     )
 
 
-def report(data):
-    results = verify(data)
+def describe(results):
     for name, stages in results.items():
         by = [sum(epoch, Counter()) for epoch in stages]
         c = by[-1]
@@ -189,6 +191,11 @@ def report(data):
             ),
             v.a.candidate(c),
         )
+
+
+def report(data):
+    results = verify(data)
+    describe(results)
     for control in ("plain", "back"):
         print("outer minus", control, *effect(results["outer"][-1], results[control][-1]))
     w.costs(data["runs"])
