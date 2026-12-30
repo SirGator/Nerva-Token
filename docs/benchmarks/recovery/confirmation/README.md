@@ -48,14 +48,19 @@ liefern jeweils ein JSON-Objekt pro Zeile. Die 97,5-%-Intervalle gehören
 zu den beiden Hauptvergleichen. Alle weiteren Intervalle sind deskriptiv
 mit 95 %. Die Unsicherheit wird mit 99.999 Ziehungen ganzer Starts berechnet.
 
-Mit Matplotlib lassen sich die acht Kurvenbilder aus den vollständigen
+Mit Matplotlib lassen sich die neun Abbildungen aus den vollständigen
 Archiven erstellen. Die Tabellen selbst benötigen kein Matplotlib.
 
 ~~~sh
 python3 -B "$tools/recovery_study_figures.py" "$p" "$p/figures"
 ~~~
 
-`retention` zeigt den Erhalt bereits richtiger Antworten während B.
+`contrasts` zeigt die beiden Hauptvergleiche je Start. Gefüllte
+Punkte kennzeichnen gleichzeitigen Erwerb von A und B nach ihren
+jeweiligen Kriterien. Die Rauten und Intervalle beruhen auf allen
+definierten Werten. Die Schattierung entspricht den vorab bestimmten
+Relevanzgrenzen. `retention` zeigt den Erhalt bereits richtiger
+Antworten während B.
 `short-items` und `short-groups` zeigen die zwei Bestandteile des
 Wiederlernziels getrennt. Ihre Zeitachse verwendet eine Wurzelskala.
 `full` enthält die fünf Verläufe der langen Übung. Für `dose-a`,

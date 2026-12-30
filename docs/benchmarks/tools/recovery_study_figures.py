@@ -96,13 +96,14 @@ def retention(rows):
     return fig
 
 
-def short(rows, unit):
+def short(rows, unit, *, variables=False):
     fig, axes = plt.subplots(2,2,figsize=(12.5,8.5))
     fig.subplots_adjust(left=.10,right=.96,top=.765,bottom=.145,wspace=.24,hspace=.46)
     label = "Einzelantworten" if unit=="items" else "vollständige Gruppen"
     threshold = 90 if unit=="items" else 25
+    form = "Zuweisungen" if variables else "Erste Aufgabenform"
     header(fig, "Kurze Regelübung nach vier verschiedenen Lerngeschichten",
-           f"Regel auf weiteren, ungeübten Namen   ·   {label}   ·   {len(rows)} Starts auf Validierung")
+           f"{form}   ·   Regel auf weiteren, ungeübten Namen   ·   {label}   ·   {len(rows)} Starts auf Validierung")
     for ax, source in zip(axes.flat, SOURCES, strict=True):
         axis(ax,HISTORY[source],goal=threshold)
         for i,(lesson,lab,col) in enumerate(QUICK):
@@ -175,12 +176,82 @@ def robustness(rows, phase, unit):
     return fig
 
 
-PLOTS = {"retention": retention, "short-items":lambda rows:short(rows,"items"),
+def integer(value):
+    return f"{value:,.0f}".replace(",",".").replace("-", "−")
+
+
+def signed(value, precision=1):
+    return f"{value:+.{precision}f}".replace(".",",").replace("-", "−") if precision else (
+        ("+" if value > 0 else "") + integer(value))
+
+
+def contrasts(rows, *, variables=False):
+    """Show every enrolled start with the two relevant scales and uncertainty over starts."""
+    seeds = sorted(rows)
+    if len(seeds) < 2:
+        raise ValueError("need multiple starts for comparison intervals")
+    fig, axes = plt.subplots(1,2,figsize=(12,9.3),sharey=True)
+    fig.subplots_adjust(left=.113,right=.96,top=.785,bottom=.18,wspace=.22)
+    form = "Zuweisungen" if variables else "Erste Aufgabenform"
+    header(fig, "Erhalt und Wiederlernvorsprung je Start",
+           f"{form}   ·   {len(rows)} unabhängige Starts   ·   Jeder Punkt umfasst beide Lernwelten")
+    specs = [("d1","items",100,10,"D1   Erhalt der Regel gegenüber Fakten", "Prozentpunkte", BLUE),
+             ("d2","wait",1,1536,"D2   Spezifische Ersparnis durch A", "Beispiele", TEAL)]
+    eligible = [r["eligible"]["acquired"] and r["eligible"]["learned_b"]
+                for r in (rows[s] for s in seeds)]
+    for ax, (key,field,mult,bound,title,unit,color) in zip(axes,specs,strict=True):
+        vals = {s:rows[s][key][field] for s in seeds}
+        est = estimate(vals,coverage=.975)
+        if est["interval"] is None:
+            raise ValueError("need two defined contrasts")
+        lo,hi = [mult*x for x in est["interval"]]
+        point = mult*est["mean"]
+        xmax = max(2*bound,max(abs(v*mult) for v in vals.values() if v is not None))
+        step = 5 if key == "d1" else 768
+        while step*3 < xmax:
+            step *= 2
+        extent = (int(xmax / step) + (xmax % step != 0)) * step
+        ax.set_xlim(-extent*1.065,extent*1.065)
+        ax.set_xticks(range(-extent,extent+1,step),labels=[integer(x) for x in range(-extent,extent+1,step)])
+        ax.set_xlabel(unit, fontsize=10,labelpad=9)
+        ax.tick_params(axis="both",labelsize=9)
+        ax.set_ylim(len(seeds)-.3,-2.1)
+        ax.set_yticks([-1.45,*range(len(seeds))],labels=["Mittel",*map(str,seeds)])
+        ax.set_title(title, fontsize=11,loc="left",pad=33)
+        ax.axvspan(-bound,bound,color="#EDF2F5")
+        ax.axvline(0,color=MUTED,lw=1)
+        ax.axhline(-.71,color="#B6C7D1",lw=1)
+        grid(ax)
+        p = 1 if key=="d1" else 0
+        text = f'{signed(point,p)}   [{signed(lo,p)} bis {signed(hi,p)}]    ·    n = {est["n"]}'
+        ax.text(0,1.022,text,transform=ax.transAxes,fontsize=10,color=color,weight="bold")
+        ax.plot([lo,hi],[-1.45,-1.45],lw=3,color=color,solid_capstyle="round")
+        ax.scatter([point],[-1.45],color=color,s=52,marker="D",edgecolors="white",linewidths=.8,zorder=3)
+        for i,s in enumerate(seeds):
+            if vals[s] is None:
+                ax.text(.95,i,"offen",ha="right",va="center",fontsize=9,color=MUTED,
+                        transform=ax.get_yaxis_transform(),bbox=dict(facecolor="white",edgecolor="none",pad=1))
+            else:
+                x = vals[s]*mult
+                ax.plot([0,x],[i,i],color=color,alpha=.4,lw=1.6)
+                ax.scatter([x],[i],s=32,facecolor=color if eligible[i] else "white",
+                           edgecolor=color,linewidth=1.25,zorder=3)
+    fig.text(.055,.085,"Gefüllte Kreise erfüllen die Lernziele für A und B. Leere Kreise gehen ebenfalls in die Auswertung ein.",
+             color=MUTED,fontsize=10)
+    footer(fig,"Rauten mit 97,5-%-Intervallen über Starts. Grau markiert die Bereiche von ±10 Punkten und ±1.536 Beispielen.")
+    return fig
+
+
+PLOTS = {"contrasts":contrasts, "retention": retention, "short-items":lambda rows:short(rows,"items"),
          "short-groups":lambda rows:short(rows,"groups"), "full":full,
          "dose-a":lambda rows:robustness(rows,"A","items"),
          "dose-ab":lambda rows:robustness(rows,"AB","items"),
          "dose-groups":lambda rows:robustness(rows,"A","groups"),
          "dose-ab-groups":lambda rows:robustness(rows,"AB","groups")}
+
+ASSIGNMENTS = {"contrasts":lambda rows:contrasts(rows,variables=True),
+               "short-items":lambda rows:short(rows,"items",variables=True),
+               "short-groups":lambda rows:short(rows,"groups",variables=True)}
 
 
 def main():
@@ -188,12 +259,22 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--format", choices=("svg","png"), default="svg")
-    parser.add_argument("--plots", choices=tuple(PLOTS), nargs="+", default=tuple(PLOTS))
+    parser.add_argument("--plots", choices=tuple(PLOTS), nargs="+")
+    parser.add_argument("--variables", action="store_true")
     args = parser.parse_args()
-    rows = joined(args.folder, raw=args.folder)
+    if args.variables:
+        from recovery_assignment_compile import joined as replication
+        plots = ASSIGNMENTS
+        load = replication
+    else:
+        plots = PLOTS
+        load = joined
+    if args.plots and not set(args.plots) <= plots.keys():
+        parser.error("the variable study supports contrasts, short-items and short-groups")
+    rows = load(args.folder, raw=args.folder)
     args.output.mkdir(parents=True,exist_ok=True)
-    for name in args.plots:
-        save(PLOTS[name](rows), args.output/f"{name}.{args.format}")
+    for name in args.plots or plots:
+        save(plots[name](rows), args.output/f"{name}.{args.format}")
 
 
 if __name__=="__main__":

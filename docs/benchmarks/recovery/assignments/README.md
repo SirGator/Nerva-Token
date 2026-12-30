@@ -77,6 +77,16 @@ acht zuvor unbenutzte doppelte Buchstaben.
 
 ## Aus Archiven nachrechnen
 
+Für die vollständigen 24 Starts zeichnet das folgende Programm die
+gepaarten Vergleiche je Start und die Kurven der kurzen Übung. Die
+[Legende](../confirmation/README.md#auswertung-im-wurzelverzeichnis-von-nerva_tokens)
+ist für beide Aufgabenformen gleich. Diese Abbildungen benötigen Matplotlib.
+
+~~~sh
+p=docs/benchmarks/recovery/assignments
+python3 -B docs/benchmarks/tools/recovery_study_figures.py "$p" "$p/figures" --variables
+~~~
+
 Alle Aufrufe erfolgen ab dem Wurzelverzeichnis von Nerva_Tokens.
 Die unabhängige Gegenrechnung am Ende benötigt nur die
 Standardbibliothek von Python. Die anderen Befehle verwenden auch NumPy.
