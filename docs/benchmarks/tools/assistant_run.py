@@ -49,10 +49,12 @@ def decode(case,line):
     return result
 
 
-def direct(args,cases=CASES):
+def direct(args,cases=CASES,*,turns=1):
+    if type(turns) is not int or turns<1 or (turns>1 and len(cases)%turns):
+        raise ValueError("use complete conversations")
     mode = "raw" if args.plain else "batch"
     settings = [] if args.device is None else ["--device",str(args.device)]
-    options=[]
+    options=["--carry"] if turns>1 else []
     if getattr(args,"probe_write_scale",None) is not None:
         options.extend(["--probe-write-scale",str(args.probe_write_scale)])
     if getattr(args,"probe_input",None) is not None:
@@ -69,7 +71,11 @@ def direct(args,cases=CASES):
                   sha256=digest(args.checkpoint),bytes=args.checkpoint.stat().st_size,
                   options=[*settings,mode,*options])
     with tempfile.TemporaryFile("w+t") as src,tempfile.TemporaryFile("w+t") as dst:
-        for c in cases:
+        if turns>1:
+            result["turns"]=turns
+        for i,c in enumerate(cases):
+            if turns>1 and i and i%turns==0:
+                print(file=src)
             print(c.limit,c.prompt.encode("utf-8").hex(),sep="\t",file=src)
         src.seek(0)
         started = time.monotonic()

@@ -63,8 +63,14 @@ def prepare(root, binary, arm):
         raise ValueError("direct ports or token budget changed")
 
 
-def budget(passes=9):
-    return tuple(passes * (a + b) for a, b in zip(*(d.counts(k) for k in NAMES), strict=True))
+def budget(passes=9, *, turns=1):
+    if type(turns) is not int or turns < 1 or 32 % turns:
+        raise ValueError("need complete turns in each batch of 32")
+    links = 2 * passes * (B - B // turns)
+    transitions, targets = (
+        passes * (a + b) for a, b in zip(*(d.counts(k) for k in NAMES), strict=True)
+    )
+    return transitions + links, targets
 
 
 def probes():
@@ -163,6 +169,7 @@ def verify(result, *, settings=None):
     options = ["--device", str(m["device"]), "batch"] + (
         ["--response-wait", str(wait)] if wait else []
     )
+    turns = int(settings[settings.index("--turns") + 1]) if "--turns" in settings else 1
     if (
         result["options"] != options
         or m["lexicon_sha256"] != p.sha(lex.selection())
@@ -170,7 +177,7 @@ def verify(result, *, settings=None):
         or m["engine_sha256"] != result["engine_sha256"]
         or block["ports"] != lex.PORTS
         or m["settings"] != list(map(str, settings))
-        or (int(c["transitions"]), int(c["targets"])) != budget()
+        or (int(c["transitions"]), int(c["targets"])) != budget(turns=turns)
         or m["checkpoint_every"] != 9
     ):
         raise ValueError("training or evaluation mismatch")
