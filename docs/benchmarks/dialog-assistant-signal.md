@@ -69,11 +69,19 @@ zählt neu erfolgreiche Paare gegenüber dem intakten Zustand.
 | `fixed` | nur Spuren | 179 | 4 | 2 |
 | `fixed` | Zellen und Auslösedetektoren | 0 | 181 | 0 |
 | `fixed` | alles | 0 | 181 | 0 |
+| `oja` | nichts | 202 | 0 | 0 |
+| `oja` | nur Spuren | 203 | 2 | 3 |
+| `oja` | Zellen und Auslösedetektoren | 0 | 202 | 0 |
+| `oja` | alles | 0 | 202 | 0 |
+| `structure` | nichts | 190 | 0 | 0 |
+| `structure` | nur Spuren | 191 | 2 | 3 |
+| `structure` | Zellen und Auslösedetektoren | 0 | 190 | 0 |
+| `structure` | alles | 0 | 190 | 0 |
 
 Nach dem vollständigen Löschen sind die verglichenen Logits in
 beiden Richtungen identisch. Die Auswertung bricht ab, falls ein
 Unterschied verbleibt. Das Löschen nach der Frage kann eine Wirkung
-während des Lesens übersehen. Der [Folgeversuch](dialog-assistant-traces-protocol.md)
+während des Lesens übersehen. Der [Folgeversuch](dialog-assistant-traces.md)
 schaltet deshalb schon ab dem ersten Zeichen das Schreiben ab.
 Ein Startwert, nachträgliche Diagnose. Die erzwungenen Präfixe
 zählen nie zum Ergebnis der freien Generierung.
@@ -82,7 +90,7 @@ zählen nie zum Ergebnis der freien Generierung.
 
 ~~~sh
 d=docs/benchmarks
-for a in all fixed
+for a in all fixed oja structure
 do
   python3 -B "$d/tools/dialog_assistant_signal.py" \
     "$d/dialog-assistant/signal-$a-17034.json.gz" \
@@ -93,6 +101,9 @@ done
 Die vier Messungen auf der gemeinsamen RTX 3060 dauerten zusammen
 58,56 s für `all` und 89,89 s für `fixed`. Damit verbunden waren
 54,42 und 44,70 CPU-Sekunden sowie maximal 308.268 und 306.864 KiB
-Prozessspeicher. Die GPU lief zeitgleich mit anderen Versuchen.
+Prozessspeicher. Für [`oja`](dialog-assistant/signal-oja-17034.json.gz)
+waren es 52,33 s, 48,30 CPU-Sekunden und 307.604 KiB, für
+[`structure`](dialog-assistant/signal-structure-17034.json.gz)
+60,56 s, 59,65 CPU-Sekunden und 308.220 KiB. Die GPU lief zeitgleich mit anderen Versuchen.
 
 [Messung all](dialog-assistant/signal-all-17034.json.gz) · [Messung fixed](dialog-assistant/signal-fixed-17034.json.gz) · [Training fixed](dialog-assistant/fixed-17034.json.gz) · [Kontrolltests](tools/test_dialog_assistant_signal.py)
