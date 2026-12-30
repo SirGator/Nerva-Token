@@ -39,7 +39,7 @@ def verify(data):
     return v
 
 
-def compare(data, source, *, starts=None):
+def compare(data, source, *, starts=None, extra=4):
     if starts is None:
         starts = {k: v[2] for k, v in ARMS.items()}
     known = {q["seed"]: q for q in source["runs"] if q["arm"] == "finish"}
@@ -48,7 +48,7 @@ def compare(data, source, *, starts=None):
         for k in ("vocab", "counts", "train", "plan", "lexicon"):
             if ref[k] != record[k]:
                 raise ValueError(f"{k} changed")
-        if ref["settings"] != record["settings"][:-4]:
+        if ref["settings"] != record["settings"][:-extra]:
             raise ValueError("unexpected control condition")
         if starts[record["arm"]] > 1:
             for a, b in zip(record["observations"][:2], ref["observations"][:2], strict=True):
