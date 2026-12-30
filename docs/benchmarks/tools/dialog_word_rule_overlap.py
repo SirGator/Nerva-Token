@@ -72,8 +72,8 @@ def groups(seed, plan):
     return by
 
 
-def score(seed, plan, outputs):
-    split = groups(seed, plan)
+def score(seed, plan, outputs, *, instruction_seed=None):
+    split = groups(seed if instruction_seed is None else instruction_seed, plan)
     counts = Counter()
     for label, rows in l.contents(seed).items():
         for words in rows:
