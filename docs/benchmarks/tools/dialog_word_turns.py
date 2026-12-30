@@ -55,10 +55,12 @@ def batches(seed):
     return [pair(batch, seed, i) for i, batch in enumerate(d.check.v.batches(seed, "near"))]
 
 
-def settings(seed, spec):
+def settings(seed, spec, *, plastic=False):
     kind, ticks, wait, n = spec
     rec, slow, feedback = PARAMS[kind]
-    opts = w.recipe(seed, 4, core=32, degree=24, ticks=ticks, gate=(rec, 8, -0.5)) + [
+    opts = w.recipe(
+        seed, 4, core=32, degree=24, ticks=ticks, gate=(rec, 8, -0.5), plastic=plastic
+    ) + [
         "--response-wait",
         str(wait),
     ]
