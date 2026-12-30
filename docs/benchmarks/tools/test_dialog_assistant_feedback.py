@@ -20,6 +20,12 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(len(lines), 556)
         self.assertTrue(all(v.endswith("\t0\t2") for v in lines))
 
+    def test_wait_changes_only_the_initial_delay(self):
+        rows = m.panel()
+        original = m.requests(rows).splitlines()
+        delayed = m.requests(rows, 3).splitlines()
+        self.assertEqual(delayed, [v[:-3] + "3\t2" for v in original])
+
     def test_observation_invariants(self):
         m.validate((0, 0, 0.0, 0.0, 42, 42, 1.0, 2.0, 1.0, 2.0), 0)
         m.validate((2, 2, 0.04, 1.0, 1, 2, 1.0, 2.0, 0.0, 3.0), 2)

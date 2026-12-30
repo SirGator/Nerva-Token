@@ -29,8 +29,10 @@ def trials(idx):
             yield p, j, i
 
 
-def requests(rows):
-    return "".join(f"{q.prompt.encode().hex()}\t{i}\t{j}\t0\t{STEPS - 2}\n" for q, i, j in rows)
+def requests(rows, wait=0):
+    return "".join(
+        f"{q.prompt.encode().hex()}\t{i}\t{j}\t{wait}\t{STEPS - 2}\n" for q, i, j in rows
+    )
 
 
 def capture(record, root, engine, rows):
@@ -39,10 +41,11 @@ def capture(record, root, engine, rows):
     digest = b.engines.digest
     if digest(net) != m["sha256"] or digest(engine) != m["engine_sha256"]:
         raise ValueError("different engine or model")
+    wait = trainer.delays(m["settings"]).get("response_wait", 0)
     return dict(
         model=digest(net),
         engine=digest(engine),
-        **s.paths.replay([engine, "feedback-dialog", net], requests(rows), f.pack),
+        **s.paths.replay([engine, "feedback-dialog", net], requests(rows, wait), f.pack),
     )
 
 
@@ -64,24 +67,20 @@ def validate(row, tick):
 
 def report(probe, record, rows):
     m = record["meta"]
+    delays = trainer.delays(m["settings"])
     if (
         m["sha256"] != probe["model"]
         or m["engine_sha256"] != probe["engine"]
         or (
-            probe["inputs"] != s.paths.w.sha(requests(rows))
+            probe["inputs"] != s.paths.w.sha(requests(rows, delays.get("response_wait", 0)))
             or int(m["settings"][5]) != 2
-            or "--response-wait" in m["settings"]
         )
     ):
         raise ValueError("changed model, time or probe")
     free = {q["key"]: q for q in record["stages"][-1]["answers"]["pair"]}
     if len(free) != 768 or len(rows) != 556:
         raise ValueError("different question panel")
-    second = 2 + (
-        int(m["settings"][m["settings"].index("--output-wait") + 1])
-        if "--output-wait" in m["settings"]
-        else 0
-    )
+    second = 2 + delays.get("output_wait", 0)
     if second > STEPS:
         raise ValueError("time after first stimulus out of range")
     obs = iter(f.FMT.iter_unpack(base64.b64decode(probe["records"], validate=True)))
