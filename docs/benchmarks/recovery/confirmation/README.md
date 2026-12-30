@@ -196,6 +196,34 @@ python3 -B "$tools/recovery_cases.py" "$p" 18440 12 signals AB evaluation > "$ro
 python3 -B "$tools/recovery_cases.py" "$p" 18440 12 final AB-A doubled > "$root/final.jsonl"
 ~~~
 
+## Spielt der Zeitpunkt der Wiederholung eine Rolle?
+
+~~~sh
+python3 -B "$tools/recovery_rehearsal.py" "$p"
+python3 -B "$tools/recovery_rehearsal.py" "$p" --all > "$root/order.jsonl"
+python3 -B "$tools/recovery_rehearsal.py" docs/benchmarks/recovery/assignments --variables
+~~~
+
+Der [Vergleich](../../tools/recovery_rehearsal.py) zieht für jeden
+Start die geblockte von der verteilten Wiederholung ab. Beide Varianten
+ersetzen ein Achtel der B-Übung durch A. Die [Anordnung](../../tools/recovery/history.py)
+erhält in jeder Lernphase die Reihenfolge innerhalb der jeweiligen
+Aufgabe und den letzten A-Zeitpunkt. Gegenüber `AB` ändert sich auch
+die Menge der B-Übung. Nur `refresh-minus-refreshBlock` isoliert
+die zeitliche Verteilung bei gleichem Inhalt.
+
+`retained` zählt die anfangs richtigen A-Fälle, `A` und `B` geben
+die absoluten Trefferquoten auf dem jeweiligen Test an. Das ist bei
+Starts ohne vollständige Ausgangsgruppen wichtig. Für sie ist der
+Gruppenerhalt unbestimmt, die absolute Leistung bleibt messbar.
+`both` verlangt für denselben Start das B-Lernziel auf Validierung
+und den A-Transfer auf neuen Testnamen. Die Tabelle
+`both_after_acquisition` beschränkt sich zusätzlich auf die Starts
+mit erworbenem A. Die Zelle `10` enthält die Fälle, in denen nur die
+erste Lernfolge beide Bedingungen erfüllt. Alle Intervallschätzungen
+zu diesen Varianten sind deskriptiv. Es gelten dieselben Kriterien
+und Zeitpläne für beide Aufgabenformen.
+
 ## Ununterbrochener Erhalt und spätere Rückkehr
 
 ~~~sh
