@@ -125,6 +125,7 @@ fn recipe(seed: u64, mode: &str) -> TokenResult<Recipe> {
         plastic,
         cuda_padding: 0,
         bias_adam: Some(1.),
+        temperature: None,
         shared_input: None,
         slow: None,
         slow_drift: None,
@@ -148,6 +149,10 @@ fn configure(mut setup: Recipe, mut args: &[String]) -> TokenResult<Recipe> {
                     setup.ticks = x.parse()?;
                     tail
                 }
+                ("--temperature", [x, tail @ ..]) => {
+                    setup.temperature = Some(output_temperature(x)?);
+                    tail
+                }
                 ("--initial-memory", [x, tail @ ..]) => {
                     setup.initial_memory = x.parse()?;
                     tail
@@ -161,7 +166,7 @@ fn configure(mut setup: Recipe, mut args: &[String]) -> TokenResult<Recipe> {
                     tail
                 }
                 _ => return Err(
-                    "expected --core N DEGREE, --ticks N, --initial-memory M or --cell-gate R I B on a gated cell"
+                    "expected --core N DEGREE, --ticks N, --temperature T, --initial-memory M or --cell-gate R I B on a gated cell"
                         .into(),
                 ),
             };

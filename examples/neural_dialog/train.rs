@@ -66,6 +66,10 @@ struct Recipe {
     slow: Option<SlowState>,
     #[serde(skip)]
     slow_drift: Option<SlowDrift>,
+    // Stored in the direct neural checkpoint. Only non-default values
+    // change the snapshot digest, preserving old 0.02 schedules.
+    #[serde(skip)]
+    temperature: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -180,7 +184,22 @@ fn batches(
     batches
 }
 
+const DEFAULT_TEMPERATURE: f32 = 0.02;
+
+fn output_temperature(value: &str) -> TokenResult<f32> {
+    let v: f32 = value.parse()?;
+    if v.is_finite() && v > 0.0 && (2.0_f32 / v).is_finite() {
+        Ok(v)
+    } else {
+        Err("output temperature must be positive with a finite logit range".into())
+    }
+}
+
 impl Recipe {
+    fn temperature(&self) -> f32 {
+        self.temperature.unwrap_or(DEFAULT_TEMPERATURE)
+    }
+
     fn build_with_projection(
         self,
         v: usize,
@@ -226,7 +245,7 @@ impl Recipe {
             inputs,
             outputs,
             NeuralTokenConfig {
-                temperature: 0.02,
+                temperature: self.temperature(),
                 learning_rate: self.rate,
                 seed: self.seed,
                 ..Default::default()
@@ -651,7 +670,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE [--contrast-order CYCLE]]] [--turns COUNT[,COUNT...] [--between-turns TICKS]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--temperature T] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE [--contrast-order CYCLE]]] [--turns COUNT[,COUNT...] [--between-turns TICKS]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -661,6 +680,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
     let mut snapshots = snapshot::Options::default();
     let mut cuda_padding = None;
     let mut bias_adam = None;
+    let mut temperature = None;
     let mut shared_input = None;
     let mut slow = None;
     let mut slow_drift = None;
@@ -708,6 +728,10 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, kind, rest @ ..] if arg == "--shared-input" && shared_input.is_none() => {
                 shared_input = Some(input_offsets(kind)?);
+                remaining = rest;
+            }
+            [arg, value, rest @ ..] if arg == "--temperature" && temperature.is_none() => {
+                temperature = Some(output_temperature(value)?);
                 remaining = rest;
             }
             [arg, factor, rest @ ..] if arg == "--bias-adam" && bias_adam.is_none() => {
@@ -888,6 +912,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         seed: seed.parse()?,
         cuda_padding: cuda_padding.unwrap_or(0),
         bias_adam,
+        temperature,
         shared_input,
         slow,
         slow_drift,
@@ -1016,6 +1041,7 @@ mod tests {
                 seed: 16342,
                 cuda_padding: 0,
                 bias_adam: cell_gate.map(|_| 0.5),
+                temperature: cell_gate.map(|_| 0.04),
                 shared_input: None,
                 slow_drift: cell_gate.map(|_| SlowDrift::FineTuning(0.01)),
                 slow: cell_gate.map(|_| SlowState {
@@ -1063,6 +1089,7 @@ mod tests {
             let vocab = t.vocab_size();
             let format = Format::Dialog(DialogTokenizer::from_tokenizer(t)?);
             let mut model = NeuralTokenInference::from_checkpoint(&archive)?;
+            assert_eq!(model.temperature(), r.temperature());
             let trained_gate = model.execution().continuous_params().unwrap().gate;
             assert_eq!(trained_gate.is_some(), cell_gate.is_some());
             if let Some(initial) = cell_gate {

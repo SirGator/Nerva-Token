@@ -100,7 +100,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--turns N[,N...] [--between-turns TAKTE]] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--temperature T] [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--turns N[,N...] [--between-turns TAKTE]] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 complete MODELL.nvt TEXT ANZAHL_TOKENS [--input-wait N] [--response-wait N] [--output-wait N]
 ~~~
@@ -147,6 +147,23 @@ Langzeitparameter. Bei der Generierung bleiben die [lokal ausgelösten
 synaptischen Spuren](../src/model/event_stream/activity.rs) aktiv.
 Für den Start verwenden wir die [geprüfte Zellkonfiguration](benchmarks/direct-local-cell.md)
 mit stärkerer positiver Übertragung. Die Eignung für Dialoge ist offen.
+
+## Temperatur der Ausgabeneuronen
+
+`--temperature T` legt eine gemeinsame positive Temperatur vor dem
+Training fest. Ohne Option gilt weiterhin `0.02`. Für die Wahrscheinlichkeit
+eines Tokens wird die Aktivität seines Ausgabeneurons durch T geteilt
+und der Softmax über alle Ausgänge gebildet. Eine kleinere Temperatur
+verstärkt die Unterschiede und verändert die Gradienten während des
+Lernens. Bei unveränderten Aktivitäten bleibt die
+[mathematische Reihenfolge der Wahrscheinlichkeiten](https://github.com/SirGator/NERVA_Math/blob/main/Token/Memory/DirectPorts.lean)
+gleich. Das unterscheidet den Versuch von einer bloßen
+[Kalibrierung nach dem Training](benchmarks/direct-calibration.md).
+
+Die Temperatur wird mit den Gewichten exportiert. Beim Fortsetzen eines
+Trainings muss derselbe Wert gesetzt sein. Das bisherige Standardformat
+ohne Option bleibt lesbar. Die Temperatur eines zusätzlichen
+`--contrast-prefix`-Verlusts bleibt ein eigener Parameter.
 
 ## Stapelauswertung
 

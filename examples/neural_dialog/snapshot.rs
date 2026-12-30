@@ -296,6 +296,13 @@ impl Plan {
                 }]);
                 inputs = sha.finalize().into();
             }
+            if recipe.temperature() != DEFAULT_TEMPERATURE {
+                let mut sha = Sha256::new();
+                sha.update(b"dialog-direct-temperature-v1");
+                sha.update(inputs);
+                sha.update(recipe.temperature().to_le_bytes());
+                inputs = sha.finalize().into();
+            }
             if let Some(factor) = recipe.bias_adam {
                 let mut sha = Sha256::new();
                 sha.update(b"cell-bias-adam-v1");
@@ -458,7 +465,11 @@ impl Plan {
         if &vocab != tok {
             return Err("training vocabulary changed".into());
         }
-        Ok((NeuralTokenModel::from_checkpoint(&checkpoint)?, state))
+        let model = NeuralTokenModel::from_checkpoint(&checkpoint)?;
+        if model.temperature() != self.recipe.temperature() {
+            return Err("training snapshot has a different output temperature".into());
+        }
+        Ok((model, state))
     }
 }
 
@@ -495,6 +506,7 @@ fn read(
     if let Some(plan) = plan {
         recipe.cuda_padding = plan.recipe.cuda_padding;
         recipe.bias_adam = plan.recipe.bias_adam;
+        recipe.temperature = plan.recipe.temperature;
         recipe.shared_input = plan.recipe.shared_input;
         recipe.slow = plan.recipe.slow;
         recipe.slow_drift = plan.recipe.slow_drift;
@@ -962,6 +974,72 @@ mod tests {
         };
         complete("ABBA?")?;
         assert!(complete("AC?").is_err());
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn output_temperature_survives_freeze_and_binds_resumption() -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-temperature-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let path = |name: &str| dir.join(name).display().to_string();
+        fs::write(dir.join("pairs"), "A?\tA.\nB?\tB.\nAB?\tAB.\nBA?\tBA.\n")?;
+        let launch = |name: &str, extra: &[&str]| {
+            let mut args = vec![path("pairs"), path(name)];
+            args.extend(
+                "4 2 0 12 6 2 0.003 17040 fixed --alphabet AB?."
+                    .split_whitespace()
+                    .map(str::to_owned),
+            );
+            args.extend(extra.iter().map(|s| s.to_string()));
+            run(&args, None)
+        };
+        for bad in ["0", "-1", "1e-42", "NaN", "inf", "oops"] {
+            assert!(launch("bad", &["--temperature", bad]).is_err());
+        }
+        assert!(launch("bad", &["--temperature", "0.02", "--temperature", "0.04"]).is_err());
+        assert!(!dir.join("bad").exists());
+        launch("ordinary", &[])?;
+        let base = path("base");
+        launch("same", &["--save-every", "1", &base, "--stop-at", "2"])?;
+        let interim = path("base/epoch-000002.nvs");
+        assert!(launch("same", &["--resume", &interim, "--temperature", "0.04"]).is_err());
+        launch("same", &["--resume", &interim, "--temperature", "0.02"])?;
+        assert_eq!(fs::read(path("ordinary"))?, fs::read(path("same"))?);
+
+        launch("changed", &["--temperature", "0.04"])?;
+        let other = path("other");
+        launch(
+            "again",
+            &[
+                "--save-every",
+                "1",
+                &other,
+                "--stop-at",
+                "2",
+                "--temperature",
+                "0.04",
+            ],
+        )?;
+        let interim = path("other/epoch-000002.nvs");
+        assert!(launch("again", &["--resume", &interim]).is_err());
+        assert!(launch("again", &["--resume", &interim, "--temperature", "0.08"]).is_err());
+        freeze(Path::new(&interim), &dir.join("early"))?;
+        launch("again", &["--resume", &interim, "--temperature", "0.04"])?;
+        assert_eq!(fs::read(path("changed"))?, fs::read(path("again"))?);
+        for name in ["early", "again"] {
+            let (_, checkpoint, _) = Writes::read(fs::read(path(name))?.as_slice())?;
+            assert_eq!(
+                NeuralTokenInference::from_checkpoint(&checkpoint)?.temperature(),
+                0.04
+            );
+        }
         fs::remove_dir_all(dir)?;
         Ok(())
     }
