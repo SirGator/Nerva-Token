@@ -5,6 +5,9 @@ Es enthält kein vortrainiertes allgemeines Sprachmodell. Es trainiert
 den vorhandenen NERVA-Graphen auf vollständigen Frage-Antwort-Folgen
 und kann dessen Antworten selbständig fortsetzen.
 
+Der [Überblick zum Lernfortschritt](learning.md) ordnet die Beispiele,
+die kontrollierten Versuche und die Assistentenprüfung ein.
+
 ## Eine Regel im laufenden Netz ändern
 
 Mit `chat` kann man einen eingefrorenen Graphen direkt im Terminal

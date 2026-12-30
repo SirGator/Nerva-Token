@@ -23,6 +23,10 @@ lässt sich ein kleines Netz trainieren und direkt ausprobieren.
 Es behält eine Anweisung über mehrere Fragen und kann sie während
 des Gesprächs ändern. Das Beispiel wurde aus mehreren Trainingsläufen ausgewählt.
 
+[Lernfortschritt und offene Probleme](docs/learning.md) führt von der Auswahl
+einzelner Wörter über wechselnde Regeln bis zu den deutschen
+Assistentenaufgaben und dem lokalen Qwen-Vergleich.
+
 ### Trainieren und fortsetzen auf CUDA
 
 ~~~bash
