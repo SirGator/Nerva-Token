@@ -18,6 +18,8 @@ use nerva_token::{
 use std::io::BufWriter;
 use std::time::Instant;
 
+#[path = "contrast.rs"]
+mod contrast;
 #[path = "inspection.rs"]
 mod inspection;
 #[path = "lessons.rs"]
@@ -355,15 +357,22 @@ impl Recipe {
         };
         let lessons = lessons::Lessons::new(options.lessons.as_deref(), data.len(), self)?;
         let contrast = options.contrast;
-        if let Some(t) = &options.turns {
-            t.validate(self.batch, &lessons, contrast.is_some())?;
-        }
-        if contrast.is_some()
-            && (!options.ordered
-                || (options.turns.is_none()
-                    && (!self.batch.is_multiple_of(2) || !lessons.preserves_pairs())))
-        {
-            return Err("response contrast requires --ordered, even batches and complete adjacent pairs in every lesson".into());
+        if let Some(order) = &options.contrast_order {
+            if !options.ordered || contrast.is_none() {
+                return Err("--contrast-order requires --ordered and --contrast-prefix".into());
+            }
+            order.validate(self, &lessons, options.turns.as_ref())?;
+        } else {
+            if let Some(t) = &options.turns {
+                t.validate(self.batch, &lessons, contrast.is_some())?;
+            }
+            if contrast.is_some()
+                && (!options.ordered
+                    || (options.turns.is_none()
+                        && (!self.batch.is_multiple_of(2) || !lessons.preserves_pairs())))
+            {
+                return Err("response contrast requires --ordered, even batches and complete adjacent pairs in every lesson".into());
+            }
         }
         let steps = lessons.steps;
         if options.onset.as_ref().is_some_and(|o| o.start > steps) {
@@ -494,13 +503,12 @@ impl Recipe {
                 };
                 let clock = gaps.as_deref().map(|gaps| StimulusTiming { onset, gaps });
                 let (report, plan, added) = if let Some(term) = contrast {
-                    let train = if turns.is_some() {
-                        NeuralTokenModel::train_activity_language_turn_responses
-                    } else {
-                        NeuralTokenModel::train_activity_language_responses
-                    };
-                    train(
-                        &mut model,
+                    let order = snapshots
+                        .options
+                        .contrast_order
+                        .as_ref()
+                        .map_or(&[0, 1][..], |o| o.at(step - 1));
+                    model.train_activity_language_response_pairs(
                         trace,
                         &seq,
                         config,
@@ -508,6 +516,8 @@ impl Recipe {
                         clock,
                         self.cuda_padding,
                         limit,
+                        turns.is_some(),
+                        order,
                     )?
                 } else {
                     let (report, plan) = match clock {
@@ -641,7 +651,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE]] [--turns COUNT[,COUNT...] [--between-turns TICKS]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE [--contrast-order CYCLE]]] [--turns COUNT[,COUNT...] [--between-turns TICKS]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -764,6 +774,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, list, rest @ ..] if arg == "--plasticity" && snapshots.plasticity.is_none() => {
                 snapshots.plasticity = Some(Plasticity::parse(list)?);
+                remaining = rest;
+            }
+            [arg, raw, rest @ ..]
+                if arg == "--contrast-order" && snapshots.contrast_order.is_none() =>
+            {
+                snapshots.contrast_order = Some(contrast::Order::parse(raw)?);
                 remaining = rest;
             }
             [arg, n, weight, temp, rest @ ..]

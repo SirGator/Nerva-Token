@@ -185,7 +185,7 @@ impl NeuralTokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
         config: NeuralBatchConfig<'_>,
-        paired: Option<PairObjective>,
+        paired: Option<PairObjective<'_>>,
         timing: Timing<'_>,
         slow_drift_limit: Option<f64>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
@@ -479,7 +479,7 @@ impl TokenModel {
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
-        paired: Option<PairObjective>,
+        paired: Option<PairObjective<'_>>,
         mut options: LanguageUpdate<'_>,
     ) -> TokenResult<(SequenceReport, StructuralPlan)> {
         self.validate_language_sequences(sequences)?;

@@ -101,6 +101,14 @@ impl Lessons {
         }
     }
 
+    pub fn epoch_len(&self, epoch: usize) -> usize {
+        if self.schedule.is_empty() {
+            self.len
+        } else {
+            self.schedule[epoch - 1].iter().map(Range::len).sum()
+        }
+    }
+
     pub fn steps_at(&self, epoch: usize) -> usize {
         if self.schedule.is_empty() {
             self.full_batches * epoch
@@ -147,6 +155,7 @@ mod tests {
     #[test]
     fn varying_epoch_sizes_keep_their_own_final_batch() -> TokenResult<()> {
         let plan = Lessons::parse(Some("0..1 0..1\n1..5 4..5\n0..5\n".as_bytes()), 5, 2, 3)?;
+        assert_eq!([1, 2, 3].map(|i| plan.epoch_len(i)), [2, 5, 5]);
         assert_eq!(plan.indices(1)?, [0, 0]);
         assert_eq!(plan.indices(2)?, [1, 2, 3, 4, 4]);
         assert_eq!(plan.indices(3)?, [0, 1, 2, 3, 4]);

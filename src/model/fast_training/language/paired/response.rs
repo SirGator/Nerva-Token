@@ -1,6 +1,23 @@
-//! Contrast adjacent answers at their own, possibly different, observation
+//! Contrast matched answers at their own, possibly different, observation
 //! ticks. The labels only seed derivatives. No extra stimulus is introduced.
 use super::*;
+
+impl ResponseContrast {
+    /// Each row contributes exactly once in a comparison block. The order
+    /// lists the two indices of each pair, relative to the block start.
+    pub fn validate_order(order: &[usize]) -> TokenResult<()> {
+        if order.is_empty() || !order.len().is_multiple_of(2) {
+            return Err("response comparison needs a positive even block width".into());
+        }
+        let mut seen = vec![false; order.len()];
+        for &i in order {
+            if i >= seen.len() || std::mem::replace(&mut seen[i], true) {
+                return Err("expected a permutation of zero-based comparison indices".into());
+            }
+        }
+        Ok(())
+    }
+}
 
 impl NeuralTokenModel {
     /// Each adjacent pair contributes one swapped-assignment loss per
@@ -23,7 +40,7 @@ impl NeuralTokenModel {
         max_padding: usize,
         slow_drift_limit: Option<f64>,
     ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
-        self.train_response_prefixes(
+        self.train_activity_language_response_pairs(
             rule,
             sequences,
             config,
@@ -31,7 +48,8 @@ impl NeuralTokenModel {
             clock,
             max_padding,
             slow_drift_limit,
-            PairMode::ResponsePrefix,
+            false,
+            &[0, 1],
         )
     }
 
@@ -51,7 +69,7 @@ impl NeuralTokenModel {
         max_padding: usize,
         slow_drift_limit: Option<f64>,
     ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
-        self.train_response_prefixes(
+        self.train_activity_language_response_pairs(
             rule,
             sequences,
             config,
@@ -59,12 +77,19 @@ impl NeuralTokenModel {
             clock,
             max_padding,
             slow_drift_limit,
-            PairMode::ResponseTurns,
+            true,
+            &[0, 1],
         )
     }
 
+    /// Compare answers without changing the order of the forward passes,
+    /// gradient accumulation, or local observations. For example, `[0,3,2,1]`
+    /// contrasts the first and fourth rows and the third and second rows of
+    /// each successive four-row block. The permutation applies to trajectories
+    /// after packing turns. Set `per_turn` to restart the prefix on each answer.
+    /// On CUDA each whole block must fit in the padding allowance.
     #[allow(clippy::too_many_arguments)]
-    fn train_response_prefixes(
+    pub fn train_activity_language_response_pairs(
         &mut self,
         rule: ActivityTrace,
         sequences: &[Vec<usize>],
@@ -73,13 +98,14 @@ impl NeuralTokenModel {
         clock: Option<StimulusTiming<'_>>,
         max_padding: usize,
         slow_drift_limit: Option<f64>,
-        mode: PairMode,
+        per_turn: bool,
+        order: &[usize],
     ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
         let objective = PairObjective {
             position: contrast.prefix,
             weight: contrast.weight,
             temperature: contrast.temperature,
-            mode,
+            mode: PairMode::Responses { per_turn, order },
         };
         objective.validate(sequences)?;
         let mass = objective.response_mass(sequences, config.weights)?;
@@ -133,38 +159,47 @@ fn sites<'a>(
     sequences: &'a [Vec<usize>],
     weights: Option<&'a [Vec<u32>]>,
     prefix: usize,
-    per_turn: bool,
+    mode: PairMode<'a>,
 ) -> TokenResult<impl Iterator<Item = Site> + 'a> {
+    let PairMode::Responses { per_turn, order } = mode else {
+        return Err("expected a response objective".into());
+    };
     let masks = weights.ok_or("response contrast needs an explicit target mask")?;
     if masks.len() != sequences.len()
-        || !sequences.len().is_multiple_of(2)
+        || !sequences.len().is_multiple_of(order.len())
         || masks
             .iter()
             .zip(sequences)
             .any(|(m, q)| q.len().checked_sub(1) != Some(m.len()))
     {
-        return Err("expected one response mask per sequence in adjacent pairs".into());
+        return Err("expected one response mask per sequence in complete comparison blocks".into());
     }
+    let pairs = (0..sequences.len())
+        .step_by(order.len())
+        .flat_map(move |base| {
+            order
+                .chunks_exact(2)
+                .map(move |pair| [base + pair[0], base + pair[1]])
+        });
     if per_turn
-        && masks.chunks_exact(2).any(|w| {
-            let n = spans(&w[0], true).count();
-            n == 0 || n != spans(&w[1], true).count()
+        && pairs.clone().any(|[i, j]| {
+            let n = spans(&masks[i], true).count();
+            n == 0 || n != spans(&masks[j], true).count()
         })
     {
         return Err("paired trajectories need equal nonzero answer counts".into());
     }
-    Ok(masks.chunks_exact(2).enumerate().flat_map(move |(k, w)| {
-        let i = 2 * k;
-        spans(&w[0], per_turn)
-            .zip(spans(&w[1], per_turn))
+    Ok(pairs.flat_map(move |[i, j]| {
+        spans(&masks[i], per_turn)
+            .zip(spans(&masks[j], per_turn))
             .flat_map(move |(left, right)| {
-                positive(&w[0], left)
-                    .zip(positive(&w[1], right))
+                positive(&masks[i], left)
+                    .zip(positive(&masks[j], right))
                     .take(prefix)
                     .filter_map(move |(a, b)| {
-                        let labels = [sequences[i][a], sequences[i + 1][b]];
+                        let labels = [sequences[i][a], sequences[j][b]];
                         (labels[0] != labels[1]).then_some(Site {
-                            rows: [i, i + 1],
+                            rows: [i, j],
                             at: [a, b],
                             labels,
                         })
@@ -173,21 +208,16 @@ fn sites<'a>(
     }))
 }
 
-impl PairObjective {
+impl PairObjective<'_> {
     pub(super) fn response_mass(
         self,
         seq: &[Vec<usize>],
         weights: Option<&[Vec<u32>]>,
     ) -> TokenResult<usize> {
-        sites(
-            seq,
-            weights,
-            self.position,
-            self.mode == PairMode::ResponseTurns,
-        )?
-        .count()
-        .checked_mul(self.weight as usize)
-        .ok_or_else(|| "response assignment weight overflow".into())
+        sites(seq, weights, self.position, self.mode)?
+            .count()
+            .checked_mul(self.weight as usize)
+            .ok_or_else(|| "response assignment weight overflow".into())
     }
 
     pub(super) fn responses(
@@ -199,13 +229,7 @@ impl PairObjective {
         timing: Timing<'_>,
         observations: Option<&[f32]>,
     ) -> TokenResult<PairedAdjoints> {
-        let active = sites(
-            sequences,
-            weights,
-            self.position,
-            self.mode == PairMode::ResponseTurns,
-        )?
-        .collect::<Vec<_>>();
+        let active = sites(sequences, weights, self.position, self.mode)?.collect::<Vec<_>>();
         let mut rows: Vec<Vec<_>> = (0..sequences.len()).map(|_| Vec::new()).collect();
         let margins = if let Some(values) = observations {
             observed(model, sequences, timing, values, &active)?

@@ -26,6 +26,7 @@ pub(super) struct Options {
     pub response_wait: Option<u32>,
     pub output_wait: Option<u32>,
     pub contrast: Option<ResponseContrast>,
+    pub contrast_order: Option<contrast::Order>,
     pub pauses: Option<pauses::Pauses>,
     pub onset: Option<pauses::Onset>,
     pub input_feedback: Option<std::num::NonZeroUsize>,
@@ -213,6 +214,9 @@ impl Plan {
                 sha.update(p.weight.to_le_bytes());
                 sha.update(p.temperature.to_bits().to_le_bytes());
                 inputs = sha.finalize().into();
+            }
+            if let Some(order) = &options.contrast_order {
+                inputs = order.bind(inputs);
             }
             if let Some(ticks) = options.response_wait {
                 let mut sha = Sha256::new();
@@ -1009,7 +1013,49 @@ mod tests {
             assert!(launch("bad-run", 2, bad).is_err());
         }
         assert!(launch("bad-run", 3, term).is_err());
+        for malformed in [
+            "--ordered --contrast-order 0,1",
+            "--contrast-prefix 1 1 1 --contrast-order 0,1",
+            "--ordered --contrast-prefix 1 1 1 --contrast-order 0,1 --contrast-order 0,1",
+            "--ordered --contrast-prefix 1 1 1 --contrast-order 0,1/0,3,2,1",
+            "--ordered --contrast-prefix 1 1 1 --turns 2 --contrast-order 0,1",
+        ] {
+            assert!(launch("malformed", 6, malformed).is_err());
+            assert!(!dir.join("malformed").exists());
+        }
+        // An epoch containing six rows is one full block. Restore inside
+        // a three-update cycle, not at a boundary of its two segments.
+        let alternate = format!("{term} --contrast-order 2@0,3,4,5,2,1/0,1");
+        launch("uninterrupted", 6, &alternate)?;
+        let progress = path("scheduled");
+        launch(
+            "after",
+            6,
+            &format!("{alternate} --save-every 1 {progress} --stop-at 1"),
+        )?;
+        let epoch = path("scheduled/epoch-000001.nvs");
+        for mismatch in [
+            "",
+            " --contrast-order 0,3,4,5,2,1/0,1",
+            " --contrast-order 2@0,3,2,1,4,5/0,1",
+        ] {
+            assert!(launch("after", 6, &format!("{term}{mismatch} --resume {epoch}")).is_err());
+        }
+        launch("after", 6, &format!("{alternate} --resume {epoch}"))?;
+        assert_eq!(
+            fs::read(dir.join("uninterrupted"))?,
+            fs::read(dir.join("after"))?
+        );
+        // Here each epoch ends on a shorter two-row block. The cycle
+        // follows the actual batch lengths, not a padded row count.
+        launch("tail", 4, &format!("{term} --contrast-order 0,3,2,1/0,1"))?;
+        assert!(launch("bad-tail", 4, &format!("{term} --contrast-order 0,3,2,1")).is_err());
         launch("control", 2, term)?;
+        launch("identity", 2, &format!("{term} --contrast-order 0,1"))?;
+        assert_eq!(
+            fs::read(dir.join("identity"))?,
+            fs::read(dir.join("control"))?
+        );
         let root = path("progress");
         launch(
             "final",

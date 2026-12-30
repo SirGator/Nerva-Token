@@ -1147,7 +1147,7 @@ der längeren Antwort tragen nur zum normalen Sprachverlust bei. Ein positives
 D allein garantiert weder beide richtigen Entscheidungen noch einen Sieg
 gegen die anderen Ausgabeneuronen.
 
-Ohne `--turns` halten gerade Batchgröße und `--ordered` die Paare zusammen.
+Ohne `--turns` und ohne explizite Paarung halten gerade Batchgröße und `--ordered` die Paare zusammen.
 Die Trainingsdatei muss eine gerade Zahl von Beispielen enthalten. Alle
 Grenzen in `--lessons` liegen zwischen Paaren.
 
@@ -1156,7 +1156,7 @@ ein Paar von Verläufen. Zeile eins und zwei sind das erste Gespräch,
 Zeile drei und vier das zweite. Verglichen wird das erste Zieltoken von
 Zeile eins mit dem von Zeile drei und das von Zeile zwei mit dem von
 Zeile vier. Eine längere erste Antwort verschiebt den zweiten Vergleich
-nicht. Bei N Runden müssen die Batchgröße und die zusammengesetzte
+nicht. Bei der Standardpaarung müssen für N Runden die Batchgröße und die zusammengesetzte
 Zeilenzahl jeder Epoche durch 2N teilbar sein. Das gilt auch für jeden
 Eintrag eines gemischten Zyklus.
 
@@ -1180,6 +1180,37 @@ Vergleich. `targets` zählt weiterhin nur reguläre Ziele seit Trainingsbeginn.
 Ein Trainingscheckpoint bindet alle drei Einstellungen an die Wiederaufnahme.
 Das eingefrorene Modell erhält weder die zweite Vergleichsfolge
 noch zusätzliche Information über die Zielzeichen.
+
+### Vergleichspartner wechseln und die Datenreihenfolge beibehalten
+
+`--contrast-order` legt ausschließlich die Paare der Zusatzaufgabe fest.
+Die Abfolge der Trajektorien im Batch, die Reihenfolge der Gradientenbeiträge
+und die Reihenfolge der lokalen Beobachtungen bleiben erhalten. Die
+Lernsignale und die daraus entstehenden Netze dürfen sich unterscheiden.
+Die Option setzt `--ordered` und `--contrast-prefix` voraus.
+
+~~~sh
+--ordered --contrast-prefix 1 1 1 --contrast-order 2@0,3,2,1/0,1,2,3
+~~~
+
+Jede Liste ist eine Permutation der Indizes ab null und enthält eine
+gerade Anzahl von Einträgen. Im Beispiel vergleicht das Netz für zwei
+Updates (0,3) und (2,1) in jedem Viererblock. Im dritten Update sind es
+(0,1) und (2,3). Danach beginnt der Zyklus von vorn. Ohne `N@` gilt die
+Liste einen Schritt lang. `--contrast-order 0,1` entspricht der bisherigen
+Paarung. Für einen Anordnungsversuch auf der GPU empfiehlt es sich, die
+Listenbreite für alle Bedingungen gleich zu halten. So bleiben auch die
+Grenzen der gemeinsamen Aufzeichnungen vergleichbar.
+
+Bei `--turns` zählt ein ganzes Gespräch als ein Eintrag. Geprüft werden
+die tatsächlich gebildeten Batches jeder Epoche einschließlich kürzerer
+letzter Batches. Jede Liste muss den betreffenden Batch ohne Rest
+aufteilen. Auf der GPU muss der ganze Block innerhalb von `--cuda-pad`
+aufgezeichnet werden können. Auch der Zyklus ist an den Trainingsstand
+gebunden. Die Wiederaufnahme verwendet die absolute Zahl abgeschlossener
+Updates. Die Bibliotheksmethode `train_activity_language_response_pairs`
+nimmt je Update die Indizes als Slice entgegen. Am eingefrorenen Graphen
+ändert sich das Dateiformat nicht.
 
 ## Zeit vor und während der Antwort
 

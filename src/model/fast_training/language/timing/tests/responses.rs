@@ -439,3 +439,168 @@ fn paired_turns_match_timed_cpu_updates_with_different_answer_lengths() -> Token
     }
     Ok(())
 }
+
+#[test]
+fn contrast_order_changes_only_the_chosen_pairing() -> TokenResult<()> {
+    let (seq, gaps, weights) = examples();
+    let mut m = model(4)?;
+    let rule = trace()?;
+    let run = |m: &mut NeuralTokenModel, order: &[usize]| {
+        m.train_activity_language_response_pairs(
+            rule,
+            &seq,
+            NeuralBatchConfig {
+                weights: Some(&weights),
+                ..Default::default()
+            },
+            EXTRA,
+            Some(StimulusTiming {
+                onset: 2,
+                gaps: &gaps,
+            }),
+            0,
+            None,
+            false,
+            order,
+        )
+    };
+    let before = state(&m);
+    for order in [
+        &[][..],
+        &[0, 2],
+        &[0, 1, 1, 3],
+        &[0, 1, 2],
+        &[0, 1, 2, 3, 4, 5],
+    ] {
+        assert!(run(&mut m, order).is_err());
+    }
+    assert_eq!(m.inner.graph_optimizer.steps(), 0);
+    assert_eq!(state(&m), before);
+
+    let mut reversed = model(4)?;
+    let mut adjacent = model(4)?;
+    let mut permuted = model(4)?;
+    let indices = [0usize, 3, 2, 1];
+    let (actual, _, mass) = run(&mut m, &indices)?;
+    let (checked, _, same) = run(&mut reversed, &[1, 2, 3, 0])?;
+    assert_eq!(actual.loss, checked.loss);
+    assert_eq!(mass, same);
+    assert_eq!(state(&m), state(&reversed));
+    // The aligned first labels differ twice. The second aligned labels
+    // of rows 0 and 3 coincide. The adjacent baseline compares three sites.
+    assert_eq!(mass, 14);
+    assert_eq!(run(&mut adjacent, &[0, 1])?.2, 21);
+    assert_ne!(state(&m), state(&adjacent));
+    // Independent check by physically reordering the ordinary examples
+    // along with their masks and pauses. Float reduction order may differ.
+    let (expected, _, n) = permuted.train_activity_language_responses(
+        rule,
+        &indices.map(|i| seq[i].clone()),
+        NeuralBatchConfig {
+            weights: Some(&indices.map(|i| weights[i].clone())),
+            ..Default::default()
+        },
+        EXTRA,
+        Some(StimulusTiming {
+            onset: 2,
+            gaps: &indices.map(|i| gaps[i].clone()),
+        }),
+        0,
+        None,
+    )?;
+    assert_eq!(mass, n);
+    assert_eq!(actual.tokens, expected.tokens);
+    assert!((actual.loss - expected.loss).abs() < 2e-6);
+    let a = state(&m);
+    let b = state(&permuted);
+    assert_eq!(a.len(), b.len());
+    assert!(a.iter().zip(b).all(|(&x, y)| (x - y).abs() < 2e-5));
+    Ok(())
+}
+
+#[test]
+fn answer_spans_are_checked_on_actual_partners() -> TokenResult<()> {
+    let q = vec![
+        vec![0, 1, 0, 2],
+        vec![1, 0, 2, 3],
+        vec![0, 3, 0, 4],
+        vec![2, 1, 0, 5],
+    ];
+    let weights = vec![vec![1, 0, 1], vec![0, 0, 1], vec![1, 0, 1], vec![0, 0, 1]];
+    let mut m = model(4)?;
+    let mut step = |order: &[usize]| {
+        m.train_activity_language_response_pairs(
+            trace()?,
+            &q,
+            NeuralBatchConfig {
+                weights: Some(&weights),
+                ..Default::default()
+            },
+            EXTRA,
+            None,
+            0,
+            None,
+            true,
+            order,
+        )
+    };
+    assert!(step(&[0, 1]).is_err());
+    assert_eq!(step(&[0, 2, 1, 3])?.2, 21);
+    assert_eq!(m.inner.graph_optimizer.steps(), 1);
+    Ok(())
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC"]
+fn custom_pairing_repeats_on_cpu_and_cuda_across_short_and_long_blocks() -> TokenResult<()> {
+    let device = CudaCompute::new(0)?.with_activity_index_reuse();
+    let (seq, gaps, weights) = examples();
+    let mut q = seq.to_vec();
+    let mut g = gaps.to_vec();
+    let mut w = weights.to_vec();
+    for i in 0..4 {
+        q.push([vec![2; 8], seq[i].clone()].concat());
+        g.push([vec![0; 8], gaps[i].clone()].concat());
+        w.push([vec![0; 8], weights[i].clone()].concat());
+    }
+    let train = |m: &mut NeuralTokenModel, d, padding| {
+        m.train_activity_language_response_pairs(
+            trace()?,
+            &q,
+            NeuralBatchConfig {
+                device: d,
+                weights: Some(&w),
+                local: Some(LocalOja {
+                    learning_rate: 0.03,
+                }),
+                ..Default::default()
+            },
+            EXTRA,
+            Some(StimulusTiming { onset: 1, gaps: &g }),
+            padding,
+            Some(0.02),
+            false,
+            &[0, 3, 2, 1],
+        )
+    };
+    let mut cpu = model(4)?;
+    let (r, _, n) = train(&mut cpu, None, 0)?;
+    assert_eq!(n, 28);
+    for pad in [3, 20] {
+        let mut gpu = model(4)?;
+        let before = state(&gpu);
+        assert!(train(&mut gpu, Some(&device), 1).is_err());
+        assert_eq!(state(&gpu), before);
+        assert_eq!(gpu.inner.graph_optimizer.steps(), 0);
+        let (p, _, weight) = train(&mut gpu, Some(&device), pad)?;
+        assert_eq!(weight, n);
+        assert_eq!(p.tokens, r.tokens);
+        assert!((p.loss - r.loss).abs() < 2e-6);
+        let a = state(&cpu);
+        let b = state(&gpu);
+        assert_eq!(a.len(), b.len());
+        assert!(a.iter().zip(b).all(|(&x, y)| (x - y).abs() < 2e-5));
+    }
+    Ok(())
+}

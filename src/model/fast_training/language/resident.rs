@@ -154,7 +154,7 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         batch: &mut Batch,
         report: &mut SequenceReport,
-        paired: Option<PairObjective>,
+        paired: Option<PairObjective<'_>>,
         timing: Timing<'_>,
         mut signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {
@@ -172,17 +172,29 @@ impl TokenModel {
         } else {
             timing.padding
         };
-        let paired_response = paired.is_some_and(|p| p.mode.is_response());
+        // All members of a comparison block must share the same recording.
+        // Never reorder trajectories or their local plasticity observations.
+        let unit = match paired.map(|p| p.mode) {
+            Some(PairMode::Responses { order, .. }) => order.len(),
+            _ => 1,
+        };
         let slots = |b, seq: &[usize]| timing.slots(b, seq.len() - 1, period);
-        if paired_response
-            && sequences.chunks_exact(2).enumerate().any(|(i, pair)| {
-                slots(2 * i, &pair[0]).abs_diff(slots(2 * i + 1, &pair[1])) > limit
+        if unit > 1
+            && sequences.chunks_exact(unit).enumerate().any(|(i, block)| {
+                let (lo, hi) =
+                    block
+                        .iter()
+                        .enumerate()
+                        .fold((usize::MAX, 0), |(lo, hi), (j, seq)| {
+                            let n = slots(unit * i + j, seq);
+                            (lo.min(n), hi.max(n))
+                        });
+                hi - lo > limit
             })
         {
             return Err("paired responses exceed CUDA padding allowance".into());
         }
-        let runs =
-            || grouped_recordings(sequences, limit, if paired_response { 2 } else { 1 }, slots);
+        let runs = || grouped_recordings(sequences, limit, unit, slots);
         if let Some(objective) = paired {
             for group in runs() {
                 objective.validate(group)?;
@@ -218,7 +230,7 @@ impl TokenModel {
         sequences: &[Vec<usize>],
         batch: &mut Batch,
         report: &mut SequenceReport,
-        paired: Option<PairObjective>,
+        paired: Option<PairObjective<'_>>,
         timing: Timing<'_>,
         signals: NeuralBatchConfig<'_>,
     ) -> TokenResult<()> {

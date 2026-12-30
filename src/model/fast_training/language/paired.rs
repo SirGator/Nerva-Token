@@ -4,26 +4,25 @@ use super::*;
 mod response;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum PairMode {
+pub(super) enum PairMode<'a> {
     Distinct,
     SkipEqual,
     Square,
-    ResponsePrefix,
-    ResponseTurns,
+    Responses { per_turn: bool, order: &'a [usize] },
 }
 
-impl PairMode {
+impl PairMode<'_> {
     pub(super) fn is_response(self) -> bool {
-        matches!(self, Self::ResponsePrefix | Self::ResponseTurns)
+        matches!(self, Self::Responses { .. })
     }
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct PairObjective {
+pub(super) struct PairObjective<'a> {
     pub(super) position: usize,
     pub(super) weight: u32,
     pub(super) temperature: f32,
-    pub(super) mode: PairMode,
+    pub(super) mode: PairMode<'a>,
 }
 
 struct AssignmentAdjoint {
@@ -45,7 +44,7 @@ pub(super) struct PairedAdjoints {
     pub(super) loss: f32,
 }
 
-impl PairObjective {
+impl PairObjective<'_> {
     fn group_size(self) -> usize {
         if self.mode == PairMode::Square { 4 } else { 2 }
     }
@@ -60,7 +59,11 @@ impl PairObjective {
         {
             return Err("assignment supervision needs complete groups, a valid target position and a positive finite temperature".into());
         }
-        if self.mode.is_response() {
+        if let PairMode::Responses { order, .. } = self.mode {
+            ResponseContrast::validate_order(order)?;
+            if !sequences.len().is_multiple_of(order.len()) {
+                return Err("response comparison block crosses a batch boundary".into());
+            }
             return Ok(());
         }
         for group in sequences.chunks_exact(self.group_size()) {
