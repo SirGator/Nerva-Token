@@ -1,6 +1,7 @@
 """Out-of-sample replication of timing effects on spelling in a direct neural graph."""
 
 import argparse
+from collections import Counter
 from itertools import product
 from pathlib import Path
 
@@ -49,6 +50,28 @@ def passes(n, control, seen, errors):
     )
 
 
+def shape(prompt, output):
+    """Describe order and repetition without tying a role to a specific port."""
+    ports = dict(zip(dict.fromkeys(prompt[:-1]), "ABCD", strict=False))
+    body, end, _ = output.partition(".")
+    return "".join(ports.get(k, "x") for k in body) + (end or "!")
+
+
+def probe_errors(data):
+    out = {}
+    for run in data["runs"]:
+        mode, clock = t.ARMS[run["arm"]]
+        if mode != "mixed":
+            raise ValueError("unexpected repeated examples in training")
+        g = t.h.partitions(run["seed"])
+        y = t.w.decode(run["observations"][-1], t.b.questions(t.h.pool(g)))
+        for k in ("front", "outer", "back", "same", "longer"):
+            out.setdefault((clock, k), Counter()).update(
+                shape(q.prompt, y[q.prompt]) for group in g[k] for q in group
+            )
+    return out
+
+
 def report(data):
     series = verify(data)
     scores = {c: complete(runs) for c, runs in series.items()}
@@ -86,6 +109,15 @@ def report(data):
             )
     for c in ("held", "fast", "output", "pulse"):
         print("input vs", c, *contrast(scores["input"], scores[c]))
+    for (clock, key), counts in probe_errors(data).items():
+        print(
+            "probe",
+            clock,
+            key,
+            counts.most_common(5),
+            "ended at 4",
+            sum(n for y, n in counts.items() if len(y) == 5 and y.endswith(".")),
+        )
     t.w.costs(data["runs"])
 
 

@@ -19,6 +19,13 @@ class ReplicationTest(unittest.TestCase):
         self.assertFalse(c.passes(user, [5] * 9 + [6] * 11, seen, 116))
         self.assertFalse(c.passes([10] * 13 + [6] * 7, held, seen, 116))
 
+    def test_probe_patterns_separate_repetition_from_unseen_output_and_length(self):
+        self.assertEqual(c.shape("FFE?", "FE.BF"), "AB.")
+        self.assertEqual(c.shape("EEF?", "EE.FF"), "AA.")
+        self.assertEqual(c.shape("FEBC?", "FFCC."), "AADD.")
+        self.assertEqual(c.shape("BBF?", "EBFBF"), "xABAB!")
+        self.assertEqual(c.shape("BBF?", ".BFBF"), ".")
+
     def test_controlled_exposure(self):
         self.assertFalse(set(c.SEEDS).intersection(c.t.s.SEEDS))
         seed = c.SEEDS.start
