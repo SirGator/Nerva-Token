@@ -32,6 +32,23 @@ class Crossing(unittest.TestCase):
             self.assertEqual(len(crossed), t.EXERCISES * 2)
             self.assertEqual(set(crossed.values()), {2})
 
+    def test_spelling_and_operand_are_independent(self):
+        questions = v.panel("label")
+        a, n = questions[0], questions[4]
+        self.assertEqual(v.spelling(a, {"stop": "stop", "text": a.answer}), Counter(intact=1))
+        self.assertEqual(v.spelling(a, {"stop": "length", "text": a.answer}), Counter(unparsed=1))
+        self.assertEqual(
+            v.spelling(a, {"stop": "stop", "text": "preis_preis + 3"})["left_twice"], 1
+        )
+        self.assertEqual(
+            v.spelling(a, {"stop": "stop", "text": "gesamt_gesamt + 3"})["right_twice"], 1
+        )
+        mixed = v.spelling(n, {"stop": "stop", "text": "preis3gesamt + 7"})
+        self.assertEqual(
+            (mixed["use_operand"], mixed["use_separator"], mixed["only_separator"]), (1, 1, 1)
+        )
+        self.assertFalse(mixed["repeated"])
+
     def test_answers_require_both_orientations_and_both_separators(self):
         for name in t.LAYOUTS:
             items = v.panel(name)
@@ -60,8 +77,17 @@ class Crossing(unittest.TestCase):
                     self.assertEqual(
                         names[i], "".join("_" if c.isdigit() else c for c in names[i + 4])
                     )
+            self.assertEqual(score["reason", "ok"], 1536)
             rows[1].update(text=rows[0]["text"])
             score = v.metrics(items, rows)
+            self.assertEqual(score["reason", "name"], 1)
+            self.assertEqual(
+                [score["paired_in", f, j] for f in range(2) for j in range(2)],
+                [383, 384, 384, 384],
+            )
+            self.assertEqual(score["both", "number"], 1536)
+            self.assertEqual(score["both", "name"], 1535)
+            self.assertEqual(score["reason", "ok"], 1535)
             self.assertEqual(
                 (score["complete"], score["control"], score["paired"], score["separator"]),
                 (191, 192, 1535, 1536),

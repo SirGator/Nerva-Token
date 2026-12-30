@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import re
 import subprocess
 import tempfile
 from collections import Counter
@@ -87,6 +88,31 @@ def train(root, binary, arm):
     return output
 
 
+def spelling(item, row):
+    """Where did a three-part name change? These counts can overlap."""
+    expected = re.fullmatch(r"([a-z]+)([1-9_])([a-z]+)", item.name)
+    if not expected or expected[1] == expected[3] or expected[2] == str(item.n):
+        raise ValueError("ambiguous compound test")
+    actual = p.parts(row["text"]) if row["stop"] == "stop" else None
+    if not actual:
+        return Counter(unparsed=1)
+    name, _, number = actual
+    got = re.fullmatch(r"([a-z]+)([0-9_])([a-z]+)", name)
+    if not got:
+        return Counter(other=1)
+    if name == item.name:
+        return Counter(intact=1)
+    return Counter(
+        changed=1,
+        repeated=got[1] == got[3],
+        left_twice=got[1] == got[3] == expected[1],
+        right_twice=got[1] == got[3] == expected[3],
+        use_operand=got[2] == str(item.n),
+        use_separator=str(number) == expected[2],
+        only_separator=(got[1] == expected[1] and got[3] == expected[3]),
+    )
+
+
 def metrics(items, records):
     """Match both spellings of a case before aggregating over content or task."""
     if len(items) != 3072 or len(records) != 3072:
@@ -95,6 +121,7 @@ def metrics(items, records):
     for block in range(0, len(items), t.GROUP):
         hits = []
         marked = []
+        details = []
         for i in range(16):
             q, y = items[block + i], records[block + i]
             frame, other = (i // 8, i // 4 % 2)
@@ -107,10 +134,31 @@ def metrics(items, records):
             totals["written", frame, other] += wrote
             totals["name", frame, other] += grade["name"]
             hits.append(good)
+            details.append(grade)
+            for key, value in spelling(q, y).items():
+                totals["spelling", key] += value
             marked.append(wrote != bool(other))
         for i in (0, 8):
             for j in range(4):
-                totals["paired"] += hits[i + j] and hits[i + 4 + j]
+                both = hits[i + j] and hits[i + 4 + j]
+                totals["paired"] += both
+                totals["paired_in", i // 8, j // 2] += both
+                # Descriptive decomposition after the primary experiment.
+                a, b = details[i + j], details[i + 4 + j]
+                shared = {k for k in ("parsed", "name", "op", "number") if a[k] and b[k]}
+                for k in shared:
+                    totals["both", k] += 1
+                if "parsed" not in shared:
+                    reason = "unparsed"
+                elif len(shared) == 4:
+                    reason = "ok"
+                elif len(shared) < 3:
+                    reason = "multiple"
+                else:
+                    (reason,) = {"name", "op", "number"} - shared
+                if (reason == "ok") != both:
+                    raise ValueError("inconsistent paired grade")
+                totals["reason", reason] += 1
                 totals["separator"] += marked[i + j] and marked[i + 4 + j]
             totals["within", i // 8] += all(hits[i : i + 8])
         totals["control"] += all(marked)
@@ -172,6 +220,33 @@ def describe(data):
                 for i in range(2)
             ),
         )
+        print("paired_in", arm, name, *(v["paired_in", f, j] for f in range(2) for j in range(2)))
+    v = out[arm.split("-")[0]]
+    print(
+        "spelling",
+        arm,
+        *(
+            v["spelling", key]
+            for key in (
+                "unparsed",
+                "other",
+                "intact",
+                "changed",
+                "repeated",
+                "left_twice",
+                "right_twice",
+                "use_operand",
+                "use_separator",
+                "only_separator",
+            )
+        ),
+    )
+    print("both", arm, *(v["both", k] for k in ("parsed", "name", "op", "number")))
+    print(
+        "reason",
+        arm,
+        *(v["reason", k] for k in ("unparsed", "multiple", "name", "op", "number", "ok")),
+    )
     print(
         "transfer",
         arm,

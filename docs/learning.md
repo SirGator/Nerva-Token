@@ -9,6 +9,7 @@ Für den Einstieg gibt es ein [trainierbares Terminalbeispiel](neural-dialog.md#
 | Frage | Beobachtung | Was der Versuch offenlässt |
 | --- | --- | --- |
 | Unterscheidet das Netz ähnliche Zeichenfolgen? | [224 von 240 neuen Namen](benchmarks/dialog-words-equality.md) bestehen alle zwölf Vergleiche bei passender Übungsreihenfolge. | Ob sich die Reihenfolge beliebig langer Folgen erhält. |
+| Kann das Netz ein neues Wort in der richtigen Reihenfolge ausgeben? | Im [Zeitvergleich](benchmarks/dialog-words-serial-clock.md) gelingen mit Eingabepausen 356 von 360 neuen Dreierfolgen aus verschiedenen Zeichen. | Kein Versuch im Vergleich löst eine vierstellige Folge. [Wiederholte Buchstaben](benchmarks/dialog-words-serial-repeats.md) erfordern eine eigene Prüfung. |
 | Kann ein später Reiz die Auswahl zwischen zwei bekannten Symbolen ändern? | [470 von 480 Entscheidungen](benchmarks/dialog-roles-density.md) auf neuen Paaren stimmen. Werden die vier zusammengehörenden Antworten verlangt, bestehen 110 von 120 Gruppen. | Transfer von einer Positionsziffer auf ausformulierte deutsche Anweisungen. |
 | Kann ein Name einen wechselnden Wert bezeichnen? | Bei [180 von 240 neuen Gruppen](benchmarks/dialog-words-binding.md) gelingen beide Fragen unter allen vier Wertbelegungen. | Wie viele Zuordnungen zugleich unter Ablenkung verfügbar bleiben. |
 | Was lässt sich über einen erfundenen Begriff wissen? | Nach einer Definition wechselt die Antwort auf „Wie viele Beine hat ein Zaluko?“ zwischen 4 und 2. [Ohne Definition](benchmarks/dialog-words-zaluko.md) gibt das Netz ebenfalls eine Zahl aus. | Verlässliches Erkennen fehlender Information. Dafür muss sich auch der abgefragte Name ändern dürfen. |
@@ -24,7 +25,7 @@ Die Aufgabe fordert einen Python-Ausdruck wie `preis_gesamt // 3`. Die Syntaxpr�
 1. Bei der [vertrauten Fragestellung](benchmarks/dialog-identifier-compound-reference.md) stimmen im Modell `mix` 61 von 96 Antworten. Die Namen bestehen aus bekannten Teilen in ungeübten Kombinationen.
 2. In [neuen deutschen Sätzen](benchmarks/dialog-identifier-compound-transfer-language.md) antwortet keines der zwei untersuchten Pilotnetze richtig. In den 192 Antworten der beiden Netze kommt kein Unterstrich vor. Die lokale Qwen-Referenz löst 91 der 96 Aufgaben.
 3. [Gezielte Eingriffe](benchmarks/dialog-identifier-compound-cues.md) tauschen den Wortlaut der Einleitung und das Trennzeichen getrennt aus. Bei „heißt“ wird der Unterstrich sogar bei einem Namen mit Ziffer häufig erzeugt. [Zwei einzelne Reize](benchmarks/dialog-identifier-compound-letters.md) wirken je nach Trainingsverlauf verschieden.
-4. Ein [ausgeglichener Trainingsplan](benchmarks/dialog-identifier-compound-crossing-protocol.md) erhält die Reihenfolge der Zielantworten und variiert, ob die Einleitung das Trennzeichen vorhersagt. Für einen Erfolg müssen beide Schreibweisen desselben Namens vollständig richtig sein.
+4. [Ausgeglichene Hinweise im Training](benchmarks/dialog-identifier-compound-crossing.md) helfen bei Namen am Ende der Frage. Ein Netz löst 892 von 1.536 Paaren mit der richtigen Schreibweise sowohl bei Unterstrich als auch bei Ziffer. Ein zweites Netz übt zusätzlich Namen direkt im Satz. Dort gelingen ihm nur 25 von 768 Paaren. Es wiederholt oft einen der beiden Namensteile.
 
 ## Wo das Gesamtziel steht
 
@@ -35,6 +36,7 @@ Der [technische Test bis zu einer Million Neuronen](benchmarks/direct-device.md)
 ~~~sh
 python3 -B docs/benchmarks/tools/assistant_eval.py docs/benchmarks/assistant/*.json
 python3 -B docs/benchmarks/tools/dialog_word_rule_partners.py docs/benchmarks/dialog-words/rule-partners.json.gz
+python3 -B docs/benchmarks/tools/dialog_identifier_compound_crossing.py docs/benchmarks/dialog-lexicon/crossing-*-16464.json.gz
 python3 -B docs/benchmarks/tools/dialog_identifier_compound_stream_check.py docs/benchmarks/dialog-lexicon --pilot-only
 ~~~
 
