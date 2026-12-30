@@ -2,7 +2,7 @@
 
 **0 von 256 neuen Paaren** bei allen sieben Lernplänen, auch nach
 6 und 12 Epochen. Nicht ein Paar beginnt in beiden Richtungen mit
-den beiden richtigen Buchstaben. Der [vorab gewählte Vergleich](dialog-lexicon-contrast-protocol.md)
+den beiden richtigen Buchstaben. Der [vorab gewählte Vergleich](dialog-lexicon-contrast-plan.md)
 aus `53ae161` verfehlt beide geforderten Zugewinne von 13 Paaren.
 Die übrigen 160 Aufgaben verlieren bei `first` gegenüber `plain` vier
 Punkte und liegen damit innerhalb der Toleranz von acht.
