@@ -1,0 +1,233 @@
+//! Contrast adjacent answers at their own, possibly different, observation
+//! ticks. The labels only seed derivatives. No extra stimulus is introduced.
+use super::*;
+
+impl NeuralTokenModel {
+    /// Each adjacent pair contributes one swapped-assignment loss per
+    /// differing, jointly supervised answer position up to the prefix cap.
+    /// Alignment follows positive target masks, never token identities or
+    /// prompt lengths. Equal labels and unpaired suffixes have no extra loss.
+    ///
+    /// The loss is the sum of weighted token and assignment losses divided
+    /// by their combined weight. The last return value is the additional
+    /// assignment weight. Token counts continue to refer to real transitions.
+    /// On CUDA each pair must fit into the supplied padding allowance.
+    #[allow(clippy::too_many_arguments)]
+    pub fn train_activity_language_responses(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        contrast: ResponseContrast,
+        clock: Option<StimulusTiming<'_>>,
+        max_padding: usize,
+        slow_drift_limit: Option<f64>,
+    ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
+        let objective = PairObjective {
+            position: contrast.prefix,
+            weight: contrast.weight,
+            temperature: contrast.temperature,
+            mode: PairMode::ResponsePrefix,
+        };
+        objective.validate(sequences)?;
+        let mass = objective.response_mass(sequences, config.weights)?;
+        let mut timing = match clock {
+            Some(schedule) => Timing::paused(sequences, schedule, self.inner.fast_drive().period)?,
+            None => Timing::default(),
+        };
+        timing.padding = max_padding;
+        let (report, plan) = self.train_direct_batch(
+            rule,
+            sequences,
+            config,
+            (mass != 0).then_some(objective),
+            timing,
+            slow_drift_limit,
+        )?;
+        Ok((report, plan, mass))
+    }
+}
+
+/// Positions are one-based indices in the token sequence, one per branch.
+#[derive(Clone, Copy)]
+struct Site {
+    rows: [usize; 2],
+    at: [usize; 2],
+    labels: [usize; 2],
+}
+
+fn positive(mask: &[u32]) -> impl Iterator<Item = usize> + '_ {
+    mask.iter()
+        .enumerate()
+        .filter_map(|(i, &weight)| (weight > 0).then_some(i + 1))
+}
+
+fn sites<'a>(
+    sequences: &'a [Vec<usize>],
+    weights: Option<&'a [Vec<u32>]>,
+    prefix: usize,
+) -> TokenResult<impl Iterator<Item = Site> + 'a> {
+    let masks = weights.ok_or("response contrast needs an explicit target mask")?;
+    if masks.len() != sequences.len()
+        || !sequences.len().is_multiple_of(2)
+        || masks
+            .iter()
+            .zip(sequences)
+            .any(|(m, q)| q.len().checked_sub(1) != Some(m.len()))
+    {
+        return Err("expected one response mask per sequence in adjacent pairs".into());
+    }
+    Ok(masks.chunks_exact(2).enumerate().flat_map(move |(k, w)| {
+        let i = 2 * k;
+        positive(&w[0])
+            .zip(positive(&w[1]))
+            .take(prefix)
+            .filter_map(move |(a, b)| {
+                let labels = [sequences[i][a], sequences[i + 1][b]];
+                (labels[0] != labels[1]).then_some(Site {
+                    rows: [i, i + 1],
+                    at: [a, b],
+                    labels,
+                })
+            })
+    }))
+}
+
+impl PairObjective {
+    pub(super) fn response_mass(
+        self,
+        seq: &[Vec<usize>],
+        weights: Option<&[Vec<u32>]>,
+    ) -> TokenResult<usize> {
+        sites(seq, weights, self.position)?
+            .count()
+            .checked_mul(self.weight as usize)
+            .ok_or_else(|| "response assignment weight overflow".into())
+    }
+
+    pub(super) fn responses(
+        self,
+        model: &mut TokenModel,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        weights: Option<&[Vec<u32>]>,
+        timing: Timing<'_>,
+        observations: Option<&[f32]>,
+    ) -> TokenResult<PairedAdjoints> {
+        let active = sites(sequences, weights, self.position)?.collect::<Vec<_>>();
+        let mut rows: Vec<Vec<_>> = (0..sequences.len()).map(|_| Vec::new()).collect();
+        let margins = if let Some(values) = observations {
+            observed(model, sequences, timing, values, &active)?
+        } else {
+            // The CPU survey must neither age the graph for neurogenesis
+            // nor contribute any observations to local plasticity.
+            let before = model.execution.continuous_tick_point()?;
+            let result = replay(model, rule, sequences, timing, &active);
+            model.execution.restore_continuous_tick_point(&before)?;
+            result?
+        };
+        let temp = f64::from(self.temperature);
+        let weight = f64::from(self.weight);
+        let mut loss = 0.;
+        for (site, margin) in active.into_iter().zip(margins) {
+            let (value, derivative) = loss_and_slope(margin / temp);
+            loss += weight * value;
+            let slope = (weight * derivative / temp) as f32;
+            for k in 0..2 {
+                rows[site.rows[k]].push((
+                    site.at[k],
+                    AssignmentAdjoint {
+                        target: site.labels[k],
+                        swapped: site.labels[1 - k],
+                        slope,
+                    },
+                ));
+            }
+        }
+        Ok(PairedAdjoints {
+            seeds: PairedRows::Responses(rows),
+            loss: loss as f32,
+        })
+    }
+}
+
+// Read the two target outputs after their true observation times, before
+// any padded tail. The graph temperature is applied exactly once.
+fn observed(
+    model: &TokenModel,
+    seq: &[Vec<usize>],
+    timing: Timing<'_>,
+    values: &[f32],
+    active: &[Site],
+) -> TokenResult<Vec<f64>> {
+    let width = model.vocab_size;
+    let stride = values.len() / width / seq.len();
+    let period = model.fast_drive().period;
+    let per_slot = if timing.gaps.is_some() { 1 } else { period };
+    let mut result = Vec::with_capacity(active.len());
+    let mut next = 0;
+    while next < active.len() {
+        let mut slots = [0usize; 2];
+        let mut from = [0usize; 2];
+        let rows = active[next].rows;
+        while next < active.len() && active[next].rows == rows {
+            let Site { at, labels, .. } = active[next];
+            let mut margin = 0.;
+            for k in 0..2 {
+                let b = rows[k];
+                for t in from[k]..at[k] {
+                    slots[k] += timing.duration(b, t, period) / per_slot;
+                }
+                from[k] = at[k];
+                if slots[k] == 0 || slots[k] > stride {
+                    return Err("response outside resident activity recording".into());
+                }
+                let base = (b * stride + slots[k] - 1) * width;
+                let score = |id: usize| f64::from(values[base + id] / model.readout_scale);
+                margin += score(labels[k]) - score(labels[1 - k]);
+            }
+            result.push(margin);
+            next += 1;
+        }
+    }
+    Ok(result)
+}
+
+// Replay each participating prefix only once. Keep two scalar logits per
+// comparison, independent of the number of unmasked target tokens.
+fn replay(
+    model: &mut TokenModel,
+    rule: ActivityTrace,
+    seq: &[Vec<usize>],
+    timing: Timing<'_>,
+    active: &[Site],
+) -> TokenResult<Vec<f64>> {
+    let period = model.fast_drive().period;
+    let mut stream = model.activity_stream(&[1.], rule)?;
+    let mut result = vec![0.; active.len()];
+    let mut start = 0;
+    while start < active.len() {
+        let rows = active[start].rows;
+        let end = start + active[start..].partition_point(|s| s.rows == rows);
+        for k in 0..2 {
+            let b = rows[k];
+            stream.reset_sequence()?;
+            let mut drives = timing.drives(b, &seq[b][..seq[b].len() - 1], period);
+            let mut from = 0;
+            for i in start..end {
+                let site = active[i];
+                for t in from..site.at[k] {
+                    for _ in 0..timing.duration(b, t, period) {
+                        stream.tick(drives.next().ok_or("truncated response replay")?)?;
+                    }
+                }
+                from = site.at[k];
+                let logits = stream.observe()?.logits;
+                result[i] +=
+                    f64::from(logits[site.labels[k]]) - f64::from(logits[site.labels[1 - k]]);
+            }
+        }
+        start = end;
+    }
+    Ok(result)
+}

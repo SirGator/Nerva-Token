@@ -1,11 +1,14 @@
 //! Auxiliary swapped-assignment loss on paired native readout features.
 use super::*;
 
+mod response;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PairMode {
     Distinct,
     SkipEqual,
     Square,
+    ResponsePrefix,
 }
 
 #[derive(Clone, Copy)]
@@ -22,9 +25,16 @@ struct AssignmentAdjoint {
     slope: f32,
 }
 
+enum PairedRows {
+    Fixed {
+        position: usize,
+        rows: Vec<AssignmentAdjoint>,
+    },
+    Responses(Vec<Vec<(usize, AssignmentAdjoint)>>),
+}
+
 pub(super) struct PairedAdjoints {
-    position: usize,
-    rows: Vec<AssignmentAdjoint>,
+    seeds: PairedRows,
     pub(super) loss: f32,
 }
 
@@ -39,9 +49,12 @@ impl PairObjective {
             || self.temperature <= 0.0
             || !self.temperature.is_finite()
             || !sequences.len().is_multiple_of(self.group_size())
-            || sequences.iter().any(|seq| seq.len() <= p)
+            || (self.mode != PairMode::ResponsePrefix && sequences.iter().any(|seq| seq.len() <= p))
         {
             return Err("assignment supervision needs complete groups, a valid target position and a positive finite temperature".into());
+        }
+        if self.mode == PairMode::ResponsePrefix {
+            return Ok(());
         }
         for group in sequences.chunks_exact(self.group_size()) {
             let (a, b) = (group[0][p], group[1][p]);
@@ -55,7 +68,14 @@ impl PairObjective {
         Ok(())
     }
 
-    pub(super) fn normalization(self, sequences: &[Vec<usize>]) -> TokenResult<usize> {
+    pub(super) fn normalization(
+        self,
+        sequences: &[Vec<usize>],
+        weights: Option<&[Vec<u32>]>,
+    ) -> TokenResult<usize> {
+        if self.mode == PairMode::ResponsePrefix {
+            return self.response_mass(sequences, weights);
+        }
         sequences
             .chunks_exact(self.group_size())
             .filter(|p| p[0][self.position] != p[1][self.position])
@@ -71,7 +91,12 @@ impl PairObjective {
         sequences: &[Vec<usize>],
         batch: &mut Batch,
         observations: Option<&[f32]>,
+        weights: Option<&[Vec<u32>]>,
+        timing: Timing<'_>,
     ) -> TokenResult<PairedAdjoints> {
+        if self.mode == PairMode::ResponsePrefix {
+            return self.responses(model, rule, sequences, weights, timing, observations);
+        }
         let mut replays = 0u64;
         let width = model.config.readout_width;
         let head_start = model.embedding.len();
@@ -180,8 +205,10 @@ impl PairObjective {
         batch.updates = batch.updates.saturating_add(replay_updates);
 
         Ok(PairedAdjoints {
-            position: self.position,
-            rows,
+            seeds: PairedRows::Fixed {
+                position: self.position,
+                rows,
+            },
             loss: loss as f32,
         })
     }
@@ -189,8 +216,16 @@ impl PairObjective {
 
 impl PairedAdjoints {
     pub(super) fn add_to(&self, example: usize, position: usize, delta: &mut [f32]) {
-        if position == self.position {
-            let adjoint = &self.rows[example];
+        let active = match &self.seeds {
+            PairedRows::Fixed { position: p, rows } => (*p == position).then(|| &rows[example]),
+            PairedRows::Responses(rows) => {
+                let row = &rows[example];
+                row.binary_search_by_key(&position, |entry| entry.0)
+                    .ok()
+                    .map(|i| &row[i].1)
+            }
+        };
+        if let Some(adjoint) = active {
             delta[adjoint.target] += adjoint.slope;
             delta[adjoint.swapped] -= adjoint.slope;
         }

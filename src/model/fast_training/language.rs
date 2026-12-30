@@ -193,8 +193,9 @@ impl NeuralTokenModel {
         let cpu = config.device.is_none();
         #[cfg(not(feature = "cuda"))]
         let cpu = true;
-        if timing.padding > 0 && (cpu || paired.is_some()) {
-            return Err("padding requires independent CUDA trajectories".into());
+        if timing.padding > 0 && (cpu || paired.is_some_and(|p| p.mode != PairMode::ResponsePrefix))
+        {
+            return Err("padding requires CUDA and a token or response-prefix objective".into());
         }
         if (config.growth.is_some() || config.pruning.is_some() || config.formation.is_some())
             && self.phase_scheduler().is_none()
@@ -549,7 +550,7 @@ impl TokenModel {
         let normalization = normalization
             .checked_add(
                 paired
-                    .map(|o| o.normalization(sequences))
+                    .map(|o| o.normalization(sequences, weights))
                     .transpose()?
                     .unwrap_or(0),
             )
@@ -560,7 +561,17 @@ impl TokenModel {
         let cpu = true;
         let pair_adjoints = paired
             .filter(|_| cpu)
-            .map(|objective| objective.prepare(self, rule, sequences, &mut batch, None))
+            .map(|objective| {
+                objective.prepare(
+                    self,
+                    rule,
+                    sequences,
+                    &mut batch,
+                    None,
+                    weights,
+                    options.timing,
+                )
+            })
             .transpose()?;
         let mut report = SequenceReport {
             tokens: 0,

@@ -30,7 +30,7 @@ pub use generation::{
     greedy, greedy_with_associative_memory, greedy_with_attention, greedy_with_mass_attention,
     greedy_with_memory, greedy_with_projected_associative_memory, greedy_with_top_k_attention, sample,
 };
-pub use model::{ActivityTrace, EventPoint, EventStream, EventTrace, ForecastMode, GraphOutput, NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenPoint, NeuralTokenSensitivity, NeuralTokenSession, OutputHomeostasis, RegionalContacts, SharedInput, StimulusTiming};
+pub use model::{ActivityTrace, EventPoint, EventStream, EventTrace, ForecastMode, GraphOutput, NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenPoint, NeuralTokenSensitivity, NeuralTokenSession, OutputHomeostasis, RegionalContacts, ResponseContrast, SharedInput, StimulusTiming};
 pub use memory::{
     AddressedAssociativeReadout, AssociativeAddresses, AssociativeKeyProjection, AssociativeReadout,
     AssociativeTrainingRates, AssociativeWriteGate, AssociativeWriteRule, GatedAssociativeReadout,

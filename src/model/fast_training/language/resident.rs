@@ -78,23 +78,36 @@ fn groups(sequences: &[Vec<usize>], limit: usize) -> impl Iterator<Item = &[Vec<
 }
 
 fn groups_by<'a>(
+    sequences: &'a [Vec<usize>],
+    limit: usize,
+    size_at: impl Fn(usize, &[usize]) -> usize,
+) -> impl Iterator<Item = &'a [Vec<usize>]> {
+    grouped_recordings(sequences, limit, 1, size_at)
+}
+
+// Keep both members of a response contrast in the same recording. Their
+// lengths may differ from one another and from the preceding pair.
+fn grouped_recordings<'a>(
     mut sequences: &'a [Vec<usize>],
     limit: usize,
+    unit: usize,
     size_at: impl Fn(usize, &[usize]) -> usize,
 ) -> impl Iterator<Item = &'a [Vec<usize>]> {
     let mut offset = 0;
     std::iter::from_fn(move || {
-        let n = size_at(offset, sequences.first()?);
-        let (mut lo, mut hi) = (n, n);
-        let mut size = 1;
-        for seq in &sequences[1..] {
-            let len = size_at(offset + size, seq);
-            lo = lo.min(len);
-            hi = hi.max(len);
-            if hi - lo > limit {
+        sequences.first()?;
+        let (mut lo, mut hi) = (usize::MAX, 0);
+        let mut size = 0;
+        for chunk in sequences.chunks(unit) {
+            for (j, seq) in chunk.iter().enumerate() {
+                let len = size_at(offset + size + j, seq);
+                lo = lo.min(len);
+                hi = hi.max(len);
+            }
+            if size > 0 && hi - lo > limit {
                 break;
             }
-            size += 1;
+            size += chunk.len();
         }
         let (batch, rest) = sequences.split_at(size);
         sequences = rest;
@@ -159,11 +172,17 @@ impl TokenModel {
         } else {
             timing.padding
         };
-        let runs = || {
-            groups_by(sequences, limit, |b, seq| {
-                timing.slots(b, seq.len() - 1, period)
+        let paired_response = paired.is_some_and(|p| p.mode == PairMode::ResponsePrefix);
+        let slots = |b, seq: &[usize]| timing.slots(b, seq.len() - 1, period);
+        if paired_response
+            && sequences.chunks_exact(2).enumerate().any(|(i, pair)| {
+                slots(2 * i, &pair[0]).abs_diff(slots(2 * i + 1, &pair[1])) > limit
             })
-        };
+        {
+            return Err("paired responses exceed CUDA padding allowance".into());
+        }
+        let runs =
+            || grouped_recordings(sequences, limit, if paired_response { 2 } else { 1 }, slots);
         if let Some(objective) = paired {
             for group in runs() {
                 objective.validate(group)?;
@@ -251,7 +270,17 @@ impl TokenModel {
         let rows = self.execution.edges().rows();
         let vocab = self.vocab_size;
         let contrasts = paired
-            .map(|p| p.prepare(self, rule, sequences, batch, Some(recording.observations())))
+            .map(|p| {
+                p.prepare(
+                    self,
+                    rule,
+                    sequences,
+                    batch,
+                    Some(recording.observations()),
+                    signals.weights,
+                    timing,
+                )
+            })
             .transpose()?;
         if let Some(adj) = &contrasts {
             report.loss += adj.loss;
@@ -269,7 +298,7 @@ impl TokenModel {
                 let weight = signals.weights.map_or(1, |w| w[b][t]) as f32;
                 // A masked prompt still trains the graph via later adjoints
                 // and local updates, but needs no host softmax at this step.
-                if weight == 0. && contrasts.is_none() {
+                if weight == 0. && paired.is_none_or(|p| p.mode == PairMode::ResponsePrefix) {
                     batch.updates = batch
                         .updates
                         .saturating_add((duration as u64).saturating_mul(rows as u64));

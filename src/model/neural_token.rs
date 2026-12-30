@@ -73,6 +73,16 @@ pub struct StimulusTiming<'a> {
     pub gaps: &'a [Vec<usize>],
 }
 
+/// Supplemental swapped-target supervision on adjacent pairs of examples.
+/// Only the first `prefix` positive target positions in each row participate.
+/// Kept out of the graph and the inference session.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResponseContrast {
+    pub prefix: usize,
+    pub weight: u32,
+    pub temperature: f32,
+}
+
 /// Optional supervision and phase-controlled plasticity for a direct batch.
 /// The default runs the ordinary CPU next-token objective.
 #[derive(Default)]

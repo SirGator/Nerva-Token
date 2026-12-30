@@ -21,7 +21,7 @@ impl<'a> Timing<'a> {
         }
     }
 
-    fn paused(
+    pub(super) fn paused(
         sequences: &[Vec<usize>],
         StimulusTiming { onset, gaps }: StimulusTiming<'a>,
         period: usize,
@@ -172,6 +172,8 @@ impl NeuralTokenModel {
 
 #[cfg(test)]
 mod tests {
+    mod responses;
+
     use super::*;
     use crate::{NeuralTokenConfig, SynapticWriteGate};
     use nerva::{
