@@ -893,7 +893,10 @@ drei durch Tabulatoren getrennte Felder auf der Standardeingabe. Auf die
 UTF-8-Folge in Hex folgen eine Pausenangabe und die Anzahl stiller Takte
 am Ende. `-` überspringt die Pause. `n` fügt einen stillen Takt nach n
 vollständigen Eingabeperioden ein, `n:k` fügt k stille Takte ein.
-Bei `0:3` läuft das Netz schon drei Takte vor dem ersten Reiz. Die Dialogvariante
+Bei `0:3` läuft das Netz schon drei Takte vor dem ersten Reiz.
+Eine Liste wie `0:3,4,9:2` fügt zusätzlich einen Takt nach dem vierten
+Token und zwei nach dem neunten ein. Die Positionen müssen streng steigen.
+Sie zählen nur Tokens, unabhängig von früheren Pausen. Die Dialogvariante
 schließt das Antwortsignal in die Eingabefolge ein. Jede Zeile beginnt
 in einem frischen Sequenzzustand. Mit `--probe-write-scale 0` lässt sich
 die Bildung kurzfristiger Spuren im eingefrorenen Netz ausschalten.
@@ -922,8 +925,11 @@ Optional folgen zwei weitere Tabulatorfelder. Die beiden ganzen Zahlen
 geben für A und B getrennt an, nach wie vielen vollständigen Tokenperioden
 im jeweiligen Anfang genau ein stiller Takt eingefügt wird. Dabei bedeutet
 0 vor dem ersten Token und die Länge des Anfangs direkt vor dem Transfer.
-Die Schreibweise `n:k` legt auch hier die Dauer in Takten fest. Beide
-Zweige müssen dieselbe positive Pausendauer erhalten. Mit `0:2` und
+Die Schreibweise `n:k` legt auch hier die Dauer in Takten fest. Wie
+bei `population` sind mehrere Pausen pro Feld möglich. Über die
+gesamte Liste müssen die Zweige gleich viele stille Takte erhalten.
+`4,9,14` und `3:3` erlauben etwa drei getrennte Antwortpausen
+in A und eine einzige längere Pause in B. Mit `0:2` und
 `2:2` etwa läuft A zwei Takte vor dem ersten Token, B hat nach dem
 zweiten Token zwei stille Takte. Beide Zweige bleiben gleich lang.
 

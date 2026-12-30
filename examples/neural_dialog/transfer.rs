@@ -52,7 +52,7 @@ fn play(lane: &mut EventStream<'_>, ids: &[usize], period: u32) -> TokenResult<(
 
 // Experimental gaps can also precede the first stimulus. Unlike in
 // training, position 0 means onset, not the absence of a pause.
-pub(super) fn parse_gap(field: &str) -> TokenResult<(usize, u32)> {
+fn parse_gap(field: &str) -> TokenResult<(usize, u32)> {
     let (at, ticks) = field.split_once(':').unwrap_or((field, "1"));
     let ticks = ticks.parse()?;
     if ticks == 0 || ticks == u32::MAX {
@@ -61,24 +61,43 @@ pub(super) fn parse_gap(field: &str) -> TokenResult<(usize, u32)> {
     Ok((at.parse()?, ticks))
 }
 
+// Token offsets refer to the unpadded prefix. An earlier delay must
+// never shift the meaning of a later one in a replayed conversation.
+pub(super) fn parse_gaps(field: &str) -> TokenResult<Vec<(usize, u32)>> {
+    let gaps = field
+        .split(',')
+        .map(parse_gap)
+        .collect::<TokenResult<Vec<_>>>()?;
+    if gaps.windows(2).any(|w| w[0].0 >= w[1].0) {
+        return Err("gap positions must be strictly increasing".into());
+    }
+    Ok(gaps)
+}
+
+fn extra(gaps: &[(usize, u32)]) -> u64 {
+    gaps.iter().map(|&(_, n)| u64::from(n)).sum()
+}
+
 pub(super) fn play_prefix(
     lane: &mut EventStream<'_>,
     ids: &[usize],
     period: u32,
-    gap: Option<(usize, u32)>,
+    gaps: &[(usize, u32)],
 ) -> TokenResult<()> {
-    let Some((at, ticks)) = gap else {
-        return play(lane, ids, period);
-    };
-    if at > ids.len() {
-        return Err("gap falls outside the prefix".into());
+    let mut previous = 0;
+    for &(at, ticks) in gaps {
+        play(
+            lane,
+            ids.get(previous..at)
+                .ok_or("gap falls outside the prefix")?,
+            period,
+        )?;
+        for _ in 0..ticks {
+            lane.tick(None)?;
+        }
+        previous = at;
     }
-    let (a, b) = ids.split_at(at);
-    play(lane, a, period)?;
-    for _ in 0..ticks {
-        lane.tick(None)?;
-    }
-    play(lane, b, period)
+    play(lane, &ids[previous..], period)
 }
 
 fn measure(
@@ -113,14 +132,14 @@ fn measure(
             }
         }
         let (a,b,tail,wait,gap_a,gap_b) = match fields.as_slice() {
-            [a,b,tail,wait] => (a,b,tail,wait,None,None),
+            [a,b,tail,wait] => (a,b,tail,wait,vec![],vec![]),
             [a,b,tail,wait,x,y] => {
-                let left = parse_gap(x)?;
-                let right = parse_gap(y)?;
-                if left.1 != right.1 {
+                let left = parse_gaps(x)?;
+                let right = parse_gaps(y)?;
+                if extra(&left) != extra(&right) {
                     return Err("branches need equal total pause durations".into());
                 }
-                (a,b,tail,wait,Some(left),Some(right))
+                (a,b,tail,wait,left,right)
             },
             _=>return Err("expected two hex prefixes, hex continuation, final wait and optionally two gap positions".into()),
         };
@@ -128,10 +147,10 @@ fn measure(
         let [left, right, suffix] = encode(format, &from_hex(a)?, &from_hex(b)?, &from_hex(tail)?)?;
         lane.reset_sequence()?;
         let start = lane.point()?;
-        play_prefix(&mut lane, &left, period, gap_a)?;
+        play_prefix(&mut lane, &left, period, &gap_a)?;
         let x = lane.point()?;
         lane.restore_point(&start)?;
-        play_prefix(&mut lane, &right, period, gap_b)?;
+        play_prefix(&mut lane, &right, period, &gap_b)?;
         let y = lane.point()?;
         let end = if sweep { 4 + 2 * core.len() } else { 16 };
         for index in 0..end {
@@ -264,10 +283,10 @@ mod tests {
         let mut lane = f.tick_stream(rule()?)?;
         lane.reset_sequence()?;
         let start = lane.point()?;
-        play_prefix(&mut lane, &[0, 1], 4, Some((1, 1)))?;
+        play_prefix(&mut lane, &[0, 1], 4, &[(1, 1)])?;
         let x = lane.point()?;
         lane.restore_point(&start)?;
-        play_prefix(&mut lane, &[1, 0], 4, Some((0, 1)))?;
+        play_prefix(&mut lane, &[1, 0], 4, &[(0, 1)])?;
         let y = lane.point()?;
         let mut effect = false;
         for (index, &j) in core.iter().enumerate() {
@@ -295,6 +314,45 @@ mod tests {
     }
 
     #[test]
+    fn multi_turn_prefix_delays_match_the_live_session() -> TokenResult<()> {
+        let model = NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        let mut f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+        let vocab = Format::Plain(Tokenizer::from_text("ABCDEF12"));
+        let mut out = vec![];
+        measure(
+            &vocab,
+            &mut f,
+            rule()?,
+            &b"414243\t414243\t31\t1\t0,2:2,3\t1:4\n"[..],
+            &mut out,
+        )?;
+        let rows = std::str::from_utf8(&out)?
+            .lines()
+            .map(|s| {
+                s.split('\t')
+                    .map(str::parse)
+                    .collect::<Result<Vec<f32>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(rows.len(), 16);
+        let mut session = f.session(rule()?)?;
+        for (i, silence) in [(0, [1, 0, 2, 1]), (15, [0, 4, 0, 0])] {
+            session.reset_sequence()?;
+            for (id, n) in [0, 1, 2, 6].into_iter().zip(silence) {
+                for _ in 0..n {
+                    session.tick_without_input()?;
+                }
+                session.advance_token(id)?;
+            }
+            session.tick_without_input()?;
+            assert_eq!(rows[i][0], 21.);
+            assert_eq!(rows[i][2..], session.observe()?.logits);
+        }
+        assert_ne!(rows[0][2..], rows[15][2..]);
+        Ok(())
+    }
+
+    #[test]
     fn shifted_prefix_transfer_matches_actual_timing() -> TokenResult<()> {
         let model = NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
         let mut f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
@@ -306,6 +364,11 @@ mod tests {
             "4142\t4241\t31\t2\t1:2\t0\n",
             "4142\t4241\t31\t2\t1:0\t2:0\n",
             "4142\t4241\t31\t2\t1:2\t2:2:1\n",
+            "4142\t4241\t31\t2\t1,2\t2\n",
+            "4142\t4241\t31\t2\t1,0\t1:2\n",
+            "4142\t4241\t31\t2\t0,1,\t1:2\n",
+            "4142\t4241\t31\t2\t0,0\t1:2\n",
+            "4142\t4241\t31\t2\t1,3\t1:2\n",
         ] {
             assert!(measure(&vocab, &mut f, rule()?, bad.as_bytes(), Vec::new()).is_err());
         }

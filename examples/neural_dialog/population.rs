@@ -62,14 +62,14 @@ pub(super) fn run(
             Format::Plain(t) => t.encode(&text)?,
             Format::Dialog(t) => t.prompt(&text)?,
         };
-        let at = if at == "-" {
-            None
+        let gaps = if at == "-" {
+            vec![]
         } else {
-            Some(transfer::parse_gap(at)?)
+            transfer::parse_gaps(at)?
         };
         let wait = wait.parse::<u32>()?;
         lane.reset_sequence()?;
-        transfer::play_prefix(&mut lane, &ids, period, at)?;
+        transfer::play_prefix(&mut lane, &ids, period, &gaps)?;
         for _ in 0..wait {
             lane.tick(None)?;
         }
