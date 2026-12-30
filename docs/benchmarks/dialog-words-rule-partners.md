@@ -23,6 +23,9 @@ In der [vorherigen Serie](dialog-words-rule-axis-check.md) mit Startwerten 16988
 
 Innerhalb eines Starts sind diesmal alle Trainingszeilen, ihre Reihenfolge und die Anordnung der Antwortpositionen in den vier Bedingungen identisch. Nur die Bildung des zusätzlichen Verlustes wechselt. Vergleiche der Positionswörter verwenden die Plätze 0 und 2 sowie 1 und 3 in jeder Vierergruppe. Beim Verbvergleich sind es 0 und 1 sowie 2 und 3. Die zusätzlichen Vergleiche werden nach dem Training vollständig entfernt. In allen Fällen trifft das Netzwerk die Entscheidung aus den Aktivitäten der direkt zugeordneten Ausgabeneuronen.
 
+Bei der [erneuten Ausführung der ersten 40 Vergleichsläufe](dialog-words-rule-replay.md)
+stimmten alle 160 Modellexporte mit den damaligen Prüfsummen überein.
+
 ## Messaufwand
 
 80 Graphen mit 2.160 Updates zu je 24 Fragen. Insgesamt 9.136,135 CPU-Sekunden im Training, 42,268 in den Einzelprüfungen, 1,887 beim Export und 1.625,497 bei fortlaufenden Antworten. Maximal gemessener Prozess-RSS 118.524 KiB.
