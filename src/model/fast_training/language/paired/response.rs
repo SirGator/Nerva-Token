@@ -101,11 +101,47 @@ impl NeuralTokenModel {
         per_turn: bool,
         order: &[usize],
     ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
+        self.train_activity_language_response_pairs_with_loss(
+            rule,
+            sequences,
+            config,
+            contrast,
+            clock,
+            max_padding,
+            slow_drift_limit,
+            per_turn,
+            order,
+            ResponsePairLoss::Assignment,
+        )
+    }
+
+    /// As in [Self::train_activity_language_response_pairs], with a choice
+    /// of how the two logit gaps contribute to the auxiliary loss.
+    /// The count, mass, masks and neural trajectory are independent of this
+    /// choice until the gradients are applied. No target is used as a drive.
+    #[allow(clippy::too_many_arguments)]
+    pub fn train_activity_language_response_pairs_with_loss(
+        &mut self,
+        rule: ActivityTrace,
+        sequences: &[Vec<usize>],
+        config: NeuralBatchConfig<'_>,
+        contrast: ResponseContrast,
+        clock: Option<StimulusTiming<'_>>,
+        max_padding: usize,
+        slow_drift_limit: Option<f64>,
+        per_turn: bool,
+        order: &[usize],
+        loss: ResponsePairLoss,
+    ) -> TokenResult<(SequenceReport, StructuralPlan, usize)> {
         let objective = PairObjective {
             position: contrast.prefix,
             weight: contrast.weight,
             temperature: contrast.temperature,
-            mode: PairMode::Responses { per_turn, order },
+            mode: PairMode::Responses {
+                per_turn,
+                order,
+                loss,
+            },
         };
         objective.validate(sequences)?;
         let mass = objective.response_mass(sequences, config.weights)?;
@@ -161,7 +197,10 @@ fn sites<'a>(
     prefix: usize,
     mode: PairMode<'a>,
 ) -> TokenResult<impl Iterator<Item = Site> + 'a> {
-    let PairMode::Responses { per_turn, order } = mode else {
+    let PairMode::Responses {
+        per_turn, order, ..
+    } = mode
+    else {
         return Err("expected a response objective".into());
     };
     let masks = weights.ok_or("response contrast needs an explicit target mask")?;
@@ -244,11 +283,17 @@ impl PairObjective<'_> {
         let temp = f64::from(self.temperature);
         let weight = f64::from(self.weight);
         let mut loss = 0.;
-        for (site, margin) in active.into_iter().zip(margins) {
-            let (value, derivative) = loss_and_slope(margin / temp);
+        let PairMode::Responses {
+            loss: objective, ..
+        } = self.mode
+        else {
+            return Err("expected a response objective".into());
+        };
+        for (site, gaps) in active.into_iter().zip(margins) {
+            let (value, slopes) = pair_loss(gaps, objective, temp);
             loss += weight * value;
-            let slope = (weight * derivative / temp) as f32;
-            for k in 0..2 {
+            for (k, derivative) in slopes.into_iter().enumerate() {
+                let slope = (weight * derivative / temp) as f32;
                 rows[site.rows[k]].push((
                     site.at[k],
                     AssignmentAdjoint {
@@ -266,6 +311,22 @@ impl PairObjective<'_> {
     }
 }
 
+// Derivatives are with respect to the temperature-scaled gaps. In the
+// separate loss the half-weight cancels the doubled slope argument.
+fn pair_loss([x, y]: [f64; 2], objective: ResponsePairLoss, temperature: f64) -> (f64, [f64; 2]) {
+    match objective {
+        ResponsePairLoss::Assignment => {
+            let (loss, slope) = loss_and_slope((x + y) / temperature);
+            (loss, [slope; 2])
+        }
+        ResponsePairLoss::Separate => {
+            let (a, dx) = loss_and_slope(2. * x / temperature);
+            let (b, dy) = loss_and_slope(2. * y / temperature);
+            ((a + b) / 2., [dx, dy])
+        }
+    }
+}
+
 // Read the two target outputs after their true observation times, before
 // any padded tail. The graph temperature is applied exactly once.
 fn observed(
@@ -274,7 +335,7 @@ fn observed(
     timing: Timing<'_>,
     values: &[f32],
     active: &[Site],
-) -> TokenResult<Vec<f64>> {
+) -> TokenResult<Vec<[f64; 2]>> {
     let width = model.vocab_size;
     let stride = values.len() / width / seq.len();
     let period = model.fast_drive().period;
@@ -287,7 +348,7 @@ fn observed(
         let rows = active[next].rows;
         while next < active.len() && active[next].rows == rows {
             let Site { at, labels, .. } = active[next];
-            let mut margin = 0.;
+            let mut margin = [0.; 2];
             for k in 0..2 {
                 let b = rows[k];
                 for t in from[k]..at[k] {
@@ -299,7 +360,7 @@ fn observed(
                 }
                 let base = (b * stride + slots[k] - 1) * width;
                 let score = |id: usize| f64::from(values[base + id] / model.readout_scale);
-                margin += score(labels[k]) - score(labels[1 - k]);
+                margin[k] = score(labels[k]) - score(labels[1 - k]);
             }
             result.push(margin);
             next += 1;
@@ -316,10 +377,10 @@ fn replay(
     seq: &[Vec<usize>],
     timing: Timing<'_>,
     active: &[Site],
-) -> TokenResult<Vec<f64>> {
+) -> TokenResult<Vec<[f64; 2]>> {
     let period = model.fast_drive().period;
     let mut stream = model.activity_stream(&[1.], rule)?;
-    let mut result = vec![0.; active.len()];
+    let mut result = vec![[0.; 2]; active.len()];
     let mut start = 0;
     while start < active.len() {
         let rows = active[start].rows;
@@ -338,11 +399,51 @@ fn replay(
                 }
                 from = site.at[k];
                 let logits = stream.observe()?.logits;
-                result[i] +=
+                result[i][k] =
                     f64::from(logits[site.labels[k]]) - f64::from(logits[site.labels[1 - k]]);
             }
         }
         start = end;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn separate_survives_one_wrong_response_and_matches_equal_gaps() {
+        use ResponsePairLoss::{Assignment, Separate};
+        for gap in [-1e6, -2., 0., 0.1, 7., 1e6] {
+            let a = pair_loss([gap; 2], Assignment, 0.7);
+            assert_eq!(a, pair_loss([gap; 2], Separate, 0.7));
+            assert!(a.0.is_finite() && a.1[0].is_finite());
+        }
+        let (old, [dx, dy]) = pair_loss([1000., -1.], Assignment, 1.);
+        let (new, [a, b]) = pair_loss([1000., -1.], Separate, 1.);
+        assert_eq!(dx, dy);
+        assert!(dy.abs() < 1e-10 && a.abs() < 1e-10);
+        assert!(b < -0.5 && new.is_finite() && new > old);
+    }
+
+    #[test]
+    fn logit_derivatives_match_independent_finite_differences() {
+        for kind in [ResponsePairLoss::Assignment, ResponsePairLoss::Separate] {
+            for gaps in [[0., 0.], [1.3, -0.8], [-0.5, 6.], [-1., -3.]] {
+                for t in [0.2, 1., 3.] {
+                    let (_, slopes) = pair_loss(gaps, kind, t);
+                    for i in 0..2 {
+                        let displaced = |delta| {
+                            let mut v = gaps;
+                            v[i] += delta;
+                            pair_loss(v, kind, t).0
+                        };
+                        let numeric = (displaced(1e-5) - displaced(-1e-5)) / 2e-5;
+                        assert!((numeric - slopes[i] / t).abs() < 1e-8);
+                    }
+                }
+            }
+        }
+    }
 }

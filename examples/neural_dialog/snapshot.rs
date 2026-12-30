@@ -27,6 +27,7 @@ pub(super) struct Options {
     pub output_wait: Option<u32>,
     pub contrast: Option<ResponseContrast>,
     pub contrast_order: Option<contrast::Order>,
+    pub contrast_loss: Option<ResponsePairLoss>,
     pub pauses: Option<pauses::Pauses>,
     pub onset: Option<pauses::Onset>,
     pub input_feedback: Option<std::num::NonZeroUsize>,
@@ -213,6 +214,13 @@ impl Plan {
                 sha.update((p.prefix as u64).to_le_bytes());
                 sha.update(p.weight.to_le_bytes());
                 sha.update(p.temperature.to_bits().to_le_bytes());
+                inputs = sha.finalize().into();
+            }
+            // The assignment default must remain compatible with older runs.
+            if options.contrast_loss == Some(ResponsePairLoss::Separate) {
+                let mut sha = Sha256::new();
+                sha.update(b"separate-response-gaps-v1");
+                sha.update(inputs);
                 inputs = sha.finalize().into();
             }
             if let Some(order) = &options.contrast_order {
@@ -1092,6 +1100,9 @@ mod tests {
         }
         assert!(launch("bad-run", 3, term).is_err());
         for malformed in [
+            "--ordered --contrast-loss separate",
+            "--ordered --contrast-prefix 1 1 1 --contrast-loss unknown",
+            "--ordered --contrast-prefix 1 1 1 --contrast-loss separate --contrast-loss assignment",
             "--ordered --contrast-order 0,1",
             "--contrast-prefix 1 1 1 --contrast-order 0,1",
             "--ordered --contrast-prefix 1 1 1 --contrast-order 0,1 --contrast-order 0,1",
@@ -1129,6 +1140,34 @@ mod tests {
         launch("tail", 4, &format!("{term} --contrast-order 0,3,2,1/0,1"))?;
         assert!(launch("bad-tail", 4, &format!("{term} --contrast-order 0,3,2,1")).is_err());
         launch("control", 2, term)?;
+        launch(
+            "default-loss",
+            2,
+            &format!("{term} --contrast-loss assignment"),
+        )?;
+        assert_eq!(
+            fs::read(dir.join("default-loss"))?,
+            fs::read(dir.join("control"))?
+        );
+        let separate = format!("{term} --contrast-loss separate");
+        launch("separate", 2, &separate)?;
+        assert_ne!(
+            fs::read(dir.join("separate"))?,
+            fs::read(dir.join("control"))?
+        );
+        let resume_dir = path("separate-progress");
+        launch(
+            "continued",
+            2,
+            &format!("{separate} --save-every 1 {resume_dir} --stop-at 1"),
+        )?;
+        let epoch = path("separate-progress/epoch-000001.nvs");
+        assert!(launch("continued", 2, &format!("{term} --resume {epoch}")).is_err());
+        launch("continued", 2, &format!("{separate} --resume {epoch}"))?;
+        assert_eq!(
+            fs::read(dir.join("separate"))?,
+            fs::read(dir.join("continued"))?
+        );
         launch("identity", 2, &format!("{term} --contrast-order 0,1"))?;
         assert_eq!(
             fs::read(dir.join("identity"))?,
@@ -1148,6 +1187,7 @@ mod tests {
             "--ordered --contrast-prefix 1 100 0.8",
             "--ordered --contrast-prefix 2 99 0.8",
             "--ordered --contrast-prefix 2 100 0.9",
+            "--ordered --contrast-prefix 2 100 0.8 --contrast-loss separate",
         ] {
             assert!(launch("final", 2, &format!("{changed} --resume {first}")).is_err());
         }

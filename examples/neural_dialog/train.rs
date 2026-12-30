@@ -13,7 +13,7 @@ use nerva::training::{
 };
 use nerva_token::{
     NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, RegionalContacts, ResponseContrast,
-    SplitMix64, StimulusTiming,
+    ResponsePairLoss, SplitMix64, StimulusTiming,
 };
 use std::io::BufWriter;
 use std::time::Instant;
@@ -376,6 +376,9 @@ impl Recipe {
         };
         let lessons = lessons::Lessons::new(options.lessons.as_deref(), data.len(), self)?;
         let contrast = options.contrast;
+        if options.contrast_loss.is_some() && contrast.is_none() {
+            return Err("--contrast-loss requires --contrast-prefix".into());
+        }
         if let Some(order) = &options.contrast_order {
             if !options.ordered || contrast.is_none() {
                 return Err("--contrast-order requires --ordered and --contrast-prefix".into());
@@ -527,7 +530,7 @@ impl Recipe {
                         .contrast_order
                         .as_ref()
                         .map_or(&[0, 1][..], |o| o.at(step - 1));
-                    model.train_activity_language_response_pairs(
+                    model.train_activity_language_response_pairs_with_loss(
                         trace,
                         &seq,
                         config,
@@ -537,6 +540,7 @@ impl Recipe {
                         limit,
                         turns.is_some(),
                         order,
+                        snapshots.options.contrast_loss.unwrap_or_default(),
                     )?
                 } else {
                     let (report, plan) = match clock {
@@ -670,7 +674,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--temperature T] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE [--contrast-order CYCLE]]] [--turns COUNT[,COUNT...] [--between-turns TICKS]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--temperature T] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE [--contrast-loss assignment|separate] [--contrast-order CYCLE]]] [--turns COUNT[,COUNT...] [--between-turns TICKS]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -798,6 +802,16 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, list, rest @ ..] if arg == "--plasticity" && snapshots.plasticity.is_none() => {
                 snapshots.plasticity = Some(Plasticity::parse(list)?);
+                remaining = rest;
+            }
+            [arg, raw, rest @ ..]
+                if arg == "--contrast-loss" && snapshots.contrast_loss.is_none() =>
+            {
+                snapshots.contrast_loss = Some(match raw.as_str() {
+                    "assignment" => ResponsePairLoss::Assignment,
+                    "separate" => ResponsePairLoss::Separate,
+                    _ => return Err("expected assignment or separate after --contrast-loss".into()),
+                });
                 remaining = rest;
             }
             [arg, raw, rest @ ..]

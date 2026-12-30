@@ -105,20 +105,20 @@ def check_mass(run, batches, arm):
         raise ValueError("incomplete or uneven training")
 
 
-def one(root, engine, arm, seed, setup=settings, objective=None):
+def one(root, engine, arm, seed, setup=settings, audit=check_mass):
     parts = h.partitions(seed)
     plan = program(seed, parts)
     args, wait = setup(seed, arm)
     run = b.run_graph(root, engine, arm, seed, h.pool(parts), plan, args, v.EPOCHS, input_wait=wait)
-    check_mass(run, plan, objective or arm)
+    audit(run, plan, arm)
     return run
 
 
-def train(root, engine, jobs, *, arms=ARMS, setup=settings, objective=None):
+def train(root, engine, jobs, *, arms=ARMS, setup=settings, audit=check_mass):
     root.mkdir()
     with ThreadPoolExecutor(jobs) as worker:
         tasks = [
-            worker.submit(one, root, engine, c, seed, setup, objective)
+            worker.submit(one, root, engine, c, seed, setup, audit)
             for seed, c in product(s.SEEDS, arms)
         ]
         return {
@@ -128,7 +128,7 @@ def train(root, engine, jobs, *, arms=ARMS, setup=settings, objective=None):
         }
 
 
-def verify(data, *, arms=ARMS, setup=settings, objective=None):
+def verify(data, *, arms=ARMS, setup=settings, audit=check_mass):
     if data["version"] != 1:
         raise ValueError("unrecognized matched contrast archive")
     rows = {k: [] for k in arms}
@@ -141,7 +141,7 @@ def verify(data, *, arms=ARMS, setup=settings, objective=None):
             run = next(it)
             args, wait = setup(seed, arm)
             b.check_run(data, run, arm, seed, batches, args, v.EPOCHS, groups, input_wait=wait)
-            check_mass(run, batches, objective or arm)
+            audit(run, batches, arm)
             for obs in run["observations"]:
                 y = w.decode(obs, b.questions(groups))
                 stats = v.x.row({k: s.score(g, y) for k, g in p.items()})

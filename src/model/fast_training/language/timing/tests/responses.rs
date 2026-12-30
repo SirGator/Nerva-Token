@@ -23,6 +23,15 @@ fn examples() -> ([Vec<usize>; 4], [Vec<usize>; 4], [Vec<u32>; 4]) {
 
 #[test]
 fn response_loss_matches_inference_and_expanded_gradients() -> TokenResult<()> {
+    check_loss(ResponsePairLoss::Assignment)
+}
+
+#[test]
+fn separate_loss_matches_inference_and_expanded_gradients() -> TokenResult<()> {
+    check_loss(ResponsePairLoss::Separate)
+}
+
+fn check_loss(loss: ResponsePairLoss) -> TokenResult<()> {
     for onset in [0, 3] {
         let (seq, gaps, weights) = examples();
         let rule = trace()?;
@@ -65,10 +74,15 @@ fn response_loss_matches_inference_and_expanded_gradients() -> TokenResult<()> {
         // Unequal offsets, a hole in the mask and a unilateral tail.
         for (a, b, t, u, x, y) in [(0, 1, 1, 0, 6, 4), (0, 1, 2, 1, 2, 0), (2, 3, 1, 1, 0, 4)] {
             let d = |i: usize, j: usize| f64::from(scores[i][j][x]) - f64::from(scores[i][j][y]);
-            let margin = d(a, t) - d(b, u);
-            expected += 7. * (-margin / f64::from(EXTRA.temperature)).exp().ln_1p();
+            let f = |gap: f64| (-gap / f64::from(EXTRA.temperature)).exp().ln_1p();
+            let (left, right) = (d(a, t), -d(b, u));
+            expected += 7.
+                * match loss {
+                    ResponsePairLoss::Assignment => f(left + right),
+                    ResponsePairLoss::Separate => (f(2. * left) + f(2. * right)) / 2.,
+                };
         }
-        let (r, _, mass) = m.train_activity_language_responses(
+        let (r, _, mass) = m.train_activity_language_response_pairs_with_loss(
             rule,
             &seq,
             NeuralBatchConfig {
@@ -79,10 +93,13 @@ fn response_loss_matches_inference_and_expanded_gradients() -> TokenResult<()> {
             Some(StimulusTiming { onset, gaps: &gaps }),
             0,
             None,
+            false,
+            &[0, 1],
+            loss,
         )?;
         assert_eq!((r.tokens, mass), (12, 21));
         assert!((f64::from(r.loss) - expected / 33.).abs() < 1e-6);
-        let (p, _, alt) = oracle.train_activity_language_responses(
+        let (p, _, alt) = oracle.train_activity_language_response_pairs_with_loss(
             rule,
             &expanded,
             NeuralBatchConfig {
@@ -93,6 +110,9 @@ fn response_loss_matches_inference_and_expanded_gradients() -> TokenResult<()> {
             None,
             0,
             None,
+            false,
+            &[0, 1],
+            loss,
         )?;
         assert_eq!((p.tokens, alt), (total, 21));
         assert_eq!(r.loss, p.loss);
@@ -554,6 +574,18 @@ fn answer_spans_are_checked_on_actual_partners() -> TokenResult<()> {
 #[test]
 #[ignore = "requires NVIDIA GPU and NVRTC"]
 fn custom_pairing_repeats_on_cpu_and_cuda_across_short_and_long_blocks() -> TokenResult<()> {
+    check_pairing(ResponsePairLoss::Assignment)
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+#[ignore = "requires NVIDIA GPU and NVRTC"]
+fn separate_pairing_matches_cpu_across_recordings() -> TokenResult<()> {
+    check_pairing(ResponsePairLoss::Separate)
+}
+
+#[cfg(feature = "cuda")]
+fn check_pairing(loss: ResponsePairLoss) -> TokenResult<()> {
     let device = CudaCompute::new(0)?.with_activity_index_reuse();
     let (seq, gaps, weights) = examples();
     let mut q = seq.to_vec();
@@ -565,7 +597,7 @@ fn custom_pairing_repeats_on_cpu_and_cuda_across_short_and_long_blocks() -> Toke
         w.push([vec![0; 8], weights[i].clone()].concat());
     }
     let train = |m: &mut NeuralTokenModel, d, padding| {
-        m.train_activity_language_response_pairs(
+        m.train_activity_language_response_pairs_with_loss(
             trace()?,
             &q,
             NeuralBatchConfig {
@@ -582,6 +614,7 @@ fn custom_pairing_repeats_on_cpu_and_cuda_across_short_and_long_blocks() -> Toke
             Some(0.02),
             false,
             &[0, 3, 2, 1],
+            loss,
         )
     };
     let mut cpu = model(4)?;

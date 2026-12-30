@@ -16,7 +16,7 @@ pub use event_stream::{ActivityTrace, EventPoint, EventStream, EventTrace, Forec
 pub use declarative::{DeclarativeReadout, DeclarativeSequenceProfile, GenerationSessionCommand, GreedySessionCommand, PackedGenerationProfile, RmsGateTraining, WindowAttentionSelection};
 mod memory_training;
 mod neural_token;
-pub use neural_token::{NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenPoint, NeuralTokenSensitivity, NeuralTokenSession, OutputHomeostasis, RegionalContacts, ResponseContrast, SharedInput, StimulusTiming};
+pub use neural_token::{NeuralBatchConfig, NeuralTokenCheckpoint, NeuralTokenConfig, NeuralTokenInference, NeuralTokenModel, NeuralTokenPoint, NeuralTokenSensitivity, NeuralTokenSession, OutputHomeostasis, RegionalContacts, ResponseContrast, ResponsePairLoss, SharedInput, StimulusTiming};
 mod rebuild;
 use rebuild::RebuildTemplate;
 mod recall_probe;

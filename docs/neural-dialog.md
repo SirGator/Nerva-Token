@@ -1173,6 +1173,31 @@ der längeren Antwort tragen nur zum normalen Sprachverlust bei. Ein positives
 D allein garantiert weder beide richtigen Entscheidungen noch einen Sieg
 gegen die anderen Ausgabeneuronen.
 
+Der Standard `--contrast-loss assignment` entspricht dieser Summe.
+Mit `--contrast-loss separate` bewertet der Trainer die beiden
+Vorsprünge einzeln. Eine sichere erste Antwort kann so das
+[Signal einer falschen zweiten Antwort](benchmarks/dialog-words-serial-margins.md)
+weniger leicht verdecken. Für $x=(z_1[a]-z_1[b])/T$ und
+$y=(z_2[b]-z_2[a])/T$ mit Vergleichstemperatur $T$ gilt
+
+~~~text
+p(t) = log(1 + exp(−t))
+Zusatzverlust = Gewicht × (p(2x) + p(2y)) / 2
+~~~
+
+Bei $x=y$ stimmen Verlust und beide Ableitungen mit dem Standard
+überein. Für $y\le 0$ erhält der zweite Vorsprung vor Gewichtung
+und Normierung einen Ableitungsbetrag von mindestens 0,5.
+[Herleitung und Lean-Prüfung](https://github.com/SirGator/NERVA_Math/blob/48fc58d/docs/response-margins.md).
+
+Beide Verfahren zählen je Unterschied genau einmal das gewählte
+Zusatzgewicht. Diese Option setzt `--contrast-prefix` voraus.
+`train_activity_language_response_pairs_with_loss` nimmt dafür als
+letzten Parameter `ResponsePairLoss::Assignment` oder
+`ResponsePairLoss::Separate`. Die Wahl ist an den Trainingsstand
+gebunden. Alte Stände lassen sich im Standardmodus fortsetzen.
+Der exportierte Graph erhält keine zusätzliche Ausgabefunktion.
+
 Ohne `--turns` und ohne explizite Paarung halten gerade Batchgröße und `--ordered` die Paare zusammen.
 Die Trainingsdatei muss eine gerade Zahl von Beispielen enthalten. Alle
 Grenzen in `--lessons` liegen zwischen Paaren.

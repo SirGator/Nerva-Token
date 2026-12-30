@@ -40,12 +40,16 @@ def parameters(arm, curve):
     return values
 
 
+def check_mass(run, batches, _arm):
+    c.check_mass(run, batches, "outer")
+
+
 def report(data):
     base = c.r.read(BASE)
     if base["engine"] != data["engine"]:
         raise ValueError("different engine")
     ref = c.verify(base)["outer"]
-    out = c.verify(data, arms=ARMS, setup=settings, objective="outer")
+    out = c.verify(data, arms=ARMS, setup=settings, audit=check_mass)
     estimates = {"none-0": ref, **out}
     c.describe(estimates)
     for k in ARMS:
@@ -79,7 +83,7 @@ if __name__ == "__main__":
         if not args.binary or args.archive.exists():
             cli.error("specify --binary and a new archive")
         out = c.train(
-            args.train, args.binary, args.jobs, arms=ARMS, setup=settings, objective="outer"
+            args.train, args.binary, args.jobs, arms=ARMS, setup=settings, audit=check_mass
         )
         c.r.write(args.archive, out)
     report(c.r.read(args.archive))

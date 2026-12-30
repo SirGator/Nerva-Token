@@ -8,7 +8,11 @@ pub(super) enum PairMode<'a> {
     Distinct,
     SkipEqual,
     Square,
-    Responses { per_turn: bool, order: &'a [usize] },
+    Responses {
+        per_turn: bool,
+        order: &'a [usize],
+        loss: ResponsePairLoss,
+    },
 }
 
 impl PairMode<'_> {

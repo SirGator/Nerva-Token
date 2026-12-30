@@ -73,6 +73,18 @@ pub struct StimulusTiming<'a> {
     pub gaps: &'a [Vec<usize>],
 }
 
+/// Supplemental supervision on matched answers, used during training only.
+/// Both objectives have the same weight and agree for equal logit gaps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ResponsePairLoss {
+    /// Compare the joint assignment with exchanging the two target labels.
+    #[default]
+    Assignment,
+    /// Compare each target to the other label on its own trajectory.
+    /// Mean of the two logistic losses at twice the respective gap.
+    Separate,
+}
+
 /// Supplemental swapped-target supervision on adjacent pairs of examples.
 /// The prefix counts supervised positions, either per sequence or per answer
 /// when using `train_activity_language_turn_responses`.
