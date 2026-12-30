@@ -43,6 +43,21 @@ def merge(ids, pair, token):
     return tuple(seq)
 
 
+def sequence_count(batches, settings):
+    if "--turns" not in settings:
+        return sum(map(len, batches))
+    cycle = tuple(map(int, settings[settings.index("--turns") + 1].split(",")))
+    if min(cycle) < 1 or max(cycle) < 2:
+        raise ValueError("invalid multi-turn schedule")
+    total = 0
+    for step, batch in enumerate(batches):
+        count, rest = divmod(len(batch), cycle[step % len(cycle)])
+        if rest:
+            raise ValueError("incomplete multi-turn example")
+        total += count
+    return total
+
+
 class Code:
     """Rebuild the direct vocabulary from selected training lines, with no test names."""
 
@@ -136,11 +151,11 @@ class Code:
             or record["observations"][-1]["sha256"] != record["final"]
         ):
             raise ValueError("missing final graph")
-        n = sum(map(len, batches))
+        sequences = sequence_count(batches, settings)
         last = record["curve"][-1]
         if [int(last[k]) for k in ("targets", "transitions", "update")] != [
             sum(counts[1]),
-            sum(map(sum, counts)) - n,
+            sum(map(sum, counts)) - sequences,
             len(batches),
         ]:
             raise ValueError("training token budget mismatch")
