@@ -29,6 +29,10 @@ Die Aufgabe fordert einen Python-Ausdruck wie `preis_gesamt // 3`. Die Syntaxpr�
 3. [Gezielte Eingriffe](benchmarks/dialog-identifier-compound-cues.md) tauschen den Wortlaut der Einleitung und das Trennzeichen getrennt aus. Bei „heißt“ wird der Unterstrich sogar bei einem Namen mit Ziffer häufig erzeugt. [Zwei einzelne Reize](benchmarks/dialog-identifier-compound-letters.md) wirken je nach Trainingsverlauf verschieden.
 4. [Ausgeglichene Hinweise im Training](benchmarks/dialog-identifier-compound-crossing.md) helfen bei Namen am Ende der Frage. Ein Netz löst 892 von 1.536 Paaren mit der richtigen Schreibweise sowohl bei Unterstrich als auch bei Ziffer. Ein zweites Netz übt zusätzlich Namen direkt im Satz. Dort gelingen ihm nur 25 von 768 Paaren. Es wiederholt oft einen der beiden Namensteile.
 
+## Wie empfindlich ist die Antwort auf den Wortlaut?
+
+[Bei gleicher Länge](benchmarks/dialog-assistant-wording.md) lösen zwei Graphen je 95 von 96 einfachen Python-Ausdrücken in einer geübten Satzfolge. Vertauschen wir die Bitte um Code und den Rechenauftrag, gelingen nur drei und fünf Antworten. Das [gemeinsame Training mit zusätzlichen Vergleichen](benchmarks/dialog-assistant-contrast.md) verbessert die Trefferzahl im vertrauten Wortlaut, doch höchstens drei von 192 Gruppen gelingen in allen acht Varianten. Bei [zweiteiligen Wörtern](benchmarks/dialog-assistant-name-parts.md) endet die Antwort oft schon nach dem richtigen ersten Teil.
+
 ## Wo das Gesamtziel steht
 
 In der [ersten allgemeinen Prüfung](benchmarks/dialog-practice.md#unabhängige-assistentenprüfung) erreicht der frühe direkte Dialoggraph 2 von 60 Punkten. Die [lokale Qwen3.8-27B-Referenz mit Q4_K_M](benchmarks/assistant-reference.md) erreicht 51. Die Modelle erhalten dieselben Aufgaben. Die vortrainierte Referenz verfügt über einen anderen Trainingsumfang und Tokenizer. Aus den Messungen ergibt sich kein Vorteil bei Trainingskosten für gleiche Qualität. Für das [Lesen deutscher Texte](benchmarks/german-reading.md) und die [Auswahl einer Jahreszahl](benchmarks/german-years.md) gibt es getrennte Vergleichsläufe.
