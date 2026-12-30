@@ -58,3 +58,40 @@ die ursprünglichen Fragen. Einige davon werden nun anders geübt.
 Wir berichten unverändert auch alle fünf früheren Messreihen und
 die allgemeine Kontrollprüfung. Jeder Plan verwendet vorerst einen
 Startwert. Der Vergleich dient der Auswahl für eine Wiederholung.
+
+## Umsetzung und wiederholter Ausgangswert
+
+Die Vorprüfung der drei Dateien bestätigt die identischen
+Tokenhäufigkeiten in jeder geänderten Frage einschließlich der
+beiden Satzzeichen. Die Änderungen betreffen bei den Wortpaaren die
+geraden Abstände der beiden Begriffe im ursprünglichen Bestand.
+Für die einfachen Ausdrücke verwenden wir bei der Aufgabenverteilung
+`(n − 1 − g) mod 3 = 1`. Dabei bezeichnet `n` die Zahl und `g`
+die Gruppe der beiden Variablen. In jeder betroffenen Vorlage
+wechseln alle vier Zeilen gemeinsam.
+
+Der [erneute Ausgangslauf](dialog-assistant/variation-all-17034.json.gz)
+reproduziert die Werte aller vier Varianten mit den zwei bekannten
+Wortlauten. Bei den zusätzlichen, bisher ungeprüften Sätzen löst
+`all` in beiden Anordnungen zusammen **0 von 96** je Bereich.
+Die Einzelwerte in ursprünglicher und umgekehrter Anordnung sind
+32 und 0 bei Wortwahl, 1 und 1 bei Ausdrücken und 2 und 0 bei
+zusammengesetzten Namen. Bei den einfachen Ausdrücken sind die
+beiden Treffer verschiedene Fragen. Messzeiten der Wiederholung
+8,200 s und 5,715 s auf der geteilten GPU, zusammen 12,750
+CPU-Sekunden. Höchster Prozessspeicher 307.788 KiB.
+
+~~~sh
+d=docs/benchmarks
+engine=target/release/examples/neural_dialog
+python3 -B "$d/tools/dialog_assistant_variation.py" \
+  "$d/dialog-assistant/variation-all-17034.json.gz" --data "$GERMANQUAD"
+for arm in simple extended
+do
+  python3 -B "$d/tools/dialog_assistant_variation.py" \
+    "variation-$arm-17034.json.gz" --data "$GERMANQUAD" \
+    --binary "$engine" --arm "$arm" --train "$arm-17034"
+done
+~~~
+
+[Programm](tools/dialog_assistant_variation.py) · [Testfälle](tools/test_dialog_assistant_variation.py)

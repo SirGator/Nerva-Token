@@ -120,12 +120,12 @@ def expected_ports():
     return lex.verify_entry(active)
 
 
-def learn(root, net, arm, seed, data, *, setup=recipe, lessons=None):
+def learn(root, net, arm, seed, data, *, setup=recipe, lessons=None, material=lex.exercises):
     if root.exists():
         raise FileExistsError(root)
     root.mkdir(parents=True)
     file = root / "train.tsv"
-    exercises = lex.exercises(data)
+    exercises = material(data)
     file.write_text(lex.format_pairs(exercises), encoding="utf-8")
     if lessons is not None:
         (root / "plan.txt").write_text(audit.lesson_text(lessons, len(exercises)), encoding="ascii")
@@ -163,7 +163,7 @@ def examine(root, engine, arm, seed, data, *, setup=recipe):
     return {"arm": arm, "seed": seed, "meta": meta, "curve": curve, "stages": observations}
 
 
-def verify_curve(record, data, ports, *, setup=recipe, lessons=None):
+def verify_curve(record, data, ports, *, setup=recipe, lessons=None, material=lex.exercises):
     arm, seed, m, curve = (record[k] for k in ("arm", "seed", "meta", "curve"))
     if (
         m["settings"] != list(map(str, setup(arm, seed)))
@@ -173,7 +173,7 @@ def verify_curve(record, data, ports, *, setup=recipe, lessons=None):
         or m["sampled_peak_mib"] <= 0
     ):
         raise ValueError("wrong training configuration")
-    audit.inspect_run(m, curve, [], lex.exercises(data), [], "practice", lessons=lessons)
+    audit.inspect_run(m, curve, [], material(data), [], "practice", lessons=lessons)
     info = lex.summarise(ports)
     for row in curve:
         if int(row["update"]) % 196 == 0:
@@ -242,10 +242,10 @@ def objective(totals, joint):
     )
 
 
-def report(record, data, verbose=False, *, setup=recipe, lessons=None):
+def report(record, data, verbose=False, *, setup=recipe, lessons=None, material=lex.exercises):
     arm, seed, m, curve = (record[k] for k in ("arm", "seed", "meta", "curve"))
     ports = expected_ports()
-    verify_curve(record, data, ports, setup=setup, lessons=lessons)
+    verify_curve(record, data, ports, setup=setup, lessons=lessons, material=material)
     panels = profiles(data)
     if len({v["sha256"] for v in record["stages"]}) != len(STAGES):
         raise ValueError("duplicated training stage")
