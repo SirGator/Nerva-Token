@@ -34,3 +34,27 @@ bei mindestens fünf Starts. Die ursprünglichen Bedingungen des
 bleiben bestehen. Wir berichten auch Wortwahl, zusammengesetzte Namen,
 natürliche Textfragen, bekannte Kontrollfragen und Kosten. Alle
 Läufe verwenden den letzten Trainingsstand ohne nachträgliche Auswahl.
+
+## Wiederholung der Messung
+
+Die Dateien entstehen mit dem [bestehenden Programm](tools/dialog_assistant_variation.py).
+Das [Prüfprogramm](tools/dialog_assistant_variation_check.py) gleicht
+die beiden Trainingsverläufe je Start ab. `--pilot-only` prüft zuerst
+die gespeicherten beiden Ausgangsläufe, ohne sie zur Stichprobe zu zählen.
+
+~~~sh
+tools=docs/benchmarks/tools
+for seed in 17101 17102 17103 17104 17105 17106
+do
+  arms="simple extended"
+  if [ $((seed % 2)) -eq 0 ]; then arms="extended simple"; fi
+  for arm in $arms
+  do
+    python3 -B "$tools/dialog_assistant_variation.py" \
+      "variation-$arm-$seed.json.gz" --data "$GERMANQUAD" \
+      --binary target/release/examples/neural_dialog --arm "$arm" \
+      --seed "$seed" --train "$arm-$seed"
+  done
+done
+python3 -B "$tools/dialog_assistant_variation_check.py" . --data "$GERMANQUAD"
+~~~
