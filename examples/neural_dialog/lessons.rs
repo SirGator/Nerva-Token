@@ -85,6 +85,22 @@ impl Lessons {
                 .all(|span| span.start.is_multiple_of(2) && span.end.is_multiple_of(2))
     }
 
+    /// A lesson can concatenate several ranges. Only the resulting
+    /// order and total count determine the boundaries between groups.
+    pub fn complete_turns(&self, count: usize) -> bool {
+        if self.schedule.is_empty() {
+            self.len.is_multiple_of(count)
+        } else {
+            self.schedule.iter().all(|epoch| {
+                epoch
+                    .iter()
+                    .map(Range::len)
+                    .sum::<usize>()
+                    .is_multiple_of(count)
+            })
+        }
+    }
+
     pub fn steps_at(&self, epoch: usize) -> usize {
         if self.schedule.is_empty() {
             self.full_batches * epoch

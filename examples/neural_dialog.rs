@@ -199,17 +199,38 @@ fn from_hex(raw: &str) -> TokenResult<String> {
     Ok(String::from_utf8(bytes)?)
 }
 
-// One line per independent request. Hex framing preserves embedded tabs,
-// newlines and invalid model output without turning them into commands.
-fn batch(format: &Format, stream: &mut NeuralTokenSession<'_>, delays: Delays) -> TokenResult<()> {
-    let mut out = io::stdout().lock();
-    for line in io::stdin().lock().lines() {
+// Hex framing preserves embedded tabs, newlines and invalid model
+// output. With carry, a blank line starts an independent conversation.
+fn batch(
+    format: &Format,
+    stream: &mut NeuralTokenSession<'_>,
+    delays: Delays,
+    between: Option<u32>,
+    src: impl BufRead,
+    mut out: impl Write,
+) -> TokenResult<()> {
+    let mut live = false;
+    for line in src.lines() {
         let line = line?;
+        if between.is_some() && line.is_empty() {
+            live = false;
+            continue;
+        }
         let (limit, raw) = line
             .split_once('\t')
             .ok_or("expected limit and hex prompt")?;
-        let reply = format.generate_timed(stream, &from_hex(raw)?, limit.parse()?, delays)?;
+        let prompt = from_hex(raw)?;
+        let limit = limit.parse()?;
+        let reply = if let Some(ticks) = between.filter(|_| live) {
+            for _ in 0..ticks {
+                stream.tick_without_input()?;
+            }
+            format.continue_timed(stream, &prompt, limit, delays)?
+        } else {
+            format.generate_timed(stream, &prompt, limit, delays)?
+        };
         write_reply(&mut out, &reply)?;
+        live |= reply.reason != "unsupported";
     }
     Ok(())
 }
@@ -449,6 +470,32 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
         };
         return probe::teacher(&format, &mut stream, signals, delays);
     }
+    if matches!(mode, "batch" | "raw") {
+        let between = match args {
+            [] => None,
+            [flag] if flag == "--carry" => Some(0),
+            [flag, gap, ticks] if flag == "--carry" && gap == "--between-turns" => {
+                let n = ticks.parse::<u32>()?;
+                if n == u32::MAX {
+                    return Err("invalid inter-turn delay".into());
+                }
+                Some(n)
+            }
+            _ => {
+                return Err(
+                    "expected [--carry [--between-turns TICKS]] before timing options".into(),
+                );
+            }
+        };
+        return batch(
+            &format,
+            &mut stream,
+            delays,
+            between,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        );
+    }
     if !args.is_empty() {
         return Err("batch mode reads requests from standard input".into());
     }
@@ -461,7 +508,7 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     if mode == "probe" {
         return probe::run(&format, &mut stream, delays);
     }
-    batch(&format, &mut stream, delays)
+    Err("unknown inference mode".into())
 }
 
 fn main() -> TokenResult<()> {
@@ -494,6 +541,68 @@ fn main() -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn carry_matches_continuous_free_generation_with_and_without_dialogue_tokens() -> TokenResult<()>
+    {
+        for (f, n) in [
+            (Format::Plain(Tokenizer::from_text("ABC12.?ß")), 8),
+            (Format::Dialog(DialogTokenizer::train(["ABC 12?"], 0)?), 258),
+        ] {
+            let mut model =
+                nerva_token::NeuralTokenModel::from_size(2 * n + 32, n, 17, Default::default())?;
+            let mut stream = model.session(rule()?)?;
+            let delays = Delays {
+                prompt: 0,
+                response: 2,
+                output: 1,
+            };
+            let text = "3\t4142\n2\t4341\n";
+            let mut observed = Vec::new();
+            batch(
+                &f,
+                &mut stream,
+                delays,
+                Some(3),
+                text.as_bytes(),
+                &mut observed,
+            )?;
+            let ticks = stream.ticks();
+            let logits = stream.observe()?.logits.to_vec();
+            let mut expected = Vec::new();
+            let first = f.generate_timed(&mut stream, "AB", 3, delays)?;
+            write_reply(&mut expected, &first)?;
+            for _ in 0..3 {
+                stream.tick_without_input()?;
+            }
+            let second = f.continue_timed(&mut stream, "CA", 2, delays)?;
+            write_reply(&mut expected, &second)?;
+            assert_eq!(ticks, stream.ticks());
+            assert_eq!(logits, stream.observe()?.logits);
+            assert_eq!(observed, expected);
+            let mut independent = Vec::new();
+            let mut blank = Vec::new();
+            batch(
+                &f,
+                &mut stream,
+                delays,
+                None,
+                text.as_bytes(),
+                &mut independent,
+            )?;
+            batch(
+                &f,
+                &mut stream,
+                delays,
+                Some(3),
+                b"3\t4142\n\n2\t4341\n".as_slice(),
+                &mut blank,
+            )?;
+            assert_eq!(independent, blank);
+            assert!(stream.ticks() < ticks);
+        }
+        Ok(())
+    }
 
     #[test]
     fn plain_text_and_dialogue_cannot_use_each_others_interactive_mode() {

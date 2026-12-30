@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--turns N [--between-turns TAKTE]] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 complete MODELL.nvt TEXT ANZAHL_TOKENS [--response-wait N]
 ~~~
@@ -979,6 +979,49 @@ oder der mit `--lessons` ausgewählten Bereiche unverändert. Ohne
 diese Option mischt und gruppiert der Trainer nach Länge. Beide
 Varianten unterstützen dieselben Phasen, Exporte und Wiederaufnahmen.
 Siehe [Versuchsplan zu unbekannten Namen](benchmarks/dialog-words-protocol.md).
+
+## Mehrere Dialogrunden ohne Neustart
+
+`train ... --ordered --turns 2` verbindet jeweils zwei aufeinanderfolgende
+Frage-Antwort-Zeilen zu einem durchgehenden Verlauf. Beide Antworten
+werden trainiert. Der Gradient der späteren Antwort erreicht auch die
+frühere Runde. Es gibt keinen Zustandswechsel durch den Versuchsleiter
+zwischen den Zeilen. Während des Trainings ist das letzte Zielzeichen
+der ersten Runde die nächste Eingabe. Im Dialogformat ist dies `END`.
+Die Vorhersage des ersten Tokens der folgenden Frage bekommt Gewicht
+null. Beim freien Lauf gelangt stattdessen das tatsächlich gewählte
+Zeichen zurück ins Netz.
+
+`--turns N` erwartet mindestens zwei Runden. Batchgröße und Zeilenzahl
+jeder Epoche müssen durch N teilbar sein. Bei `--lessons` zählt die
+zusammengesetzte Reihenfolge einer Epoche. Ohne `--ordered` werden
+die Runden erst nach dem üblichen Mischen und Sortieren verbunden.
+`--contrast-prefix` arbeitet auf Paaren getrennter Sequenzen und ist
+mit `--turns` unvereinbar. Die Anzahl der Updates und der gewichteten
+Ziele bleibt gleich. Je Gruppe kommen N−1 Übergänge hinzu.
+Auf CPU und GPU gilt derselbe Verlauf. Eine Wiederaufnahme prüft
+Rundenzahl und Abstand.
+
+`--quiet-start` gilt für den gesamten Verlauf einmal. `--input-pauses`,
+`--response-wait` und `--output-wait` gelten pro Runde. Mit
+`--turns 2 --between-turns 4` liegen nach Verarbeitung des letzten
+Antworttokens vier stille Takte vor der zweiten Frage. Der Standard
+ist null. Hintergrundreize bleiben jeder Zeile einzeln zugeordnet.
+
+Bei `batch` und `raw` setzt `--carry` die nächste Zeile im selben Netz
+fort. Eine Leerzeile beginnt ein neues Gespräch. Ohne `--carry` ist
+jede Frage unabhängig. Die Option und ein optionales
+`--between-turns N` stehen vor den üblichen Zeitangaben. Diese
+Einstellung wird bei der Inferenz getrennt vom Training gewählt.
+
+~~~sh
+printf '2\t41423f4142\n2\t41423f4241\n' |
+  neural_dialog raw vergleich.nvt --carry --between-turns 4 --response-wait 2
+~~~
+
+Das Beispiel stellt `AB?AB` und anschließend `AB?BA`. Die Antwortlänge
+beträgt jeweils zwei Zeichen. Man kann den Erfolg beider Fragen getrennt
+prüfen und zugleich erkennen, ob die zweite von der ersten beeinflusst wird.
 
 ## Zwei Antworten gemeinsam trainieren
 

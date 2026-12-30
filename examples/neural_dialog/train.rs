@@ -31,6 +31,8 @@ use plasticity::Plasticity;
 pub(super) mod roles;
 #[path = "snapshot.rs"]
 mod snapshot;
+#[path = "turns.rs"]
+mod turns;
 pub(super) use snapshot::freeze;
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -353,6 +355,10 @@ impl Recipe {
         };
         let lessons = lessons::Lessons::new(options.lessons.as_deref(), data.len(), self)?;
         let contrast = options.contrast;
+        let turns = options.turns;
+        if let Some(t) = turns {
+            t.validate(self.batch, &lessons, contrast.is_some())?;
+        }
         if contrast.is_some()
             && (!options.ordered || !self.batch.is_multiple_of(2) || !lessons.preserves_pairs())
         {
@@ -429,6 +435,38 @@ impl Recipe {
                     .formation
                     .then(|| self.observe(&model, step))
                     .transpose()?;
+                let limit = self.slow_drift.and_then(|policy| policy.limit(phase));
+                let fixed = snapshots.options.response_wait;
+                let output = snapshots.options.output_wait.unwrap_or(0);
+                let pauses = snapshots
+                    .options
+                    .pauses
+                    .as_ref()
+                    .filter(|p| step >= p.start);
+                let onset = snapshots
+                    .options
+                    .onset
+                    .as_ref()
+                    .map_or(0, |o| o.ticks(self.seed, step));
+                let mut gaps = (fixed.is_some()
+                    || pauses.is_some()
+                    || onset != 0
+                    || output != 0
+                    || turns.is_some_and(|t| t.between != 0))
+                .then(|| {
+                    pauses::schedule(
+                        &weights,
+                        fixed.unwrap_or(0),
+                        output,
+                        pauses,
+                        self.seed,
+                        step,
+                    )
+                })
+                .transpose()?;
+                if let Some(t) = turns {
+                    t.join(&mut seq, &mut weights, gaps.as_mut())?;
+                }
                 let config = NeuralBatchConfig {
                     #[cfg(feature = "cuda")]
                     device: gpu.as_ref(),
@@ -448,31 +486,6 @@ impl Recipe {
                     }),
                     formation: observer.as_mut(),
                 };
-                let limit = self.slow_drift.and_then(|policy| policy.limit(phase));
-                let fixed = snapshots.options.response_wait;
-                let output = snapshots.options.output_wait.unwrap_or(0);
-                let pauses = snapshots
-                    .options
-                    .pauses
-                    .as_ref()
-                    .filter(|p| step >= p.start);
-                let onset = snapshots
-                    .options
-                    .onset
-                    .as_ref()
-                    .map_or(0, |o| o.ticks(self.seed, step));
-                let gaps = (fixed.is_some() || pauses.is_some() || onset != 0 || output != 0)
-                    .then(|| {
-                        pauses::schedule(
-                            &weights,
-                            fixed.unwrap_or(0),
-                            output,
-                            pauses,
-                            self.seed,
-                            step,
-                        )
-                    })
-                    .transpose()?;
                 let clock = gaps.as_deref().map(|gaps| StimulusTiming { onset, gaps });
                 let (report, plan, added) = if let Some(term) = contrast {
                     model.train_activity_language_responses(
@@ -616,7 +629,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE]] [--turns COUNT [--between-turns TICKS]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -656,6 +669,17 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                     coupling: coupling.parse()?,
                 });
                 remaining = rest;
+            }
+            [arg, count, rest @ ..] if arg == "--turns" && snapshots.turns.is_none() => {
+                let (between, tail) = match rest {
+                    [flag, ticks, tail @ ..] if flag == "--between-turns" => (ticks.parse()?, tail),
+                    _ => (0, rest),
+                };
+                snapshots.turns = Some(turns::Turns {
+                    count: count.parse()?,
+                    between,
+                });
+                remaining = tail;
             }
             [arg, value, rest @ ..]
                 if arg == "--input-feedback" && snapshots.input_feedback.is_none() =>

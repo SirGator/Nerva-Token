@@ -149,9 +149,12 @@ def check_run(data, run, name, seed, training, settings, epochs, groups, alphabe
     assert run["settings"] == settings
     assert len(run["observations"]) == epochs and run["final"] == run["observations"][-1]["sha256"]
     last = run["curve"][-1]
+    turns = int(settings[settings.index("--turns") + 1]) if "--turns" in settings else 1
+    assert turns > 0 and all(len(batch) % turns == 0 for batch in training)
+    links = sum(len(batch) - len(batch) // turns for batch in training)
     assert [int(last[k]) for k in ("targets", "transitions", "update")] == [
         sum(len(q.answer) for q in chain.from_iterable(training)),
-        sum(len(q.prompt) + len(q.answer) - 1 for q in chain.from_iterable(training)),
+        sum(len(q.prompt) + len(q.answer) - 1 for q in chain.from_iterable(training)) + links,
         len(training),
     ]
     opts = ["raw"]

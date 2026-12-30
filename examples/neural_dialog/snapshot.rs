@@ -29,6 +29,7 @@ pub(super) struct Options {
     pub pauses: Option<pauses::Pauses>,
     pub onset: Option<pauses::Onset>,
     pub input_feedback: Option<std::num::NonZeroUsize>,
+    pub turns: Option<turns::Turns>,
     pub phase_ends: Option<(usize, usize)>,
     pub cuda_interleave: bool,
     pub inspect: Option<(usize, PathBuf)>,
@@ -255,6 +256,14 @@ impl Plan {
                 for i in ids {
                     sha.update((*i as u64).to_le_bytes());
                 }
+                inputs = sha.finalize().into();
+            }
+            if let Some(t) = options.turns {
+                let mut sha = Sha256::new();
+                sha.update(b"dialog-turns-v1");
+                sha.update(inputs);
+                sha.update((t.count as u64).to_le_bytes());
+                sha.update(t.between.to_le_bytes());
                 inputs = sha.finalize().into();
             }
             if let Some(count) = options.input_feedback {
@@ -506,6 +515,84 @@ pub(crate) fn freeze(src: &Path, dest: &Path) -> TokenResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uninterrupted_turns_resume_with_the_same_sequences_and_clock() -> TokenResult<()> {
+        turns_resume(None)
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires CUDA"]
+    fn device_uninterrupted_turns_resume_with_the_same_sequences_and_clock() -> TokenResult<()> {
+        turns_resume(Some(0))
+    }
+
+    fn turns_resume(device: Option<usize>) -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-turns-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let path = |name: &str| dir.join(name).display().to_string();
+        fs::write(
+            dir.join("train"),
+            "AB?AB\t1.\nBA?BA\t1.\nAB?BA\t2.\nBA?AB\t2.\n",
+        )?;
+        fs::write(dir.join("bad"), "0..3\n0..4\n0..4\n0..4\n")?;
+        let launch = |dest: &str, extra: &[&str]| {
+            let mut args = vec![path("train"), path(dest)];
+            args.extend("4 4 0 16 12 1 0.005 499 plastic --alphabet AB?12. --ordered --cell-gate -4 8 -0.5 --writes 0.65 -0.5 12 -6 -12 --response-wait 2 --output-wait 1 --input-pauses within 0,2:2 1 --quiet-start 0,1 1".split_whitespace().map(str::to_owned));
+            args.extend(extra.iter().map(|s| s.to_string()));
+            run(&args, device)
+        };
+        let flag = "--turns";
+        let gap = "--between-turns";
+        let bad = path("bad");
+        for wrong in [
+            vec![flag, "0"],
+            vec![flag, "1"],
+            vec![flag, "3"],
+            vec![flag, "2", flag, "2"],
+            vec![flag, "2", "--lessons", &bad],
+            vec![gap, "1"],
+            vec![flag, "2", gap, "4294967295"],
+            vec![flag, "2", "--contrast-prefix", "1", "1", "1"],
+        ] {
+            assert!(launch("invalid", &wrong).is_err());
+        }
+        let root = path("saved");
+        launch("control", &[flag, "2", gap, "3"])?;
+        launch(
+            "resumed",
+            &[
+                flag,
+                "2",
+                gap,
+                "3",
+                "--save-every",
+                "2",
+                &root,
+                "--stop-at",
+                "2",
+            ],
+        )?;
+        let first = path("saved/epoch-000002.nvs");
+        for bad in [
+            vec!["--resume", &first],
+            vec![flag, "2", gap, "0", "--resume", &first],
+            vec![flag, "4", gap, "3", "--resume", &first],
+        ] {
+            assert!(launch("invalid", &bad).is_err());
+        }
+        launch("resumed", &[flag, "2", gap, "3", "--resume", &first])?;
+        assert!(fs::read(dir.join("resumed"))? == fs::read(dir.join("control"))?);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
 
     #[test]
     fn feedback_training_resumes_at_the_same_contact_budget() -> TokenResult<()> {
