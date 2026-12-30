@@ -9,6 +9,8 @@ use std::path::Path;
 
 #[path = "neural_dialog/background.rs"]
 mod background;
+#[path = "neural_dialog/contact_block.rs"]
+mod contact_block;
 #[path = "neural_dialog/corpus.rs"]
 mod corpus;
 #[path = "neural_dialog/feedback.rs"]
@@ -277,6 +279,15 @@ fn inference(path: &Path, mode: &str, args: &[String], device: Option<usize>) ->
     }
     let format = Format::for_inference(mode, vocab)?;
     let (mut model, args) = match args {
+        [flag, which, rest @ ..]
+            if flag == "--block-contacts"
+                && matches!(
+                    mode,
+                    "timeline" | "population" | "population-dialog" | "batch" | "raw"
+                ) =>
+        {
+            (contact_block::branch(&checkpoint, which)?, rest)
+        }
         [flag, kind, list, rest @ ..]
             if flag == "--probe-input" && matches!(mode, "raw" | "batch") =>
         {

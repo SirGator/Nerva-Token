@@ -177,13 +177,10 @@ fn batches(
 }
 
 impl Recipe {
-    fn build(self, v: usize) -> TokenResult<NeuralTokenModel> {
-        self.build_with_projection(v, |_, _| Ok(()))
-    }
-
     fn build_with_projection(
         self,
         v: usize,
+        per_input: usize,
         projection: impl FnOnce(&mut nerva::core::Network, &[nerva::core::NeuronId]) -> TokenResult<()>,
     ) -> TokenResult<NeuralTokenModel> {
         let n = self
@@ -205,8 +202,9 @@ impl Recipe {
             core_to_core: self.core * self.degree.div_ceil(2),
             output_to_core: v * self.degree.div_ceil(8),
         };
-        let (mut graph, inputs, outputs) =
-            NeuralTokenModel::regional_graph(n, v, contacts, self.seed)?;
+        let (mut graph, inputs, outputs) = NeuralTokenModel::regional_graph_with_input_feedback(
+            n, v, contacts, self.seed, per_input,
+        )?;
         projection(&mut graph, &inputs)?;
         for syn in graph.synapses_mut() {
             let from = syn.pre().get() as usize;
@@ -618,7 +616,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--input-feedback PER_INPUT] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose|within COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -657,6 +655,12 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
                     input_gain: gain.parse()?,
                     coupling: coupling.parse()?,
                 });
+                remaining = rest;
+            }
+            [arg, value, rest @ ..]
+                if arg == "--input-feedback" && snapshots.input_feedback.is_none() =>
+            {
+                snapshots.input_feedback = Some(value.parse()?);
                 remaining = rest;
             }
             [arg, kind, rest @ ..] if arg == "--shared-input" && shared_input.is_none() => {

@@ -308,7 +308,7 @@ pub(crate) fn run(args: &[String]) -> TokenResult<()> {
         return Err("intervals need complete balanced passes".into());
     }
     let rule = setup.writes.rule()?;
-    let mut model = setup.build_with_projection(ALPHABET.len(), |graph, inputs| {
+    let mut model = setup.build_with_projection(ALPHABET.len(), 0, |graph, inputs| {
         wiring::install(graph, inputs, projection, setup.seed)
     })?;
     let inputs = model.input_ids().to_vec();

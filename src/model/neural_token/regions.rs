@@ -33,11 +33,32 @@ impl NeuralTokenModel {
         contacts: RegionalContacts,
         seed: u64,
     ) -> TokenResult<(Network, Vec<NeuronId>, Vec<NeuronId>)> {
+        Self::regional_graph_with_input_feedback(neurons, vocab, contacts, seed, 0)
+    }
+
+    /// Reassign a part of the core's recurrent budget to synapses from
+    /// the core to the input neurons. The external drive of a token is
+    /// unchanged. All new edges learn and transmit like other core edges.
+    /// Each receptor receives exactly `per_input` distinct predecessors.
+    /// At zero this reproduces [Self::regional_graph] exactly.
+    pub fn regional_graph_with_input_feedback(
+        neurons: usize,
+        vocab: usize,
+        contacts: RegionalContacts,
+        seed: u64,
+        per_input: usize,
+    ) -> TokenResult<(Network, Vec<NeuronId>, Vec<NeuronId>)> {
         let n_ports = vocab.checked_mul(2).ok_or("port count overflows")?;
         let width = neurons
             .checked_sub(n_ports)
             .ok_or("missing interior cells")?;
         let count = contacts.total().ok_or("contact budget overflows")?;
+        let feedback = vocab
+            .checked_mul(per_input)
+            .ok_or("input feedback count overflows")?;
+        if per_input > width || feedback > contacts.core_to_core {
+            return Err("input feedback exceeds the distinct sources or recurrent budget".into());
+        }
         if vocab == 0
             || width == 0
             || neurons > u32::MAX as usize
@@ -75,9 +96,15 @@ impl NeuralTokenModel {
         for (src, dst, budget, balance) in [
             (&inputs, &core, contacts.input_to_core, Balance::Outgoing),
             (&outputs, &core, contacts.output_to_core, Balance::Outgoing),
-            (&core, &core, contacts.core_to_core, Balance::Incoming),
+            (
+                &core,
+                &core,
+                contacts.core_to_core - feedback,
+                Balance::Incoming,
+            ),
             (&positive, &outputs, excit, Balance::Incoming),
             (&negative, &outputs, inhib, Balance::Incoming),
+            (&core, &inputs, feedback, Balance::Incoming),
         ] {
             let projection_seed = rng.next_u64();
             if budget == 0 {
@@ -186,6 +213,65 @@ mod tests {
             new.keys()
                 .filter(|k| !old.contains_key(k))
                 .all(|k| k.0.get() < 8 && k.1.get() >= 16)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn feedback_exchanges_only_core_edges_at_a_fixed_budget() -> TokenResult<()> {
+        let (original, inputs, outputs) = NeuralTokenModel::regional_graph(64, 8, BUDGET, 13)?;
+        let edges = |g: &Network| -> BTreeMap<_, _> {
+            g.synapses()
+                .map(|s| ((s.pre(), s.post()), s.weight()))
+                .collect()
+        };
+        let before = edges(&original);
+        let mut previous = BTreeSet::new();
+        for n in [0, 1, 4, 8] {
+            let (g, x, y) =
+                NeuralTokenModel::regional_graph_with_input_feedback(64, 8, BUDGET, 13, n)?;
+            assert_eq!((&inputs, &outputs), (&x, &y));
+            assert!(g.neurons().eq(original.neurons()));
+            assert_eq!(g.synapse_count(), original.synapse_count());
+            g.validate_indices()?;
+            let after = edges(&g);
+            assert_eq!(after.len(), before.len());
+            let mut added = BTreeSet::new();
+            for (&pair, &w) in &after {
+                if let Some(old) = before.get(&pair) {
+                    assert_eq!(*old, w);
+                } else {
+                    assert!(pair.0.get() >= 16 && x.contains(&pair.1));
+                    added.insert(pair);
+                }
+            }
+            assert!(previous.is_subset(&added));
+            assert_eq!(added.len(), 8 * n);
+            previous = added;
+            assert!(
+                before
+                    .keys()
+                    .filter(|k| !after.contains_key(k))
+                    .all(|(i, j)| i.get() >= 16 && j.get() >= 16)
+            );
+            for id in x {
+                let afferents = g.incoming_synapses(id)?.collect::<Vec<_>>();
+                assert_eq!(afferents.len(), n);
+                assert!(afferents.iter().all(|s| s.is_plastic()));
+            }
+        }
+        // 9 per input would consume 72 of 65 recurrent synapses.
+        for n in [9, usize::MAX] {
+            assert!(
+                NeuralTokenModel::regional_graph_with_input_feedback(64, 8, BUDGET, 13, n).is_err()
+            );
+        }
+        let dense = RegionalContacts {
+            core_to_core: 48 * 47,
+            ..BUDGET
+        };
+        assert!(
+            NeuralTokenModel::regional_graph_with_input_feedback(64, 8, dense, 13, 49).is_err()
         );
         Ok(())
     }

@@ -36,7 +36,7 @@ Jeder Aufruf von `train` beginnt mit einem neuen Graphen und
 verweigert das Überschreiben des Ziels.
 
 ~~~text
-train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
+train PAARE.tsv MODELL.nvt EPOCHEN BATCH MERGES KERN GRAD TAKTE LERNRATE SEED plastic|fixed [--initial-memory FAKTOR] [--input-feedback ANZAHL] [--cell-gate REKURRENT STROM BIAS] [--separate-spaces] [--lexicon INDIZES] [--prompt-merges GRENZEN] [--target-prefix LÄNGEN] [--writes SKALA BIAS AKTIVITÄT BETRAG ÜBEREINSTIMMUNG] [--background DATEI MAXIMUM [--cutpoints POSITIONEN]]
 ask MODELL.nvt FRAGE MAXIMALE_ANZAHL_TOKENS
 complete MODELL.nvt TEXT ANZAHL_TOKENS [--response-wait N]
 ~~~
@@ -230,6 +230,37 @@ gemeinsamen Koeffizienten zu jedem Messzeitpunkt. Für die
 Fortsetzung der Optimierung dient der Trainingscheckpoint der
 Bibliothek. Das Beispiel schreibt ein Inferenzmodell mit
 eingefrorenen Koeffizienten.
+
+## Rückkopplung zu den Eingabezellen
+
+`--input-feedback 4` ordnet jeder Eingabezelle zum Start vier
+verschiedene Neuronen aus dem Kern als Signalquellen zu. Das
+[regionale Modell](../src/model/neural_token/regions.rs) verwendet den
+vorhandenen Kontaktsammler des Frameworks. Bei V Eingängen und K
+Rückverbindungen pro Eingang werden genau V × K Kontakte aus dem Budget
+Kern → Kern in die Projektion Kern → Eingang verlegt. K darf die
+Kernbreite und V × K das Budget der inneren Kontakte nicht übersteigen.
+Ohne Option bleibt die bisherige Topologie erhalten. Die positiven und
+negativen Einflüsse ergeben sich aus den Quellneuronen. Der Reiz eines
+Tokens trifft weiterhin ausschließlich sein eigenes Eingabeneuron.
+Die zusätzlichen Pfade wirken mit der gleichen Dynamik wie die übrigen
+Synapsen. Weiteres Strukturlernen kann die Verteilung verändern.
+Für `--resume` ist dieselbe Wahl erforderlich.
+
+Für den Vergleich auf einem eingefrorenen Modell kann unmittelbar nach
+dem Modellpfad `--block-contacts feedback` stehen. Ein frischer Versuch
+sperrt alle aktiven amplitudenübertragenden Kontakte aus dem Kern
+zu den Eingabezellen. `--block-contacts core:17` sperrt ebenso viele
+zufällig ausgewählte Kontakte innerhalb des Kerns mit Startwert 17.
+Ohne Rückverbindungen oder mit zu wenigen Kontrollkontakten für den
+Vergleich gibt es eine Fehlermeldung. Die Sperre gilt für diese Sitzung
+und verändert keine Datei. Die Modi `timeline`, `population`,
+`population-dialog`, `batch` und `raw` unterstützen die Diagnose.
+
+Die bisherige [Einzelzellmessung](#zeitverhalten-der-eingabezellen)
+ignoriert eingehende Ströme. Steht in der Spalte `incoming` eine
+positive Zahl, muss der Vergleich mit der Aktivität im vollständigen
+Netzwerk diese Rückkopplung berücksichtigen.
 
 ## Lernen und Eingriff an Eingabezellen
 
