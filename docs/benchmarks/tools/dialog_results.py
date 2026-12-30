@@ -9,7 +9,7 @@ from pathlib import Path
 
 import dialog_position as position
 import dialog_practice as practice
-from dialog_train import digest
+from dialog_train import digest, loss_field
 
 
 def expected(kind):
@@ -56,12 +56,21 @@ def inspect_run(meta, log, rows, dataset, expected_rows, kind,*,lessons=None):
         raise ValueError("unmatched training file")
     if min(meta[key] for key in ["bytes","peak_rss_kib","cpu_s","elapsed_s"])<=0:
         raise ValueError("invalid cost")
+    field=loss_field(meta["settings"])
+    previous_targets=0
     previous,final_structure=0,None
     for row in log:
         step=int(row["update"])
         phase="Development" if step<=updates//4 else "Consolidation" if step<=updates//2 else "FineTuning"
+        if field=="train_objective":
+            w=int(meta["settings"][meta["settings"].index("--contrast-prefix")+2])
+            delta=int(row["targets"])-previous_targets
+            bonus=int(row["interval_mass"])-delta
+            if (delta<=0 or w<=0 or bonus<0 or bonus%w or bonus//w>delta//2):
+                raise ValueError("invalid paired supervision mass")
+            previous_targets=int(row["targets"])
         if not (previous<step<=updates and row["phase"]==phase
-                and math.isfinite(float(row["train_nll"])) and float(row["train_nll"])>=0
+                and math.isfinite(float(row[field])) and float(row[field])>=0
                 and 0<int(row["targets"])<=int(row["transitions"])):
             raise ValueError("invalid trajectory")
         structure=tuple(int(row[k]) for k in ("neurons","edges","born","relays","formed","pruned","retired"))
@@ -121,7 +130,7 @@ def report(package):
     for result in runs:
         meta,log,rows=result["metadata"],result["curve"],result["answers"]
         inspect_run(meta,log,rows,dataset,keys,kind)
-        print(*meta["settings"], "loss", log[-1]["train_nll"], end=" ")
+        print(*meta["settings"], "loss", log[-1][loss_field(meta["settings"])], end=" ")
         summarize(rows,kind)
     meta=[r["metadata"] for r in runs]
     print("seconds",sum(r["elapsed_s"] for r in meta),"max RSS KiB",max(r["peak_rss_kib"] for r in meta),

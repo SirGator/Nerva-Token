@@ -74,6 +74,17 @@ impl Lessons {
         })
     }
 
+    /// Every range begins and ends between pairs, even when whole
+    /// blocks are reordered or repeated in a later lesson.
+    pub fn preserves_pairs(&self) -> bool {
+        self.len.is_multiple_of(2)
+            && self
+                .schedule
+                .iter()
+                .flatten()
+                .all(|span| span.start.is_multiple_of(2) && span.end.is_multiple_of(2))
+    }
+
     pub fn steps_at(&self, epoch: usize) -> usize {
         if self.schedule.is_empty() {
             self.full_batches * epoch

@@ -887,6 +887,44 @@ diese Option mischt und gruppiert der Trainer nach Länge. Beide
 Varianten unterstützen dieselben Phasen, Exporte und Wiederaufnahmen.
 Siehe [Versuchsplan zu unbekannten Namen](benchmarks/dialog-words-protocol.md).
 
+## Zwei Antworten gemeinsam trainieren
+
+Mit `train ... --ordered --contrast-prefix 2 4 1` erhalten zwei aufeinanderfolgende
+Beispiele zusätzlich eine gemeinsame Lernaufgabe. Das Netz soll bei beiden
+Fragen in Summe den zugehörigen Zielzeichen höhere Logits geben als bei einer
+Vertauschung dieser Zeichen. Die drei Zahlen sind die maximale Anzahl
+verglichener Antwortpositionen, das ganzzahlige Gewicht und die Temperatur
+dieser Zusatzaufgabe. Alle drei müssen positiv sein.
+
+Für eine Antwortposition mit Ziel a in Zeile 1 und b in Zeile 2 gilt
+
+~~~text
+D = (z1[a] − z1[b]) + (z2[b] − z2[a])
+Zusatzverlust = Gewicht × log(1 + exp(−D / Temperatur))
+~~~
+
+Das sind die gewöhnlichen Ausgabelogits. Der Vergleich zählt nur überwachte
+Positionen und verwendet in jeder Zeile den eigenen Beobachtungszeitpunkt.
+Gleiche Ziele verbrauchen eine Position ohne Zusatzverlust. Überzählige Ziele
+der längeren Antwort tragen nur zum normalen Sprachverlust bei. Ein positives
+D allein garantiert weder beide richtigen Entscheidungen noch einen Sieg
+gegen die anderen Ausgabeneuronen.
+
+Gerade Batchgröße und `--ordered` halten die Paare zusammen. Die Trainingsdatei
+muss eine gerade Zahl von Beispielen enthalten. Alle Grenzen in `--lessons`
+liegen zwischen Paaren. Bei CUDA müssen beide Verläufe eines Paars in dieselbe
+Aufzeichnung passen. Die zulässige Zeitdifferenz steuert `--cuda-pad`.
+Auf der CPU durchläuft das Training beteiligte Präfixe einmal zusätzlich.
+Diese Wiederholung beeinflusst weder die Entwicklungszeit noch das lokale
+Lernen. Der GPU-Pfad verwendet die bereits gemessenen Ausgaben.
+
+`train_objective` ersetzt hier `train_nll` und bezeichnet die Summe beider
+Verluste geteilt durch `interval_mass`. Diese Masse enthält die beobachteten
+Zielgewichte des Berichtsintervalls und einmal das Zusatzgewicht je aktivem
+Vergleich. `targets` zählt weiterhin nur reguläre Ziele seit Trainingsbeginn.
+Ein Trainingscheckpoint bindet alle drei Einstellungen an die Wiederaufnahme.
+Das eingefrorene Modell verarbeitet jede Frage einzeln ohne Zusatzinformationen.
+
 ## Zeit vor und während der Antwort
 
 `--response-wait N` fügt nach dem vollständigen Prompt genau einmal

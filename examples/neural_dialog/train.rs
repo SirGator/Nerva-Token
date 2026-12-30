@@ -12,8 +12,8 @@ use nerva::training::{
     TransitionConfig,
 };
 use nerva_token::{
-    NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, RegionalContacts, SplitMix64,
-    StimulusTiming,
+    NeuralBatchConfig, NeuralTokenConfig, NeuralTokenModel, RegionalContacts, ResponseContrast,
+    SplitMix64, StimulusTiming,
 };
 use std::io::BufWriter;
 use std::time::Instant;
@@ -354,6 +354,12 @@ impl Recipe {
             None
         };
         let lessons = lessons::Lessons::new(options.lessons.as_deref(), data.len(), self)?;
+        let contrast = options.contrast;
+        if contrast.is_some()
+            && (!options.ordered || !self.batch.is_multiple_of(2) || !lessons.preserves_pairs())
+        {
+            return Err("response contrast requires --ordered, even batches and complete adjacent pairs in every lesson".into());
+        }
         let steps = lessons.steps;
         if options.onset.as_ref().is_some_and(|o| o.start > steps) {
             return Err("first onset update is after training".into());
@@ -389,8 +395,14 @@ impl Recipe {
         if self.slow.is_some() {
             extra.push_str("\tslow_retention\tslow_input\tslow_coupling");
         }
+        let objective = if contrast.is_some() {
+            extra.push_str("\tinterval_mass");
+            "train_objective"
+        } else {
+            "train_nll"
+        };
         println!(
-            "epoch\tupdate\tphase\ttransitions\ttargets\ttrain_nll\tneurons\tedges\tborn\trelays\tformed\tpruned\tretired\tseconds{extra}"
+            "epoch\tupdate\tphase\ttransitions\ttargets\t{objective}\tneurons\tedges\tborn\trelays\tformed\tpruned\tretired\tseconds{extra}"
         );
         for epoch in run.epoch..self.epochs {
             let epoch = epoch + 1;
@@ -451,36 +463,55 @@ impl Recipe {
                     .onset
                     .as_ref()
                     .map_or(0, |o| o.ticks(self.seed, step));
-                let (report, plan) =
-                    if fixed.is_some() || pauses.is_some() || onset != 0 || output != 0 {
-                        let gaps = pauses::schedule(
+                let gaps = (fixed.is_some() || pauses.is_some() || onset != 0 || output != 0)
+                    .then(|| {
+                        pauses::schedule(
                             &weights,
                             fixed.unwrap_or(0),
                             output,
                             pauses,
                             self.seed,
                             step,
-                        )?;
-                        model.train_activity_language_timed(
+                        )
+                    })
+                    .transpose()?;
+                let clock = gaps.as_deref().map(|gaps| StimulusTiming { onset, gaps });
+                let (report, plan, added) = if let Some(term) = contrast {
+                    model.train_activity_language_responses(
+                        trace,
+                        &seq,
+                        config,
+                        term,
+                        clock,
+                        self.cuda_padding,
+                        limit,
+                    )?
+                } else {
+                    let (report, plan) = match clock {
+                        Some(clock) => model.train_activity_language_timed(
                             trace,
                             &seq,
-                            StimulusTiming { onset, gaps: &gaps },
+                            clock,
                             config,
                             self.cuda_padding,
                             limit,
-                        )?
-                    } else {
-                        model.train_activity_language_with_drift_limit(
+                        ),
+                        None => model.train_activity_language_with_drift_limit(
                             trace,
                             &seq,
                             config,
                             self.cuda_padding,
                             limit,
-                        )?
-                    };
+                        ),
+                    }?;
+                    (report, plan, 0)
+                };
                 let n = weights.iter().flatten().map(|&w| u64::from(w)).sum::<u64>();
-                run.loss += report.loss as f64 * n as f64;
-                run.mass += n;
+                let mass = n
+                    .checked_add(u64::try_from(added)?)
+                    .ok_or("training mass overflow")?;
+                run.loss += f64::from(report.loss) * mass as f64;
+                run.mass = run.mass.checked_add(mass).ok_or("interval mass overflow")?;
                 run.transitions += report.tokens as u64;
                 run.targets += n;
                 run.births += plan.neurons.len();
@@ -529,6 +560,9 @@ impl Recipe {
                             "\t{}\t{}\t{}",
                             s.retention, s.input_gain, s.coupling
                         ));
+                    }
+                    if contrast.is_some() {
+                        extra.push_str(&format!("\t{}", run.mass));
                     }
                     println!(
                         "{epoch}\t{step}\t{phase:?}\t{transitions}\t{targets}\t{avg:.7}\t{}\t{}\t{births}\t{relays}\t{formed}\t{removed}\t{retired}\t{:.5}{extra}",
@@ -584,7 +618,7 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
         options @ ..,
     ] = args
     else {
-        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
+        return Err("expected train PAIRS.tsv FROZEN.nvt EPOCHS BATCH MERGES CORE DEGREE TICKS RATE SEED plastic|fixed [--plasticity LIST] [--phase-ends DEVELOPMENT CONSOLIDATION] [--initial-memory COEFFICIENT] [--cell-gate RECURRENT INPUT BIAS] [--separate-spaces] [--writes SCALE BIAS DRIVE MAGNITUDE AGREEMENT] [--background FILE MAX_TOKENS [--cutpoints OFFSETS]] [--save-every EPOCHS DIR] [--inspect-tail UPDATES DIR] [--resume SNAPSHOT] [--stop-at EPOCH] [--cuda-pad MAX_EXTRA_PERIODS] [--cuda-interleave] [--bias-adam FACTOR] [--shared-input bias|memory|both] [--lessons FILE] [--lexicon INDICES] [--prompt-merges LIMITS] [--target-prefix LENGTHS] [--alphabet SYMBOLS] [--ordered [--contrast-prefix COUNT WEIGHT TEMPERATURE]] [--response-wait TICKS] [--output-wait TICKS] [--input-pauses even|random|choose COUNT_OR_POSITIONS FIRST_UPDATE] [--quiet-start TICKS FIRST_UPDATE] [--slow-state RETENTION GAIN COUPLING] [--slow-drift LIMIT | --fine-slow-drift LIMIT]".into());
     };
     let (mut initial_memory, mut cell_gate) = (None, None);
     let mut separate_spaces = false;
@@ -693,6 +727,26 @@ pub(super) fn run(args: &[String], device: Option<usize>) -> TokenResult<()> {
             }
             [arg, list, rest @ ..] if arg == "--plasticity" && snapshots.plasticity.is_none() => {
                 snapshots.plasticity = Some(Plasticity::parse(list)?);
+                remaining = rest;
+            }
+            [arg, n, weight, temp, rest @ ..]
+                if arg == "--contrast-prefix" && snapshots.contrast.is_none() =>
+            {
+                let term = ResponseContrast {
+                    prefix: n.parse()?,
+                    weight: weight.parse()?,
+                    temperature: temp.parse()?,
+                };
+                if term.prefix == 0
+                    || term.weight == 0
+                    || !term.temperature.is_finite()
+                    || term.temperature <= 0.
+                {
+                    return Err(
+                        "expected positive response prefix, weight and finite temperature".into(),
+                    );
+                }
+                snapshots.contrast = Some(term);
                 remaining = rest;
             }
             [arg, rest @ ..] if arg == "--ordered" && !snapshots.ordered => {

@@ -16,6 +16,10 @@ def digest(path):
         return hashlib.file_digest(f,"sha256").hexdigest()
 
 
+def loss_field(settings):
+    return "train_objective" if "--contrast-prefix" in settings else "train_nll"
+
+
 def recipe_stem(recipe):
     settings = list(map(str,recipe))
     stem="-".join(settings)
@@ -86,15 +90,16 @@ def train(directory,recipe,*,source=None,binary=Path("target/release/examples/ne
         samples=[int(r[1]) for r in csv.reader(tmp) if len(r)==2 and r[0]==str(child.pid) and r[1].strip().isdigit()]
     with path.open() as handle:
         log=list(csv.DictReader(handle, delimiter="\t"))
+    field=loss_field(data["settings"])
     if ([row["phase"] for row in log][-1]!="FineTuning" or
-            not all(math.isfinite(float(row["train_nll"])) for row in log)):
+            not all(math.isfinite(float(row[field])) for row in log)):
         raise ValueError("incomplete or non-finite trajectory")
     data.update(sha256=digest(weights),bytes=weights.stat().st_size,
                 elapsed_s=round(elapsed,6),cpu_s=round(usage.ru_utime+usage.ru_stime,6),
                 peak_rss_kib=usage.ru_maxrss,samples=len(samples),sampled_peak_mib=max(samples,default=None))
     with metadata.open("x") as f:
         print(json.dumps(data,sort_keys=True,indent=2),file=f)
-    print(weights.name,log[-1]["train_nll"],round(elapsed,2),"s",flush=True)
+    print(weights.name,log[-1][field],round(elapsed,2),"s",flush=True)
     return weights
 
 

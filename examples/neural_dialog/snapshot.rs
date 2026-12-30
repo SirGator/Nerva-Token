@@ -25,6 +25,7 @@ pub(super) struct Options {
     pub plasticity: Option<Plasticity>,
     pub response_wait: Option<u32>,
     pub output_wait: Option<u32>,
+    pub contrast: Option<ResponseContrast>,
     pub pauses: Option<pauses::Pauses>,
     pub onset: Option<pauses::Onset>,
     pub phase_ends: Option<(usize, usize)>,
@@ -188,6 +189,15 @@ impl Plan {
                 sha.update(ticks.to_le_bytes());
                 inputs = sha.finalize().into();
             }
+            if let Some(p) = options.contrast {
+                let mut sha = Sha256::new();
+                sha.update(b"response-contrast-v1");
+                sha.update(inputs);
+                sha.update((p.prefix as u64).to_le_bytes());
+                sha.update(p.weight.to_le_bytes());
+                sha.update(p.temperature.to_bits().to_le_bytes());
+                inputs = sha.finalize().into();
+            }
             if let Some(ticks) = options.response_wait {
                 let mut sha = Sha256::new();
                 sha.update(b"response-wait-v1");
@@ -311,12 +321,17 @@ impl Plan {
     ) -> TokenResult<(NeuralTokenModel, State)> {
         let (model, state) = if let Some(path) = &self.options.resume {
             let (model, mut state) = self.load(path, tok)?;
+            // Each active contrast uses at least two ordinary targets.
+            let weight = self.options.contrast.map_or(0, |p| u64::from(p.weight));
+            let max_mass = state
+                .targets
+                .saturating_add((state.targets / 2).saturating_mul(weight));
             if state.epoch == 0
                 || state.epoch > self.recipe.epochs
                 || state.step != lessons.steps_at(state.epoch)
                 || !state.loss.is_finite()
                 || !state.seconds.is_finite()
-                || state.mass > state.targets
+                || state.mass > max_mass
                 || state.targets > state.transitions
                 || state.background_tokens > state.transitions - state.targets
             {
@@ -674,6 +689,77 @@ mod tests {
         };
         complete("ABBA?")?;
         assert!(complete("AC?").is_err());
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn response_contrast_resumes_pending_mass_and_checks_pair_layout() -> TokenResult<()> {
+        response_run(None)
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    #[ignore = "requires CUDA"]
+    fn device_response_contrast_resumes_pending_mass_and_checks_pair_layout() -> TokenResult<()> {
+        response_run(Some(0))
+    }
+
+    fn response_run(device: Option<usize>) -> TokenResult<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "nerva-paired-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&dir)?;
+        let path = |name: &str| dir.join(name).display().to_string();
+        fs::write(
+            dir.join("pairs.tsv"),
+            "AB?\tAB.\nBA?\tBA.\nA?\tA.\nBB?\tB.\nB?\tB.\nAA?\tA.\n",
+        )?;
+        fs::write(dir.join("bad"), "0..1 1..6\n".repeat(7))?;
+        let launch = |name: &str, batch: usize, opts: &str| {
+            let mut args = vec![path("pairs.tsv"), path(name)];
+            args.extend(format!("7 {batch} 0 16 6 2 0.003 16464 plastic --alphabet AB?. --cell-gate -1 4 -0.5 --writes 0.65 -0.5 12 -6 -12 --quiet-start 0,1,2 1 --response-wait 1 --output-wait 2 {opts}").split_whitespace().map(str::to_string));
+            if device.is_some() {
+                args.extend(["--cuda-pad", "4"].map(str::to_owned));
+            }
+            run(&args, device)
+        };
+        let term = "--ordered --contrast-prefix 2 100 0.8";
+        for bad in [
+            "--contrast-prefix 1 4 1",
+            "--ordered --contrast-prefix 0 1 1",
+            "--ordered --contrast-prefix 1 0 1",
+            "--ordered --contrast-prefix 1 1 NaN",
+            "--ordered --contrast-prefix 1 1 0",
+            "--ordered --contrast-prefix 2 1 1 --lessons bad",
+        ] {
+            assert!(launch("bad-run", 2, bad).is_err());
+        }
+        assert!(launch("bad-run", 3, term).is_err());
+        launch("control", 2, term)?;
+        let root = path("progress");
+        launch(
+            "final",
+            2,
+            &format!("{term} --save-every 1 {root} --stop-at 1"),
+        )?;
+        // Three batches have run and the third has not been reported.
+        // Its contrast weight alone exceeds the number of token targets.
+        let first = path("progress/epoch-000001.nvs");
+        for changed in [
+            "--ordered",
+            "--ordered --contrast-prefix 1 100 0.8",
+            "--ordered --contrast-prefix 2 99 0.8",
+            "--ordered --contrast-prefix 2 100 0.9",
+        ] {
+            assert!(launch("final", 2, &format!("{changed} --resume {first}")).is_err());
+        }
+        launch("final", 2, &format!("{term} --resume {first}"))?;
+        assert!(fs::read(dir.join("control"))? == fs::read(dir.join("final"))?);
         fs::remove_dir_all(dir)?;
         Ok(())
     }
