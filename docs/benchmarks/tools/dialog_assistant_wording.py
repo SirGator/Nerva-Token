@@ -72,7 +72,7 @@ def check(panel, sequences, ports):
             raise ValueError("untrained port")
 
 
-def capture(record, root, binary, *, cases=panels, verify=check):
+def capture(record, root, binary, *, cases=panels, verify=check, lexicon=None):
     m = record["meta"]
     net = root / (trainer.training.recipe_stem(m["settings"]) + ".nvt")
     digest = b.engines.digest
@@ -82,9 +82,17 @@ def capture(record, root, binary, *, cases=panels, verify=check):
         raise ValueError("unexpected frozen graph")
     p = cases()
     words = [q.prompt for v in p.values() for q in v]
-    ports, idx = trainer.lex.coverage.read(binary, root / "train.tsv", trainer.lex.STANDARD, words)
-    if ports != trainer.expected_ports():
-        raise ValueError("changed token inventory")
+    ports, idx = trainer.lex.coverage.read(
+        binary, root / "train.tsv", trainer.lex.STANDARD, words, lexicon=lexicon
+    )
+    expected = trainer.expected_ports()
+    if lexicon is None:
+        if ports != expected:
+            raise ValueError("changed token inventory")
+    elif digest(root / lexicon) != m["lexicon_sha256"] or [p.text for p in ports] != [
+        p.text for p in expected
+    ]:
+        raise ValueError("changed lexicon or assigned ports")
     verify(p, idx, ports)
     obs = trainer.assay(net, p, binary, "wording", final=True)
     return {"arm": record["arm"], "sequences": idx, "probe": obs}

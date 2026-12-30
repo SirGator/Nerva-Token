@@ -163,7 +163,9 @@ def examine(root, engine, arm, seed, data, *, setup=recipe):
     return {"arm": arm, "seed": seed, "meta": meta, "curve": curve, "stages": observations}
 
 
-def verify_curve(record, data, ports, *, setup=recipe, lessons=None, material=lex.exercises):
+def verify_curve(
+    record, data, ports, *, setup=recipe, lessons=None, material=lex.exercises, extra=None
+):
     arm, seed, m, curve = (record[k] for k in ("arm", "seed", "meta", "curve"))
     if (
         m["settings"] != list(map(str, setup(arm, seed)))
@@ -173,11 +175,24 @@ def verify_curve(record, data, ports, *, setup=recipe, lessons=None, material=le
         or m["sampled_peak_mib"] <= 0
     ):
         raise ValueError("wrong training configuration")
-    audit.inspect_run(m, curve, [], material(data), [], "practice", lessons=lessons)
+    rows = material(data)
+    audit.inspect_run(m, curve, [], rows, [], "practice", lessons=lessons)
     info = lex.summarise(ports)
+    if extra is not None:
+        if (
+            set(extra) != {"transitions", "answers"}
+            or not 0 < extra["answers"] < extra["transitions"]
+        ):
+            raise ValueError("unexpected additional exposure")
+        for key, n in extra.items():
+            info[key] += n
+    batch = int(m["settings"][1])
+    updates, rest = divmod(len(rows), batch)
+    if rest or not updates or int(curve[-1]["update"]) != updates * int(m["settings"][0]):
+        raise ValueError("expected complete and equally sized epochs")
     for row in curve:
-        if int(row["update"]) % 196 == 0:
-            epoch = int(row["update"]) // 196
+        if int(row["update"]) % updates == 0:
+            epoch = int(row["update"]) // updates
             if (
                 int(row["transitions"]) != info["transitions"] * epoch
                 or int(row["targets"]) != info["answers"] * epoch
@@ -242,10 +257,12 @@ def objective(totals, joint):
     )
 
 
-def report(record, data, verbose=False, *, setup=recipe, lessons=None, material=lex.exercises):
+def report(
+    record, data, verbose=False, *, setup=recipe, lessons=None, material=lex.exercises, extra=None
+):
     arm, seed, m, curve = (record[k] for k in ("arm", "seed", "meta", "curve"))
     ports = expected_ports()
-    verify_curve(record, data, ports, setup=setup, lessons=lessons, material=material)
+    verify_curve(record, data, ports, setup=setup, lessons=lessons, material=material, extra=extra)
     panels = profiles(data)
     if len({v["sha256"] for v in record["stages"]}) != len(STAGES):
         raise ValueError("duplicated training stage")
