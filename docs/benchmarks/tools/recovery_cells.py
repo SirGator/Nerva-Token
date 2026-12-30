@@ -56,7 +56,7 @@ def extract(folder, result, probe, signals):
                 questions=signals["observations"]["A"]["evaluation"]["questions"])
 
 
-def one(root, binary, probe, signals):
+def one(root, binary, probe, signals, *, verbose=True):
     w = World(**probe["world"])
     folder = root/f"{w.seed}-{w.mapping}"
     dest = folder/"paired-cells-test.json.gz"
@@ -68,7 +68,8 @@ def one(root, binary, probe, signals):
     audit(probe,result)
     result["signals"] = extract(folder,result,probe,signals)
     activity(result,signals)
-    print("verified cells",w.seed,w.mapping,flush=True)
+    if verbose:
+        print("verified cells",w.seed,w.mapping,flush=True)
     return result
 
 

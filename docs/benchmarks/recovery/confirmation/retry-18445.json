@@ -1,0 +1,33 @@
+{
+  "snapshots": 36,
+  "branches": [
+    {
+      "graph": "18443-12",
+      "branch": "flipR",
+      "saves": 10,
+      "states_sha256": "2e123bd3a1c3432fc86c8519626223c4c37ac932deff4906259dd78cf8ddc349",
+      "last_export": "fb81fbc65e022dedb040f8b4c5e252dd7c2fc6e25a04fac74da1ca2ab19c0574"
+    },
+    {
+      "graph": "18443-21",
+      "branch": "refresh",
+      "saves": 3,
+      "states_sha256": "8cb4d9b26abf2c230fb4b1fcf7372ff206a36f7867fbf3341aa6073ecd74f5be",
+      "last_export": "bcacfc9a2fee8f465437297031f64c9950282a60854fedbeafa192be183fe1fb"
+    },
+    {
+      "graph": "18444-12",
+      "branch": "flipR",
+      "saves": 13,
+      "states_sha256": "000a1f2996aa64661ed3a5d5a51289da9c152894ec26e60262f3336c2b62c634",
+      "last_export": "4814eed636f083612a0e727307d2bedf68a57a61edcaaa9b7ba78069548755e3"
+    },
+    {
+      "graph": "18445-21",
+      "branch": "flipR",
+      "saves": 10,
+      "states_sha256": "66ac4c3397ec4d3fec98daf659d8bb2b70a942dd3fa31db9f55dc5306bbccfa9",
+      "last_export": "275d7568b6657f787ddeefc619147cd978a630f36a44535ba7cee55365c826bd"
+    }
+  ]
+}

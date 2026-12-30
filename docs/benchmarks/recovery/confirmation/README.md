@@ -256,8 +256,50 @@ OPENBLAS_NUM_THREADS=1 python3 -B "$tools/recovery_diagnostics.py" "$root/replic
 python3 -B "$tools/recovery_repeat.py" "$p" "$root/replica" --seed 18440 --probes
 ~~~
 
+Für den [vollständigen Kontrolllauf](repeat-18440.json) wurden beide
+Programme separat gebaut. Trotz verschiedener Binärdateien ergaben
+beide Welten über 58 Trainingszweige dieselben 986 eingefrorenen
+Modelle, 1.650 Prüfungstafeln und 2.193.408 freie Antworten. Dieses
+Antwortvolumen betrifft nur die Trainingsverläufe. Zusätzlich stimmen
+die fünf Diagnoseverfahren und der spätere Zellvergleich samt
+Aktivitätsdaten überein. Das ist eine technische Wiederholung desselben
+Starts auf demselben Rechner. Sie erhöht die Stichprobengröße nicht.
+
+Mit den lokalen Trainingsständen lassen sich auch die Zustände des
+Optimierers und des Zufallsgenerators vergleichen. `--states`
+prüft zunächst die Dateihashes beider Läufe gegen ihre Manifeste und
+die im [NVDSTEP1-Format][format] gespeicherte Prüfsumme. Beim
+anschließenden Vergleich bleiben nur die letzten acht Headerbytes
+(`State.seconds`) und die bereits geprüfte, davon abhängige Prüfsumme
+außen vor. Für jeden Zweig enthält `states_sha256` den SHA-256 der
+17 verketteten binären SHA-256-Werte der so verglichenen Zustände.
+
+~~~sh
+python3 -B "$tools/recovery_repeat.py" "$samples" "$root/replica" --seed 18440 \
+  --probes --states --cells "$instrument"
+python3 -B "$tools/recovery_path.py" "$p" "$p/path-18440.json.gz" \
+  --models "$root/replica" --binary "$instrument"
+~~~
+
+Der Prozess des Hauptlaufs endete im zweiten Block einmal mit SIGTERM.
+Die Ursache ist unbekannt. Die erneute Ausführung las die fertigen
+Zweige mit ihren Prüfsummen ein und rechnete die unvollständigen
+Zweige ab ihrer vorgesehenen Quelle neu. Bei vier abgebrochenen Zweigen
+lagen [36 vollständige Zwischenstände](retry-18445.json) vor.
+Alle stimmten nach obigem Verfahren überein. Die Funktion `freeze`
+exportierte aus jedem alten Zwischenstand auch bytegleich das jeweilige
+Vergleichsmodell. Die abgebrochenen Versuche bleiben aus der regulären
+Kostenrechnung heraus und zählen als zusätzlicher technischer Aufwand.
+Die Prüfung lässt sich bei noch vorhandenen temporären Verzeichnissen
+wiederholen.
+
+~~~sh
+python3 -B "$tools/recovery_snapshots.py" "$samples" --through 18445 --retry-binary "$training"
+~~~
+
 [protocol]: https://github.com/SirGator/NERVA/blob/cb08b836446dbd4e7de68e78c8d5e5dec7aa6064/docs/research/retention-protocol.md
 [cells]: https://github.com/SirGator/NERVA/blob/a6a5020705f357abb851032e4cc425f475f42769/docs/research/retention-cells-protocol.md
+[format]: https://github.com/SirGator/Nerva-Token/blob/ae583f6389a89c6a87726f587718945393ca75a8/examples/neural_dialog/snapshot.rs
 [pilot]: ../../recovery-interference.md
 [plan]: ../../tools/recovery/confirmation.py
 [timing]: ../../recovery-speed.md

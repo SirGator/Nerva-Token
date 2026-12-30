@@ -7,6 +7,7 @@ from recovery.assessment import read_diagnostics
 from recovery.confirmation import BRANCHES, PLAN, SEEDS
 from recovery.records import read
 from recovery.tasks import WORLDS
+from recovery_snapshots import repeated as repeated_states
 
 
 def compare_world(original, repeated):
@@ -37,7 +38,7 @@ def comparable(x):
     return x
 
 
-def compare(folder, replica, seed, *, probes=False):
+def compare(folder, replica, seed, *, probes=False, states=False, cells=None):
     if seed not in SEEDS:
         raise ValueError("unregistered start")
     first = SEEDS[(seed-SEEDS[0])//3*3]
@@ -52,6 +53,13 @@ def compare(folder, replica, seed, *, probes=False):
     exports, panels, answers = map(sum, zip(*totals))
     result = dict(seed=seed, stages=len(totals), exports=exports, panels=panels, answers=answers,
                   training=[s["A"]["12"]["engine"] for s in stages])
+    if states:
+        rows = repeated_states(folder,replica,seed)
+        if sum(r["saves"] for r in rows)!=exports:
+            raise ValueError("incomplete optimizer comparison")
+        result.update(snapshots=exports,states=rows)
+    if cells and not probes:
+        raise ValueError("cell checks need the replicated calibration")
     if probes:
         ref = read_diagnostics([folder/f"{k}-{first}.json.gz" for k in ("probes","checks")])[seed]
         trial = read_diagnostics([replica/"diagnostics.json.gz"])[seed]
@@ -63,6 +71,14 @@ def compare(folder, replica, seed, *, probes=False):
                     raise ValueError(f"probe differs for {kind} {seed} {m}")
         result.update(diagnostic=[s["signals"]["12"]["engine"] for s in (ref, trial)],
                       kinds=sorted(ref))
+        if cells:
+            from recovery_cells import KIND, one
+            expected = read_diagnostics([folder/f"cells-{first}.json.gz"])[seed][KIND]
+            for m in WORLDS:
+                data = one(replica,cells,trial["robustness"][m],trial["signals"][m],verbose=False)
+                if comparable(expected[m])!=comparable(data):
+                    raise ValueError(f"paired intervention differs for {seed} {m}")
+            result["kinds"].append(KIND)
     return result
 
 
@@ -72,8 +88,11 @@ def main():
     parser.add_argument("replica", type=Path)
     parser.add_argument("--seed", type=int, default=SEEDS[0])
     parser.add_argument("--probes", action="store_true")
+    parser.add_argument("--states", action="store_true", help="compare local optimizer snapshots")
+    parser.add_argument("--cells", type=Path, help="replay paired cell blocks with this instrument")
     args = parser.parse_args()
-    print(json.dumps(compare(args.folder, args.replica, args.seed, probes=args.probes), indent=2))
+    print(json.dumps(compare(args.folder,args.replica,args.seed,probes=args.probes,
+                             states=args.states,cells=args.cells),indent=2))
 
 
 if __name__ == "__main__":
