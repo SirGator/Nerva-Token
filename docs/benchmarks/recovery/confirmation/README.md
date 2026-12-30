@@ -1,7 +1,7 @@
 # Daten zur Bestätigung von Erhalt und Wiedererlernen
 
 [Vorabprotokoll in NERVA][protocol] · [Entwicklung][pilot] ·
-[Zweigplan][plan] · [Zeitmessung][timing]
+[Zweigplan][plan] · [Zeitmessung][timing] · [Einzelfall mit Zeitverlauf](../../recovery-case.md)
 
 Der vorab festgelegte Versuch umfasst 24 unabhängig initialisierte Starts.
 Pro Start gehören zwei Lernwelten, 29 Trainingszweige je Welt und alle
