@@ -52,6 +52,54 @@ def validate(seq, code):
         raise ValueError("incomplete balanced blocks")
 
 
+def intersections(source, onset, rhythm):
+    """Count complete answers for the same identity across tested clocks."""
+    from collections import Counter
+
+    import dialog_word_onset as o
+
+    clocks = ("natural", "gap-3", "gap-4", "gap-6", "gap-8", "gap-10")
+    by_arm = {}
+    print("seed arm at-trained natural+trained all-six all-clocks")
+    for run, early, rest in zip(source["runs"], onset["runs"], rhythm["runs"], strict=True):
+        arm = run["arm"]
+        before = o.rhythm.grid(run, early, source["engine"], o.before)
+        after = o.rhythm.grid(run, rest, source["engine"])
+        for a, b in zip(before, after, strict=True):
+            for i, name in (
+                (0, "natural"),
+                (3, "definition-before"),
+                (4, "definition-inside"),
+                (5, "definition-after"),
+            ):
+                if a[clocks[i]] != b[name]:
+                    raise ValueError("unmatched repeat of timing experiment")
+            a.update(b)
+        train = tuple(clocks[int(i)] for i in ARMS[arm][0].split(","))
+        values = {}
+        for label, keys in (
+            ("trained", train),
+            ("natural+trained", ("natural", *train)),
+            ("before+after", clocks[3::2]),
+            ("suffix", clocks[3:]),
+            ("natural+suffix", ("natural", *clocks[3:])),
+            ("definition", clocks),
+            ("all", (*clocks, *o.rhythm.RHYTHMS[4:])),
+        ):
+            values[label], values[label + "-square"] = o.stable(before, keys)
+        print(
+            run["seed"],
+            arm,
+            *(values[k] for k in ("trained", "natural+trained", "definition", "all")),
+        )
+        by_arm.setdefault(arm, Counter()).update(values)
+    names = tuple(values)
+    print("arm", *names)
+    for arm, totals in by_arm.items():
+        print(arm, *(totals[k] for k in names))
+    return by_arm
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("archive", type=Path)
@@ -59,7 +107,11 @@ if __name__ == "__main__":
     cli.add_argument("--binary", type=Path)
     cli.add_argument("--jobs", type=int, default=5)
     cli.add_argument("--prior", type=Path)
+    cli.add_argument("--onset", type=Path)
+    cli.add_argument("--rhythm", type=Path)
     args = cli.parse_args()
+    if bool(args.onset) != bool(args.rhythm):
+        cli.error("specify both timing archives")
     if args.train:
         if not args.binary or args.archive.exists():
             cli.error("specify --binary and a fresh destination")
@@ -68,3 +120,5 @@ if __name__ == "__main__":
     if args.prior:
         j.compare(data, r.read(args.prior), starts={k: v[1] for k, v in ARMS.items()})
     m.describe(data, audit=verify)
+    if args.onset:
+        intersections(data, r.read(args.onset), r.read(args.rhythm))
