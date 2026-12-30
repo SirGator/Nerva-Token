@@ -71,12 +71,12 @@ def pattern_changes(before, after):
     return {k:change(a[k], b[k]) for k in a}
 
 
-def responses(pair, domain="A", split="test"):
+def responses(pair, domain="A", split="test", *, world_type=World):
     """Keep the original two characters and targets keyed by world and question."""
     data = {}
     for m in WORLDS:
         rec = pair[m]
-        w = World(**rec["world"])
+        w = world_type(**rec["world"])
         cases = panel(w, domain, split)
         obs = rec["observations"][domain+"/"+split][-1]
         known = set(w.names(domain))

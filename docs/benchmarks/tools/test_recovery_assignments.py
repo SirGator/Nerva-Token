@@ -1,5 +1,6 @@
 """Engineering data and generated cases only. The independent study stays unopened."""
 from dataclasses import replace
+from pathlib import Path
 from unittest import TestCase
 
 from recovery.assignment_probes import FINAL, Probe, domain, instructions, prelude, verify
@@ -10,10 +11,48 @@ from recovery.contrasts import final_names
 from recovery.history import arms, audit, sequence
 from recovery.score import questions
 from recovery.tasks import WORLDS
+from recovery_assignment_compile import joined
+from recovery_assignment_results import cases as exported, report
+from recovery_raw_audit import check
+from recovery_results import principal
 from recovery_variables import DEVELOPMENT
+from test_recovery_results import unit
 
 
 class VariableBlocks(TestCase):
+    def test_isolated_engineering_archive(self):
+        root = Path(__file__).resolve().parents[1]/"recovery"/"assignments"/"practice"
+        self.assertEqual(check(root, root, PRACTICE, variables=True), [PRACTICE])
+        row = next(exported(root, PRACTICE, "AB", "12", "drive/AB16"))
+        self.assertEqual(row["arm"], "A")
+        self.assertEqual(row["driven_examples"], 98304)
+        self.assertEqual(row["prompt"], "HA=M|EG=M|HA!")
+        self.assertEqual(row["update"], 2048)
+        self.assertEqual(row["target"], Block(PRACTICE).plan.world(PRACTICE, "12").solve(row["prompt"], "A"))
+        values = joined(root, raw=root, starts=(PRACTICE,))
+        self.assertEqual(values[PRACTICE]["costs"]["probe_runs"], 130)
+        with self.assertRaises(ValueError):
+            report(values)
+
+    def test_summary_rejects_mixed_starts_and_preserves_conditional_denominators(self):
+        for keys in ((), (PRACTICE, FIRST[0]), (FIRST[0], FIRST[0]), (first_study[0],)):
+            with self.assertRaises(ValueError):
+                joined(Path("."), starts=keys)
+        rows = {s:dict(unit(i), longer=unit(i)) for i, s in enumerate(SEEDS)}
+        with self.assertRaises(ValueError):
+            principal(rows)
+        with self.assertRaises(ValueError):
+            report(dict(zip(first_study, rows.values(), strict=True)))
+        rows[SEEDS[0]]["longer"]["d1"]["items"] = None
+        out = report(rows)
+        self.assertEqual(out["eight"]["acquired"], 20)
+        self.assertEqual(out["eight"]["d1"]["coverage"], .975)
+        self.assertEqual(out["sixteen"]["d1"]["coverage"], .95)
+        self.assertEqual(out["sixteen"]["learned"]["n"], 17)
+        self.assertEqual(out["sixteen_minus_eight"]["n"], 23)
+        self.assertEqual(out["sixteen_minus_eight"]["mean"], 0)
+        self.assertNotIn("d2", out["sixteen"])
+
     def test_complete_disjoint_starts_and_parents(self):
         starts = [s for first in FIRST for s in Block(first).seeds]
         self.assertEqual(starts, list(SEEDS))

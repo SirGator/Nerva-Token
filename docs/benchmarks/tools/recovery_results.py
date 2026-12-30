@@ -19,6 +19,11 @@ def select(rows, *keys):
 def principal(rows):
     if set(rows) != set(SEEDS):
         raise ValueError("the primary report needs the complete registered sample")
+    return paired_contrasts(rows)
+
+
+def paired_contrasts(rows):
+    """Same paired estimands in both grammars, after checking the relevant cohort."""
     acquired = select(rows, "acquired")
     learned = select(acquired, "learned_b")
     lost = select(learned, "lost")

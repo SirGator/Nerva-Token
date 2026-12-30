@@ -9,6 +9,7 @@ Aussage zur Interferenz ein.
 
 [Generator](tools/recovery/variables.py) · [Rohantworten](recovery/variables-development.json.gz)
 · [Prüfung](tools/recovery_variables_check.py) · [Ursprünglicher Versuch][protocol]
+· [Technische Probe der erweiterten Lernzweige](recovery/assignments/README.md)
 
 ## Aufgabe
 
