@@ -62,6 +62,7 @@ Prozesses betrug 88.204 KiB.
 | `summary-*.json.gz` | Aus den drei Archiven neu berechenbare Einzelstatistiken je Start |
 | `mixed-*.json.gz` und `transfer-*.json.gz` | [Gesonderte Prüfung](../mixed-names.md) an Paaren aus einem üblichen und einem verdoppelten Namen |
 | `spelling-*.json.gz` | Gegenproben mit gleichen Anfangs- und Endbuchstaben in neuen Kombinationen |
+| `output-*.json.gz` | [Wirkung der Zuordnung vor der ersten freien Antwort](../output.md) |
 
 Die eingefrorenen B-Kontrollen spielen alle B-Prompts, beide
 Wartetakte und das erste Zielzeichen der Lernbeispiele durch. Der

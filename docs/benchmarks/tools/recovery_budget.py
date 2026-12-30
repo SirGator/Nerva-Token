@@ -10,6 +10,7 @@ import dialog_roles
 from recovery import assignment_study
 from recovery.compile import measured_calls
 from recovery.confirmation import SOURCES
+from recovery.output import PROTOCOL as OUTPUT, stages as output_stages
 from recovery.schedule import BATCH
 from recovery_assignment_compile import joined as replication
 from recovery_compile import FIRST, joined as primary
@@ -108,6 +109,15 @@ def extra(folder, start, variables, n):
             or costs["answers"] != costs["calls"]*2048):
         raise ValueError("unmatched spelling costs")
     output["spelling"] = costs
+    states = dialog_roles.read(folder/f"output-{start}.json.gz")
+    sources = ("spelling", "frozen" if variables else "probes")
+    parents = {p.name:digest(p) for p in (folder/f"{k}-{start}.json.gz" for k in sources)}
+    timing = count(measured_calls(states), answers=True)
+    if (states["protocol"] != OUTPUT or states["variables"] != variables
+            or states["parents"] != parents or timing["calls"] != n*2*len(output_stages(variables))
+            or timing["answers"] != timing["calls"]*736):
+        raise ValueError("unmatched output measurements")
+    output["output"] = timing
     if not variables:
         records = dialog_roles.read(folder/f"cells-{start}.json.gz")
         if tuple(records["seeds"]) != tuple(range(start, start+n)):

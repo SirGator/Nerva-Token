@@ -20,6 +20,7 @@ Speicher und erlauben die Wiederholung der technischen Prüfungen.
 | `cells-*.json.gz` | Getrennter Eingriff an genau denselben Zielen zweier innerer Zellen, mit Kontakten, Kontrollantworten und Aktivität |
 | `mixed-*.json.gz` und `transfer-*.json.gz` | Ergänzende Testantworten auf gemischten Namenspaaren und Vergleich mit der Validierung |
 | `spelling-*.json.gz` | Neue Kombinationen zweier regulärer Namen und Verweise mit gleichem Anfang oder Ende |
+| `output-*.json.gz` | Beide Ziffernwerte vor der freien Ausgabe für den [Vergleich der Lernwelten](../output.md) |
 
 `summary` enthält Erhalt, Übergänge, Kontrollzweige, Schwellenzeiten,
 Flächen, vollständige Störkurven und Kosten. `tests`, `validation`,
@@ -82,8 +83,9 @@ python3 -B "$tools/recovery_budget.py" docs/benchmarks/recovery/assignments --va
 Die [Abrechnung](../../tools/recovery_budget.py) vergleicht jeden
 Block mit den Summen der zugehörigen Startfamilien. Sie trennt
 Training, Export, Messung im Trainingsprogramm, ergänzende Diagnosen,
-Zellversuche, gemischte Namen und einzelne Buchstaben. Mit `--core`
-entfallen die drei letzten Untersuchungen. `arms` summiert die Lernbudgets
+Zellversuche, gemischte Namen, einzelne Buchstaben und die erneute
+Messung beider Ziffernwerte. Mit `--core` entfallen die vier letzten
+Untersuchungen. `arms` summiert die Lernbudgets
 und Trainingskosten eines Zweigs über alle ausgewählten Starts und
 beide Welten. Die gemeinsamen Vorgeschichten zählen nur einmal.
 

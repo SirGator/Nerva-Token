@@ -21,6 +21,7 @@ Stelle, um alle direkten Fragen auf neuen Namen zu beantworten.
 | Kann der Graph Fakten und eine veränderliche Zuordnung am selben Material lernen? | [Ersterwerb](../recovery-acquisition.md) und [Weiterlernen](../recovery-interference.md) |
 | Kommt eine Antwort bei geändertem Hinweis oder über einen Verweis zurück? | [Abruf und Rekonstruktion](../recovery-retrieval.md) |
 | Was geschieht beim Unterbrechen von Verbindungen und beim Verändern der Dynamik? | [Störung und Messung der inneren Aktivität](../recovery-probes.md) |
+| Unterscheiden sich die Ziffernwerte der beiden Lernwelten auch nach Verlust der korrekten Ausgabe? | [Messung unmittelbar vor der ersten Entscheidung](output.md) |
 | Spart frühere Übung auch beim Lernen an anderen Namen Zeit? | [Zeit bis zum bestätigten Wiedererlernen](../recovery-speed.md) |
 | Welche Antwort ändert sich wann und auf welchem Signalweg? | [Einzelfall mit eingefrorenen Modellständen](../recovery-case.md) |
 | Gelingt die Regel auch bei anderer Schreibweise der Namen? | [Gemischte Namen](mixed-names.md) und [einzelne Buchstaben](spelling.md) |
