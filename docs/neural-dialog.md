@@ -1074,7 +1074,7 @@ zusätzliche Störung kann das Suffix leer bleiben. Die Beobachtung
 liefert die Taktzahl und die Logits aller Ausgangszellen in
 Portreihenfolge.
 
-Zwei weitere Tabulatorfelder sind optional. `onset=M` lässt das Netz
+Weitere Tabulatorfelder sind optional. `onset=M` lässt das Netz
 direkt nach Beginn der Zeile für M Takte ohne Reiz laufen. Damit
 kann der Abstand zum ersten Reiz unabhängig von der Pause zwischen
 Präfix und Suffix variiert werden. `generate=K` für ein positives `K`
@@ -1084,7 +1084,19 @@ vor der ersten Wahl und die `K` gierig gewählten Token-IDs.
 Jede davon gelangt über ihren Eingangsport zurück in den Graphen.
 Die zusätzliche Wartezeit `N` gilt nur vor der ersten Ausgabe.
 Der Zustand läuft über den Eingriff, das Suffix und die gesamte
-Antwort fort. Die nächste Zeile beginnt einen unabhängigen Fall.
+Antwort fort. Standardmäßig beginnt die nächste Zeile einen unabhängigen Fall.
+
+`carry` übernimmt einmal pro Zeile den gesamten Stream der vorigen
+Zeile samt Uhr und allen selbst erzeugten Tokens. In der ersten Zeile
+ist das Feld ungültig. Auch bei Fortsetzung liegt `onset=M` vor dem
+neuen Präfix. Nach dem Präfix und der Pause aus Feld zwei können
+weitere Reize folgen. Jedes Feld `stimulus=HEX/K` fügt in der
+angegebenen Reihenfolge eine nichtleere Eingabe mit normaler
+Reizdauer und anschließend K stille Takte ein. Erst dann folgen
+Eingriff und Suffix. Für einen Störreiz mit derselben Gesamtdauer
+wie eine stille Pause ist seine Reizdauer von der stillen Zeit
+abzuziehen. Ein [Beispiel mit zwei Fragen und Störreizen](benchmarks/dialog-words-intervening.md)
+prüft die Wirkung dieser Eingriffe bei eingefrorenen Gewichten.
 
 ## Rückwirkung eines ausgegebenen Tokens messen
 
