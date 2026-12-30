@@ -1,6 +1,7 @@
 """Train with unrelated histories and test the same unseen names after five prefixes."""
 
 import argparse
+from collections import Counter
 from pathlib import Path
 
 import dialog_background as b
@@ -145,8 +146,17 @@ def file(directory, arm, history=False):
     return directory / f"{key}-{arm}-{x.SEED}.json.gz"
 
 
+def shared_hits(record, questions):
+    return [
+        bool(x.p.grade(q, row)["correct"])
+        for q, row in zip(questions, record["shared"]["records"], strict=True)
+    ]
+
+
 def compare(directory):
     values = {}
+    questions = x.base.prompts()
+    shared = {}
     previous = None
     for arm in ARMS:
         model = r.read(file(directory, arm))
@@ -156,6 +166,12 @@ def compare(directory):
             raise ValueError("mismatched assignment, engine, prompt inventory or vocabulary")
         previous = binding
         values[arm] = score(model, data)
+        shared[arm] = shared_hits(model, questions)
+    print("shared breakdown", *ARMS)
+    for group in dict.fromkeys(q.group for q in questions):
+        indices = [i for i, q in enumerate(questions) if q.group == group]
+        print(group, len(indices), *(sum(shared[a][i] for i in indices) for a in ARMS))
+    print("paired mix, prose", Counter(zip(shared["mix"], shared["prose"], strict=True)))
     checks = primary(values)
     print("primary", all(checks.values()), checks)
     return values

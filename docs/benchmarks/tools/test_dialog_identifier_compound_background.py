@@ -61,6 +61,22 @@ class PrefixLearning(unittest.TestCase):
             values[i] += change
             self.assertFalse(all(t.primary({**base, arm: values}).values()))
 
+    def test_prose_can_improve_prefix_robustness_and_lose_shared_answers(self):
+        root = Path(__file__).resolve().parents[1] / "dialog-lexicon"
+        questions = t.x.base.prompts()
+        prior, prose = [
+            t.shared_hits(t.r.read(t.file(root, a)), questions) for a in ("mix", "prose")
+        ]
+        self.assertEqual(sum(a and not b for a, b in zip(prior, prose, strict=True)), 256)
+        self.assertEqual(sum(b and not a for a, b in zip(prior, prose, strict=True)), 106)
+        prefixes = t.r.read(t.file(root, "prose", True))
+        hits = {
+            k: t.h.ref.measure(values)[1]
+            for (k, mode, _), values in t.h.parse(prefixes, t.h.ref.items())
+            if mode == "intact" and k in t.CONTEXTS
+        }
+        self.assertEqual(t.intersection(hits), (64, 11))
+
     def test_previous_graph_does_not_change_with_replay(self):
         root = Path(__file__).resolve().parents[1] / "dialog-lexicon"
 
