@@ -305,6 +305,11 @@ def verify(record):
     last = curve[-1]
     if (int(last["transitions"]), int(last["targets"])) != budget(arm):
         raise ValueError("wrong transition or target count")
+    return audit_results(record)
+
+
+def audit_results(record):
+    m = record["meta"]
     for key in ("mid", "final", "shared"):
         e = record[key]
         if (
@@ -322,13 +327,22 @@ def verify(record):
     return common, {key: grades(panel, record[key]["records"]) for key in ("mid", "final")}
 
 
-def describe(record):
-    common, stages = verify(record)
+def describe(record, check=verify):
+    common, stages = check(record)
     arm, meta, last = record["arm"], record["meta"], record["curve"][-1]
     print(
         "training",
         arm,
-        *(last[k] for k in ("transitions", "targets", "train_nll", "neurons", "edges")),
+        *(
+            last[k]
+            for k in (
+                "transitions",
+                "targets",
+                base.jobs.loss_field(meta["settings"]),
+                "neurons",
+                "edges",
+            )
+        ),
         *(meta[k] for k in ("elapsed_s", "cpu_s", "peak_rss_kib", "sampled_peak_mib")),
     )
     print(
