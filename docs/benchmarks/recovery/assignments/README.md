@@ -11,6 +11,8 @@ Das [Lernbudget](../confirmation/README.md#lernbudget-und-messaufwand)
 trennt Beispiele, Zielzeichen, Netztakte und gemessene Prozesszeiten.
 Die [Verlaufsprüfung](../confirmation/README.md#ununterbrochener-erhalt-und-spätere-rückkehr)
 unterscheidet durchgehend richtigen Abruf von späterer Rückkehr.
+Die [Prüfung einzelner Buchstaben](../spelling.md) untersucht
+Zuweisungen und Verweise getrennt.
 
 ## Was an den beiden B-Abschnitten gleich ist
 

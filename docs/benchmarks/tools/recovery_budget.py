@@ -15,6 +15,7 @@ from recovery_assignment_compile import joined as replication
 from recovery_compile import FIRST, joined as primary
 from recovery_grid import audit_curve
 from recovery_lineage import read_block
+from recovery_spelling import PROTOCOL as SPELLING, arms as spelling_arms
 from recovery_transfer import PROTOCOL
 
 
@@ -99,6 +100,14 @@ def extra(folder, start, variables, n):
             or value["answers"] != value["calls"]*1024):
         raise ValueError("unmatched transfer costs")
     output = {"mixed":value}
+    spelling = dialog_roles.read(folder/f"spelling-{start}.json.gz")
+    costs = count(measured_calls(spelling), answers=True)
+    if (spelling["protocol"] != SPELLING or spelling["variables"] != variables
+            or spelling["parents"] != {**inputs, raw.name:record["sha256"]}
+            or costs["calls"] != n*2*len(spelling_arms(variables))
+            or costs["answers"] != costs["calls"]*2048):
+        raise ValueError("unmatched spelling costs")
+    output["spelling"] = costs
     if not variables:
         records = dialog_roles.read(folder/f"cells-{start}.json.gz")
         if tuple(records["seeds"]) != tuple(range(start, start+n)):
@@ -168,7 +177,7 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--starts", type=int, nargs="+")
     parser.add_argument("--variables", action="store_true")
-    parser.add_argument("--core", action="store_true", help="omit separate transfer and cell studies")
+    parser.add_argument("--core", action="store_true", help="omit separate transfer, spelling and cell studies")
     args = parser.parse_args()
     starts = args.starts or (assignment_study.FIRST if args.variables else FIRST)
     print(json.dumps(budget(args.folder, starts, args.variables, not args.core),

@@ -7,6 +7,7 @@ from recovery.confirmation import PLAN
 from recovery.spelling import EXPECTED, calibrate, check_switch, questions, relation, score
 from recovery.tasks import WORLDS
 from recovery_spelling import arms, origin
+from recovery_spelling_results import report, summary
 
 
 class SpellingTests(TestCase):
@@ -80,3 +81,16 @@ class SpellingTests(TestCase):
         self.assertEqual(len(arms(True)),13)
         self.assertNotIn("delayed",arms(True))
         self.assertNotIn("AB16",arms(False))
+
+    def test_paired_contrast_does_not_pool_the_two_letters(self):
+        baseline = calibrate(next(self.worlds()),"regular")
+        x = baseline["first"]["rule"]
+        y = baseline["last"]["rule"]
+        result = summary({3:x,2:x,9:y}, "regular")
+        self.assertEqual(result["pass_first"]["positive"],1)
+        self.assertEqual(result["pass_last"]["positive"],2)
+        self.assertEqual(result["pass_both"]["mean"],0.)
+        self.assertEqual(result["first_minus_last"]["mean"],-1/3)
+        self.assertEqual(result["all"]["items"]["mean"],.96875)
+        with self.assertRaises(ValueError):
+            list(report({},False))
