@@ -75,6 +75,31 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual((score["diversity"], score["both"], score["unchanged"]), (1, 0, 2))
         self.assertRaises(ValueError, x.score, [g, g], answers)
 
+    def test_minimal_changes_distinguish_influence_from_selection(self):
+        groups = x.parts(17035, "late")["novel"]
+        y = {q.prompt: q.answer + "X" for g in groups for q in g}
+        r = x.matched(groups, y)
+        for k in range(3):
+            for slot in (0, 1):
+                for cue in (0, 1):
+                    key = (slot, cue, k)
+                    self.assertEqual(r[key, "trials"], 1740)
+                    self.assertEqual(r[key, "correct"], 1740)
+                    self.assertEqual(r[key, "changed"], 1740 if slot == cue else 0)
+                    self.assertEqual(r[key, "aligned"], 1740 if slot == cue else 0)
+                    self.assertEqual(r[key, "reversed"], 0)
+        self.assertRaises(ValueError, x.matched, groups[1:], y)
+        self.assertRaises(ValueError, x.matched, groups + [groups[0]], y)
+        y = {q.prompt: "AAA.X" for g in groups for q in g}
+        a = x.score(groups, y)
+        self.assertEqual(a["first_unique", 1], 3540)
+        self.assertEqual(a["different_start"], 3000)
+        self.assertEqual((a["changed_start"], a["selected_start"]), (0, 0))
+        v = x.score(groups, {q.prompt: q.answer + "X" for g in groups for q in g})
+        self.assertEqual((v["changed_start"], v["selected_start"]), (3000, 3000))
+        r = x.matched(groups, y)
+        self.assertFalse(any(v for (_, m), v in r.items() if m != "trials"))
+
     def test_cutoffs_are_per_start_and_total(self):
         self.assertTrue(x.assess([885] * 4, 5664))
         self.assertFalse(x.assess([1770, 1770, 0, 0], 5664))
