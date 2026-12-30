@@ -50,15 +50,24 @@ fn play(lane: &mut EventStream<'_>, ids: &[usize], period: u32) -> TokenResult<(
     Ok(())
 }
 
-// A gap is a single silent network tick after the given number of
-// complete prefix tokens. Both branches must have one or neither.
+// Experimental gaps can also precede the first stimulus. Unlike in
+// training, position 0 means onset, not the absence of a pause.
+pub(super) fn parse_gap(field: &str) -> TokenResult<(usize, u32)> {
+    let (at, ticks) = field.split_once(':').unwrap_or((field, "1"));
+    let ticks = ticks.parse()?;
+    if ticks == 0 || ticks == u32::MAX {
+        return Err("invalid duration of diagnostic pause".into());
+    }
+    Ok((at.parse()?, ticks))
+}
+
 pub(super) fn play_prefix(
     lane: &mut EventStream<'_>,
     ids: &[usize],
     period: u32,
-    gap: Option<usize>,
+    gap: Option<(usize, u32)>,
 ) -> TokenResult<()> {
-    let Some(at) = gap else {
+    let Some((at, ticks)) = gap else {
         return play(lane, ids, period);
     };
     if at > ids.len() {
@@ -66,7 +75,9 @@ pub(super) fn play_prefix(
     }
     let (a, b) = ids.split_at(at);
     play(lane, a, period)?;
-    lane.tick(None)?;
+    for _ in 0..ticks {
+        lane.tick(None)?;
+    }
     play(lane, b, period)
 }
 
@@ -103,7 +114,14 @@ fn measure(
         }
         let (a,b,tail,wait,gap_a,gap_b) = match fields.as_slice() {
             [a,b,tail,wait] => (a,b,tail,wait,None,None),
-            [a,b,tail,wait,x,y] => (a,b,tail,wait,Some(x.parse()?),Some(y.parse()?)),
+            [a,b,tail,wait,x,y] => {
+                let left = parse_gap(x)?;
+                let right = parse_gap(y)?;
+                if left.1 != right.1 {
+                    return Err("branches need equal total pause durations".into());
+                }
+                (a,b,tail,wait,Some(left),Some(right))
+            },
             _=>return Err("expected two hex prefixes, hex continuation, final wait and optionally two gap positions".into()),
         };
         let pause = wait.parse::<u32>()?;
@@ -246,10 +264,10 @@ mod tests {
         let mut lane = f.tick_stream(rule()?)?;
         lane.reset_sequence()?;
         let start = lane.point()?;
-        play_prefix(&mut lane, &[0, 1], 4, Some(1))?;
+        play_prefix(&mut lane, &[0, 1], 4, Some((1, 1)))?;
         let x = lane.point()?;
         lane.restore_point(&start)?;
-        play_prefix(&mut lane, &[1, 0], 4, Some(0))?;
+        play_prefix(&mut lane, &[1, 0], 4, Some((0, 1)))?;
         let y = lane.point()?;
         let mut effect = false;
         for (index, &j) in core.iter().enumerate() {
@@ -285,6 +303,9 @@ mod tests {
             "4142\t4241\t31\t2\t0\n",
             "4142\t4241\t31\t2\t1\t3\n",
             "4142\t4241\t31\t2\t-1\t0\n",
+            "4142\t4241\t31\t2\t1:2\t0\n",
+            "4142\t4241\t31\t2\t1:0\t2:0\n",
+            "4142\t4241\t31\t2\t1:2\t2:2:1\n",
         ] {
             assert!(measure(&vocab, &mut f, rule()?, bad.as_bytes(), Vec::new()).is_err());
         }
@@ -324,6 +345,50 @@ mod tests {
             assert_eq!(rows[row][2..], session.observe()?.logits);
         }
         assert_ne!(rows[0][2..], rows[15][2..]);
+        Ok(())
+    }
+
+    #[test]
+    fn transfer_uses_physical_ticks_even_at_onset() -> TokenResult<()> {
+        let model = NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        let mut f = NeuralTokenInference::from_checkpoint(&model.inference_checkpoint()?)?;
+        let vocab = Format::Plain(Tokenizer::from_text("ABCDEF12"));
+        let mut out = vec![];
+        measure(
+            &vocab,
+            &mut f,
+            rule()?,
+            &b"4142\t4142\t31\t2\t0:3\t2:3\n4142\t4142\t31\t2\t2:3\t0:3\n"[..],
+            &mut out,
+        )?;
+        let rows = std::str::from_utf8(&out)?
+            .lines()
+            .map(|line| {
+                line.split('\t')
+                    .map(str::parse)
+                    .collect::<Result<Vec<f32>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(rows.len(), 32);
+        for i in 0..16 {
+            assert_eq!(rows[i][0], 17.);
+            assert_eq!(rows[i][2..], rows[31 - i][2..]);
+        }
+        let mut lane = f.session(rule()?)?;
+        for (row, gap) in [(0, 0), (15, 2)] {
+            lane.reset_sequence()?;
+            for (k, id) in [0, 1, 6].into_iter().enumerate() {
+                if k == gap {
+                    for _ in 0..3 {
+                        lane.tick_without_input()?;
+                    }
+                }
+                lane.advance_token(id)?;
+            }
+            lane.tick_without_input()?;
+            lane.tick_without_input()?;
+            assert_eq!(rows[row][2..], lane.observe()?.logits);
+        }
         Ok(())
     }
 

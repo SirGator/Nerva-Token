@@ -62,7 +62,11 @@ pub(super) fn run(
             Format::Plain(t) => t.encode(&text)?,
             Format::Dialog(t) => t.prompt(&text)?,
         };
-        let at = if at == "-" { None } else { Some(at.parse()?) };
+        let at = if at == "-" {
+            None
+        } else {
+            Some(transfer::parse_gap(at)?)
+        };
         let wait = wait.parse::<u32>()?;
         lane.reset_sequence()?;
         transfer::play_prefix(&mut lane, &ids, period, at)?;
@@ -106,7 +110,7 @@ mod tests {
             &fmt,
             &mut m,
             rule()?,
-            &b"4142\t1\t2\n4142\t-\t0\n4142\t1\t2\n"[..],
+            &b"4142\t1\t2\n4142\t-\t0\n4142\t1:3\t2\n4142\t1\t2\n"[..],
             &mut out,
         )?;
         let mut lines = std::str::from_utf8(&out)?.lines();
@@ -132,17 +136,15 @@ mod tests {
         }
         assert_eq!(contacts, 8 * 7);
         let mut stream = m.tick_stream(rule()?)?;
-        for with_gap in [true, false, true] {
+        for gap in [1, 0, 3, 1] {
             let mut cells = lines.next().unwrap().split('\t');
             stream.reset_sequence()?;
             for i in [0, 1] {
                 stream.tick(Some(i))?;
                 stream.tick(Some(i))?;
-                if with_gap {
+                let idle = if i == 0 || gap == 0 { gap } else { 2 };
+                for _ in 0..idle {
                     stream.tick(None)?;
-                    if i == 1 {
-                        stream.tick(None)?;
-                    }
                 }
             }
             assert_eq!(cells.next().unwrap().parse::<u64>()?, stream.ticks());
