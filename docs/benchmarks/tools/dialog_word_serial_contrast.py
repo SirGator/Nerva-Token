@@ -80,7 +80,7 @@ def pairs(batch, arm):
                 yield a, c
 
 
-def check_mass(run, batches, arm):
+def check_mass(run, batches, arm, *, repeats=1):
     count, previous, targets = Counter(), 0, 0
     for row in run["curve"]:
         end = int(row["update"])
@@ -100,7 +100,7 @@ def check_mass(run, batches, arm):
         elif "train_nll" not in row or "interval_mass" in row:
             raise ValueError("unexpected supervision")
         previous = end
-    required = Counter({(a, x): 320 for a in s.ALPHABET for x in s.ALPHABET if a != x})
+    required = Counter({(a, x): 320 * repeats for a in s.ALPHABET for x in s.ALPHABET if a != x})
     if previous != len(batches) or count != (required if ARMS[arm] else Counter()):
         raise ValueError("incomplete or uneven training")
 

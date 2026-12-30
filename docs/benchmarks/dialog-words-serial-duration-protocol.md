@@ -23,3 +23,8 @@ Beispielzahlen und 4.104.000 neuronale Takte je Lauf. Die sechs
 Buchstaben kommen überall in derselben Häufigkeit vor. Keine
 ungeübte Dreiermenge wird ins Training übernommen. Vierer und
 dreifache Wiederholungen bleiben eigene Transferaufgaben.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_word_serial_duration.py long.json.gz \
+  --binary target/release/examples/neural_dialog --train long --jobs 2
+~~~
