@@ -15,11 +15,11 @@ REPEATS = 3
 EPOCHS = c.v.EPOCHS * REPEATS
 
 
-def settings(seed, arm):
+def settings(seed, arm, *, repeats=REPEATS):
     if arm not in ARMS:
         raise ValueError("unrecognized extension")
     args, wait = c.settings(seed, "plain") if arm == "plain" else m.settings(seed, arm)
-    args[0] = str(EPOCHS)
+    args[0] = str(c.v.EPOCHS * repeats)
     return args + ["--phase-ends", "1500", "3000"], wait
 
 
@@ -35,11 +35,13 @@ def prefix(run, earlier):
         raise ValueError("changed first four checkpoints")
 
 
-def one(root, engine, arm, seed):
+def one(root, engine, arm, seed, *, repeats=REPEATS):
     p = c.h.partitions(seed)
-    plan = c.program(seed, p) * REPEATS
-    args, wait = settings(seed, arm)
-    return b.run_graph(root, engine, arm, seed, c.h.pool(p), plan, args, EPOCHS, input_wait=wait)
+    plan = c.program(seed, p) * repeats
+    args, wait = settings(seed, arm, repeats=repeats)
+    return b.run_graph(
+        root, engine, arm, seed, c.h.pool(p), plan, args, c.v.EPOCHS * repeats, input_wait=wait
+    )
 
 
 def train(root, engine, jobs):
@@ -55,6 +57,23 @@ def train(root, engine, jobs):
         }
 
 
+def review(data, run, seed, arm, results, *, repeats=REPEATS):
+    parts = c.h.partitions(seed)
+    groups = c.h.pool(parts)
+    batches = c.program(seed, parts) * repeats
+    args, wait = settings(seed, arm, repeats=repeats)
+    b.check_run(data, run, arm, seed, batches, args, c.v.EPOCHS * repeats, groups, input_wait=wait)
+    c.check_mass(run, batches, "plain" if arm == "plain" else "outer", repeats=repeats)
+    for row in run["curve"]:
+        step = int(row["update"])
+        phase = "Development" if step <= 1500 else "Consolidation" if step <= 3000 else "FineTuning"
+        if phase != row["phase"]:
+            raise ValueError("changed phase schedule")
+    for table, obs in zip(results[arm], run["observations"], strict=True):
+        y = w.decode(obs, b.questions(groups))
+        table.append(c.v.x.row({k: c.s.score(g, y) for k, g in parts.items()}))
+
+
 def verify(data):
     if data["version"] != 1:
         raise ValueError("unexpected archive")
@@ -62,22 +81,7 @@ def verify(data):
     results = {arm: [[] for _ in range(EPOCHS)] for arm in ARMS}
     for (seed, arm), run in zip(product(c.s.SEEDS, ARMS), data["runs"], strict=True):
         prefix(run, base[seed, arm])
-        parts = c.h.partitions(seed)
-        groups = c.h.pool(parts)
-        batches = c.program(seed, parts) * REPEATS
-        args, wait = settings(seed, arm)
-        b.check_run(data, run, arm, seed, batches, args, EPOCHS, groups, input_wait=wait)
-        c.check_mass(run, batches, "plain" if arm == "plain" else "outer", repeats=REPEATS)
-        for row in run["curve"]:
-            step = int(row["update"])
-            phase = (
-                "Development" if step <= 1500 else "Consolidation" if step <= 3000 else "FineTuning"
-            )
-            if phase != row["phase"]:
-                raise ValueError("changed phase schedule")
-        for table, obs in zip(results[arm], run["observations"], strict=True):
-            y = w.decode(obs, b.questions(groups))
-            table.append(c.v.x.row({k: c.s.score(g, y) for k, g in parts.items()}))
+        review(data, run, seed, arm, results)
     return results
 
 

@@ -41,3 +41,12 @@ Ein erfolgreicher Langlauf bedeutet in dieser Frage nur, dass die
 gezielte Exposition mit kurzem Alphabet funktioniert. Mehr Übung
 verbraucht zusätzliche Datenkontakte und Zeit. Sprachliche
 Umformulierungen benötigen eine eigene Prüfung.
+
+~~~sh
+python3 -B docs/benchmarks/tools/dialog_word_serial_practice.py practice.json.gz \
+   --binary target/release/examples/neural_dialog --train practice --jobs 2
+~~~
+
+Bei einer Unterbrechung erlaubt `--resume-grid` die Wiederverwendung
+vollständig gespeicherter Läufe mit identischen Prüfwerten für
+Programm und Exporte.
