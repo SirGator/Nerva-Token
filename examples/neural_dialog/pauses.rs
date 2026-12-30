@@ -3,16 +3,40 @@
 //! for within-batch variation, the number of examples and row index.
 use super::*;
 
+/// An optional duration in physical ticks, independent of the token period.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Gap {
+    pub at: isize,
+    pub ticks: u32,
+}
+
+impl Gap {
+    fn parse(item: &str) -> TokenResult<Self> {
+        let Some((at, ticks)) = item.split_once(':') else {
+            return Ok(Self {
+                at: item.parse()?,
+                ticks: 1,
+            });
+        };
+        let at = at.parse()?;
+        let ticks = ticks.parse()?;
+        if at == 0 || ticks == 0 || ticks == u32::MAX {
+            return Err("a timed gap needs a nonzero position and a positive duration".into());
+        }
+        Ok(Self { at, ticks })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Placement {
     Even(usize),
     Random(usize),
     /// A balanced block of updates. Zero is an unmodified prompt.
     /// Positive gaps count from the left, negative gaps from the right.
-    Choose(Vec<isize>),
+    Choose(Vec<Gap>),
     /// The same histogram per row across a block, spread across the
     /// batch on each update. No token, target or length enters the draw.
-    Within(Vec<isize>),
+    Within(Vec<Gap>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,10 +90,10 @@ impl Pauses {
             "even" => Placement::Even(count.parse()?),
             "random" => Placement::Random(count.parse()?),
             "choose" => {
-                Placement::Choose(count.split(',').map(str::parse).collect::<Result<_, _>>()?)
+                Placement::Choose(count.split(',').map(Gap::parse).collect::<Result<_, _>>()?)
             }
             "within" => {
-                Placement::Within(count.split(',').map(str::parse).collect::<Result<_, _>>()?)
+                Placement::Within(count.split(',').map(Gap::parse).collect::<Result<_, _>>()?)
             }
             _ => return Err("expected even, random, choose or within stimulus timing".into()),
         };
@@ -77,7 +101,7 @@ impl Pauses {
         if start == 0
             || match &placement {
                 Placement::Even(n) | Placement::Random(n) => *n == 0,
-                Placement::Choose(v) | Placement::Within(v) => v.iter().all(|&x| x == 0),
+                Placement::Choose(v) | Placement::Within(v) => v.iter().all(|x| x.at == 0),
             }
         {
             return Err("pause budget and first update must be positive".into());
@@ -89,7 +113,7 @@ impl Pauses {
     /// its histogram exact. For "within", assign a different phase to
     /// each row in a shuffled cycle. Keep the permutation fixed for the
     /// block, so every row visits every list index once at fixed batch size.
-    fn chosen(&self, seed: u64, update: usize, batch: usize) -> Option<Vec<isize>> {
+    fn chosen(&self, seed: u64, update: usize, batch: usize) -> Option<Vec<Gap>> {
         let step = update.checked_sub(self.start)?;
         let key = seed ^ 0x0d43557347c892b1;
         match &self.placement {
@@ -119,24 +143,24 @@ impl Pauses {
         slots: &mut [usize],
         seed: u64,
         update: usize,
-        choice: Option<isize>,
+        choice: Option<Gap>,
     ) -> TokenResult<()> {
         if update < self.start {
             return Ok(());
         }
         match &self.placement {
             Placement::Choose(list) | Placement::Within(list) => {
-                if list.iter().any(|at| at.unsigned_abs() > slots.len()) {
+                if list.iter().any(|gap| gap.at.unsigned_abs() > slots.len()) {
                     return Err("position outside the gaps between prompt events".into());
                 }
-                let at = choice.ok_or("missing selected input gap")?;
+                let Gap { at, ticks } = choice.ok_or("missing selected input gap")?;
                 if at != 0 {
                     let i = if at < 0 {
                         slots.len() - at.unsigned_abs()
                     } else {
                         at as usize - 1
                     };
-                    slots[i] = 1;
+                    slots[i] = ticks as usize;
                 }
             }
             Placement::Even(n) => {
@@ -372,11 +396,53 @@ mod tests {
         let repeated = Pauses::parse("within", "0,0,1,-2", "1")?;
         let w = vec![vec![0, 0, 0, 1]; 24];
         let first = repeated.chosen(87, 1, 24).unwrap();
-        assert_eq!(first.iter().filter(|&&v| v == 0).count(), 12);
+        assert_eq!(first.iter().filter(|v| v.at == 0).count(), 12);
         assert_ne!(first, repeated.chosen(87, 5, 24).unwrap());
         assert_ne!(first, repeated.chosen(88, 1, 24).unwrap());
         let illegal = Pauses::parse("within", "0,-4", "1")?;
         assert!(schedule(&w, 2, 0, Some(&illegal), 42, 1).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn variable_silence_preserves_wait_and_has_no_content_cue() -> TokenResult<()> {
+        for kind in ["within", "choose"] {
+            for bad in ["0:2", "1:0", "-1:", ":3", "2:-1", "3:3:3", "1:4294967295"] {
+                assert!(Pauses::parse(kind, bad, "1").is_err());
+            }
+            assert_eq!(
+                Pauses::parse(kind, "1,-2,0", "4")?,
+                Pauses::parse(kind, "1:1,-2:1,0", "4")?
+            );
+            let delay = Pauses::parse(kind, "2:4,0,-1:8", "3")?;
+            let rows = [
+                vec![0, 0, 0, 0, 1, 1],
+                vec![0, 0, 0, 0, 0, 0, 2, 1],
+                vec![0, 0, 0, 2, 1],
+            ];
+            let mut observed = [vec![], vec![], vec![]];
+            for t in 3..6 {
+                for (i, row) in schedule(&rows, 3, 5, Some(&delay), 101, t)?
+                    .iter()
+                    .enumerate()
+                {
+                    let k = row.len() - 2;
+                    assert_eq!(&row[k..], &[3, 5]);
+                    let total = row[..k].iter().sum::<usize>();
+                    match total {
+                        4 => assert_eq!(row[1], 4),
+                        8 => assert_eq!(row[k - 1], 8),
+                        0 => {}
+                        _ => panic!("unexpected gap"),
+                    }
+                    observed[i].push(total);
+                }
+            }
+            for mut durations in observed {
+                durations.sort();
+                assert_eq!(durations, [0, 4, 8]);
+            }
+        }
         Ok(())
     }
 

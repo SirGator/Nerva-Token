@@ -171,6 +171,14 @@ Batches unterschiedliche Beispiele enthalten. Die Verteilung
 garantiert daher keine gleiche Zahl von Pausen pro einzelner Frage.
 Die Moduswahl ist im Trainingscheckpoint gebunden.
 
+Bei `choose` und `within` kann die Liste zusätzlich die Dauer
+in einzelnen neuronalen Takten angeben. Beispielsweise variiert
+`--input-pauses within 0,2:4,2:8 1` ab dem ersten Update die Pause
+nach dem zweiten Eingabeereignis zwischen null, vier und acht Takten.
+`-1:3` legt drei freie Takte vor das letzte Eingabeereignis.
+Ohne Dauer bleibt es bei einem Takt. Eine Null in der Positionsliste
+ist immer ein Beispiel ohne Pause und darf keine Dauer enthalten.
+
 Mit `--quiet-start 0,1,3 1` entwickelt sich der Graph vor dem ersten
 Eingabereiz eines unabhängigen Trainingsbeispiels für null, einen
 oder drei Takte ohne äußeren Reiz. Die letzte Zahl bezeichnet das
@@ -1030,6 +1038,14 @@ die synaptischen Spuren, `cells` setzt die Zellaktivität zurück und
 zusätzliche Störung kann das Suffix leer bleiben. Die Beobachtung
 liefert die Taktzahl und die Logits aller Ausgangszellen in
 Portreihenfolge.
+
+Ein optionales fünftes Feld `generate=K` für ein positives `K`
+wechselt zur freien Fortsetzung. Dann liefert die Zeile den Takt
+vor der ersten Wahl und die `K` gierig gewählten Token-IDs.
+Jede davon gelangt über ihren Eingangsport zurück in den Graphen.
+Die zusätzliche Wartezeit `N` gilt nur vor der ersten Ausgabe.
+Der Zustand läuft über den Eingriff, das Suffix und die gesamte
+Antwort fort. Die nächste Zeile beginnt einen unabhängigen Fall.
 
 ## Rückwirkung eines ausgegebenen Tokens messen
 

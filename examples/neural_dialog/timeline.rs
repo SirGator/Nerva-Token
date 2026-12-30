@@ -30,14 +30,23 @@ fn replay(
     for line in src.lines() {
         let line = line?;
         let mut fields = line.split('\t');
-        let (Some(a), Some(n), Some(cut), Some(b), None) = (
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-        ) else {
+        let (Some(a), Some(n), Some(cut), Some(b)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
             return Err("expected hex prefix, silent ticks, cut, hex suffix".into());
+        };
+        let generation = match fields.next() {
+            None => None,
+            Some(field) => {
+                let k = field
+                    .strip_prefix("generate=")
+                    .ok_or("expected generate=COUNT")?
+                    .parse::<std::num::NonZeroUsize>()?;
+                if fields.next().is_some() {
+                    return Err("unexpected extra timeline field".into());
+                }
+                Some(k.get())
+            }
         };
         let pause = n.parse::<u32>()?;
         let (prefix, suffix) = (vocab.encode(&from_hex(a)?)?, vocab.encode(&from_hex(b)?)?);
@@ -66,6 +75,16 @@ fn replay(
         }
         for _ in 0..response_wait {
             stream.tick_without_input()?;
+        }
+        if let Some(count) = generation {
+            // The first field is always the clock before the first
+            // prediction. All later choices see the model's own tokens.
+            write!(out, "{}", stream.ticks())?;
+            for _ in 0..count {
+                write!(out, "\t{}", stream.greedy_next()?)?;
+            }
+            writeln!(out)?;
+            continue;
         }
         let z = stream.observe()?.logits;
         if z.iter().any(|x| !x.is_finite()) {
@@ -112,6 +131,58 @@ mod tests {
             s.tick_without_input()?;
             assert_eq!(z[0], if cut { 15. } else { 13. });
             assert_eq!(z[1..], s.observe()?.logits);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn delayed_generation_keeps_the_clock_and_the_free_running_output() -> TokenResult<()> {
+        let vocab = Tokenizer::from_text("ABCDEF12");
+        let mut m = nerva_token::NeuralTokenModel::from_size(64, 8, 7, Default::default())?;
+        let mut s = m.session(rule()?)?;
+        let mut out = vec![];
+        let text = b"4142\t6\tintact\t31\tgenerate=5\n414231\t0\tintact\t\tgenerate=5\n";
+        replay(&vocab, &mut s, 2, &text[..], &mut out)?;
+        let rows = std::str::from_utf8(&out)?
+            .lines()
+            .map(|line| {
+                line.split('\t')
+                    .map(str::parse)
+                    .collect::<Result<Vec<usize>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0][0], 20);
+        assert_eq!(rows[1][0], 14);
+        s.reset_sequence()?;
+        s.advance_token(0)?;
+        s.advance_token(1)?;
+        for _ in 0..6 {
+            s.tick_without_input()?;
+        }
+        s.advance_token(6)?;
+        for _ in 0..2 {
+            s.tick_without_input()?;
+        }
+        for &id in &rows[0][1..] {
+            assert_eq!(s.greedy_next()?, id);
+        }
+        assert_eq!(s.ticks(), 40);
+        let fmt = Format::Plain(vocab.clone());
+        let reply = fmt.generate_timed(
+            &mut s,
+            "AB1",
+            5,
+            Delays {
+                prompt: 0,
+                response: 2,
+                output: 0,
+            },
+        )?;
+        assert_eq!(reply.ids, rows[1][1..]);
+        for bad in ["", "generate=0", "generate=-1", "2", "generate=1\t1"] {
+            let line = format!("41\t2\tintact\t31\t{bad}\n");
+            assert!(replay(&vocab, &mut s, 0, line.as_bytes(), io::sink()).is_err());
         }
         Ok(())
     }

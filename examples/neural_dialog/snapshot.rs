@@ -161,16 +161,24 @@ impl Plan {
                         sha.update((*n as u64).to_le_bytes());
                     }
                     pauses::Placement::Choose(positions) | pauses::Placement::Within(positions) => {
-                        sha.update([if matches!(p.placement, pauses::Placement::Within(_)) {
+                        // Preserve the digest of all single-tick schedules.
+                        let timed = positions.iter().any(|gap| gap.ticks != 1);
+                        let within = matches!(p.placement, pauses::Placement::Within(_));
+                        sha.update([if timed {
+                            5 + u8::from(within)
+                        } else if within {
                             4
-                        } else if positions.iter().any(|at| *at < 0) {
+                        } else if positions.iter().any(|gap| gap.at < 0) {
                             3
                         } else {
                             2
                         }]);
                         sha.update((positions.len() as u64).to_le_bytes());
-                        for &at in positions {
-                            sha.update((at as i64).to_le_bytes());
+                        for gap in positions {
+                            sha.update((gap.at as i64).to_le_bytes());
+                            if timed {
+                                sha.update(gap.ticks.to_le_bytes());
+                            }
                         }
                     }
                 }
@@ -564,7 +572,8 @@ mod tests {
         subwords_run(device, true, true, None)?;
         subwords_run(device, true, true, Some(("random", "1")))?;
         subwords_run(device, true, true, Some(("choose", "0,1,1")))?;
-        subwords_run(device, true, true, Some(("within", "0,1,-1")))
+        subwords_run(device, true, true, Some(("within", "0,1,-1")))?;
+        subwords_run(device, true, true, Some(("within", "0,1:4,-1:2")))
     }
 
     fn subwords_run(
@@ -630,6 +639,15 @@ mod tests {
                 Some(("choose", "0,1")),
                 Some(("random", "1")),
                 None,
+            ] {
+                assert!(with_pauses("result", &["--resume", &resume], other).is_err());
+            }
+        }
+        if vary == Some(("within", "0,1:4,-1:2")) {
+            for other in [
+                Some(("within", "0,1:2,-1:4")),
+                Some(("within", "0,1,-1")),
+                Some(("choose", "0,1:4,-1:2")),
             ] {
                 assert!(with_pauses("result", &["--resume", &resume], other).is_err());
             }
