@@ -147,9 +147,16 @@ def verify(data):
 
 
 def describe(data, *, audit=verify):
+    from dialog_train import loss_field
+
     rows = audit(data)
+    label = (
+        "training-loss"
+        if any("--contrast-prefix" in v["settings"] for v in data["runs"])
+        else "nll"
+    )
     print(
-        "seed arm complete-now-per-epoch full-joint bare matched missing order_bad suffix_bad order_n minimal-errors blind1 blind2 blind3 blind-order credit nll"
+        f"seed arm complete-now-per-epoch full-joint bare matched missing order_bad suffix_bad order_n minimal-errors blind1 blind2 blind3 blind-order credit {label}"
     )
     for ((seed, arm), stages), run in zip(rows.items(), data["runs"], strict=True):
         _, m, _, sel, _ = stages[-1]
@@ -172,7 +179,7 @@ def describe(data, *, audit=verify):
             sum(m[k + "-n"] - m[k] for k in ("near1", "near2", "near3")),
             *(m[k] for k in ("blind1", "blind2", "blind3", "blind_order")),
             round(float(sel["credit"]), 2),
-            run["curve"][-1]["train_nll"],
+            run["curve"][-1][loss_field(run["settings"])],
         )
     print(
         "arm n complete joint bare matched missing order_bad suffix_bad order_n minimal-errors minimal_n"
