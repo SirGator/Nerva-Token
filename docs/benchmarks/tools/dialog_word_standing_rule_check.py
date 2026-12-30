@@ -51,10 +51,31 @@ def describe(data):
     return by
 
 
+def verify_repeat(source, audit):
+    if source["engine"] != audit["engine"]:
+        raise ValueError("unmatched repeat binary")
+    reference = {(v["seed"], v["arm"]): v for v in source["runs"]}
+    keys = [(seed, k) for seed in (16928, 16943) for k in ARMS]
+    for key, v in zip(keys, audit["runs"], strict=True):
+        base = reference[key]
+        if (
+            any(v[f] != base[f] for f in ("arm", "seed", "train", "plan", "settings", "final"))
+            or any(
+                any(a[f] != b[f] for f in ("outputs", "questions", "sha256"))
+                for a, b in zip(v["observations"], base["observations"], strict=True)
+            )
+            or any(v["sequence"][f] != base["sequence"][f] for f in ("inputs", "records", "sha256"))
+        ):
+            raise ValueError("repeated graph or output differs")
+    print("repeat", len(keys))
+    s.w.costs(audit["runs"])
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("archive", type=Path)
     cli.add_argument("--train", type=Path)
+    cli.add_argument("--repeat", type=Path)
     cli.add_argument("--binary", type=Path)
     cli.add_argument("--jobs", type=int, default=3)
     v = cli.parse_args()
@@ -62,4 +83,7 @@ if __name__ == "__main__":
         if not v.binary or v.archive.exists():
             cli.error("specify --binary and a fresh destination")
         r.write(v.archive, train(v.train, v.binary, v.jobs))
-    describe(r.read(v.archive))
+    base = r.read(v.archive)
+    if v.repeat:
+        verify_repeat(base, r.read(v.repeat))
+    describe(base)

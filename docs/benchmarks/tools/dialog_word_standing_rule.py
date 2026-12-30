@@ -3,8 +3,10 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from itertools import chain, product
 from pathlib import Path
+from threading import Lock
 
 import dialog_word_streams as y
 
@@ -160,18 +162,28 @@ def one(root, binary, name, seed, spec, training, design=settings):
     return run
 
 
-def train(root, binary, jobs, arms=ARMS, seeds=SEEDS, design=settings, series=batches):
+def train_grid(root, binary, jobs, arms, seeds, design, series, execute):
+    """Queue identifiers only. Construct lessons for active workers, in seed order."""
     root.mkdir()
+    # Concurrent requests for the same plan should see the same immutable
+    # batches. Bound retained training data independently of the sweep size.
+    lessons = lru_cache(maxsize=3)(series)
+    lock = Lock()
+
+    def worker(key):
+        seed, name = key
+        spec = arms[name]
+        with lock:
+            seq = lessons(seed, *spec[1:])
+        return execute(root, binary, name, seed, spec, seq, design)
+
     with ThreadPoolExecutor(jobs) as pool:
-        fs = []
-        for s in seeds:
-            tasks = {}
-            for k, spec in arms.items():
-                key = spec[1:]
-                if key not in tasks:
-                    tasks[key] = series(s, *key)
-                fs.append(pool.submit(one, root, binary, k, s, spec, tasks[key], design))
-        return {"version": 1, "engine": w.engines.digest(binary), "runs": [q.result() for q in fs]}
+        runs = list(pool.map(worker, product(seeds, arms)))
+    return {"version": 1, "engine": w.engines.digest(binary), "runs": runs}
+
+
+def train(root, binary, jobs, arms=ARMS, seeds=SEEDS, design=settings, series=batches):
+    return train_grid(root, binary, jobs, arms, seeds, design, series, one)
 
 
 def recover(run, obs, rows, cut="intact"):
