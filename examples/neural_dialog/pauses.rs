@@ -1,6 +1,6 @@
 //! Optional stimulus timing during training. No extra tokens, target labels
-//! or inference state. The same clock applies to equal-length prompts in
-//! a minibatch. Resume needs only the seed and the optimizer update number.
+//! or inference state. Timing depends on seed, optimizer update and,
+//! for within-batch variation, the number of examples and row index.
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,6 +10,9 @@ pub(super) enum Placement {
     /// A balanced block of updates. Zero is an unmodified prompt.
     /// Positive gaps count from the left, negative gaps from the right.
     Choose(Vec<isize>),
+    /// The same histogram per row across a block, spread across the
+    /// batch on each update. No token, target or length enters the draw.
+    Within(Vec<isize>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,12 +24,15 @@ pub(super) struct Pauses {
 /// Choose once per batch in shuffled blocks with exact counts. No
 /// mutable RNG state is shared with the optimizer or topology sampler.
 fn balanced<T: Copy>(list: &[T], seed: u64, step: usize) -> T {
-    let block = step / list.len();
+    shuffled_block(list, seed, step / list.len())[step % list.len()]
+}
+
+fn shuffled_block<T: Copy>(list: &[T], seed: u64, block: usize) -> Vec<T> {
     let mut order = list.to_vec();
     let key = SplitMix64::new(block as u64).next_u64();
     let mut rng = SplitMix64::new(seed ^ key);
     shuffle(&mut rng, &mut order);
-    order[step % order.len()]
+    order
 }
 
 pub(super) struct Onset {
@@ -62,13 +68,16 @@ impl Pauses {
             "choose" => {
                 Placement::Choose(count.split(',').map(str::parse).collect::<Result<_, _>>()?)
             }
-            _ => return Err("expected even, random or choose stimulus timing".into()),
+            "within" => {
+                Placement::Within(count.split(',').map(str::parse).collect::<Result<_, _>>()?)
+            }
+            _ => return Err("expected even, random, choose or within stimulus timing".into()),
         };
         let start = start.parse()?;
         if start == 0
             || match &placement {
                 Placement::Even(n) | Placement::Random(n) => *n == 0,
-                Placement::Choose(v) => v.iter().all(|&x| x == 0),
+                Placement::Choose(v) | Placement::Within(v) => v.iter().all(|&x| x == 0),
             }
         {
             return Err("pause budget and first update must be positive".into());
@@ -77,13 +86,31 @@ impl Pauses {
     }
 
     /// Randomize the order within each complete block while keeping
-    /// its histogram exact. This depends on neither targets nor examples.
-    fn chosen(&self, seed: u64, update: usize) -> Option<isize> {
-        let Placement::Choose(list) = &self.placement else {
-            return None;
-        };
+    /// its histogram exact. For "within", assign a different phase to
+    /// each row in a shuffled cycle. Keep the permutation fixed for the
+    /// block, so every row visits every list index once at fixed batch size.
+    fn chosen(&self, seed: u64, update: usize, batch: usize) -> Option<Vec<isize>> {
         let step = update.checked_sub(self.start)?;
-        Some(balanced(list, seed ^ 0x0d43557347c892b1, step))
+        let key = seed ^ 0x0d43557347c892b1;
+        match &self.placement {
+            Placement::Choose(list) => Some(vec![balanced(list, key, step); batch]),
+            Placement::Within(list) => {
+                let block = step / list.len();
+                let order = shuffled_block(list, key, block);
+                let mut offsets: Vec<_> = (0..batch).map(|i| i % list.len()).collect();
+                let key = SplitMix64::new(block as u64).next_u64();
+                let mut rng = SplitMix64::new(seed ^ key ^ 0x641b829da81d9c35);
+                shuffle(&mut rng, &mut offsets);
+                let phase = step % list.len();
+                Some(
+                    offsets
+                        .into_iter()
+                        .map(|j| order[(j + phase) % list.len()])
+                        .collect(),
+                )
+            }
+            _ => None,
+        }
     }
 
     /// The caller passes only the spaces *between* prompt events.
@@ -98,7 +125,7 @@ impl Pauses {
             return Ok(());
         }
         match &self.placement {
-            Placement::Choose(list) => {
+            Placement::Choose(list) | Placement::Within(list) => {
                 if list.iter().any(|at| at.unsigned_abs() > slots.len()) {
                     return Err("position outside the gaps between prompt events".into());
                 }
@@ -144,10 +171,11 @@ pub(super) fn schedule(
     seed: u64,
     step: usize,
 ) -> TokenResult<Vec<Vec<usize>>> {
-    let choice = pauses.and_then(|p| p.chosen(seed, step));
+    let choices = pauses.and_then(|p| p.chosen(seed, step, weights.len()));
     weights
         .iter()
-        .map(|w| {
+        .enumerate()
+        .map(|(i, w)| {
             let first = w
                 .iter()
                 .position(|&n| n != 0)
@@ -156,7 +184,12 @@ pub(super) fn schedule(
             row[first] = wait as usize;
             row[first + 1..].fill(output as usize);
             if let Some(p) = pauses {
-                p.apply(&mut row[..first], seed, step, choice)?;
+                p.apply(
+                    &mut row[..first],
+                    seed,
+                    step,
+                    choices.as_ref().map(|v| v[i]),
+                )?;
             }
             Ok(row)
         })
@@ -290,6 +323,60 @@ mod tests {
                 assert!(schedule(&w, 0, 0, Some(&p), 13, step).is_err());
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn distinct_clocks_in_one_batch_balance_every_row() -> TokenResult<()> {
+        for bad in ["", "0", "0,0", "0,,1", "a"] {
+            assert!(Pauses::parse("within", bad, "2").is_err());
+        }
+        let p = Pauses::parse("within", "0,1,-1", "4")?;
+        for size in [1, 2, 3, 7, 24, 32] {
+            let w = vec![vec![0, 0, 0, 1, 1]; size];
+            let mut varied = w.clone();
+            for row in varied.iter_mut().step_by(2) {
+                *row = vec![0, 0, 0, 0, 0, 3, 1, 2];
+            }
+            let run = |t| schedule(&w, 2, 4, Some(&p), 13, t);
+            assert_eq!(run(3)?, schedule(&w, 2, 4, None, 13, 3)?);
+            for start in (4..34).step_by(3) {
+                let mut totals = vec![[0u32; 3]; size];
+                for t in start..start + 3 {
+                    let x = run(t)?;
+                    assert_eq!(run(t)?, x);
+                    let y = schedule(&varied, 2, 4, Some(&p), 13, t)?;
+                    let mut counts = [0u32; 3];
+                    for i in 0..size {
+                        let j = if i % 2 == 0 { 5 } else { 3 };
+                        assert_eq!(x[i][3..], [2, 4]);
+                        assert_eq!(y[i][j], 2);
+                        assert!(y[i][j + 1..].iter().all(|&s| s == 4));
+                        assert_eq!(x[i][0], y[i][0]);
+                        assert_eq!(x[i][2], y[i][j - 1]);
+                        assert!(y[i][1..j - 1].iter().all(|&s| s == 0));
+                        let pos = match x[i][..3] {
+                            [0, 0, 0] => 0,
+                            [1, 0, 0] => 1,
+                            [0, 0, 1] => 2,
+                            _ => panic!("invalid timing"),
+                        };
+                        counts[pos] += 1;
+                        totals[i][pos] += 1;
+                    }
+                    assert!(*counts.iter().max().unwrap() - *counts.iter().min().unwrap() <= 1);
+                }
+                assert!(totals.iter().all(|&row| row == [1, 1, 1]));
+            }
+        }
+        let repeated = Pauses::parse("within", "0,0,1,-2", "1")?;
+        let w = vec![vec![0, 0, 0, 1]; 24];
+        let first = repeated.chosen(87, 1, 24).unwrap();
+        assert_eq!(first.iter().filter(|&&v| v == 0).count(), 12);
+        assert_ne!(first, repeated.chosen(87, 5, 24).unwrap());
+        assert_ne!(first, repeated.chosen(88, 1, 24).unwrap());
+        let illegal = Pauses::parse("within", "0,-4", "1")?;
+        assert!(schedule(&w, 2, 0, Some(&illegal), 42, 1).is_err());
         Ok(())
     }
 

@@ -129,7 +129,8 @@ Zwischenraum einen stillen Takt. Der erste Reiz und die Zeitschritte
 ab der ersten Antwort behalten ihre normale Dauer. Die zusätzliche
 `--response-wait` vor der ersten Vorhersage bleibt unabhängig davon.
 
-Gleich lange Eingaben eines Batches erhalten dasselbe Zeitmuster.
+Bei `random`, `even` und `choose` erhalten gleich lange Eingaben
+eines Batches dasselbe Zeitmuster.
 Die Stichprobe hängt von Startwert, Updatenummer und Zahl der
 Zwischenräume ab. Tokenidentitäten und Sollantworten gehen nicht in
 die Ziehung ein. Beim Dialog zählt der Antwortmarker zur Eingabe,
@@ -156,6 +157,19 @@ müssen bei jedem betroffenen Beispiel existieren. Die folgenden
 Ausgabetokens bleiben unverändert getaktet. Der Trainingszustand bindet
 auch die genaue Reihenfolge der Liste, damit ein Neustart innerhalb
 eines Blocks reproduzierbar ist.
+
+Bei `--input-pauses within 0,3,-1 1909` verteilt sich dieselbe Liste
+von Zeitmustern über die Beispiele **innerhalb** jedes Batches.
+Bei 24 Beispielen und drei Einträgen erhalten jeweils acht Zeilen
+ein Zeitmuster. Allgemein unterscheiden sich die Anzahlen pro
+Listenindex um höchstens eins. Bei gleichbleibender Batchgröße
+besucht jede Zeilenposition in einem Block von drei Updates jeden
+Eintrag genau einmal. Auch die Zuordnung zu den Zeilen wird je
+Block neu gemischt. Der Ablauf verwendet nur Startwert, Updatenummer,
+Batchgröße und Liste. Die Zeilen können in aufeinanderfolgenden
+Batches unterschiedliche Beispiele enthalten. Die Verteilung
+garantiert daher keine gleiche Zahl von Pausen pro einzelner Frage.
+Die Moduswahl ist im Trainingscheckpoint gebunden.
 
 Mit `--quiet-start 0,1,3 1` entwickelt sich der Graph vor dem ersten
 Eingabereiz eines unabhängigen Trainingsbeispiels für null, einen

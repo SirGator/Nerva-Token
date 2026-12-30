@@ -160,8 +160,10 @@ impl Plan {
                         ))]);
                         sha.update((*n as u64).to_le_bytes());
                     }
-                    pauses::Placement::Choose(positions) => {
-                        sha.update([if positions.iter().any(|at| *at < 0) {
+                    pauses::Placement::Choose(positions) | pauses::Placement::Within(positions) => {
+                        sha.update([if matches!(p.placement, pauses::Placement::Within(_)) {
+                            4
+                        } else if positions.iter().any(|at| *at < 0) {
                             3
                         } else {
                             2
@@ -561,7 +563,8 @@ mod tests {
         subwords_run(device, true, false, None)?;
         subwords_run(device, true, true, None)?;
         subwords_run(device, true, true, Some(("random", "1")))?;
-        subwords_run(device, true, true, Some(("choose", "0,1,1")))
+        subwords_run(device, true, true, Some(("choose", "0,1,1")))?;
+        subwords_run(device, true, true, Some(("within", "0,1,-1")))
     }
 
     fn subwords_run(
@@ -622,6 +625,7 @@ mod tests {
         if vary == Some(("choose", "0,1,1")) {
             for other in [
                 Some(("choose", "1,0,1")),
+                Some(("within", "0,1,1")),
                 Some(("choose", "0,-1,-1")),
                 Some(("choose", "0,1")),
                 Some(("random", "1")),
