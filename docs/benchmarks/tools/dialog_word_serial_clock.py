@@ -51,10 +51,10 @@ def one(root, binary, arm, seed):
     )
 
 
-def train(root, binary, jobs):
+def train(root, binary, jobs, *, seeds=s.SEEDS, arms=ARMS):
     root.mkdir()
     with ThreadPoolExecutor(jobs) as worker:
-        tasks = [worker.submit(one, root, binary, a, v) for v, a in product(s.SEEDS, ARMS)]
+        tasks = [worker.submit(one, root, binary, a, v) for v, a in product(seeds, arms)]
         return {
             "version": 1,
             "engine": w.engines.digest(binary),
@@ -80,6 +80,17 @@ def compare(run, base):
             raise ValueError("fixed-duration baseline did not reproduce")
 
 
+def review(data, run, arm, seed):
+    parts, plan, args, wait = program(seed, arm)
+    p = h.pool(parts)
+    b.check_run(data, run, arm, seed, plan, args, s.EPOCHS, p, input_wait=wait)
+    stages = []
+    for obs in run["observations"]:
+        answers = w.decode(obs, b.questions(p))
+        stages.append({k: s.score(groups, answers) for k, groups in parts.items()})
+    return stages
+
+
 def verify(data):
     if data["version"] != 1:
         raise ValueError("unknown version")
@@ -92,14 +103,7 @@ def verify(data):
     out = {a: [] for a in ARMS}
     for (v, a), run in zip(product(s.SEEDS, ARMS), data["runs"], strict=True):
         compare(run, prior[ARMS[a][0], v])
-        parts, plan, args, wait = program(v, a)
-        p = h.pool(parts)
-        b.check_run(data, run, a, v, plan, args, s.EPOCHS, p, input_wait=wait)
-        stages = []
-        for obs in run["observations"]:
-            answers = w.decode(obs, b.questions(p))
-            stages.append({k: s.score(groups, answers) for k, groups in parts.items()})
-        out[a].append(stages)
+        out[a].append(review(data, run, a, v))
     return out
 
 
@@ -156,15 +160,67 @@ def report(data):
     w.costs(data["runs"])
 
 
+def pulse_graphs(data):
+    for run in data["runs"]:
+        if ARMS[run["arm"]][1] == "pulse":
+            yield run, b.questions(h.pool(h.partitions(run["seed"])))
+
+
+def on_device(data, root, binary):
+    out = []
+    for run, questions in pulse_graphs(data):
+        model = root / run["arm"] / str(run["seed"]) / "model.nvt"
+        if w.engines.digest(model) != run["final"]:
+            raise ValueError("training export changed")
+        out.append(
+            w.predict(binary, model, questions, input_wait=1, wait=1, output_wait=1, device=0)
+        )
+    return {"engine": w.engines.digest(binary), "results": out}
+
+
+def replay(data, device):
+    count = equal = 0
+    for (run, questions), other in zip(pulse_graphs(data), device["results"], strict=True):
+        prior = run["observations"][-1]
+        if (
+            other["engine_sha256"] != device["engine"]
+            or other["options"] != ["--device", "0", *prior["options"]]
+            or (other["sha256"], other["bytes"]) != (run["final"], prior["bytes"])
+            or min(other[k] for k in ("elapsed_s", "cpu_s", "peak_rss_kib")) <= 0
+        ):
+            raise ValueError("changed device test")
+        a, c = (w.decode(trial, questions) for trial in (prior, other))
+        count += len(questions)
+        equal += sum(a[q.prompt] == c[q.prompt] for q in questions)
+    print(
+        "CUDA exact replies",
+        equal,
+        count,
+        sum(x["elapsed_s"] for x in device["results"]),
+        sum(x["cpu_s"] for x in device["results"]),
+        max(x["peak_rss_kib"] for x in device["results"]),
+    )
+    return equal, count
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("archive", type=Path)
     cli.add_argument("--train", type=Path)
     cli.add_argument("--binary", type=Path)
     cli.add_argument("--jobs", type=int, default=2)
+    cli.add_argument("--device-check", type=Path)
+    cli.add_argument("--graphs", type=Path)
     args = cli.parse_args()
     if args.train:
         if not args.binary or args.archive.exists():
             cli.error("specify --binary and a fresh destination")
         r.write(args.archive, train(args.train, args.binary, args.jobs))
-    report(r.read(args.archive))
+    data = r.read(args.archive)
+    report(data)
+    if args.device_check:
+        if args.graphs:
+            if not args.binary or args.device_check.exists():
+                cli.error("specify --binary and a fresh destination for --device-check")
+            r.write(args.device_check, on_device(data, args.graphs, args.binary))
+        replay(data, r.read(args.device_check))

@@ -228,13 +228,22 @@ def freeze(binary, root, epoch):
 
 
 def predict(
-    binary, path, cases, alphabet=SYMBOLS, *, wait=0, input_wait=0, output_wait=0, probe_write_scale=None
+    binary,
+    path,
+    cases,
+    alphabet=SYMBOLS,
+    *,
+    wait=0,
+    input_wait=0,
+    output_wait=0,
+    probe_write_scale=None,
+    device=None,
 ):
     opts = SimpleNamespace(
         binary=binary,
         checkpoint=path,
         plain=True,
-        device=None,
+        device=device,
         label="sequence",
         input_wait=input_wait,
         response_wait=wait,
