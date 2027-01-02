@@ -1,4 +1,5 @@
-//! E-32 and E-33 entry point for the NeuralTokenModel revision. See the runners.
+//! E-32 through E-34 entry point for the NeuralTokenModel revision.
+mod balanced;
 mod experiment;
 mod single;
 
@@ -40,19 +41,7 @@ impl Predictor for Direct {
     }
 }
 
-fn main() -> TokenResult<()> {
-    let (args, strict) = experiment::arguments();
-    let (directory, size, draw, one) = match &args[..] {
-        [directory, size, draw] => (directory, size, draw, false),
-        [flag, directory, size, draw] if flag == "--single" && !strict => {
-            (directory, size, draw, true)
-        }
-        _ => return Err("expected [--disjoint|--single] CORPUS NEURONS DRAW".into()),
-    };
-    let root = std::path::Path::new(directory);
-    let cells = size.parse()?;
-    // Fixed alphabet, independent of validation and test labels.
-    let tokenizer = Tokenizer::from_text(" !'(),-.0123456789:;?abcdefghijklmnopqrstuvwxyz");
+fn load(cells: usize, vocab: usize, seed: u64) -> TokenResult<Direct> {
     let rule = ActivityTrace {
         gate: SynapticWriteGate::new([-0.5, 12., 9., 8.])?,
         scale: 0.65,
@@ -61,18 +50,34 @@ fn main() -> TokenResult<()> {
         delayed: false,
         threshold: 1e-5,
     };
-    let load = |seed| -> TokenResult<Direct> {
-        let config = NeuralTokenConfig {
-            seed,
-            ..Default::default()
-        };
-        let model = Direct(
-            NeuralTokenModel::from_size(cells, tokenizer.vocab_size(), 4, config)?,
-            rule,
-        );
-        assert_eq!(model.shape(), (cells, cells * 4));
-        Ok(model)
+    let config = NeuralTokenConfig {
+        seed,
+        ..Default::default()
     };
+    let model = Direct(NeuralTokenModel::from_size(cells, vocab, 4, config)?, rule);
+    assert_eq!(model.shape(), (cells, cells * 4));
+    Ok(model)
+}
+
+fn main() -> TokenResult<()> {
+    let (args, strict) = experiment::arguments();
+    // Fixed alphabet, independent of validation and test labels.
+    let tokenizer = Tokenizer::from_text(" !'(),-.0123456789:;?abcdefghijklmnopqrstuvwxyz");
+    if !strict && args == ["--balanced"] {
+        return balanced::run(&tokenizer, |seed| {
+            load(balanced::CELLS, tokenizer.vocab_size(), seed)
+        });
+    }
+    let (directory, size, draw, one) = match &args[..] {
+        [directory, size, draw] => (directory, size, draw, false),
+        [flag, directory, size, draw] if flag == "--single" && !strict => {
+            (directory, size, draw, true)
+        }
+        _ => return Err("expected [--disjoint|--single] CORPUS NEURONS DRAW or --balanced".into()),
+    };
+    let root = std::path::Path::new(directory);
+    let cells = size.parse()?;
+    let load = |seed| load(cells, tokenizer.vocab_size(), seed);
     if one {
         single::compare(root, draw.parse()?, &tokenizer, load)
     } else {
